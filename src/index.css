@@ -160,16 +160,19 @@ body,
   background: rgba(255, 245, 224, 0.18);
 }
 
-/* Battle Stage (Upper section of viewport) */
+/* Battle Stage (Grounded Watercolor Diorama) */
 .battle-stage {
   position: relative;
   flex-shrink: 0;
-  height: 266px;
+  height: 278px;
   width: 100%;
   background-size: cover;
-  background-position: center 62%;
+  background-position: center 80%;
   overflow: hidden;
   border-bottom: 2px solid var(--brass-dark);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .battle-stage::after {
@@ -178,17 +181,31 @@ body,
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(25, 18, 13, 0.32) 0%,
-    rgba(25, 18, 13, 0.04) 32%,
-    rgba(25, 18, 13, 0.14) 76%,
-    rgba(25, 18, 13, 0.64) 100%
+    rgba(22, 16, 11, 0.36) 0%,
+    rgba(22, 16, 11, 0.08) 28%,
+    rgba(22, 16, 11, 0) 56%,
+    rgba(22, 16, 11, 0.14) 84%,
+    rgba(22, 16, 11, 0.68) 100%
   );
   pointer-events: none;
 }
 
+/* Zone-matched watercolor atmospheric lighting on actors */
+.battle-stage.zone-mood-hill_trail .stage-actor-img {
+  filter: sepia(0.08) saturate(1.03) brightness(0.95) contrast(1.02);
+}
+
+.battle-stage.zone-mood-crystal_cave .stage-actor-img {
+  filter: brightness(0.91) saturate(0.95) hue-rotate(-5deg) contrast(1.03);
+}
+
+.battle-stage.zone-mood-misty_forest .stage-actor-img {
+  filter: brightness(0.92) saturate(0.91) sepia(0.05) contrast(1.01);
+}
+
 .stage-top-bar {
   position: relative;
-  z-index: 4;
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -233,167 +250,30 @@ body,
   cursor: pointer;
 }
 
-/* Stage Actors */
-.stage-arena {
+/* Sleek Top Dual-HUD leaving lower road completely open */
+.stage-hud-row {
   position: relative;
-  z-index: 3;
-  height: 204px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: 6px 12px 4px;
-}
-
-.actor-side {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.hero-group {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.hero-sprite-wrap {
-  position: relative;
-  width: 86px;
-  height: 120px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.hero-sprite {
-  max-height: 118px;
-  max-width: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 6px 5px rgba(24, 16, 10, 0.42));
-  animation: floatBreath 3.2s ease-in-out infinite;
-  transform-origin: bottom center;
-}
-
-.hero-sprite.anim-attack {
-  animation: heroLunge 0.32s ease-out;
-}
-
-.hero-sprite.anim-hit {
-  animation: hitShake 0.28s ease-in-out;
-}
-
-.pet-sprite-wrap {
-  position: relative;
-  width: 54px;
-  height: 60px;
-  margin-left: -10px;
-  margin-bottom: 2px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.pet-sprite {
-  max-height: 58px;
-  max-width: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 4px 4px rgba(24, 16, 10, 0.4));
-  animation: petBob 2.4s ease-in-out infinite;
-}
-
-.pet-sprite.anim-attack {
-  animation: heroLunge 0.28s ease-out;
-}
-
-.enemy-sprite-wrap {
-  position: relative;
-  width: 126px;
-  height: 120px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.enemy-sprite {
-  max-height: 104px;
-  max-width: 118px;
-  object-fit: contain;
-  filter: drop-shadow(0 6px 6px rgba(24, 16, 10, 0.45));
-  animation: floatBreath 2.8s ease-in-out infinite;
-  transition: opacity 0.25s ease, transform 0.25s ease;
-}
-
-.enemy-sprite.is-boss {
-  max-height: 122px;
-  max-width: 128px;
-}
-
-.enemy-sprite.anim-attack {
-  animation: enemyLunge 0.32s ease-out;
-}
-
-.enemy-sprite.anim-hit {
-  animation: hitShake 0.28s ease-in-out;
-}
-
-.enemy-sprite.anim-defeated {
-  opacity: 0;
-  transform: translateY(14px) scale(0.85);
-}
-
-/* Elemental VFX burst */
-.vfx-burst {
-  position: absolute;
-  width: 110px;
-  height: 110px;
-  border-radius: 50%;
-  top: 22px;
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: none;
-  animation: spellBurst 0.45s ease-out forwards;
   z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 5px 10px 0;
+  gap: 10px;
 }
 
-/* Floating combat numbers */
-.floating-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 8;
-}
-
-.floating-text {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-weight: 800;
-  font-size: 15px;
-  white-space: nowrap;
-  text-shadow: 0 2px 4px rgba(18, 12, 8, 0.9), 0 0 2px rgba(18, 12, 8, 0.95);
-  animation: floatUpFade 1.05s ease-out forwards;
-}
-
-.floating-text.damage { color: #fff6e5; }
-.floating-text.advantage { color: #ffd45c; font-size: 17px; }
-.floating-text.crit { color: #ff8e47; font-size: 18px; }
-.floating-text.disadvantage { color: #c4c0b8; font-size: 13px; }
-.floating-text.heal { color: #8ff097; }
-.floating-text.status { color: #d6c8ff; font-size: 12px; }
-
-/* Combatant Bars */
 .unit-hud {
-  width: 138px;
-  background: rgba(28, 20, 15, 0.8);
-  backdrop-filter: blur(3px);
-  border: 1px solid rgba(201, 161, 85, 0.45);
+  width: 146px;
+  background: rgba(28, 20, 15, 0.74);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(201, 161, 85, 0.44);
   border-radius: 8px;
-  padding: 4px 6px;
-  margin-top: -2px;
+  padding: 4px 7px;
   color: #f9efda;
+}
+
+.unit-hud.compact {
+  width: 46%;
+  max-width: 170px;
 }
 
 .unit-hud-top {
@@ -414,15 +294,15 @@ body,
 
 .bar-track {
   width: 100%;
-  height: 6px;
+  height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
   margin-bottom: 2px;
 }
 
 .bar-track.thin {
-  height: 4px;
+  height: 3.5px;
   margin-bottom: 0;
 }
 
@@ -441,7 +321,6 @@ body,
   flex-wrap: wrap;
   gap: 3px;
   margin-top: 3px;
-  min-height: 14px;
 }
 
 .status-tag {
@@ -453,11 +332,318 @@ body,
   line-height: 1.2;
 }
 
+/* Grounded Foreground Arena (Feet directly on the dirt path / cavern floor) */
+.stage-arena.grounded {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 18px 8px;
+}
+
+.hero-group.grounded-actors {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+}
+
+.hero-sprite-wrap {
+  position: relative;
+  width: 84px;
+  height: 132px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.pet-sprite-wrap {
+  position: relative;
+  width: 58px;
+  height: 62px;
+  margin-left: -8px;
+  margin-bottom: -3px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 4;
+}
+
+.enemy-sprite-wrap {
+  position: relative;
+  width: 126px;
+  height: 132px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/* Realistic elliptical contact shadows directly beneath boots & paws */
+.ground-shadow {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(42, 29, 17, 0.54) 0%,
+    rgba(42, 29, 17, 0.24) 52%,
+    transparent 76%
+  );
+}
+
+.battle-stage.zone-mood-crystal_cave .ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(22, 26, 48, 0.58) 0%,
+    rgba(22, 26, 48, 0.24) 52%,
+    transparent 76%
+  );
+}
+
+.battle-stage.zone-mood-misty_forest .ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(24, 38, 26, 0.55) 0%,
+    rgba(24, 38, 26, 0.22) 52%,
+    transparent 76%
+  );
+}
+
+.hero-shadow {
+  width: 56px;
+  height: 13px;
+}
+
+.pet-shadow {
+  width: 42px;
+  height: 10px;
+}
+
+.enemy-shadow {
+  width: 74px;
+  height: 15px;
+}
+
+.boss-shadow {
+  width: 92px;
+  height: 17px;
+}
+
+.hero-sprite {
+  position: relative;
+  z-index: 2;
+  max-height: 128px;
+  max-width: 100%;
+  object-fit: contain;
+  animation: floatBreath 3.4s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.hero-sprite.anim-cast {
+  animation: heroCastPoise 0.42s ease-out;
+}
+
+.hero-sprite.anim-hit {
+  animation: softHitFlash 0.28s ease-out;
+}
+
+.pet-sprite {
+  position: relative;
+  z-index: 2;
+  max-height: 58px;
+  max-width: 100%;
+  object-fit: contain;
+  animation: petBob 2.6s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.pet-sprite.anim-cast {
+  animation: petCastHop 0.36s ease-out;
+}
+
+.enemy-sprite {
+  position: relative;
+  z-index: 2;
+  max-height: 106px;
+  max-width: 118px;
+  object-fit: contain;
+  animation: floatBreath 3s ease-in-out infinite;
+  transform-origin: bottom center;
+  transition: opacity 0.26s ease, transform 0.26s ease;
+}
+
+.enemy-sprite.is-boss {
+  max-height: 130px;
+  max-width: 132px;
+}
+
+.enemy-sprite.anim-cast {
+  animation: enemyCastPulse 0.38s ease-out;
+}
+
+.enemy-sprite.anim-hit {
+  animation: softHitFlash 0.28s ease-out;
+}
+
+.enemy-sprite.anim-defeated {
+  opacity: 0;
+  transform: translateY(10px) scale(0.88);
+}
+
+/* Full-stage Elemental Spell VFX Layer (NO screen shake!) */
+.stage-vfx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+
+.magic-circle-anchor {
+  position: absolute;
+  left: 14px;
+  bottom: -10px;
+  width: 96px;
+  height: 46px;
+  perspective: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.magic-circle-svg {
+  width: 88px;
+  height: 88px;
+  opacity: 0.92;
+  animation: magicCircleSpin 0.58s ease-out forwards;
+}
+
+.vfx-projectile {
+  position: absolute;
+  bottom: 62px;
+  left: 22%;
+  z-index: 7;
+}
+
+.vfx-projectile.fire-comet {
+  animation: flyLeftToRight 0.36s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.vfx-projectile.pet-orb {
+  width: 22px;
+  height: 22px;
+  bottom: 40px;
+  left: 33%;
+  border-radius: 50%;
+  animation: petOrbFly 0.38s ease-out forwards;
+}
+
+.vfx-enemy-bolt {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  bottom: 58px;
+  left: 72%;
+  border-radius: 50%;
+  animation: flyRightToLeft 0.36s ease-out forwards;
+}
+
+.vfx-ice-lances {
+  position: absolute;
+  right: 16px;
+  bottom: 24px;
+  animation: iceLanceDrop 0.44s ease-out forwards;
+}
+
+.vfx-earth-erupt {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  transform-origin: bottom center;
+  animation: earthRiseAnim 0.48s ease-out forwards;
+}
+
+.vfx-lightning-bolt {
+  position: absolute;
+  right: 36px;
+  bottom: 12px;
+  animation: lightningFlashDown 0.42s ease-out forwards;
+}
+
+.vfx-impact-target {
+  position: absolute;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  bottom: 20px;
+  animation: spellImpactBloom 0.48s ease-out forwards;
+}
+
+.vfx-impact-target.enemy {
+  right: 22px;
+}
+
+.vfx-impact-target.hero {
+  left: 10px;
+}
+
+.vfx-hero-aura {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  width: 82px;
+  height: 112px;
+  border-radius: 44px;
+  border: 2.5px solid #78ab7d;
+  background: radial-gradient(circle, rgba(168, 232, 165, 0.32) 0%, transparent 72%);
+  animation: auraRiseFade 0.55s ease-out forwards;
+}
+
+.vfx-hero-aura.shield_aura {
+  background: radial-gradient(circle, rgba(145, 212, 250, 0.36) 0%, transparent 72%);
+}
+
+.vfx-hero-aura.buff_aura {
+  background: radial-gradient(circle, rgba(255, 224, 128, 0.34) 0%, transparent 72%);
+}
+
+/* Floating combat numbers */
+.floating-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.floating-text {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+  text-shadow: 0 2px 4px rgba(18, 12, 8, 0.9), 0 0 2px rgba(18, 12, 8, 0.95);
+  animation: floatUpFade 1.05s ease-out forwards;
+}
+
+.floating-text.damage { color: #fff6e5; }
+.floating-text.advantage { color: #ffd45c; font-size: 17px; }
+.floating-text.crit { color: #ff8e47; font-size: 18px; }
+.floating-text.disadvantage { color: #c4c0b8; font-size: 13px; }
+.floating-text.heal { color: #8ff097; }
+.floating-text.status { color: #d6c8ff; font-size: 12px; }
+
 /* Action ticker overlay at bottom of stage */
 .stage-ticker {
   position: relative;
-  z-index: 4;
-  height: 28px;
+  z-index: 6;
+  height: 26px;
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -1119,45 +1305,205 @@ body,
   white-space: nowrap;
 }
 
-/* Animations */
+/* Animations — Smooth, grounded, zero body-checks, zero screen/hit shake */
 @keyframes floatBreath {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2px) scaleY(1.012); }
 }
 
 @keyframes petBob {
   0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-5px) scale(1.02); }
+  50% { transform: translateY(-3px) scale(1.015); }
 }
 
-@keyframes heroLunge {
-  0% { transform: translateX(0); }
-  45% { transform: translateX(24px) scale(1.04); }
-  100% { transform: translateX(0); }
+@keyframes heroCastPoise {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-3px) scale(1.025); filter: brightness(1.16) sepia(0.06); }
+  100% { transform: translateY(0) scale(1); }
 }
 
-@keyframes enemyLunge {
-  0% { transform: translateX(0); }
-  45% { transform: translateX(-24px) scale(1.04); }
-  100% { transform: translateX(0); }
+@keyframes petCastHop {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-8px) scale(1.04); filter: brightness(1.14); }
+  100% { transform: translateY(0) scale(1); }
 }
 
-@keyframes hitShake {
-  0%, 100% { transform: translateX(0); filter: brightness(1); }
-  25% { transform: translateX(-6px); filter: brightness(1.45); }
-  65% { transform: translateX(6px); filter: brightness(1.25); }
+@keyframes enemyCastPulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.045); filter: brightness(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes softHitFlash {
+  0% { filter: brightness(1); }
+  30% { filter: brightness(1.38) contrast(1.08); }
+  100% { filter: brightness(1); }
+}
+
+@keyframes magicCircleSpin {
+  0% {
+    opacity: 0;
+    transform: rotateX(68deg) scale(0.55) rotateZ(0deg);
+  }
+  25% {
+    opacity: 0.95;
+    transform: rotateX(68deg) scale(1.02) rotateZ(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: rotateX(68deg) scale(1.12) rotateZ(125deg);
+  }
+}
+
+@keyframes flyLeftToRight {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(26px, -4px) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translate(178px, -2px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(205px, 0) scale(0.8);
+  }
+}
+
+@keyframes petOrbFly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(40px, -18px) scale(1.05);
+  }
+  85% {
+    opacity: 1;
+    transform: translate(148px, -12px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(172px, -4px) scale(0.5);
+  }
+}
+
+@keyframes flyRightToLeft {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.65);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-34px, -10px) scale(1.05);
+  }
+  85% {
+    opacity: 1;
+    transform: translate(-182px, -4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-205px, 0) scale(0.55);
+  }
+}
+
+@keyframes iceLanceDrop {
+  0% {
+    opacity: 0;
+    transform: translate(34px, -44px) scale(0.85);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1.02);
+  }
+  75% {
+    opacity: 0.92;
+    transform: translate(-6px, 6px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-10px, 10px) scale(0.95);
+  }
+}
+
+@keyframes earthRiseAnim {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.15) translateY(16px);
+  }
+  35% {
+    opacity: 1;
+    transform: scaleY(1.05) translateY(0);
+  }
+  78% {
+    opacity: 0.95;
+    transform: scaleY(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.85) translateY(6px);
+  }
+}
+
+@keyframes lightningFlashDown {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.4);
+    transform-origin: top center;
+  }
+  18% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  55% {
+    opacity: 0.85;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes spellImpactBloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  40% {
+    opacity: 0.88;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+@keyframes auraRiseFade {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.88);
+  }
+  35% {
+    opacity: 0.92;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(1.08);
+  }
 }
 
 @keyframes floatUpFade {
   0% { opacity: 1; transform: translate(-50%, 0) scale(0.92); }
-  20% { opacity: 1; transform: translate(-50%, -10px) scale(1.08); }
-  100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
-}
-
-@keyframes spellBurst {
-  0% { opacity: 0.95; transform: translateX(-50%) scale(0.35); }
-  60% { opacity: 0.8; transform: translateX(-50%) scale(1.15); }
-  100% { opacity: 0; transform: translateX(-50%) scale(1.45); }
+  20% { opacity: 1; transform: translate(-50%, -10px) scale(1.06); }
+  100% { opacity: 0; transform: translate(-50%, -40px) scale(0.95); }
 }
 
 @keyframes portraitFadeIn {
@@ -1169,3 +1515,4 @@ body,
   0%, 100% { box-shadow: 0 2px 6px rgba(180, 132, 48, 0.35); }
   50% { box-shadow: 0 0 14px rgba(217, 178, 97, 0.85); }
 }
+

@@ -122,7 +122,7 @@ def remove_paper_background(img: Image.Image, remove_enclosed_holes: bool = True
     # 1. Edge-connected flood fill to remove exterior white watercolor paper
     bg = bytearray(w * h)
     q = deque()
-    outer_thresh = 24.0
+    outer_thresh = 30.0
 
     def try_seed(x: int, y: int):
         idx = y * w + x
@@ -161,7 +161,7 @@ def remove_paper_background(img: Image.Image, remove_enclosed_holes: bool = True
                 if visited[idx]:
                     continue
                 r, g, b, _ = px[x, y]
-                if min(r, g, b) >= 246 and (max(r, g, b) - min(r, g, b)) <= 6 and color_dist((r, g, b), paper) <= 13.0:
+                if min(r, g, b) >= 242 and (max(r, g, b) - min(r, g, b)) <= 8 and color_dist((r, g, b), paper) <= 18.0:
                     comp = []
                     cq = deque([(x, y)])
                     visited[idx] = 1
@@ -173,11 +173,10 @@ def remove_paper_background(img: Image.Image, remove_enclosed_holes: bool = True
                                 nidx = ny * w + nx
                                 if not visited[nidx]:
                                     nr, ng, nb, _ = px[nx, ny]
-                                    if min(nr, ng, nb) >= 245 and (max(nr, ng, nb) - min(nr, ng, nb)) <= 7 and color_dist((nr, ng, nb), paper) <= 15.0:
+                                    if min(nr, ng, nb) >= 240 and (max(nr, ng, nb) - min(nr, ng, nb)) <= 10 and color_dist((nr, ng, nb), paper) <= 22.0:
                                         visited[nidx] = 1
                                         cq.append((nx, ny))
-                    # Only clear sizable enclosed paper voids (avoid tiny specular eye/metal highlights)
-                    if len(comp) >= 180:
+                    if len(comp) >= 120:
                         for cx, cy in comp:
                             bg[cy * w + cx] = 1
 
@@ -189,9 +188,10 @@ def remove_paper_background(img: Image.Image, remove_enclosed_holes: bool = True
                 r, g, b, _ = px[x, y]
                 px[x, y] = (r, g, b, 0)
 
-    # 3. Anti-aliased 2-pixel fringe softening + paper color decontamination
+    # 3. 3-pass anti-aliased fringe softening + aggressive paper decontamination
+    #    Removes the 1px bright paper halo around hair, boots, and fur.
     pr, pg, pb = paper
-    for _pass, max_soft_dist in ((1, 72.0), (2, 42.0)):
+    for _pass, max_soft_dist, min_cut in ((1, 92.0, 26.0), (2, 68.0, 22.0), (3, 46.0, 18.0)):
         updates = []
         for y in range(1, h - 1):
             row_off = y * w
@@ -201,7 +201,6 @@ def remove_paper_background(img: Image.Image, remove_enclosed_holes: bool = True
                 r, g, b, a = px[x, y]
                 if a == 0:
                     continue
-                # Check if touching a transparent pixel
                 touches_bg = (
                     px[x - 1, y][3] == 0
                     or px[x + 1, y][3] == 0
@@ -212,17 +211,20 @@ def remove_paper_background(img: Image.Image, remove_enclosed_holes: bool = True
                     continue
                 d = color_dist((r, g, b), paper)
                 if d < max_soft_dist:
-                    # Smooth alpha ramp
-                    ratio = max(0.0, min(1.0, (d - 14.0) / (max_soft_dist - 14.0)))
+                    ratio = max(0.0, min(1.0, (d - min_cut) / (max_soft_dist - min_cut)))
                     new_a = int(a * ratio)
-                    if new_a <= 12:
+                    if new_a <= 24:
                         updates.append((x, y, (r, g, b, 0), True))
                     else:
-                        # Un-premultiply paper tint so edges blend naturally over dark/colored backgrounds
-                        alpha_f = max(0.25, ratio)
+                        alpha_f = max(0.28, ratio)
                         ur = int(max(0, min(255, (r - pr * (1.0 - alpha_f)) / alpha_f)))
                         ug = int(max(0, min(255, (g - pg * (1.0 - alpha_f)) / alpha_f)))
                         ub = int(max(0, min(255, (b - pb * (1.0 - alpha_f)) / alpha_f)))
+                        # Gently darken remaining light edge pixels toward warm sepia ink
+                        if min(ur, ug, ub) > 190:
+                            ur = int(ur * 0.88)
+                            ug = int(ug * 0.86)
+                            ub = int(ub * 0.82)
                         updates.append((x, y, (ur, ug, ub, new_a), False))
         for x, y, val, mark_bg in updates:
             px[x, y] = val

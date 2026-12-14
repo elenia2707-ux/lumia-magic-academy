@@ -6,6 +6,7 @@ import { STORY_MAP } from '../data/stories';
 import type {
   ActiveStatus,
   BattleState,
+  BattleVfx,
   ElementType,
   FloatingText,
   PlayerSaveState,
@@ -210,6 +211,23 @@ function chooseAutoSpell(
   return null;
 }
 
+function elementAttackVfxStyle(el: ElementType): BattleVfx['style'] {
+  if (el === 'fire') return 'fire_projectile';
+  if (el === 'ice') return 'ice_lance';
+  if (el === 'earth') return 'earth_rise';
+  return 'lightning_strike';
+}
+
+function makeVfx(
+  element: ElementType,
+  caster: BattleVfx['caster'],
+  target: BattleVfx['target'],
+  style: BattleVfx['style']
+): BattleVfx {
+  vfxIdCounter += 1;
+  return { id: vfxIdCounter, element, caster, target, style, createdAt: Date.now() };
+}
+
 export interface BattleStepResult {
   battle: BattleState;
   outcome: 'ongoing' | 'victory' | 'defeat';
@@ -224,8 +242,10 @@ export function stepBattle(
   const now = Date.now();
   const speedDt = dtMs * save.battleSpeed;
 
-  // Keep only recent floating texts (1.1s)
+  // Keep only recent floating texts (1.1s) and recent VFX (0.65s)
   let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1100);
+  let activeVfx =
+    prev.activeVfx && now - prev.activeVfx.createdAt < 620 ? prev.activeVfx : null;
 
   // Brief wave transition pause after enemy defeat
   if (prev.waveTransitionMs > 0) {
@@ -234,6 +254,7 @@ export function stepBattle(
       battle: {
         ...prev,
         floatingTexts,
+        activeVfx,
         waveTransitionMs: left,
         heroAnim: 'idle',
         petAnim: 'idle',
@@ -259,7 +280,6 @@ export function stepBattle(
   const cooldowns = { ...prev.spellCooldowns };
 
   let lastActionText = prev.lastActionText;
-  let activeVfx = prev.activeVfx;
   let heroAnim: BattleState['heroAnim'] = 'idle';
   let enemyAnim: BattleState['enemyAnim'] = 'idle';
   let petAnim: BattleState['petAnim'] = 'idle';
@@ -279,7 +299,6 @@ export function stepBattle(
   // 1) HERO TURN
   if (hero.atb >= 100) {
     hero.atb = 0;
-    // Decrement cooldowns & regen MP
     for (const k of Object.keys(cooldowns)) {
       if (cooldowns[k] > 0) cooldowns[k] -= 1;
     }
@@ -300,7 +319,7 @@ export function stepBattle(
       floatingTexts = [...floatingTexts, nextFloating('hero', '빙결!', 'status')];
     } else {
       const chosen = chooseAutoSpell(save, { ...prev, hero, enemy, spellCooldowns: cooldowns });
-      heroAnim = 'attack';
+      heroAnim = 'cast';
 
       if (chosen) {
         hero.mp = Math.max(0, hero.mp - chosen.mpCost);
@@ -314,26 +333,22 @@ export function stepBattle(
         if (chosen.kind === 'heal') {
           const healAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
           hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
-          vfxIdCounter += 1;
-          activeVfx = { element: chosen.element, id: vfxIdCounter, target: 'hero' };
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura');
           lastActionText = `🌿 [${chosen.name} Lv.${spellLv}] HP +${healAmt} 회복!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `+${healAmt}`, 'heal')];
         } else if (chosen.kind === 'shield') {
           const shieldAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
           hero.shield = Math.max(hero.shield, shieldAmt);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
-          vfxIdCounter += 1;
-          activeVfx = { element: chosen.element, id: vfxIdCounter, target: 'hero' };
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura');
           lastActionText = `🛡️ [${chosen.name} Lv.${spellLv}] 보호막 ${shieldAmt} 전개!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${shieldAmt}`, 'heal')];
         } else if (chosen.kind === 'buff') {
           hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', 4);
-          vfxIdCounter += 1;
-          activeVfx = { element: chosen.element, id: vfxIdCounter, target: 'hero' };
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura');
           lastActionText = `⚡ [${chosen.name}] 행동 속도 25% 가속!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', '신속 UP!', 'status')];
         } else {
-          // Attack spell
           const { mult, relation } = getElementMultiplier(chosen.element, enemy.element);
           const enemyDef = hasStatus(enemy.statuses, 'def_down_blue')
             ? enemy.def * 0.75
@@ -347,8 +362,12 @@ export function stepBattle(
 
           enemy.hp = Math.max(0, enemy.hp - dmg);
           enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
-          vfxIdCounter += 1;
-          activeVfx = { element: chosen.element, id: vfxIdCounter, target: 'enemy' };
+          activeVfx = makeVfx(
+            chosen.element,
+            'hero',
+            'enemy',
+            elementAttackVfxStyle(chosen.element)
+          );
 
           const tag =
             relation === 'advantage'
@@ -389,13 +408,16 @@ export function stepBattle(
           }
         }
       } else {
-        // Basic wand attack (0 MP)
         const { mult, relation } = getElementMultiplier(hero.element, enemy.element);
         const dmg = Math.max(5, Math.round(hero.matk * 0.95 * mult - enemy.def * 0.45));
         enemy.hp = Math.max(0, enemy.hp - dmg);
         enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
-        vfxIdCounter += 1;
-        activeVfx = { element: hero.element, id: vfxIdCounter, target: 'enemy' };
+        activeVfx = makeVfx(
+          hero.element,
+          'hero',
+          'enemy',
+          elementAttackVfxStyle(hero.element)
+        );
         lastActionText = `✨ 지팡이 마탄! ${dmg} 피해`;
         floatingTexts = [
           ...floatingTexts,
@@ -436,19 +458,21 @@ export function stepBattle(
     const petData = PET_MAP[pet.id];
     const petLv = save.ownedPets[pet.id]?.level ?? 1;
     if (petData) {
-      petAnim = 'attack';
+      petAnim = 'cast';
       const petScale = 1 + (petLv - 1) * 0.14;
       const { mult } = getElementMultiplier(petData.element, enemy.element);
 
       if (petData.skillKind === 'heal') {
         const healAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
         hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
+        activeVfx = makeVfx(petData.element, 'pet', 'hero', 'heal_aura');
         floatingTexts = [...floatingTexts, nextFloating('hero', `🐾+${healAmt}`, 'heal')];
         lastActionText = `🐾 ${petData.name}의 [${petData.skillName}] HP +${healAmt}!`;
       } else if (petData.skillKind === 'shield') {
         const shAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
         hero.shield = Math.max(hero.shield, shAmt);
         hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
+        activeVfx = makeVfx(petData.element, 'pet', 'hero', 'shield_aura');
         floatingTexts = [...floatingTexts, nextFloating('hero', `🐾보호막+${shAmt}`, 'heal')];
         lastActionText = `🐾 ${petData.name}의 [${petData.skillName}] 보호막 전개!`;
       } else {
@@ -458,6 +482,7 @@ export function stepBattle(
         );
         enemy.hp = Math.max(0, enemy.hp - dmg);
         enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
+        activeVfx = makeVfx(petData.element, 'pet', 'enemy', 'pet_orb');
         floatingTexts = [...floatingTexts, nextFloating('enemy', `🐾${dmg}`, 'damage')];
         lastActionText = `🐾 ${petData.name}의 [${petData.skillName}] ${dmg} 피해!`;
         if (petData.skillKind === 'haste') {
@@ -554,7 +579,8 @@ export function stepBattle(
 
       hero.hp = Math.max(0, hero.hp - remaining);
       heroAnim = 'hit';
-      enemyAnim = 'attack';
+      enemyAnim = 'cast';
+      activeVfx = makeVfx(enemy.element, 'enemy', 'hero', 'enemy_bolt');
       floatingTexts = [
         ...floatingTexts,
         nextFloating(
@@ -566,7 +592,7 @@ export function stepBattle(
       lastActionText =
         remaining === 0
           ? `🛡️ ${enemy.name}의 공격을 보호막으로 완벽히 막아냈습니다!`
-          : `💥 ${enemy.name}의 반격! ${remaining} 피해`;
+          : `✨ ${enemy.name}의 원소 공격! ${remaining} 피해`;
 
       if (hero.hp <= 0) {
         return {

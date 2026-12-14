@@ -239,6 +239,26 @@ export interface BattleCombatant {
   statuses: ActiveStatus[];
 }
 
+export type BattleVfxStyle =
+  | 'fire_projectile'
+  | 'ice_lance'
+  | 'earth_rise'
+  | 'lightning_strike'
+  | 'heal_aura'
+  | 'shield_aura'
+  | 'buff_aura'
+  | 'pet_orb'
+  | 'enemy_bolt';
+
+export interface BattleVfx {
+  id: number;
+  element: ElementType;
+  caster: 'hero' | 'pet' | 'enemy';
+  target: 'hero' | 'enemy';
+  style: BattleVfxStyle;
+  createdAt: number;
+}
+
 export interface BattleState {
   mode: 'farm' | 'exam';
   examEpisodeId?: string;
@@ -254,10 +274,10 @@ export interface BattleState {
   enemy: BattleCombatant & { monsterId: string; isBoss: boolean };
   spellCooldowns: Record<string, number>;
   lastActionText: string;
-  activeVfx: { element: ElementType; id: number; target: 'enemy' | 'hero' } | null;
-  heroAnim: 'idle' | 'attack' | 'hit';
-  enemyAnim: 'idle' | 'attack' | 'hit' | 'defeated';
-  petAnim: 'idle' | 'attack';
+  activeVfx: BattleVfx | null;
+  heroAnim: 'idle' | 'cast' | 'hit';
+  enemyAnim: 'idle' | 'cast' | 'hit' | 'defeated';
+  petAnim: 'idle' | 'cast';
   floatingTexts: FloatingText[];
   waveTransitionMs: number;
 }
