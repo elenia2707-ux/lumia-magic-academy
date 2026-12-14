@@ -494,38 +494,34 @@ body,
 .boss-shadow { width: 86px; height: 15px; }
 .boss-shadow-wide { width: 122px; height: 24px; }
 
-/* Hero Idle + Staff-Extended Cast Pose Swap (anchored tightly by boots!) */
-.hero-sprite {
+/* 6-Frame Foot-Aligned Hero Animation (uniform 480x420 RGBA canvas, boots locked at x=195/480 = 40.6%) */
+.hero-anim-frame {
   position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  height: 124px;
-  width: auto;
-  max-width: none;
+  bottom: -4px;
+  left: -20px;
+  width: 152px;
+  height: 133px;
   object-fit: contain;
-  animation: heroFloatBreath 3.6s ease-in-out infinite;
-  transform-origin: bottom center;
-  transition: opacity 0.1s ease;
-}
-
-.hero-cast-sprite {
-  left: 58%;
-  height: 124px;
-  animation: none;
-}
-
-.pose-hidden {
-  opacity: 0;
+  z-index: 2;
+  transform-origin: 40.6% 96%;
   pointer-events: none;
 }
 
-.pose-visible {
+.frame-hidden {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.frame-active {
+  visibility: visible;
   opacity: 1;
 }
 
-.hero-sprite.anim-hit {
+.frame-active.frame-idle-breath {
+  animation: floatBreath 3.6s ease-in-out infinite;
+}
+
+.hero-anim-frame.anim-hit {
   animation: softHitFlash 0.28s ease-out;
 }
 
@@ -572,7 +568,7 @@ body,
   transform: translateY(10px) scale(0.88);
 }
 
-/* Painted High-Art RPG VFX Layer (CSS mix-blend-mode: screen = 100% seamless glow!) */
+/* True RGBA Transparent Spell VFX Layer (NO mix-blend-mode, NO black boxes on iOS Safari!) */
 .stage-vfx-layer {
   position: absolute;
   inset: 0;
@@ -581,95 +577,76 @@ body,
   overflow: hidden;
 }
 
-.vfx-screen-img {
-  mix-blend-mode: screen;
+.vfx-rgba-img {
   pointer-events: none;
   user-select: none;
+  opacity: 0;
 }
 
-.magic-circle-anchor {
-  position: absolute;
-  left: 6px;
-  bottom: -16px;
-  width: 120px;
-  height: 56px;
-  perspective: 220px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1;
-}
-
-.magic-circle-img {
-  width: 112px;
-  height: 112px;
-  animation: magicCircleSpin 0.72s ease-out forwards;
-}
-
-.elem-tint-fire { filter: hue-rotate(-14deg) saturate(1.35) brightness(1.1); }
-.elem-tint-ice { filter: hue-rotate(172deg) saturate(1.25) brightness(1.15); }
-.elem-tint-earth { filter: hue-rotate(68deg) saturate(1.15) brightness(1.08); }
-.elem-tint-lightning { filter: saturate(1.2) brightness(1.2); }
+.elem-tint-fire { filter: hue-rotate(-14deg) saturate(1.25); }
+.elem-tint-ice { filter: hue-rotate(150deg) saturate(1.15); }
+.elem-tint-earth { filter: saturate(1.1); }
+.elem-tint-lightning { filter: hue-rotate(-55deg) saturate(1.25) brightness(1.1); }
 
 .vfx-sprite-enemy {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: 174px;
-  height: 174px;
+  right: -2px;
+  bottom: -2px;
+  width: 164px;
+  height: 164px;
   object-fit: contain;
 }
 
 .vfx-anim-fire {
-  animation: paintedFireBloom 0.68s ease-out forwards;
+  animation: paintedFireBloom 0.56s ease-out 0.14s forwards;
 }
 
 .vfx-anim-ice {
-  right: -4px;
-  bottom: 2px;
-  width: 168px;
-  height: 168px;
-  animation: paintedIceSlash 0.62s ease-out forwards;
+  right: 0;
+  bottom: 4px;
+  width: 162px;
+  height: 162px;
+  animation: paintedIceSlash 0.54s ease-out 0.14s forwards;
 }
 
 .vfx-anim-earth {
-  right: -4px;
-  bottom: -10px;
-  width: 172px;
-  height: 172px;
+  right: 0;
+  bottom: -6px;
+  width: 166px;
+  height: 166px;
   transform-origin: bottom center;
-  animation: paintedEarthRise 0.68s ease-out forwards;
+  animation: paintedEarthRise 0.56s ease-out 0.14s forwards;
 }
 
 .vfx-anim-lightning {
-  right: -2px;
-  bottom: -4px;
-  width: 168px;
-  height: 196px;
-  object-fit: cover;
+  right: 2px;
+  bottom: -2px;
+  width: 160px;
+  height: 184px;
+  object-fit: contain;
   transform-origin: top center;
-  animation: paintedLightningStrike 0.6s ease-out forwards;
+  animation: paintedLightningStrike 0.52s ease-out 0.14s forwards;
 }
 
 .vfx-anim-pet-hit {
-  right: 10px;
-  bottom: 6px;
-  width: 132px;
-  height: 132px;
-  animation: paintedFireBloom 0.56s ease-out forwards;
+  right: 12px;
+  bottom: 8px;
+  width: 126px;
+  height: 126px;
+  animation: paintedFireBloom 0.48s ease-out 0.12s forwards;
 }
 
 .vfx-sprite-hero {
   position: absolute;
-  left: -8px;
+  left: -4px;
   bottom: -4px;
-  width: 146px;
-  height: 146px;
+  width: 140px;
+  height: 140px;
   object-fit: contain;
 }
 
 .vfx-anim-hero-aura {
-  animation: paintedHeroAura 0.7s ease-out forwards;
+  animation: paintedHeroAura 0.58s ease-out 0.1s forwards;
 }
 
 /* Floating combat numbers */
@@ -1366,11 +1343,6 @@ body,
 }
 
 /* Animations — Smooth, grounded, zero body-checks, zero screen/hit shake */
-@keyframes heroFloatBreath {
-  0%, 100% { transform: translate(-50%, 0) scaleY(1); }
-  50% { transform: translate(-50%, -2px) scaleY(1.012); }
-}
-
 @keyframes floatBreath {
   0%, 100% { transform: translateY(0) scaleY(1); }
   50% { transform: translateY(-2px) scaleY(1.012); }
@@ -1397,25 +1369,6 @@ body,
   0% { filter: brightness(1); }
   28% { filter: brightness(1.34) contrast(1.06); }
   100% { filter: brightness(1); }
-}
-
-@keyframes magicCircleSpin {
-  0% {
-    opacity: 0;
-    transform: rotateX(68deg) scale(0.55) rotateZ(0deg);
-  }
-  22% {
-    opacity: 0.96;
-    transform: rotateX(68deg) scale(1.04) rotateZ(40deg);
-  }
-  75% {
-    opacity: 0.85;
-    transform: rotateX(68deg) scale(1.08) rotateZ(110deg);
-  }
-  100% {
-    opacity: 0;
-    transform: rotateX(68deg) scale(1.16) rotateZ(150deg);
-  }
 }
 
 @keyframes paintedFireBloom {

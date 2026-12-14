@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP } from '../data/monsters';
 import type { BattleState, BattleVfx } from '../types/game';
@@ -12,57 +12,51 @@ interface BattleStageProps {
   onRetreatExam?: () => void;
 }
 
-const PaintedVfxOverlay: React.FC<{ vfx: BattleVfx }> = ({ vfx }) => {
+const HERO_ANIM_FRAMES = [
+  './assets/hero/hero_anim_0.webp',
+  './assets/hero/hero_anim_1.webp',
+  './assets/hero/hero_anim_2.webp',
+  './assets/hero/hero_anim_3.webp',
+  './assets/hero/hero_anim_4.webp',
+  './assets/hero/hero_anim_5.webp',
+];
+
+const RgbaVfxOverlay: React.FC<{ vfx: BattleVfx }> = ({ vfx }) => {
   return (
     <div key={vfx.id} className="stage-vfx-layer" aria-hidden="true">
-      {/* Ornate antique-gold magic circle rotating beneath Hero on cast */}
-      {vfx.caster === 'hero' && (
-        <div className="magic-circle-anchor">
-          <img
-            src="./assets/vfx/vfx_magic_circle.webp"
-            alt=""
-            className={`vfx-screen-img magic-circle-img elem-tint-${vfx.element}`}
-          />
-        </div>
-      )}
-
-      {/* Fire: Volumetric painted flame vortex blooming on impact */}
+      {/* True RGBA transparent spell VFX (zero mix-blend-mode, zero black box on iOS Safari!) */}
       {vfx.style === 'fire_projectile' && (
         <img
           src="./assets/vfx/vfx_fire_burst.webp"
           alt=""
-          className="vfx-screen-img vfx-sprite-enemy vfx-anim-fire"
+          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-fire"
         />
       )}
 
-      {/* Ice: Translucent refracting crystal ice lances piercing diagonally */}
       {vfx.style === 'ice_lance' && (
         <img
           src="./assets/vfx/vfx_ice_spears.webp"
           alt=""
-          className="vfx-screen-img vfx-sprite-enemy vfx-anim-ice"
+          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-ice"
         />
       )}
 
-      {/* Earth: Ancient golden-emerald rune shockwave erupting from the floor */}
       {vfx.style === 'earth_rise' && (
         <img
           src="./assets/vfx/vfx_earth_eruption.webp"
           alt=""
-          className="vfx-screen-img vfx-sprite-enemy vfx-anim-earth"
+          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-earth"
         />
       )}
 
-      {/* Lightning: Blinding white-gold & sapphire thunderbolt into plasma impact ring */}
       {vfx.style === 'lightning_strike' && (
         <img
           src="./assets/vfx/vfx_lightning_strike.webp"
           alt=""
-          className="vfx-screen-img vfx-sprite-enemy vfx-anim-lightning"
+          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-lightning"
         />
       )}
 
-      {/* Pet skill impact bloom */}
       {vfx.style === 'pet_orb' && (
         <img
           src={
@@ -75,22 +69,17 @@ const PaintedVfxOverlay: React.FC<{ vfx: BattleVfx }> = ({ vfx }) => {
                   : './assets/vfx/vfx_lightning_strike.webp'
           }
           alt=""
-          className="vfx-screen-img vfx-sprite-enemy vfx-anim-pet-hit"
+          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-pet-hit"
         />
       )}
 
-      {/* Self Heal / Shield / Buff radiant magic circle aura around Hero */}
       {(vfx.style === 'heal_aura' ||
         vfx.style === 'shield_aura' ||
         vfx.style === 'buff_aura') && (
         <img
-          src={
-            vfx.style === 'heal_aura'
-              ? './assets/vfx/vfx_earth_eruption.webp'
-              : './assets/vfx/vfx_magic_circle.webp'
-          }
+          src="./assets/vfx/vfx_earth_eruption.webp"
           alt=""
-          className={`vfx-screen-img vfx-sprite-hero vfx-anim-hero-aura elem-tint-${vfx.element}`}
+          className={`vfx-rgba-img vfx-sprite-hero vfx-anim-hero-aura elem-tint-${vfx.element}`}
         />
       )}
     </div>
@@ -104,6 +93,36 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   onOpenZonePicker,
   onRetreatExam,
 }) => {
+  const [heroFrame, setHeroFrame] = useState(0);
+  const lastCastIdRef = useRef<number>(0);
+
+  // Smooth 6-frame spell-casting sprite animation synced with hero spell cast!
+  useEffect(() => {
+    const vfx = battle.activeVfx;
+    if (!vfx || vfx.caster !== 'hero' || vfx.id === lastCastIdRef.current) {
+      return;
+    }
+    lastCastIdRef.current = vfx.id;
+
+    const speedFactor = 1 / Math.max(1, battleSpeed * 0.75);
+    const schedule: [number, number][] = [
+      [0, 1],   // Brace / wind-up
+      [80, 2],  // Raise staff & channel
+      [165, 3], // Peak two-hand thrust forward (spell release!)
+      [285, 4], // Extended follow-through coat flare
+      [410, 5], // Smooth recovery
+      [530, 0], // Back to ready idle
+    ];
+
+    const timers = schedule.map(([ms, frameIdx]) =>
+      window.setTimeout(() => setHeroFrame(frameIdx), Math.round(ms * speedFactor))
+    );
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [battle.activeVfx, battleSpeed]);
+
   const zone = ZONE_MAP[battle.zoneId] ?? ZONE_MAP.hill_trail;
   const heroHpPct = Math.max(
     0,
@@ -120,17 +139,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const enemyElem = ELEMENTS[battle.enemy.element];
   const heroElem = ELEMENTS[battle.hero.element];
 
-  // Show staff-extended cast pose during hero spell cast!
-  const isHeroCasting =
-    battle.heroAnim === 'cast' ||
-    Boolean(battle.activeVfx && battle.activeVfx.caster === 'hero');
-
   return (
     <section
       className={`battle-stage zone-mood-${battle.zoneId}`}
       aria-label="실시간 자동 전투 스테이지"
     >
-      {/* Dedicated softened watercolor backdrop layer for natural depth separation */}
+      {/* Dedicated softened watercolor backdrop layer */}
       <div
         className="stage-bg-layer"
         style={{ backgroundImage: `url(${zone.background})` }}
@@ -241,22 +255,20 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           <div className="hero-sprite-wrap">
             <div className="ground-shadow-ambient hero-shadow-wide" />
             <div className="ground-shadow hero-shadow" />
-            {/* Render both idle & cast preloaded so pose swaps instantaneously with zero flicker */}
-            <img
-              src={battle.hero.sprite}
-              alt={battle.hero.name}
-              className={`hero-sprite stage-actor-img ${
-                isHeroCasting ? 'pose-hidden' : ''
-              } ${battle.heroAnim === 'hit' ? 'anim-hit' : ''}`}
-            />
-            <img
-              src="./assets/hero/hero_grade1_cast.webp"
-              alt=""
-              aria-hidden="true"
-              className={`hero-sprite hero-cast-sprite stage-actor-img ${
-                isHeroCasting ? 'pose-visible' : 'pose-hidden'
-              } ${battle.heroAnim === 'hit' ? 'anim-hit' : ''}`}
-            />
+            {/* All 6 foot-aligned animation frames preloaded for zero-flicker smooth animation */}
+            {HERO_ANIM_FRAMES.map((src, idx) => (
+              <img
+                key={src}
+                src={src}
+                alt={idx === 0 ? battle.hero.name : ''}
+                aria-hidden={idx !== 0}
+                className={`hero-anim-frame stage-actor-img ${
+                  heroFrame === idx ? 'frame-active' : 'frame-hidden'
+                } ${heroFrame === 0 ? 'frame-idle-breath' : ''} ${
+                  battle.heroAnim === 'hit' ? 'anim-hit' : ''
+                }`}
+              />
+            ))}
             <div className="floating-layer">
               {battle.floatingTexts
                 .filter((f) => f.target === 'hero')
@@ -311,14 +323,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           </div>
         </div>
 
-        {/* Painted additive-blended RPG VFX sprites */}
-        {battle.activeVfx && <PaintedVfxOverlay vfx={battle.activeVfx} />}
+        {/* True RGBA transparent spell VFX (NO magic circle, NO black boxes!) */}
+        {battle.activeVfx && <RgbaVfxOverlay vfx={battle.activeVfx} />}
       </div>
 
-      {/* Subtle foreground ground-bounce veil kissing the lower soles into the painted floor */}
+      {/* Subtle foreground ground-bounce veil */}
       <div className="stage-ground-veil" aria-hidden="true" />
 
-      {/* Living 60fps Canvas Particles & Ambient World Atmosphere (in front of characters!) */}
+      {/* Living 60fps Canvas Particles & Ambient Atmosphere */}
       <BattleCanvasFx zoneId={battle.zoneId} activeVfx={battle.activeVfx} />
 
       {/* 4. Bottom Action Ticker */}
