@@ -1,0 +1,142 @@
+import React, { useState } from 'react';
+import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
+import { PET_MAP, STARTER_PET_BY_ELEMENT } from '../data/pets';
+import { TEACHERS } from '../data/teachers';
+import type { DialogueLine, ElementType, StoryEpisodeData } from '../types/game';
+
+interface DialogueModalProps {
+  story: StoryEpisodeData;
+  lines: DialogueLine[];
+  showStarterPicker?: boolean;
+  onFinish: () => void;
+  onChooseStarter?: (element: ElementType) => void;
+}
+
+export const DialogueModal: React.FC<DialogueModalProps> = ({
+  story,
+  lines,
+  showStarterPicker,
+  onFinish,
+  onChooseStarter,
+}) => {
+  const [index, setIndex] = useState(0);
+  const current = lines[Math.min(index, lines.length - 1)];
+  const isLastLine = index >= lines.length - 1;
+  const showingPicker = Boolean(showStarterPicker && isLastLine);
+
+  const getPortrait = (line: DialogueLine): string | null => {
+    if (line.sprite) return line.sprite;
+    if (line.speakerId === 'hero') return './assets/hero/hero_grade1.webp';
+    if (line.speakerId === 'narrator' || line.speakerId === 'mystery') return null;
+    return TEACHERS[line.speakerId]?.sprite ?? null;
+  };
+
+  const portrait = current ? getPortrait(current) : null;
+
+  const handleAdvance = () => {
+    if (showingPicker) return;
+    if (index < lines.length - 1) {
+      setIndex(index + 1);
+    } else {
+      onFinish();
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <div
+        className="vn-modal"
+        style={{ backgroundImage: `url(${story.background})` }}
+      >
+        <div className="vn-header">
+          <div>
+            <div className="vn-ep-code">{story.code}</div>
+            <div className="vn-ep-title">{story.title}</div>
+          </div>
+          {!showingPicker && (
+            <button
+              type="button"
+              className="speed-pill"
+              onClick={() => {
+                if (showStarterPicker) {
+                  setIndex(lines.length - 1);
+                } else {
+                  onFinish();
+                }
+              }}
+            >
+              건너뛰기 ⏭
+            </button>
+          )}
+        </div>
+
+        <div className="vn-speaker-stage">
+          {portrait && (
+            <img
+              key={`${index}-${portrait}`}
+              src={portrait}
+              alt={current.speakerName}
+              className="vn-portrait"
+            />
+          )}
+        </div>
+
+        {showingPicker && onChooseStarter ? (
+          <div>
+            <div
+              className="vn-box"
+              style={{ marginBottom: 8, padding: '10px 12px', cursor: 'default' }}
+            >
+              <div className="vn-nameplate">✨ 적성 테스트 — 첫 속성 & 파트너 펫 선택</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                마음이 가장 끌리는 원소와 함께할 1학년 파트너 펫을 선택하세요!
+              </div>
+            </div>
+            <div className="starter-grid">
+              {ELEMENT_ORDER.map((el) => {
+                const meta = ELEMENTS[el];
+                const pet = PET_MAP[STARTER_PET_BY_ELEMENT[el]];
+                return (
+                  <button
+                    key={el}
+                    type="button"
+                    className="starter-card"
+                    style={{ borderColor: meta.borderColor }}
+                    onClick={() => onChooseStarter(el)}
+                  >
+                    <img src={pet.sprite} alt={pet.name} />
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 800,
+                        color: meta.color,
+                      }}
+                    >
+                      {meta.emoji} {meta.label} · {pet.name}
+                    </div>
+                    <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                      {pet.species} · {pet.passiveLabel}↑
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="vn-box" onClick={handleAdvance}>
+            <div className="vn-nameplate">{current?.speakerName}</div>
+            <div className="vn-text">{current?.text}</div>
+            <div className="vn-footer">
+              <span>
+                {index + 1} / {lines.length}
+              </span>
+              <span style={{ fontWeight: 700, color: '#8f6523' }}>
+                {isLastLine ? '완료하기 ▸' : '터치해서 계속 ▸'}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
