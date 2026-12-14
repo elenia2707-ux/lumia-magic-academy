@@ -242,10 +242,10 @@ export function stepBattle(
   const now = Date.now();
   const speedDt = dtMs * save.battleSpeed;
 
-  // Keep only recent floating texts (1.1s) and recent VFX (0.65s)
+  // Keep recent floating texts (1.1s) and painted VFX + cast pose (0.78s)
   let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1100);
   let activeVfx =
-    prev.activeVfx && now - prev.activeVfx.createdAt < 620 ? prev.activeVfx : null;
+    prev.activeVfx && now - prev.activeVfx.createdAt < 780 ? prev.activeVfx : null;
 
   // Brief wave transition pause after enemy defeat
   if (prev.waveTransitionMs > 0) {

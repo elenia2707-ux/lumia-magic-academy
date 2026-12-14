@@ -2,6 +2,7 @@ import React from 'react';
 import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP } from '../data/monsters';
 import type { BattleState, BattleVfx } from '../types/game';
+import { BattleCanvasFx } from './BattleCanvasFx';
 
 interface BattleStageProps {
   battle: BattleState;
@@ -11,225 +12,85 @@ interface BattleStageProps {
   onRetreatExam?: () => void;
 }
 
-const StageVfxOverlay: React.FC<{ vfx: BattleVfx }> = ({ vfx }) => {
-  const elem = ELEMENTS[vfx.element];
-
+const PaintedVfxOverlay: React.FC<{ vfx: BattleVfx }> = ({ vfx }) => {
   return (
     <div key={vfx.id} className="stage-vfx-layer" aria-hidden="true">
-      {/* Rotating perspective magic circle under Hero when Hero casts */}
+      {/* Ornate antique-gold magic circle rotating beneath Hero on cast */}
       {vfx.caster === 'hero' && (
         <div className="magic-circle-anchor">
-          <svg
-            className="magic-circle-svg"
-            viewBox="0 0 120 120"
-            style={{ color: elem.color }}
-          >
-            <circle
-              cx="60"
-              cy="60"
-              r="52"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeDasharray="6 4"
-            />
-            <circle
-              cx="60"
-              cy="60"
-              r="40"
-              fill="none"
-              stroke="#f7dfa0"
-              strokeWidth="1.6"
-            />
-            <polygon
-              points="60,12 102,84 18,84"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              opacity="0.85"
-            />
-            <polygon
-              points="60,108 18,36 102,36"
-              fill="none"
-              stroke="#f7dfa0"
-              strokeWidth="1.4"
-              opacity="0.75"
-            />
-          </svg>
+          <img
+            src="./assets/vfx/vfx_magic_circle.webp"
+            alt=""
+            className={`vfx-screen-img magic-circle-img elem-tint-${vfx.element}`}
+          />
         </div>
       )}
 
-      {/* Fire: Flying comet projectile -> crimson flame burst on enemy */}
+      {/* Fire: Volumetric painted flame vortex blooming on impact */}
       {vfx.style === 'fire_projectile' && (
-        <>
-          <div className="vfx-projectile fire-comet">
-            <svg viewBox="0 0 90 36" width="84" height="34">
-              <defs>
-                <linearGradient id="fireGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="rgba(255,140,40,0)" />
-                  <stop offset="55%" stopColor="#e85b2a" />
-                  <stop offset="100%" stopColor="#fff2b2" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M4,18 Q35,6 68,12 Q84,18 68,24 Q35,30 4,18 Z"
-                fill="url(#fireGrad)"
-              />
-              <circle cx="72" cy="18" r="7" fill="#fff7cc" />
-            </svg>
-          </div>
-          <div
-            className="vfx-impact-target enemy"
-            style={{ background: elem.vfxGradient }}
-          />
-        </>
+        <img
+          src="./assets/vfx/vfx_fire_burst.webp"
+          alt=""
+          className="vfx-screen-img vfx-sprite-enemy vfx-anim-fire"
+        />
       )}
 
-      {/* Ice: Diagonal descending crystal lances + frost ring */}
+      {/* Ice: Translucent refracting crystal ice lances piercing diagonally */}
       {vfx.style === 'ice_lance' && (
-        <>
-          <div className="vfx-ice-lances">
-            <svg viewBox="0 0 120 110" width="120" height="110">
-              <polygon
-                points="95,12 46,68 58,76 104,18"
-                fill="#dff4ff"
-                stroke="#4b94c7"
-                strokeWidth="1.6"
-              />
-              <polygon
-                points="68,4 24,58 34,64 76,10"
-                fill="#bfe6ff"
-                stroke="#3a7eb0"
-                strokeWidth="1.4"
-              />
-              <polygon
-                points="110,34 62,88 72,94 116,40"
-                fill="#eef9ff"
-                stroke="#4b94c7"
-                strokeWidth="1.4"
-              />
-            </svg>
-          </div>
-          <div
-            className="vfx-impact-target enemy"
-            style={{ background: elem.vfxGradient }}
-          />
-        </>
+        <img
+          src="./assets/vfx/vfx_ice_spears.webp"
+          alt=""
+          className="vfx-screen-img vfx-sprite-enemy vfx-anim-ice"
+        />
       )}
 
-      {/* Earth: Rising mossy stone & thorny vine eruption beneath enemy */}
+      {/* Earth: Ancient golden-emerald rune shockwave erupting from the floor */}
       {vfx.style === 'earth_rise' && (
-        <>
-          <div className="vfx-earth-erupt">
-            <svg viewBox="0 0 130 90" width="130" height="90">
-              <ellipse
-                cx="65"
-                cy="78"
-                rx="50"
-                ry="10"
-                fill="rgba(70,128,72,0.35)"
-                stroke="#a8d88a"
-                strokeWidth="2"
-              />
-              <polygon
-                points="42,78 56,22 72,78"
-                fill="#6e8c58"
-                stroke="#2e4a2b"
-                strokeWidth="1.6"
-              />
-              <polygon
-                points="22,78 36,38 48,78"
-                fill="#88a66a"
-                stroke="#2e4a2b"
-                strokeWidth="1.4"
-              />
-              <polygon
-                points="74,78 90,34 106,78"
-                fill="#7b995e"
-                stroke="#2e4a2b"
-                strokeWidth="1.4"
-              />
-            </svg>
-          </div>
-          <div
-            className="vfx-impact-target enemy"
-            style={{ background: elem.vfxGradient }}
-          />
-        </>
+        <img
+          src="./assets/vfx/vfx_earth_eruption.webp"
+          alt=""
+          className="vfx-screen-img vfx-sprite-enemy vfx-anim-earth"
+        />
       )}
 
-      {/* Lightning: Crisp jagged sky-to-ground bolt (NO screen shake!) */}
+      {/* Lightning: Blinding white-gold & sapphire thunderbolt into plasma impact ring */}
       {vfx.style === 'lightning_strike' && (
-        <>
-          <div className="vfx-lightning-bolt">
-            <svg viewBox="0 0 80 140" width="82" height="140">
-              <polyline
-                points="44,0 26,48 48,54 22,108 42,102 34,136"
-                fill="none"
-                stroke="#f5c842"
-                strokeWidth="7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                opacity="0.55"
-              />
-              <polyline
-                points="44,0 26,48 48,54 22,108 42,102 34,136"
-                fill="none"
-                stroke="#fffbe0"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-          <div
-            className="vfx-impact-target enemy"
-            style={{ background: elem.vfxGradient }}
-          />
-        </>
+        <img
+          src="./assets/vfx/vfx_lightning_strike.webp"
+          alt=""
+          className="vfx-screen-img vfx-sprite-enemy vfx-anim-lightning"
+        />
       )}
 
-      {/* Pet Elemental Orb */}
+      {/* Pet skill impact bloom */}
       {vfx.style === 'pet_orb' && (
-        <>
-          <div
-            className="vfx-projectile pet-orb"
-            style={{
-              background: `radial-gradient(circle, #fffdf0 20%, ${elem.color} 78%, transparent 100%)`,
-              boxShadow: `0 0 12px ${elem.color}`,
-            }}
-          />
-          <div
-            className="vfx-impact-target enemy"
-            style={{ background: elem.vfxGradient }}
-          />
-        </>
+        <img
+          src={
+            vfx.element === 'fire'
+              ? './assets/vfx/vfx_fire_burst.webp'
+              : vfx.element === 'ice'
+                ? './assets/vfx/vfx_ice_spears.webp'
+                : vfx.element === 'earth'
+                  ? './assets/vfx/vfx_earth_eruption.webp'
+                  : './assets/vfx/vfx_lightning_strike.webp'
+          }
+          alt=""
+          className="vfx-screen-img vfx-sprite-enemy vfx-anim-pet-hit"
+        />
       )}
 
-      {/* Enemy Counter Bolt flying right -> left */}
-      {vfx.style === 'enemy_bolt' && (
-        <>
-          <div
-            className="vfx-enemy-bolt"
-            style={{
-              background: `radial-gradient(circle, #fff8e8 18%, ${elem.color} 75%, transparent 100%)`,
-              boxShadow: `0 0 10px ${elem.color}`,
-            }}
-          />
-          <div
-            className="vfx-impact-target hero"
-            style={{ background: elem.vfxGradient }}
-          />
-        </>
-      )}
-
-      {/* Hero Self Heal / Shield / Haste Aura */}
+      {/* Self Heal / Shield / Buff radiant magic circle aura around Hero */}
       {(vfx.style === 'heal_aura' ||
         vfx.style === 'shield_aura' ||
         vfx.style === 'buff_aura') && (
-        <div
-          className={`vfx-hero-aura ${vfx.style}`}
-          style={{ borderColor: elem.borderColor }}
+        <img
+          src={
+            vfx.style === 'heal_aura'
+              ? './assets/vfx/vfx_earth_eruption.webp'
+              : './assets/vfx/vfx_magic_circle.webp'
+          }
+          alt=""
+          className={`vfx-screen-img vfx-sprite-hero vfx-anim-hero-aura elem-tint-${vfx.element}`}
         />
       )}
     </div>
@@ -259,12 +120,22 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const enemyElem = ELEMENTS[battle.enemy.element];
   const heroElem = ELEMENTS[battle.hero.element];
 
+  // Show staff-extended cast pose during hero spell cast!
+  const isHeroCasting =
+    battle.heroAnim === 'cast' ||
+    Boolean(battle.activeVfx && battle.activeVfx.caster === 'hero');
+
   return (
     <section
       className={`battle-stage zone-mood-${battle.zoneId}`}
-      style={{ backgroundImage: `url(${zone.background})` }}
       aria-label="실시간 자동 전투 스테이지"
     >
+      {/* Dedicated softened watercolor backdrop layer for natural depth separation */}
+      <div
+        className="stage-bg-layer"
+        style={{ backgroundImage: `url(${zone.background})` }}
+      />
+
       {/* 1. Top Zone & Speed Bar */}
       <div className="stage-top-bar">
         <button
@@ -287,7 +158,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       </div>
 
-      {/* 2. Sleek Top Dual-HUD (keeps lower foreground road 100% open!) */}
+      {/* 2. Sleek Top Dual-HUD */}
       <div className="stage-hud-row">
         <div className="unit-hud compact">
           <div className="unit-hud-top">
@@ -365,14 +236,26 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       {/* 3. Grounded Foreground Watercolor Arena */}
       <div className="stage-arena grounded">
-        {/* Hero + Pet planted directly on the foreground path */}
+        {/* Hero + Pet planted directly on the foreground road */}
         <div className="hero-group grounded-actors">
           <div className="hero-sprite-wrap">
+            <div className="ground-shadow-ambient hero-shadow-wide" />
             <div className="ground-shadow hero-shadow" />
+            {/* Render both idle & cast preloaded so pose swaps instantaneously with zero flicker */}
             <img
               src={battle.hero.sprite}
               alt={battle.hero.name}
-              className={`hero-sprite stage-actor-img anim-${battle.heroAnim}`}
+              className={`hero-sprite stage-actor-img ${
+                isHeroCasting ? 'pose-hidden' : ''
+              } ${battle.heroAnim === 'hit' ? 'anim-hit' : ''}`}
+            />
+            <img
+              src="./assets/hero/hero_grade1_cast.webp"
+              alt=""
+              aria-hidden="true"
+              className={`hero-sprite hero-cast-sprite stage-actor-img ${
+                isHeroCasting ? 'pose-visible' : 'pose-hidden'
+              } ${battle.heroAnim === 'hit' ? 'anim-hit' : ''}`}
             />
             <div className="floating-layer">
               {battle.floatingTexts
@@ -387,6 +270,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
           {battle.pet && (
             <div className="pet-sprite-wrap">
+              <div className="ground-shadow-ambient pet-shadow-wide" />
               <div className="ground-shadow pet-shadow" />
               <img
                 src={battle.pet.sprite}
@@ -397,10 +281,17 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           )}
         </div>
 
-        {/* Enemy planted directly on the right foreground path */}
+        {/* Enemy planted on the right road */}
         <div className="enemy-sprite-wrap">
           <div
-            className={`ground-shadow ${battle.enemy.isBoss ? 'boss-shadow' : 'enemy-shadow'}`}
+            className={`ground-shadow-ambient ${
+              battle.enemy.isBoss ? 'boss-shadow-wide' : 'enemy-shadow-wide'
+            }`}
+          />
+          <div
+            className={`ground-shadow ${
+              battle.enemy.isBoss ? 'boss-shadow' : 'enemy-shadow'
+            }`}
           />
           <img
             src={battle.enemy.sprite}
@@ -420,9 +311,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           </div>
         </div>
 
-        {/* Elemental Magic Circle & Projectile VFX Layer */}
-        {battle.activeVfx && <StageVfxOverlay vfx={battle.activeVfx} />}
+        {/* Painted additive-blended RPG VFX sprites */}
+        {battle.activeVfx && <PaintedVfxOverlay vfx={battle.activeVfx} />}
       </div>
+
+      {/* Subtle foreground ground-bounce veil kissing the lower soles into the painted floor */}
+      <div className="stage-ground-veil" aria-hidden="true" />
+
+      {/* Living 60fps Canvas Particles & Ambient World Atmosphere (in front of characters!) */}
+      <BattleCanvasFx zoneId={battle.zoneId} activeVfx={battle.activeVfx} />
 
       {/* 4. Bottom Action Ticker */}
       <div className="stage-ticker">
