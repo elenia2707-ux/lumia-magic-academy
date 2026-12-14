@@ -108,20 +108,34 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: 6,
               fontSize: 11,
               color: 'var(--ink-muted)',
             }}
           >
             <span>호감도 Lv.{affinityLv} ({affinityPts}/100)</span>
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ padding: '4px 8px', fontSize: 11 }}
-              disabled={giftHave <= 0 || affinityPts >= 100}
-              onClick={() => onGiftTeacher(selectedId)}
-            >
-              🎁 {giftMat.name} 선물 ({giftHave})
-            </button>
+            <div style={{ display: 'flex', gap: 5 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '4px 8px', fontSize: 11 }}
+                onClick={() =>
+                  setGreetingIdx((prev) => (prev + 1) % teacher.greetings.length)
+                }
+              >
+                💬 말 걸기
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '4px 8px', fontSize: 11 }}
+                title={`${giftMat.name} 선물하기`}
+                disabled={giftHave <= 0 || affinityPts >= 100}
+                onClick={() => onGiftTeacher(selectedId)}
+              >
+                🎁 {giftMat.name} ({giftHave})
+              </button>
+            </div>
           </div>
         </div>
       </div>

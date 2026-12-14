@@ -12,14 +12,135 @@ interface BattleStageProps {
   onRetreatExam?: () => void;
 }
 
-const HERO_ANIM_FRAMES = [
-  './assets/hero/hero_anim_0.webp',
-  './assets/hero/hero_anim_1.webp',
-  './assets/hero/hero_anim_2.webp',
-  './assets/hero/hero_anim_3.webp',
-  './assets/hero/hero_anim_4.webp',
-  './assets/hero/hero_anim_5.webp',
+const HERO_SHEET_SRC = './assets/hero/hero_cast_24f_sheet.webp';
+const SHEET_COLS = 6;
+const CELL_W = 320;
+const CELL_H = 280;
+
+// Cumulative anime-eased timeline (ms at 1x) across all 24 frames:
+// Snappy wind-up (1..13) -> dramatic thrust impact hold (14..17) -> smooth recovery (18..23 -> 0)
+const FRAME_DURATIONS_MS = [
+  0, // 0: idle
+  20, 20, 20, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, // 1..13: ~280ms snappy wind-up & staff raise
+  52, 48, 46, 44, // 14..17: dramatic peak thrust + coat flare (synced with spell impact!)
+  42, 40, 40, 38, 38, 36, // 18..23: graceful follow-through back to ready
 ];
+
+const FRAME_TIMESTAMPS_MS: number[] = (() => {
+  const out: number[] = [0];
+  let acc = 0;
+  for (let i = 1; i < FRAME_DURATIONS_MS.length; i += 1) {
+    acc += FRAME_DURATIONS_MS[i];
+    out.push(acc);
+  }
+  return out;
+})();
+const TOTAL_CAST_MS = FRAME_TIMESTAMPS_MS[FRAME_TIMESTAMPS_MS.length - 1] + 34;
+
+const HeroSprite24f: React.FC<{
+  castTriggerId: number;
+  battleSpeed: 1 | 1.5 | 2;
+  isHit: boolean;
+}> = ({ castTriggerId, battleSpeed, isHit }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sheetRef = useRef<HTMLImageElement | null>(null);
+  const lastTriggerRef = useRef<number>(0);
+  const [isCasting, setIsCasting] = useState(false);
+
+  const drawFrame = (frameIdx: number) => {
+    const canvas = canvasRef.current;
+    const img = sheetRef.current;
+    if (!canvas || !img || !img.complete || img.naturalWidth === 0) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const clamped = Math.max(0, Math.min(23, frameIdx));
+    const col = clamped % SHEET_COLS;
+    const row = Math.floor(clamped / SHEET_COLS);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      img,
+      col * CELL_W,
+      row * CELL_H,
+      CELL_W,
+      CELL_H,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+  };
+
+  // Preload the single 24-frame WebP sprite sheet once
+  useEffect(() => {
+    const img = new Image();
+    img.src = HERO_SHEET_SRC;
+    img.onload = () => {
+      sheetRef.current = img;
+      drawFrame(0);
+    };
+    if (img.complete) {
+      sheetRef.current = img;
+      drawFrame(0);
+    }
+  }, []);
+
+  // Drive silky 24-frame playback with requestAnimationFrame (zero React re-renders per frame!)
+  useEffect(() => {
+    if (castTriggerId === 0 || castTriggerId === lastTriggerRef.current) return;
+    lastTriggerRef.current = castTriggerId;
+    setIsCasting(true);
+
+    const speedDiv = battleSpeed === 2 ? 1.55 : battleSpeed === 1.5 ? 1.25 : 1;
+    const startTime = performance.now();
+    let rafId = 0;
+    let lastDrawn = -1;
+
+    const tick = (now: number) => {
+      const elapsed = (now - startTime) * speedDiv;
+      if (elapsed >= TOTAL_CAST_MS) {
+        drawFrame(0);
+        setIsCasting(false);
+        return;
+      }
+
+      // Find current frame index on the 24-frame curve
+      let frameIdx = 1;
+      for (let i = FRAME_TIMESTAMPS_MS.length - 1; i >= 1; i -= 1) {
+        if (elapsed >= FRAME_TIMESTAMPS_MS[i - 1]) {
+          frameIdx = i;
+          break;
+        }
+      }
+
+      if (frameIdx !== lastDrawn) {
+        lastDrawn = frameIdx;
+        drawFrame(frameIdx);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [castTriggerId, battleSpeed]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={320}
+      height={280}
+      className={`hero-anim-frame stage-actor-img ${
+        !isCasting ? 'frame-idle-breath' : ''
+      } ${isHit ? 'anim-hit' : ''}`}
+      aria-label="주인공 전투 애니메이션"
+    />
+  );
+};
 
 const RgbaVfxOverlay: React.FC<{ vfx: BattleVfx }> = ({ vfx }) => {
   return (
@@ -93,35 +214,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   onOpenZonePicker,
   onRetreatExam,
 }) => {
-  const [heroFrame, setHeroFrame] = useState(0);
-  const lastCastIdRef = useRef<number>(0);
-
-  // Smooth 6-frame spell-casting sprite animation synced with hero spell cast!
-  useEffect(() => {
-    const vfx = battle.activeVfx;
-    if (!vfx || vfx.caster !== 'hero' || vfx.id === lastCastIdRef.current) {
-      return;
-    }
-    lastCastIdRef.current = vfx.id;
-
-    const speedFactor = 1 / Math.max(1, battleSpeed * 0.75);
-    const schedule: [number, number][] = [
-      [0, 1],   // Brace / wind-up
-      [80, 2],  // Raise staff & channel
-      [165, 3], // Peak two-hand thrust forward (spell release!)
-      [285, 4], // Extended follow-through coat flare
-      [410, 5], // Smooth recovery
-      [530, 0], // Back to ready idle
-    ];
-
-    const timers = schedule.map(([ms, frameIdx]) =>
-      window.setTimeout(() => setHeroFrame(frameIdx), Math.round(ms * speedFactor))
-    );
-
-    return () => {
-      timers.forEach((t) => window.clearTimeout(t));
-    };
-  }, [battle.activeVfx, battleSpeed]);
+  const heroCastId =
+    battle.activeVfx && battle.activeVfx.caster === 'hero' ? battle.activeVfx.id : 0;
 
   const zone = ZONE_MAP[battle.zoneId] ?? ZONE_MAP.hill_trail;
   const heroHpPct = Math.max(
@@ -255,20 +349,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           <div className="hero-sprite-wrap">
             <div className="ground-shadow-ambient hero-shadow-wide" />
             <div className="ground-shadow hero-shadow" />
-            {/* All 6 foot-aligned animation frames preloaded for zero-flicker smooth animation */}
-            {HERO_ANIM_FRAMES.map((src, idx) => (
-              <img
-                key={src}
-                src={src}
-                alt={idx === 0 ? battle.hero.name : ''}
-                aria-hidden={idx !== 0}
-                className={`hero-anim-frame stage-actor-img ${
-                  heroFrame === idx ? 'frame-active' : 'frame-hidden'
-                } ${heroFrame === 0 ? 'frame-idle-breath' : ''} ${
-                  battle.heroAnim === 'hit' ? 'anim-hit' : ''
-                }`}
-              />
-            ))}
+            <HeroSprite24f
+              castTriggerId={heroCastId}
+              battleSpeed={battleSpeed}
+              isHit={battle.heroAnim === 'hit'}
+            />
             <div className="floating-layer">
               {battle.floatingTexts
                 .filter((f) => f.target === 'hero')

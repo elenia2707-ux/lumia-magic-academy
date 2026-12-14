@@ -321,16 +321,26 @@ export function App() {
       return;
     }
 
-    // Standard story episode completion
-    setSave((prev) => {
-      if (prev.completedStories.includes(story.id)) return prev;
-      return {
-        ...prev,
-        gold: prev.gold + 60,
-        completedStories: [...prev.completedStories, story.id],
-      };
-    });
-    notify(`📖 [${story.code}] 감상 완료! (+60G)`);
+    // Standard & side story episode completion
+    const rewardGold = story.storyRewardGold ?? 60;
+    const rewardCredits = story.storyRewardCredits ?? 0;
+    const alreadyDone = saveRef.current.completedStories.includes(story.id);
+    if (!alreadyDone) {
+      setSave((prev) => {
+        if (prev.completedStories.includes(story.id)) return prev;
+        return {
+          ...prev,
+          gold: prev.gold + rewardGold,
+          credits: prev.credits + rewardCredits,
+          completedStories: [...prev.completedStories, story.id],
+        };
+      });
+      notify(
+        rewardCredits > 0
+          ? `📖 [${story.code}] 감상 완료! (+${rewardGold}G · +${rewardCredits}학점)`
+          : `📖 [${story.code}] 감상 완료! (+${rewardGold}G)`
+      );
+    }
   };
 
   const handleChooseStarter = (element: ElementType) => {
@@ -852,6 +862,8 @@ export function App() {
         <DialogueModal
           story={activeDialogue.story}
           lines={activeDialogue.lines}
+          playerName={save.playerName}
+          activePet={save.activePetId ? PET_MAP[save.activePetId] : null}
           showStarterPicker={activeDialogue.showStarterPicker}
           onFinish={handleDialogueFinish}
           onChooseStarter={handleChooseStarter}

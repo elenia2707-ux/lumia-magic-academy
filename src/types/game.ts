@@ -147,7 +147,7 @@ export interface MaterialData {
 }
 
 export interface DialogueLine {
-  speakerId: TeacherId | 'hero' | 'narrator' | 'mystery';
+  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery';
   speakerName: string;
   text: string;
   sprite?: string;
@@ -157,6 +157,7 @@ export interface StoryEpisodeData {
   id: string;
   code: string;
   grade: number;
+  isSideStory?: boolean;
   title: string;
   subtitle: string;
   background: string;
@@ -168,6 +169,8 @@ export interface StoryEpisodeData {
   examBossId?: string;
   examRewardGold?: number;
   examRewardExp?: number;
+  storyRewardGold?: number;
+  storyRewardCredits?: number;
   unlocksZoneId?: string;
   unlocksPetId?: string;
   lines: DialogueLine[];

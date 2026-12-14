@@ -494,30 +494,19 @@ body,
 .boss-shadow { width: 86px; height: 15px; }
 .boss-shadow-wide { width: 122px; height: 24px; }
 
-/* 6-Frame Foot-Aligned Hero Animation (uniform 480x420 RGBA canvas, boots locked at x=195/480 = 40.6%) */
+/* 24-Frame Foot-Aligned Hero Animation Canvas (320x280 Retina cell, boots locked at x=40.6%) */
 .hero-anim-frame {
   position: absolute;
   bottom: -4px;
   left: -20px;
   width: 152px;
   height: 133px;
-  object-fit: contain;
   z-index: 2;
   transform-origin: 40.6% 96%;
   pointer-events: none;
 }
 
-.frame-hidden {
-  visibility: hidden;
-  opacity: 0;
-}
-
-.frame-active {
-  visibility: visible;
-  opacity: 1;
-}
-
-.frame-active.frame-idle-breath {
+.hero-anim-frame.frame-idle-breath {
   animation: floatBreath 3.6s ease-in-out infinite;
 }
 
@@ -598,7 +587,7 @@ body,
 }
 
 .vfx-anim-fire {
-  animation: paintedFireBloom 0.56s ease-out 0.14s forwards;
+  animation: paintedFireBloom 0.56s ease-out 0.22s forwards;
 }
 
 .vfx-anim-ice {
@@ -606,7 +595,7 @@ body,
   bottom: 4px;
   width: 162px;
   height: 162px;
-  animation: paintedIceSlash 0.54s ease-out 0.14s forwards;
+  animation: paintedIceSlash 0.54s ease-out 0.22s forwards;
 }
 
 .vfx-anim-earth {
@@ -615,7 +604,7 @@ body,
   width: 166px;
   height: 166px;
   transform-origin: bottom center;
-  animation: paintedEarthRise 0.56s ease-out 0.14s forwards;
+  animation: paintedEarthRise 0.56s ease-out 0.22s forwards;
 }
 
 .vfx-anim-lightning {
@@ -625,7 +614,7 @@ body,
   height: 184px;
   object-fit: contain;
   transform-origin: top center;
-  animation: paintedLightningStrike 0.52s ease-out 0.14s forwards;
+  animation: paintedLightningStrike 0.52s ease-out 0.22s forwards;
 }
 
 .vfx-anim-pet-hit {
@@ -633,7 +622,7 @@ body,
   bottom: 8px;
   width: 126px;
   height: 126px;
-  animation: paintedFireBloom 0.48s ease-out 0.12s forwards;
+  animation: paintedFireBloom 0.48s ease-out 0.14s forwards;
 }
 
 .vfx-sprite-hero {
@@ -646,7 +635,7 @@ body,
 }
 
 .vfx-anim-hero-aura {
-  animation: paintedHeroAura 0.58s ease-out 0.1s forwards;
+  animation: paintedHeroAura 0.58s ease-out 0.18s forwards;
 }
 
 /* Floating combat numbers */

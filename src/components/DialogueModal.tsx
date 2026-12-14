@@ -7,6 +7,8 @@ import type { DialogueLine, ElementType, StoryEpisodeData } from '../types/game'
 interface DialogueModalProps {
   story: StoryEpisodeData;
   lines: DialogueLine[];
+  playerName: string;
+  activePet?: { name: string; sprite: string; speech: string } | null;
   showStarterPicker?: boolean;
   onFinish: () => void;
   onChooseStarter?: (element: ElementType) => void;
@@ -15,6 +17,8 @@ interface DialogueModalProps {
 export const DialogueModal: React.FC<DialogueModalProps> = ({
   story,
   lines,
+  playerName,
+  activePet,
   showStarterPicker,
   onFinish,
   onChooseStarter,
@@ -24,9 +28,16 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
   const isLastLine = index >= lines.length - 1;
   const showingPicker = Boolean(showStarterPicker && isLastLine);
 
+  const petName = activePet?.name ?? '파트너 펫';
+  const formatText = (raw: string) =>
+    raw
+      .replaceAll('{{playerName}}', playerName || '신입생')
+      .replaceAll('{{petName}}', petName);
+
   const getPortrait = (line: DialogueLine): string | null => {
     if (line.sprite) return line.sprite;
     if (line.speakerId === 'hero') return './assets/hero/hero_grade1.webp';
+    if (line.speakerId === 'pet') return activePet?.sprite ?? './assets/pets/pet_fire_01.webp';
     if (line.speakerId === 'narrator' || line.speakerId === 'mystery') return null;
     return TEACHERS[line.speakerId]?.sprite ?? null;
   };
@@ -124,8 +135,10 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
           </div>
         ) : (
           <div className="vn-box" onClick={handleAdvance}>
-            <div className="vn-nameplate">{current?.speakerName}</div>
-            <div className="vn-text">{current?.text}</div>
+            <div className="vn-nameplate">
+              {current ? formatText(current.speakerName) : ''}
+            </div>
+            <div className="vn-text">{current ? formatText(current.text) : ''}</div>
             <div className="vn-footer">
               <span>
                 {index + 1} / {lines.length}

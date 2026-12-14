@@ -6,34 +6,49 @@ export const STORIES: StoryEpisodeData[] = [
     code: 'Ch.0-1',
     grade: 0,
     title: '별빛 언덕 위의 첫 발걸음',
-    subtitle: '입학식과 선생님들과의 만남',
+    subtitle: '입학식과 루미아 선생님들과의 만남',
     background: './assets/backgrounds/bg_courtyard.webp',
     triggerType: 'auto',
     lines: [
       {
         speakerId: 'narrator',
         speakerName: '내레이션',
-        text: '벚꽃 잎이 흩날리는 아침, 은은한 시계탑 종소리와 함께 마법학교 루미아의 문이 열렸습니다.',
+        text: '벚꽃 잎이 흩날리는 이른 아침. 언덕 위 시계탑에서 은은한 종소리가 울려 퍼지며 마법학교 루미아의 문이 열렸습니다.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '후우…… 드디어 도착했다! 편지로만 보던 마법학교 루미아가 진짜 내 눈앞에 있네.',
       },
       {
         speakerId: 'headmaster',
         speakerName: '알베르트 교장',
-        text: '허허, 어서 오거라! 여기까지 올라오느라 숨이 좀 찼지? 마법학교 루미아에 온 걸 진심으로 환영한다.',
+        text: '허허, 어서 오거라! 가파른 언덕길을 올라오느라 숨이 좀 찼지? 네가 올해 마지막으로 도착한 신입생이로구나.',
       },
       {
         speakerId: 'headmaster',
         speakerName: '알베르트 교장',
-        text: '우리 학교는 불꽃·얼음·대지·번개, 네 원소의 조화 위에 세워진 배움터지. 먼저 네 반을 맡아 줄 담임선생님과 인사하거라!',
+        text: '마법학교 루미아에 온 걸 진심으로 환영한다. 우리 학교는 불꽃·얼음·대지·번개, 네 원소의 조화 위에 세워진 배움터지.',
+      },
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '그 순간, 교사동 3층 창문에서 "펑!" 하는 경쾌한 폭음과 함께 파란 연기가 몽글몽글 피어올랐습니다.',
+      },
+      {
+        speakerId: 'headmaster',
+        speakerName: '알베르트 교장',
+        text: '……허허. 저건 또 제논 교수가 실험실 전등을 태워 먹은 소리구먼. 자, 먼저 네 반을 맡아 줄 담임선생님과 인사하거라!',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '어서 와! 네가 우리 반 마지막 신입생이구나? 나는 1학년부터 졸업까지 너희 반을 맡을 담임 리나야.',
+        text: '어서 와, {{playerName}}! 네가 우리 반 마지막 신입생이구나? 나는 1학년부터 졸업까지 너희 반을 맡을 담임 리나야.',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '매일 출석이랑 수업 일정, 모험 다녀온 오프라인 정산까지 내가 다 챙겨줄 테니까 걱정 마! 자, 속성 선생님들께도 인사하자.',
+        text: '매일 출석 도장부터 수업 시간표, 모험 다녀온 오프라인 정산까지 내가 다 챙겨줄 테니까 걱정 마! 자, 속성 선생님들께도 인사하자.',
       },
       {
         speakerId: 'fire',
@@ -43,22 +58,27 @@ export const STORIES: StoryEpisodeData[] = [
       {
         speakerId: 'ice',
         speakerName: '세레나 선생님',
-        text: '카일라 선생님, 첫날부터 겁주시면 어떡해요. ……반가워요, 얼음 마법을 가르치는 세레나입니다. 조급해하지 말고 따라오세요.',
+        text: '카일라 선생님, 입학식 첫날부터 겁주시면 어떡해요. ……반가워요, 얼음 마법을 가르치는 세레나입니다. 조급해하지 말고 천천히 따라오세요.',
       },
       {
         speakerId: 'earth',
         speakerName: '브람 선생님',
-        text: '하하, 다들 여전하시네요. 난 대지 마법이랑 약초학을 가르치는 브람이야. 힘들 땐 언제든 내 교실에 들러 허브차 한 잔 하고 가.',
+        text: '허허, 두 분은 올해도 여전하시네. 난 대지 마법이랑 약초학을 가르치는 브람이라네. 힘들 땐 언제든 내 온실에 들러 허브차 한 잔 하고 가게.',
       },
       {
         speakerId: 'lightning',
         speakerName: '제논 선생님',
-        text: '잠깐, 잠깐! 이 신입생, 마력 파장이 꽤 재밌는데?! 난 번개 마법 담당 제논! 짜릿한 실험이 좋으면 무조건 내 수업부터 들어!',
+        text: '잠깐, 잠깐! 다들 비켜봐! ……어라? 이 신입생, 마력 파장이 꽤 재밌는데?! 난 번개 마법 담당 제논! 짜릿한 실험이 좋으면 무조건 내 교실부터 와!',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '후후, 제논 선생님! 머리에 그을음부터 털고 오세요. 자 신입생, 교실로 가서 적성 테스트랑 첫 파트너 펫을 만나보자!',
+        text: '후후, 제논 선생님! 방금 창문에서 연기 난 거 다 봤거든요? 머리에 그을음부터 털고 오세요!',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '자 {{playerName}}, 시끌벅적하지만 다들 좋은 분들이야. 이제 교실로 가서 적성 테스트랑 첫 파트너 펫을 만나보자!',
       },
     ],
   },
@@ -76,7 +96,17 @@ export const STORIES: StoryEpisodeData[] = [
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '여기가 앞으로 네가 수업을 들을 1학년 교실이야. 햇살이 참 따뜻하지?',
+        text: '여기가 앞으로 네가 수업을 들을 1학년 교실이야. 큰 창문으로 들어오는 햇살이 참 따뜻하지?',
+      },
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '교탁 위 작은 수정구 옆에, 서로 다른 원소의 빛을 품은 아기 마법 펫 네 마리가 호기심 가득한 눈으로 고개를 갸웃거립니다.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '우와…… 다들 나를 쳐다보고 있어! 마법학교에서는 펫이랑 같이 전투하고 성장한다더니 진짜였구나.',
       },
       {
         speakerId: 'headmaster',
@@ -86,7 +116,7 @@ export const STORIES: StoryEpisodeData[] = [
       {
         speakerId: 'headmaster',
         speakerName: '알베르트 교장',
-        text: '다른 세 속성도 수업만 들으면 모두 배울 수 있고, 다른 펫들도 곧 친구가 될 수 있으니 마음이 끌리는 빛을 잡으려무나!',
+        text: '다른 세 속성도 교실 수업만 들으면 모두 배울 수 있고, 나머지 펫들도 곧 친구가 될 수 있으니 마음이 끌리는 빛을 잡으려무나!',
       },
     ],
   },
@@ -106,26 +136,51 @@ export const STORIES: StoryEpisodeData[] = [
     unlocksZoneId: 'crystal_cave',
     lines: [
       {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '뒷산 오솔길 입구 연습장. 낡은 마법사 모자를 눌러쓴 허수아비 골렘이 삐걱거리며 나무 팔을 들어 올립니다.',
+      },
+      {
         speakerId: 'fire',
         speakerName: '카일라 선생님',
-        text: '좋아, 몸 좀 풀렸으면 입학 실기 테스트다! 저기 있는 건 교장 선생님이 만든 훈련용 허수아비 골렘이야.',
+        text: '좋아, 몸 좀 풀렸으면 드디어 입학 실기 테스트다! 저기 있는 건 교장 선생님이 신입생용으로 만든 훈련용 허수아비 골렘이야.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '훈련용이라더니 덩치가 생각보다 훨씬 큰데요?! 게다가 모자 밑에서 불꽃이 번쩍이고 있어요!',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '힌트를 주자면 저 허수아비 골렘은 🔥불꽃 속성이야! ⚡번개 마법을 세팅하면 35% 더 강한 피해가 들어가니까 참고해!',
+        text: '후후, 겁먹지 마! 힌트를 주자면 저 허수아비 골렘은 🔥불꽃 속성이야. ⚡번개 마법을 세팅하면 35% 더 강한 피해가 들어가!',
+      },
+      {
+        speakerId: 'pet',
+        speakerName: '{{petName}}',
+        text: '(씩씩하게 앞으로 한 발짝 나서며, 언제든 도울 준비가 됐다는 듯 눈을 반짝인다!)',
       },
       {
         speakerId: 'fire',
         speakerName: '카일라 선생님',
-        text: '쫄지 말고 파트너 펫이랑 호흡 맞춰서 멋지게 쓰러뜨려 봐!',
+        text: '오, {{petName}} 기세가 아주 좋은데? 쫄지 말고 파트너 펫이랑 호흡 맞춰서 멋지게 쓰러뜨려 봐!',
       },
     ],
     clearLines: [
       {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '휘청이던 허수아비 골렘이 짚단을 흩날리며 풀썩 주저앉았습니다. 낡은 마법사 모자가 데구르르 굴러갑니다.',
+      },
+      {
         speakerId: 'fire',
         speakerName: '카일라 선생님',
-        text: '오?! 생각보다 마력 제어가 엄청 깔끔한데? 합격이야, 합격!',
+        text: '오?! 생각보다 마력 제어가 엄청 깔끔한데? 내가 1학년 때보다 훨씬 침착해! 합격이야, 합격!',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '정말 잘했어, {{playerName}}! {{petName}}도 호흡이 척척 맞네. 출석부에 첫 번째 별 도장 꾹 찍어줄게!',
       },
       {
         speakerId: 'headmaster',
@@ -135,7 +190,7 @@ export const STORIES: StoryEpisodeData[] = [
       {
         speakerId: 'narrator',
         speakerName: '내레이션',
-        text: '멀리 시계탑 꼭대기의 별빛 문양이 아주 잠깐, 불길하게 깜빡였지만 아직 아무도 눈치채지 못했습니다.',
+        text: '환호 소리 뒤편으로, 멀리 시계탑 꼭대기의 별빛 문양이 아주 잠깐 불길하게 깜빡였지만— 아직 아무도 눈치채지 못했습니다.',
       },
     ],
   },
@@ -149,21 +204,48 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_0_3',
     requiresZoneKills: { zoneId: 'hill_trail', count: 15 },
+    storyRewardGold: 90,
+    storyRewardCredits: 15,
     lines: [
       {
         speakerId: 'librarian',
         speakerName: '미리암 사서',
-        text: '쉿, 신입생… 마침 잘 오셨어요. 오늘 아침 서가에서 기초 원소 입문서 세 권이 감쪽같이 사라졌어요.',
+        text: '쉿, {{playerName}}…… 마침 잘 오셨어요. 작은 목소리로 말씀드릴게요. 오늘 아침 서가에서 기초 원소 입문서 세 권이 감쪽같이 사라졌어요.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '마법서가 사라졌다고요?! 누가 훔쳐 간 걸까요?',
       },
       {
         speakerId: 'earth',
         speakerName: '브람 선생님',
-        text: '뒷산 낙엽 도깨비들이 또 장난을 친 모양이네. 요 며칠 뒷산 몬스터 구름이 유난히 짙어졌거든.',
+        text: '허허, 창틀에 작은 흙발자국이랑 단풍잎이 떨어져 있더군. 뒷산의 낙엽 도깨비 녀석들이 또 장난을 친 모양이야.',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '원래는 사람한테 먼저 다가오지도 않는 순한 녀석들인데…… 요 며칠 뒷산 몬스터 구름이 유난히 짙어졌거든.',
+      },
+      {
+        speakerId: 'pet',
+        speakerName: '{{petName}}',
+        text: '(코를 킁킁거리며 오솔길 풀숲 쪽으로 쏜살같이 달려가 종이 냄새가 나는 나뭇가지 밑을 가리킨다!)',
       },
       {
         speakerId: 'librarian',
         speakerName: '미리암 사서',
-        text: '다행히 책은 방금 찾았지만…… 책갈피 사이에 낯선 검은 별가루가 묻어 있었어요. 조금 더 조사해 볼게요.',
+        text: '어머! {{petName}} 덕분에 세 권 다 무사히 찾았어요! 정말 고마워요…… 어라? 잠깐만요.',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '책갈피 사이에 낯선 검은 별가루가 묻어 있어요. 이건 뒷산 몬스터가 남기는 마력 흔적이 아닌데……',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '음? 검은 별가루라니…… 어른들이 조용히 출처를 알아볼 테니, {{playerName}}는 평소처럼 수업과 탐험을 이어가게나.',
       },
     ],
   },
@@ -177,26 +259,53 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_1',
     requiresZoneKills: { zoneId: 'crystal_cave', count: 15 },
+    storyRewardGold: 120,
+    storyRewardCredits: 20,
     lines: [
       {
-        speakerId: 'ice',
-        speakerName: '세레나 선생님',
-        text: '잘 왔어요. 어젯밤부터 수정 동굴 안에서 이상한 공명음이 들리고, 얌전하던 수정 슬라임들이 날뛰고 있어요.',
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '수정 동굴 안쪽. 평소라면 맑은 풍경 소리처럼 울려야 할 수정 기둥들이 낮고 불규칙하게 웅웅거리고 있습니다.',
       },
       {
         speakerId: 'ice',
         speakerName: '세레나 선생님',
-        text: '……이걸 보세요. 동굴 바위 틈에 깨진 별빛 수정 조각이 박혀 있었어요.',
+        text: '잘 왔어요, {{playerName}}. 어젯밤부터 동굴 안에서 이상한 공명음이 들리고, 얌전하던 수정 슬라임들이 마력에 취한 듯 날뛰고 있어요.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '세레나 선생님, 저기 바위 틈에서 파란빛이랑 검은빛이 섞여서 반짝거려요!',
+      },
+      {
+        speakerId: 'ice',
+        speakerName: '세레나 선생님',
+        text: '조심하세요, 제가 얼음 집게로 꺼내 볼게요. ……이걸 보세요. 누군가 일부러 깨뜨린 듯한 별빛 수정 조각이에요.',
       },
       {
         speakerId: 'lightning',
         speakerName: '제논 선생님',
-        text: '잠깐! 세레나, 그거 나 좀 보여줘! ……이 파장, 학교 시계탑 결계석이랑 완전히 똑같잖아?!',
+        text: '잠깐!! 세레나, 그거 나 좀 보여줘! 방금 측정기 바늘이 동굴 쪽으로 미친 듯이 튀길래 뛰어왔거든……',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '……어라? 잠깐만. 이 마력 파장, 학교 시계탑 꼭대기 결계석이랑 100% 똑같잖아?!',
+      },
+      {
+        speakerId: 'ice',
+        speakerName: '세레나 선생님',
+        text: '시계탑 결계석 조각이 왜 수정 동굴 바닥에 떨어져 있죠……? 설마 누군가 학교 결계에 손을 댄 걸까요?',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '결계석 조각이 왜 동굴 바닥에 떨어져 있죠……? 일단 교장 선생님께 보고드리고, 학생은 곧 다가올 중간고사부터 준비하자!',
+        text: '두 분, 일단 교장 선생님께 바로 보고드리러 가요. {{playerName}}, 무서운 일은 선생님들이 꼭 막아줄 테니까 넌 다가올 중간고사부터 집중해 줘!',
+      },
+      {
+        speakerId: 'pet',
+        speakerName: '{{petName}}',
+        text: '(불안해하는 기색 없이 든든하게 네 곁에 바짝 붙어 선다.)',
       },
     ],
   },
@@ -218,29 +327,54 @@ export const STORIES: StoryEpisodeData[] = [
       {
         speakerId: 'fire',
         speakerName: '카일라 선생님',
-        text: '어이 신입! 심각한 얼굴 풀고, 드디어 1학년 중간고사다!',
+        text: '어이 {{playerName}}! 심각한 얼굴 싹 풀고, 드디어 기다리던 1학년 중간고사다! 마음 단단히 먹었지?',
       },
       {
         speakerId: 'lightning',
         speakerName: '제논 선생님',
-        text: '헤헤, 내가 이번 중간고사용 허수아비 골렘에 번개 과부하 코어를 슬쩍 달아놨거든? 꽤 화끈할 걸?',
+        text: '헤헤, 입학 때 그 허수아비 골렘 그대로 쓰면 너무 심심하잖아? 내가 몰래 ⚡번개 과부하 코어를 하나 슬쩍 달아놨거든!',
       },
       {
         speakerId: 'fire',
         speakerName: '카일라 선생님',
-        text: '뭐?! 야 제논! 신입생 잡을 일 있어?! ……걱정 마, 넌 이미 4속성을 다룰 줄 아니까 상성 세팅만 잘 맞추면 충분히 이겨!',
+        text: '뭐?! 야 제논!! 신입생 시험 보는데 왜 거기다 네 폭탄 코어를 달아!!',
+      },
+      {
+        speakerId: 'ice',
+        speakerName: '세레나 선생님',
+        text: '……제논 선생님, 시험 끝나고 교무실로 잠깐 오셔야겠네요. 올해 여덟 번째 사고가 될 뻔했군요.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '에이, 출력은 40%로 줄여놨다고! 게다가 {{playerName}}는 이미 4속성 다 배우고 있잖아? 🌿대지 마법으로 받아치면 충분히 깨부술 걸?',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '번개 과부하 코어…… 좋아요! 지금까지 배운 수업이랑 {{petName}} 실력, 제대로 보여드릴게요!',
       },
     ],
     clearLines: [
       {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '파지직—! 요란한 불꽃을 튀기던 과부하 코어가 산산조각 나며 허수아비 골렘이 멋지게 쓰러졌습니다.',
+      },
+      {
         speakerId: 'lightning',
         speakerName: '제논 선생님',
-        text: '우와, 진짜 이겼네?! 내 과부하 코어를 깨부순 1학년은 5년 만인데?!',
+        text: '우와아아!! 진짜 이겼네?! 내 과부하 코어를 정면으로 깨부순 1학년은 5년 만인데?! 천재 아니야?!',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '하하! 내가 입학식 때부터 눈빛 알아봤다니까! 아주 화끈했어, {{playerName}}!',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '정말 장하다! 중간고사 통과 기념으로 [안개 숲] 탐험 허가증이 나왔어. 1학년 마지막 진급시험까지 조금만 더 힘내자!',
+        text: '정말 장하다! 중간고사 우수 통과 기념으로 [안개 숲] 탐험 허가증이 나왔어. 이제 1학년 마지막 진급시험까지 한 걸음 남았다!',
       },
     ],
   },
@@ -254,26 +388,53 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_3',
     requiresZoneKills: { zoneId: 'misty_forest', count: 15 },
+    storyRewardGold: 160,
+    storyRewardCredits: 25,
     lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '학교 외곽의 안개 숲. 평소엔 은은한 이끼 빛으로 빛나던 고대 석등들이 하나둘 차갑게 꺼져 있습니다.',
+      },
       {
         speakerId: 'earth',
         speakerName: '브람 선생님',
-        text: '큰일이야. 안개 숲 가장자리의 고대 등불이 꺼지면서 짙은 안개가 학교 쪽으로 스며들고 있어.',
+        text: '큰일이야. 숲 가장자리의 고대 등불이 꺼지면서 바깥의 짙은 안개가 학교 쪽으로 스며들고 있어.',
       },
       {
         speakerId: 'librarian',
         speakerName: '미리암 사서',
-        text: '시계탑 결계가 약해진 탓이에요…… 어머, 저기 안개 너머에 누군가 서 있어요!',
+        text: '시계탑 결계가 약해진 탓이에요…… 어머, 잠깐만요! 저기 안개 너머 고목 아래에 누군가 서 있어요!',
+      },
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '짙은 청회색 안개 사이로, 검은 후드 망토와 복면을 쓴 낯선 마도사가 조용히 모습을 드러냈습니다. 손끝에선 옅은 번개 스파크가 흐릅니다.',
       },
       {
         speakerId: 'mystery',
         speakerName: '??? (복면의 마도사)',
-        text: '……루미아의 1학년치고는 꽤 끈질기군. 하지만 썩은 결계는 오래 버티지 못할 거다.',
+        text: '……루미아의 1학년치고는 꽤 끈질기군. 펫과 호흡을 맞추는 솜씨도 나쁘지 않아.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '당신은 누구세요?! 수정 동굴에 결계석 조각을 떨어뜨린 것도 당신인가요?!',
+      },
+      {
+        speakerId: 'mystery',
+        speakerName: '??? (복면의 마도사)',
+        text: '하…… 그 낡은 결계가 무엇을 가두고 있는지도 모르는 꼬마에게 설명할 시간은 없다. 곧 시계탑의 종소리가 멈출 거다.',
+      },
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '복면의 마도사가 망토를 펄럭이자 푸른 번개가 스쳤고, 눈 깜짝할 사이에 안개 속으로 흔적도 없이 사라졌습니다.',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '방금 저 사람은 누구지……? 어른들이 뒤를 쫓을 테니, 너는 이제 마지막 관문인 1학년 진급시험에 집중해 줘!',
+        text: '다친 데 없지, {{playerName}}?! ……방금 그 번개 파장, 제논 선생님한테 바로 전해드려야겠어. 어른들이 뒤를 쫓을 테니 넌 이제 마지막 관문인 1학년 진급시험에 집중해 줘!',
       },
     ],
   },
@@ -292,36 +453,238 @@ export const STORIES: StoryEpisodeData[] = [
     examRewardExp: 850,
     lines: [
       {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '안개 숲 깊은 곳, 오래된 별빛 제단. 룬 문양이 새겨진 거대한 돌 올빼미 수호상이 눈을 번쩍 뜨며 날개를 펼칩니다.',
+      },
+      {
         speakerId: 'headmaster',
         speakerName: '알베르트 교장',
-        text: '드디어 1학년 진급시험이로구나. 저기 잠든 고대 올빼미 수호상은 ⚡번개 속성의 마력을 품고 있지.',
+        text: '드디어 1학년 진급시험이로구나, {{playerName}}. 저기 깨어난 고대 올빼미 수호상은 대현자 루미아께서 남기신 시험의 수호자란다.',
+      },
+      {
+        speakerId: 'headmaster',
+        speakerName: '알베르트 교장',
+        text: '수호상은 강한 ⚡번개 속성의 마력을 품고 있지. 그동안 네 교실에서 쌓은 지식과 실력을 전부 펼쳐 보이거라!',
       },
       {
         speakerId: 'earth',
         speakerName: '브람 선생님',
-        text: '번개 속성엔 🌿대지 마법이 +35% 유리해! 자연 치유와 대지 마법, 그리고 펫 조합을 단단히 세팅하고 도전해 봐!',
+        text: '번개 속성엔 🌿대지 마법이 +35% 유리하다네! 자연 치유와 대지 마법, 그리고 든든한 장비와 펫 조합을 맞춰서 천천히 몰아붙여 보게!',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '쫄지 마! 여기까지 온 너라면 분명 멋지게 날려버릴 수 있어!',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '1년 동안 쌓아 온 실력을 전부 보여줘. 우리 반 최고의 마법사, 파이팅!',
+        text: '입학식 날부터 지금까지 쉼 없이 달려온 우리 반 최고의 마법사! {{playerName}}, {{petName}}, 파이팅!!',
       },
     ],
     clearLines: [
       {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '고대 올빼미 수호상이 만족스럽다는 듯 맑은 빛을 내며 고개를 숙이고, 제단 위로 금빛 별가루가 쏟아져 내립니다.',
+      },
+      {
         speakerId: 'headmaster',
         speakerName: '알베르트 교장',
-        text: '훌륭하다!! 고대 올빼미 수호상을 넘어섰구나. 이제 너는 당당한 마법학교 루미아 2학년 진급 예정자다!',
+        text: '훌륭하다!! 고대 올빼미 수호상의 인정을 받았구나. 이제 너는 당당한 마법학교 루미아 2학년 진급 예정자다!',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '축하해!! 입학식 날 작은 나무 지팡이 쥐고 서 있던 게 엊그제 같은데 정말 멋지게 자랐네.',
+        text: '축하해, {{playerName}}!! 입학식 날 작은 나무 지팡이 쥐고 두근거리며 서 있던 게 엊그제 같은데…… 정말 멋지게 자랐네.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '선생님들, 그리고 {{petName}} 덕분에 해낼 수 있었어요! 2학년이 되면 안개 숲의 그 복면 마도사 정체도 꼭 밝혀낼게요!',
+      },
+      {
+        speakerId: 'pet',
+        speakerName: '{{petName}}',
+        text: '(기쁨에 겨워 네 주위를 빙글빙글 돌며 신나게 뛰어오른다!)',
       },
       {
         speakerId: 'librarian',
         speakerName: '미리암 사서',
-        text: '다음 업데이트인 [2학년: 흔들리는 결계와 복면의 그림자]에서 도서관 지하 주문서와 펫 2마리 동행이 기다리고 있을 거예요. 그때까지 도감과 선생님 호감도를 100% 채워보세요!',
+        text: '다음 이야기인 [2학년: 흔들리는 결계와 복면의 그림자]에서 지하 서고의 광역 주문서와 새로운 모험이 기다리고 있을 거예요. 그때까지 도감과 선생님 호감도를 채우며 천천히 준비해 보세요!',
+      },
+    ],
+  },
+
+  // ===== Grade 1 School-Life Side Stories =====
+  {
+    id: 'side_1_1',
+    code: 'Side 1-A',
+    grade: 1,
+    isSideStory: true,
+    title: '교무실 대소동! 0.1초 번개 실험',
+    subtitle: '제논·세레나·카일라·리나의 시끌벅적한 일상',
+    background: './assets/backgrounds/bg_classroom.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_0_3',
+    storyRewardGold: 80,
+    storyRewardCredits: 15,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '오후 수업이 끝난 쉬는 시간. 출석부를 전해주러 교실 복도를 걷던 중, 안쪽에서 익숙한 "파지직— 펑!" 소리가 울렸습니다.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '콜록, 콜록! 아, 아깝다!! 0.1초 단축 술식 거의 성공했는데, 칠판 지우개에 정전기가 너무 몰렸네?!',
+      },
+      {
+        speakerId: 'ice',
+        speakerName: '세레나 선생님',
+        text: '……제논 선생님. 천장에 붙은 불꽃은 제가 방금 서리 바람으로 껐습니다만, 칠판이 새까맣게 그을렸군요.',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '푸하하하!! 야 제논, 머리 모양이 완전 번개 맞은 민들레가 됐는데?! 잠깐만, {{playerName}}도 이거 좀 봐!!',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '으앗…… 제논 선생님, 고글 안경알이 완전히 새까매지셨어요! 괜찮으세요?!',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '아하하, 이거? 대마법사로 가는 영광의 흔적이지! 어이 {{playerName}}, 다음엔 네가 옆에서 스위치 좀 눌러줄래?',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '……제논 선생님. 신입생을 위험한 실험에 끌어들이기 전에, 일단 이 빗자루랑 반성문 용지부터 받으시죠?',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '히익! 리나 쌤 웃으면서 무서운 표정 짓지 마!! 알았어, 칠판 닦을게, 닦는다고!!',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '후후, 미안해 {{playerName}}. 보너스 학점이랑 간식비 챙겨줄 테니까 제논 쌤 청소는 신경 쓰지 말고 편하게 쉬어!',
+      },
+    ],
+  },
+  {
+    id: 'side_1_2',
+    code: 'Side 1-B',
+    grade: 1,
+    isSideStory: true,
+    title: '온실의 허브차와 파트너 펫의 진심',
+    subtitle: '브람 선생님의 온실에서 보낸 따뜻한 오후',
+    background: './assets/backgrounds/bg_courtyard.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_1_1',
+    storyRewardGold: 100,
+    storyRewardCredits: 20,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '따사로운 오후 햇살이 쏟아지는 학교 뒤뜰 온실. 은은한 캐모마일과 박하 향기가 바람을 타고 퍼집니다.',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '허허, 마침 잘 왔네 {{playerName}}! {{petName}}도 함께구나. 자, 갓 우려낸 따뜻한 허브차 한 잔 마시고 숨 좀 돌리게.',
+      },
+      {
+        speakerId: 'pet',
+        speakerName: '{{petName}}',
+        text: '(브람 선생님이 건넨 작은 마법 간식을 오물오물 씹다가, 슬쩍 남은 한 조각을 네 손등 위에 올려놓는다!)',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '어? {{petName}}, 나 먹으라고 남겨 준 거야? 고마워, 진짜 착하다!',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '허허, 그거 아나? 루미아의 마법 펫들은 원래 마력이 강한 학생이 아니라, 자기 마음을 제일 잘 들어주는 학생을 파트너로 고른다네.',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '아무리 화려한 마법도 혼자서는 외롭고 쉽게 꺾이지만, 이렇게 서로 기대고 나눌 친구가 있으면 어떤 시련도 이겨내는 법이지.',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '맞아! 둘이 전투할 때 눈빛만 봐도 통하는 거, 교무실 창문에서 보면서 나도 매번 감탄한다니까.',
+      },
+      {
+        speakerId: 'pet',
+        speakerName: '{{petName}}',
+        text: '(뿌듯한 표정으로 네 무릎에 폭 기대며 기분 좋은 소리를 낸다.)',
+      },
+    ],
+  },
+  {
+    id: 'side_1_3',
+    code: 'Side 1-C',
+    grade: 1,
+    isSideStory: true,
+    title: '한밤중 도서관의 속삭이는 마법서',
+    subtitle: '7년 전의 번개와 시계탑의 오래된 기록',
+    background: './assets/backgrounds/bg_classroom.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_1_3',
+    storyRewardGold: 140,
+    storyRewardCredits: 25,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '별빛이 창가로 스며드는 늦은 저녁. 중간고사 참고서를 반납하러 들른 도서관은 숨소리마저 들릴 듯 고요했습니다.',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '어머, {{playerName}}? 이 시간까지 공부하셨나요? ……쉿, 저쪽 서가에서 오래된 책이 혼자 들썩이고 있어요.',
+      },
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '먼지 쌓인 낡은 가죽 표지의 일지 한 권이 스스로 펼쳐지더니, 페이지 사이에서 희미한 청빛 스파크와 속삭임이 흘러나왔습니다.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '어, 책장에 글씨가 빛나고 있어요! "네 원소가 순환할 때 시계탑의 심장은 평온하다…… 하지만 7년 전 번개 축이 금이 간 날……"',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '……7년 전이라면, 제논 선생님이 아직 조교 시절이던 해예요. 그때 시계탑 지하에서 큰 마력 폭주 사고가 있었죠.',
+      },
+      {
+        speakerId: 'headmaster',
+        speakerName: '알베르트 교장',
+        text: '허허, 밤늦게까지 두 사람 다 부지런하구먼. 그 오래된 기록이 스스로 열렸다는 건, 학교의 마력이 새 주인을 알아봤다는 뜻일지도 모르겠구나.',
+      },
+      {
+        speakerId: 'headmaster',
+        speakerName: '알베르트 교장',
+        text: '아직은 1학년이니 너무 깊은 걱정 말거라. 네가 2학년이 되어 더 단단해지면, 그날의 진실도 전부 들려주마.',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '오늘 밤 이야기는 우리 셋만의 비밀이에요. 늦었으니 어서 기숙사로 돌아가 푹 쉬세요, {{playerName}}.',
       },
     ],
   },
