@@ -154,6 +154,146 @@ const HeroSprite24f: React.FC<{
   );
 };
 
+// Anime-eased 24-frame curve for Pets & Monsters:
+// Snappy anticipation & wind-up (1..11) -> peak strike hold (12..15) -> smooth recovery (16..23 -> 0)
+const ACTOR_DURATIONS_MS = [
+  0,
+  20, 20, 20, 22, 22, 22, 22, 22, 22, 22, 24, // 1..11: ~238ms anticipation & leap/raise
+  48, 46, 44, 42, // 12..15: peak strike / cast hold
+  38, 36, 36, 34, 34, 32, 32, 30, // 16..23: agile landing & return to idle
+];
+
+const ACTOR_TIMESTAMPS_MS: number[] = (() => {
+  const out: number[] = [0];
+  let acc = 0;
+  for (let i = 1; i < ACTOR_DURATIONS_MS.length; i += 1) {
+    acc += ACTOR_DURATIONS_MS[i];
+    out.push(acc);
+  }
+  return out;
+})();
+const TOTAL_ACTOR_MS = ACTOR_TIMESTAMPS_MS[ACTOR_TIMESTAMPS_MS.length - 1] + 30;
+
+const ActorSprite24f: React.FC<{
+  sheetSrc: string;
+  cellSize: number;
+  castTriggerId: number;
+  battleSpeed: 1 | 1.5 | 2;
+  baseClass: string;
+  idleClass: string;
+  stateClass?: string;
+  ariaLabel: string;
+}> = ({
+  sheetSrc,
+  cellSize,
+  castTriggerId,
+  battleSpeed,
+  baseClass,
+  idleClass,
+  stateClass = '',
+  ariaLabel,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sheetRef = useRef<HTMLImageElement | null>(null);
+  const lastTriggerRef = useRef<number>(0);
+  const [isActing, setIsActing] = useState(false);
+
+  const drawFrame = (frameIdx: number) => {
+    const canvas = canvasRef.current;
+    const img = sheetRef.current;
+    if (!canvas || !img || !img.complete || img.naturalWidth === 0) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const clamped = Math.max(0, Math.min(23, frameIdx));
+    const col = clamped % SHEET_COLS;
+    const row = Math.floor(clamped / SHEET_COLS);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      img,
+      col * cellSize,
+      row * cellSize,
+      cellSize,
+      cellSize,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+  };
+
+  useEffect(() => {
+    let active = true;
+    setIsActing(false);
+    const img = new Image();
+    img.src = sheetSrc;
+    img.onload = () => {
+      if (!active) return;
+      sheetRef.current = img;
+      drawFrame(0);
+    };
+    if (img.complete && img.naturalWidth > 0) {
+      sheetRef.current = img;
+      drawFrame(0);
+    }
+    return () => {
+      active = false;
+    };
+  }, [sheetSrc, cellSize]);
+
+  useEffect(() => {
+    if (castTriggerId === 0 || castTriggerId === lastTriggerRef.current) return;
+    lastTriggerRef.current = castTriggerId;
+    setIsActing(true);
+
+    const speedDiv = battleSpeed === 2 ? 1.55 : battleSpeed === 1.5 ? 1.25 : 1;
+    const startTime = performance.now();
+    let rafId = 0;
+    let lastDrawn = -1;
+
+    const tick = (now: number) => {
+      const elapsed = (now - startTime) * speedDiv;
+      if (elapsed >= TOTAL_ACTOR_MS) {
+        drawFrame(0);
+        setIsActing(false);
+        return;
+      }
+
+      let frameIdx = 1;
+      for (let i = ACTOR_TIMESTAMPS_MS.length - 1; i >= 1; i -= 1) {
+        if (elapsed >= ACTOR_TIMESTAMPS_MS[i - 1]) {
+          frameIdx = i;
+          break;
+        }
+      }
+
+      if (frameIdx !== lastDrawn) {
+        lastDrawn = frameIdx;
+        drawFrame(frameIdx);
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [castTriggerId, battleSpeed]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={cellSize}
+      height={cellSize}
+      className={`${baseClass} stage-actor-img ${!isActing ? idleClass : ''} ${stateClass}`}
+      aria-label={ariaLabel}
+    />
+  );
+};
+
 // Preload all 4 true-RGBA 24-frame elemental VFX sheets once for instant zero-lag playback
 const SpellVfx24f: React.FC<{
   vfx: BattleVfx | null;
@@ -182,16 +322,17 @@ const SpellVfx24f: React.FC<{
           ? 'vfx-canvas-ice'
           : vfx.style === 'pet_orb'
             ? 'vfx-canvas-pet'
-            : vfx.style === 'heal_aura' ||
-                vfx.style === 'shield_aura' ||
-                vfx.style === 'buff_aura'
-              ? 'vfx-canvas-hero'
-              : 'vfx-canvas-enemy';
+            : vfx.style === 'enemy_bolt'
+              ? 'vfx-canvas-hero-hit'
+              : vfx.style === 'heal_aura' ||
+                  vfx.style === 'shield_aura' ||
+                  vfx.style === 'buff_aura'
+                ? 'vfx-canvas-hero'
+                : 'vfx-canvas-enemy';
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !vfx || vfx.id === lastVfxIdRef.current) return;
-    if (vfx.style === 'enemy_bolt') return;
     lastVfxIdRef.current = vfx.id;
 
     const sheetEl: BattleVfx['element'] =
@@ -199,16 +340,22 @@ const SpellVfx24f: React.FC<{
         ? 'earth'
         : vfx.style === 'shield_aura'
           ? 'ice'
-          : vfx.style === 'buff_aura'
-            ? vfx.element
-            : vfx.element;
+          : vfx.element;
 
     const speedDiv = battleSpeed === 2 ? 1.5 : battleSpeed === 1.5 ? 1.25 : 1;
-    // Sync onset right with Hero's Frame 14 peak staff thrust!
+    // Sync onset right with Hero Frame 14 / Pet & Monster Frame 12 peak strike!
     const onsetDelayMs =
-      vfx.caster === 'hero' ? 210 / speedDiv : vfx.caster === 'pet' ? 140 / speedDiv : 40;
+      vfx.caster === 'hero'
+        ? 210 / speedDiv
+        : vfx.caster === 'pet'
+          ? 200 / speedDiv
+          : 230 / speedDiv;
     const totalAnimMs =
-      (vfx.style === 'lightning_strike' ? 660 : 760) / speedDiv;
+      (vfx.style === 'lightning_strike'
+        ? 660
+        : vfx.style === 'enemy_bolt'
+          ? 560
+          : 760) / speedDiv;
 
     const startTime = performance.now();
     let rafId = 0;
@@ -288,6 +435,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 }) => {
   const heroCastId =
     battle.activeVfx && battle.activeVfx.caster === 'hero' ? battle.activeVfx.id : 0;
+  const petCastId =
+    battle.activeVfx && battle.activeVfx.caster === 'pet' ? battle.activeVfx.id : 0;
+  const enemyCastId =
+    battle.activeVfx && battle.activeVfx.caster === 'enemy' ? battle.activeVfx.id : 0;
+
+  const petSheetSrc = battle.pet
+    ? battle.pet.sprite.replace('.webp', '_24f_sheet.webp')
+    : '';
+  const enemySheetSrc = battle.enemy.sprite.replace('.webp', '_24f_sheet.webp');
 
   const zone = ZONE_MAP[battle.zoneId] ?? ZONE_MAP.hill_trail;
   const heroHpPct = Math.max(
@@ -442,10 +598,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             <div className="pet-sprite-wrap">
               <div className="ground-shadow-ambient pet-shadow-wide" />
               <div className="ground-shadow pet-shadow" />
-              <img
-                src={battle.pet.sprite}
-                alt={battle.pet.name}
-                className={`pet-sprite stage-actor-img anim-${battle.petAnim}`}
+              <ActorSprite24f
+                sheetSrc={petSheetSrc}
+                cellSize={180}
+                castTriggerId={petCastId}
+                battleSpeed={battleSpeed}
+                baseClass="pet-anim-frame"
+                idleClass="pet-idle-bob"
+                ariaLabel={battle.pet.name}
               />
             </div>
           )}
@@ -463,12 +623,21 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               battle.enemy.isBoss ? 'boss-shadow' : 'enemy-shadow'
             }`}
           />
-          <img
-            src={battle.enemy.sprite}
-            alt={battle.enemy.name}
-            className={`enemy-sprite stage-actor-img ${
-              battle.enemy.isBoss ? 'is-boss' : ''
-            } anim-${battle.enemyAnim}`}
+          <ActorSprite24f
+            sheetSrc={enemySheetSrc}
+            cellSize={battle.enemy.isBoss ? 280 : 220}
+            castTriggerId={enemyCastId}
+            battleSpeed={battleSpeed}
+            baseClass={`enemy-anim-frame ${battle.enemy.isBoss ? 'is-boss' : ''}`}
+            idleClass="enemy-idle-breath"
+            stateClass={
+              battle.enemyAnim === 'defeated'
+                ? 'anim-defeated'
+                : battle.enemyAnim === 'hit'
+                  ? 'anim-hit'
+                  : ''
+            }
+            ariaLabel={battle.enemy.name}
           />
           <div className="floating-layer">
             {battle.floatingTexts

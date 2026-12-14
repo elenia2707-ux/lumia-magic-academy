@@ -514,45 +514,51 @@ body,
   animation: softHitFlash 0.28s ease-out;
 }
 
-.pet-sprite {
-  position: relative;
+.pet-anim-frame {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  margin-left: -38px;
+  width: 76px;
+  height: 76px;
   z-index: 2;
-  max-height: 56px;
-  max-width: 100%;
-  object-fit: contain;
-  animation: petBob 2.6s ease-in-out infinite;
   transform-origin: bottom center;
+  pointer-events: none;
 }
 
-.pet-sprite.anim-cast {
-  animation: petCastHop 0.36s ease-out;
+.pet-anim-frame.pet-idle-bob {
+  animation: petBob 2.8s ease-in-out infinite;
 }
 
-.enemy-sprite {
-  position: relative;
+.enemy-anim-frame {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  margin-left: -62px;
+  width: 124px;
+  height: 124px;
   z-index: 2;
-  max-height: 102px;
-  max-width: 112px;
-  object-fit: contain;
-  animation: floatBreath 3s ease-in-out infinite;
   transform-origin: bottom center;
+  pointer-events: none;
   transition: opacity 0.26s ease, transform 0.26s ease;
 }
 
-.enemy-sprite.is-boss {
-  max-height: 128px;
-  max-width: 132px;
+.enemy-anim-frame.is-boss {
+  bottom: -8px;
+  margin-left: -79px;
+  width: 158px;
+  height: 158px;
 }
 
-.enemy-sprite.anim-cast {
-  animation: enemyCastPulse 0.38s ease-out;
+.enemy-anim-frame.enemy-idle-breath {
+  animation: floatBreath 3.1s ease-in-out infinite;
 }
 
-.enemy-sprite.anim-hit {
+.enemy-anim-frame.anim-hit {
   animation: softHitFlash 0.28s ease-out;
 }
 
-.enemy-sprite.anim-defeated {
+.enemy-anim-frame.anim-defeated {
   opacity: 0;
   transform: translateY(10px) scale(0.88);
 }
@@ -612,6 +618,13 @@ body,
   bottom: -6px;
   width: 150px;
   height: 150px;
+}
+
+.vfx-canvas-hero-hit {
+  left: -2px;
+  bottom: 6px;
+  width: 132px;
+  height: 132px;
 }
 
 /* Floating combat numbers */
