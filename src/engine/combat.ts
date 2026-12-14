@@ -101,7 +101,7 @@ export function createBattleState(
     hero: {
       name: save.playerName,
       element: heroEl,
-      sprite: './assets/hero/hero_grade1.webp',
+      sprite: `./assets/hero/hero_grade1_${heroEl}.webp`,
       hp: stats.maxHp,
       maxHp: stats.maxHp,
       mp: stats.maxMp,

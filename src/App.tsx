@@ -809,7 +809,23 @@ export function App() {
           />
         )}
 
-        {activeTab === 'codex' && <CodexTab save={save} />}
+        {activeTab === 'codex' && (
+          <CodexTab
+            save={save}
+            onChangeUniformElement={(el) => {
+              setSave((prev) => ({ ...prev, starterElement: el }));
+              setBattle((b) => ({
+                ...b,
+                hero: {
+                  ...b.hero,
+                  element: el,
+                  sprite: `./assets/hero/hero_grade1_${el}.webp`,
+                },
+              }));
+              notify(`🧥 ${ELEMENTS[el].emoji} ${ELEMENTS[el].label} 신입 교복 & 지팡이로 갈아입었습니다!`);
+            }}
+          />
+        )}
       </main>
 
       {/* Bottom 5-Tab Navigation Bar */}
@@ -863,6 +879,7 @@ export function App() {
           story={activeDialogue.story}
           lines={activeDialogue.lines}
           playerName={save.playerName}
+          starterElement={save.starterElement}
           activePet={save.activePetId ? PET_MAP[save.activePetId] : null}
           showStarterPicker={activeDialogue.showStarterPicker}
           onFinish={handleDialogueFinish}

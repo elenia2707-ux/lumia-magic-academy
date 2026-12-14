@@ -557,7 +557,7 @@ body,
   transform: translateY(10px) scale(0.88);
 }
 
-/* True RGBA Transparent Spell VFX Layer (NO mix-blend-mode, NO black boxes on iOS Safari!) */
+/* True RGBA 24-Frame Spell VFX Canvas Layer (NO mix-blend-mode, NO black boxes!) */
 .stage-vfx-layer {
   position: absolute;
   inset: 0;
@@ -566,76 +566,52 @@ body,
   overflow: hidden;
 }
 
-.vfx-rgba-img {
+.vfx-24f-canvas {
+  position: absolute;
   pointer-events: none;
   user-select: none;
-  opacity: 0;
 }
 
-.elem-tint-fire { filter: hue-rotate(-14deg) saturate(1.25); }
-.elem-tint-ice { filter: hue-rotate(150deg) saturate(1.15); }
-.elem-tint-earth { filter: saturate(1.1); }
-.elem-tint-lightning { filter: hue-rotate(-55deg) saturate(1.25) brightness(1.1); }
-
-.vfx-sprite-enemy {
-  position: absolute;
-  right: -2px;
+.vfx-canvas-enemy {
+  right: -6px;
   bottom: -2px;
-  width: 164px;
-  height: 164px;
-  object-fit: contain;
+  width: 176px;
+  height: 176px;
 }
 
-.vfx-anim-fire {
-  animation: paintedFireBloom 0.56s ease-out 0.22s forwards;
-}
-
-.vfx-anim-ice {
-  right: 0;
-  bottom: 4px;
-  width: 162px;
-  height: 162px;
-  animation: paintedIceSlash 0.54s ease-out 0.22s forwards;
-}
-
-.vfx-anim-earth {
-  right: 0;
-  bottom: -6px;
-  width: 166px;
-  height: 166px;
-  transform-origin: bottom center;
-  animation: paintedEarthRise 0.56s ease-out 0.22s forwards;
-}
-
-.vfx-anim-lightning {
-  right: 2px;
-  bottom: -2px;
-  width: 160px;
+.vfx-canvas-ice {
+  right: -8px;
+  bottom: 2px;
+  width: 184px;
   height: 184px;
-  object-fit: contain;
-  transform-origin: top center;
-  animation: paintedLightningStrike 0.52s ease-out 0.22s forwards;
 }
 
-.vfx-anim-pet-hit {
-  right: 12px;
+.vfx-canvas-earth {
+  right: -4px;
+  bottom: -10px;
+  width: 178px;
+  height: 178px;
+}
+
+.vfx-canvas-lightning {
+  right: 2px;
+  bottom: -6px;
+  width: 168px;
+  height: 196px;
+}
+
+.vfx-canvas-pet {
+  right: 10px;
   bottom: 8px;
-  width: 126px;
-  height: 126px;
-  animation: paintedFireBloom 0.48s ease-out 0.14s forwards;
+  width: 136px;
+  height: 136px;
 }
 
-.vfx-sprite-hero {
-  position: absolute;
-  left: -4px;
-  bottom: -4px;
-  width: 140px;
-  height: 140px;
-  object-fit: contain;
-}
-
-.vfx-anim-hero-aura {
-  animation: paintedHeroAura 0.58s ease-out 0.18s forwards;
+.vfx-canvas-hero {
+  left: -8px;
+  bottom: -6px;
+  width: 150px;
+  height: 150px;
 }
 
 /* Floating combat numbers */

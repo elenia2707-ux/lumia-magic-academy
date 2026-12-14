@@ -8,6 +8,7 @@ interface DialogueModalProps {
   story: StoryEpisodeData;
   lines: DialogueLine[];
   playerName: string;
+  starterElement?: ElementType | null;
   activePet?: { name: string; sprite: string; speech: string } | null;
   showStarterPicker?: boolean;
   onFinish: () => void;
@@ -18,6 +19,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
   story,
   lines,
   playerName,
+  starterElement,
   activePet,
   showStarterPicker,
   onFinish,
@@ -36,7 +38,9 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
 
   const getPortrait = (line: DialogueLine): string | null => {
     if (line.sprite) return line.sprite;
-    if (line.speakerId === 'hero') return './assets/hero/hero_grade1.webp';
+    if (line.speakerId === 'hero') {
+      return `./assets/hero/hero_grade1_${starterElement ?? 'ice'}.webp`;
+    }
     if (line.speakerId === 'pet') return activePet?.sprite ?? './assets/pets/pet_fire_01.webp';
     if (line.speakerId === 'narrator' || line.speakerId === 'mystery') return null;
     return TEACHERS[line.speakerId]?.sprite ?? null;
@@ -98,9 +102,9 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
               className="vn-box"
               style={{ marginBottom: 8, padding: '10px 12px', cursor: 'default' }}
             >
-              <div className="vn-nameplate">✨ 적성 테스트 — 첫 속성 & 파트너 펫 선택</div>
+              <div className="vn-nameplate">✨ 적성 테스트 — 첫 속성 · 신입 교복 &amp; 파트너 펫 선택</div>
               <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
-                마음이 가장 끌리는 원소와 함께할 1학년 파트너 펫을 선택하세요!
+                선택한 속성에 맞춰 신입 교복·지팡이 색상과 1학년 파트너 펫이 함께 정해집니다!
               </div>
             </div>
             <div className="starter-grid">

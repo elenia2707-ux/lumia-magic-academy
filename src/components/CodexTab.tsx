@@ -4,10 +4,11 @@ import { CODEX_TIERS, MONSTERS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELLS } from '../data/spells';
 import { computeHeroStats, getCodexTier, isSpellUnlocked } from '../engine/progression';
-import type { PlayerSaveState } from '../types/game';
+import type { ElementType, PlayerSaveState } from '../types/game';
 
 interface CodexTabProps {
   save: PlayerSaveState;
+  onChangeUniformElement?: (element: ElementType) => void;
 }
 
 const BONUS_LABEL = {
@@ -17,7 +18,7 @@ const BONUS_LABEL = {
   spd: '행동속도',
 };
 
-export const CodexTab: React.FC<CodexTabProps> = ({ save }) => {
+export const CodexTab: React.FC<CodexTabProps> = ({ save, onChangeUniformElement }) => {
   const [sub, setSub] = useState<'monsters' | 'spells' | 'stats'>('monsters');
   const stats = computeHeroStats(save);
 
@@ -171,9 +172,9 @@ export const CodexTab: React.FC<CodexTabProps> = ({ save }) => {
           <div className="item-list">
             <div className="item-row">
               <img
-                src="./assets/hero/hero_grade1.webp"
+                src={`./assets/hero/hero_grade1_${save.starterElement ?? 'ice'}.webp`}
                 alt="주인공"
-                style={{ width: 62, height: 96, objectFit: 'contain' }}
+                style={{ width: 66, height: 100, objectFit: 'contain' }}
               />
               <div className="item-info">
                 <div className="item-name-line">
@@ -191,6 +192,36 @@ export const CodexTab: React.FC<CodexTabProps> = ({ save }) => {
                 </div>
               </div>
             </div>
+
+            {onChangeUniformElement && (
+              <div className="item-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                <div className="item-name-line" style={{ justifyContent: 'space-between' }}>
+                  <span>🧥 1학년 신입 교복 &amp; 지팡이 속성 색상</span>
+                  <span className="section-sub">전투·대사 실시간 반영</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                  {(['fire', 'ice', 'earth', 'lightning'] as ElementType[]).map((el) => {
+                    const active = (save.starterElement ?? 'ice') === el;
+                    const meta = ELEMENTS[el];
+                    return (
+                      <button
+                        key={el}
+                        type="button"
+                        className={active ? 'btn-primary' : 'btn-secondary'}
+                        style={{
+                          padding: '6px 4px',
+                          fontSize: 11,
+                          borderColor: active ? meta.borderColor : undefined,
+                        }}
+                        onClick={() => onChangeUniformElement(el)}
+                      >
+                        {meta.emoji} {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="item-row">
               <div className="item-info">

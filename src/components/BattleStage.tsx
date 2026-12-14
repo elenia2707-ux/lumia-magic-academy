@@ -12,17 +12,24 @@ interface BattleStageProps {
   onRetreatExam?: () => void;
 }
 
-const HERO_SHEET_SRC = './assets/hero/hero_cast_24f_sheet.webp';
 const SHEET_COLS = 6;
-const CELL_W = 320;
-const CELL_H = 280;
+const HERO_CELL_W = 320;
+const HERO_CELL_H = 280;
+const VFX_CELL_S = 240;
 
-// Cumulative anime-eased timeline (ms at 1x) across all 24 frames:
+const VFX_SHEET_SRCS: Record<BattleVfx['element'], string> = {
+  fire: './assets/vfx/vfx_fire_24f_sheet.webp',
+  ice: './assets/vfx/vfx_ice_24f_sheet.webp',
+  earth: './assets/vfx/vfx_earth_24f_sheet.webp',
+  lightning: './assets/vfx/vfx_lightning_24f_sheet.webp',
+};
+
+// Cumulative anime-eased timeline (ms at 1x) across all 24 hero frames:
 // Snappy wind-up (1..13) -> dramatic thrust impact hold (14..17) -> smooth recovery (18..23 -> 0)
 const FRAME_DURATIONS_MS = [
   0, // 0: idle
   20, 20, 20, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, // 1..13: ~280ms snappy wind-up & staff raise
-  52, 48, 46, 44, // 14..17: dramatic peak thrust + coat flare (synced with spell impact!)
+  52, 48, 46, 44, // 14..17: dramatic peak thrust + coat flare (synced with 24f spell impact!)
   42, 40, 40, 38, 38, 36, // 18..23: graceful follow-through back to ready
 ];
 
@@ -38,10 +45,11 @@ const FRAME_TIMESTAMPS_MS: number[] = (() => {
 const TOTAL_CAST_MS = FRAME_TIMESTAMPS_MS[FRAME_TIMESTAMPS_MS.length - 1] + 34;
 
 const HeroSprite24f: React.FC<{
+  element: BattleVfx['element'];
   castTriggerId: number;
   battleSpeed: 1 | 1.5 | 2;
   isHit: boolean;
-}> = ({ castTriggerId, battleSpeed, isHit }) => {
+}> = ({ element, castTriggerId, battleSpeed, isHit }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sheetRef = useRef<HTMLImageElement | null>(null);
   const lastTriggerRef = useRef<number>(0);
@@ -63,10 +71,10 @@ const HeroSprite24f: React.FC<{
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(
       img,
-      col * CELL_W,
-      row * CELL_H,
-      CELL_W,
-      CELL_H,
+      col * HERO_CELL_W,
+      row * HERO_CELL_H,
+      HERO_CELL_W,
+      HERO_CELL_H,
       0,
       0,
       canvas.width,
@@ -74,19 +82,24 @@ const HeroSprite24f: React.FC<{
     );
   };
 
-  // Preload the single 24-frame WebP sprite sheet once
+  // Load the matching 4-element freshman uniform & staff 24-frame WebP sheet
   useEffect(() => {
+    let active = true;
     const img = new Image();
-    img.src = HERO_SHEET_SRC;
+    img.src = `./assets/hero/hero_cast_24f_${element}.webp`;
     img.onload = () => {
+      if (!active) return;
       sheetRef.current = img;
       drawFrame(0);
     };
-    if (img.complete) {
+    if (img.complete && img.naturalWidth > 0) {
       sheetRef.current = img;
       drawFrame(0);
     }
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [element]);
 
   // Drive silky 24-frame playback with requestAnimationFrame (zero React re-renders per frame!)
   useEffect(() => {
@@ -107,7 +120,6 @@ const HeroSprite24f: React.FC<{
         return;
       }
 
-      // Find current frame index on the 24-frame curve
       let frameIdx = 1;
       for (let i = FRAME_TIMESTAMPS_MS.length - 1; i >= 1; i -= 1) {
         if (elapsed >= FRAME_TIMESTAMPS_MS[i - 1]) {
@@ -132,8 +144,8 @@ const HeroSprite24f: React.FC<{
   return (
     <canvas
       ref={canvasRef}
-      width={320}
-      height={280}
+      width={HERO_CELL_W}
+      height={HERO_CELL_H}
       className={`hero-anim-frame stage-actor-img ${
         !isCasting ? 'frame-idle-breath' : ''
       } ${isHit ? 'anim-hit' : ''}`}
@@ -142,67 +154,127 @@ const HeroSprite24f: React.FC<{
   );
 };
 
-const RgbaVfxOverlay: React.FC<{ vfx: BattleVfx }> = ({ vfx }) => {
+// Preload all 4 true-RGBA 24-frame elemental VFX sheets once for instant zero-lag playback
+const SpellVfx24f: React.FC<{
+  vfx: BattleVfx | null;
+  battleSpeed: 1 | 1.5 | 2;
+}> = ({ vfx, battleSpeed }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sheetsRef = useRef<Partial<Record<BattleVfx['element'], HTMLImageElement>>>({});
+  const lastVfxIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    (Object.keys(VFX_SHEET_SRCS) as BattleVfx['element'][]).forEach((el) => {
+      const img = new Image();
+      img.src = VFX_SHEET_SRCS[el];
+      sheetsRef.current[el] = img;
+    });
+  }, []);
+
+  // Determine placement class based on current spell style
+  const placementClass = !vfx
+    ? 'vfx-canvas-enemy'
+    : vfx.style === 'lightning_strike'
+      ? 'vfx-canvas-lightning'
+      : vfx.style === 'earth_rise'
+        ? 'vfx-canvas-earth'
+        : vfx.style === 'ice_lance'
+          ? 'vfx-canvas-ice'
+          : vfx.style === 'pet_orb'
+            ? 'vfx-canvas-pet'
+            : vfx.style === 'heal_aura' ||
+                vfx.style === 'shield_aura' ||
+                vfx.style === 'buff_aura'
+              ? 'vfx-canvas-hero'
+              : 'vfx-canvas-enemy';
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !vfx || vfx.id === lastVfxIdRef.current) return;
+    if (vfx.style === 'enemy_bolt') return;
+    lastVfxIdRef.current = vfx.id;
+
+    const sheetEl: BattleVfx['element'] =
+      vfx.style === 'heal_aura'
+        ? 'earth'
+        : vfx.style === 'shield_aura'
+          ? 'ice'
+          : vfx.style === 'buff_aura'
+            ? vfx.element
+            : vfx.element;
+
+    const speedDiv = battleSpeed === 2 ? 1.5 : battleSpeed === 1.5 ? 1.25 : 1;
+    // Sync onset right with Hero's Frame 14 peak staff thrust!
+    const onsetDelayMs =
+      vfx.caster === 'hero' ? 210 / speedDiv : vfx.caster === 'pet' ? 140 / speedDiv : 40;
+    const totalAnimMs =
+      (vfx.style === 'lightning_strike' ? 660 : 760) / speedDiv;
+
+    const startTime = performance.now();
+    let rafId = 0;
+    let lastDrawn = -1;
+
+    const clearCanvas = () => {
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+    clearCanvas();
+
+    const tick = (now: number) => {
+      const sinceStart = now - startTime;
+      if (sinceStart < onsetDelayMs) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      const elapsed = sinceStart - onsetDelayMs;
+      if (elapsed >= totalAnimMs) {
+        clearCanvas();
+        return;
+      }
+
+      const frameIdx = Math.min(23, Math.floor((elapsed / totalAnimMs) * 24));
+      if (frameIdx !== lastDrawn) {
+        const img = sheetsRef.current[sheetEl];
+        const ctx = canvas.getContext('2d');
+        if (ctx && img && img.complete && img.naturalWidth > 0) {
+          lastDrawn = frameIdx;
+          const col = frameIdx % SHEET_COLS;
+          const row = Math.floor(frameIdx / SHEET_COLS);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(
+            img,
+            col * VFX_CELL_S,
+            row * VFX_CELL_S,
+            VFX_CELL_S,
+            VFX_CELL_S,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      clearCanvas();
+    };
+  }, [vfx, battleSpeed]);
+
   return (
-    <div key={vfx.id} className="stage-vfx-layer" aria-hidden="true">
-      {/* True RGBA transparent spell VFX (zero mix-blend-mode, zero black box on iOS Safari!) */}
-      {vfx.style === 'fire_projectile' && (
-        <img
-          src="./assets/vfx/vfx_fire_burst.webp"
-          alt=""
-          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-fire"
-        />
-      )}
-
-      {vfx.style === 'ice_lance' && (
-        <img
-          src="./assets/vfx/vfx_ice_spears.webp"
-          alt=""
-          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-ice"
-        />
-      )}
-
-      {vfx.style === 'earth_rise' && (
-        <img
-          src="./assets/vfx/vfx_earth_eruption.webp"
-          alt=""
-          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-earth"
-        />
-      )}
-
-      {vfx.style === 'lightning_strike' && (
-        <img
-          src="./assets/vfx/vfx_lightning_strike.webp"
-          alt=""
-          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-lightning"
-        />
-      )}
-
-      {vfx.style === 'pet_orb' && (
-        <img
-          src={
-            vfx.element === 'fire'
-              ? './assets/vfx/vfx_fire_burst.webp'
-              : vfx.element === 'ice'
-                ? './assets/vfx/vfx_ice_spears.webp'
-                : vfx.element === 'earth'
-                  ? './assets/vfx/vfx_earth_eruption.webp'
-                  : './assets/vfx/vfx_lightning_strike.webp'
-          }
-          alt=""
-          className="vfx-rgba-img vfx-sprite-enemy vfx-anim-pet-hit"
-        />
-      )}
-
-      {(vfx.style === 'heal_aura' ||
-        vfx.style === 'shield_aura' ||
-        vfx.style === 'buff_aura') && (
-        <img
-          src="./assets/vfx/vfx_earth_eruption.webp"
-          alt=""
-          className={`vfx-rgba-img vfx-sprite-hero vfx-anim-hero-aura elem-tint-${vfx.element}`}
-        />
-      )}
+    <div className="stage-vfx-layer" aria-hidden="true">
+      <canvas
+        ref={canvasRef}
+        width={VFX_CELL_S}
+        height={VFX_CELL_S}
+        className={`vfx-24f-canvas ${placementClass}`}
+      />
     </div>
   );
 };
@@ -350,6 +422,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             <div className="ground-shadow-ambient hero-shadow-wide" />
             <div className="ground-shadow hero-shadow" />
             <HeroSprite24f
+              element={battle.hero.element}
               castTriggerId={heroCastId}
               battleSpeed={battleSpeed}
               isHit={battle.heroAnim === 'hit'}
@@ -408,8 +481,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           </div>
         </div>
 
-        {/* True RGBA transparent spell VFX (NO magic circle, NO black boxes!) */}
-        {battle.activeVfx && <RgbaVfxOverlay vfx={battle.activeVfx} />}
+        {/* True RGBA 24-frame animated spell VFX (NO magic circle, NO black boxes!) */}
+        <SpellVfx24f vfx={battle.activeVfx} battleSpeed={battleSpeed} />
       </div>
 
       {/* Subtle foreground ground-bounce veil */}
