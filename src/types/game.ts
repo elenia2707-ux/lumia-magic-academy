@@ -259,6 +259,9 @@ export interface BattleVfx {
   caster: 'hero' | 'pet' | 'enemy';
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
+  spellLevel?: number; // 1..3 (scales visual impact & particle density)
+  spellTier?: number;  // 1=Grade1, 2=Grade2, 3=Grade3
+  spellName?: string;
   createdAt: number;
 }
 

@@ -41,7 +41,19 @@ interface TravelingOrb {
   color: string;
   coreColor: string;
   element: ElementType;
+  radius: number;
+  burstCount: number;
   burstDone: boolean;
+}
+
+interface ShockRing {
+  x: number;
+  y: number;
+  maxR: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  lineWidth: number;
 }
 
 const ELEMENT_PALETTE: Record<ElementType, { main: string; core: string; sparks: string[] }> = {
@@ -100,6 +112,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<BurstParticle[]>([]);
   const orbsRef = useRef<TravelingOrb[]>([]);
+  const ringsRef = useRef<ShockRing[]>([]);
   const ambientRef = useRef<AmbientMote[]>([]);
   const lastVfxIdRef = useRef<number>(0);
 
@@ -111,7 +124,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
     ambientRef.current = createAmbientMotes(zoneId, w, h);
   }, [zoneId]);
 
-  // Spawn high-craft physics particles whenever a new spell VFX triggers
+  // Spawn high-craft physics particles & Lv.1-3 escalated rings whenever a new spell triggers
   useEffect(() => {
     if (!activeVfx || activeVfx.id === lastVfxIdRef.current) return;
     lastVfxIdRef.current = activeVfx.id;
@@ -120,6 +133,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
     const w = canvas?.clientWidth || 390;
     const h = canvas?.clientHeight || 278;
     const pal = ELEMENT_PALETTE[activeVfx.element];
+    const lv = Math.max(1, Math.min(3, activeVfx.spellLevel ?? 1));
+    const lvMult = lv === 3 ? 2.2 : lv === 2 ? 1.55 : 1.0;
 
     const heroStaffX = w * 0.31;
     const heroStaffY = h * 0.62;
@@ -139,18 +154,33 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
           y: cy + (Math.random() - 0.5) * 14,
           vx: Math.cos(angle) * mag,
           vy: Math.sin(angle) * mag - 18,
-          r: 1.5 + Math.random() * 2.8,
+          r: (1.5 + Math.random() * 2.6) * (lv === 3 ? 1.25 : lv === 2 ? 1.1 : 1),
           life: 0,
-          maxLife: 0.38 + Math.random() * 0.35,
+          maxLife: 0.38 + Math.random() * 0.36,
           color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
           gravity: activeVfx.element === 'fire' ? -45 : 75,
         });
       }
     };
 
-    // Casting sparkles around hero's staff tip
+    const spawnRing = (cx: number, cy: number, maxR: number, maxLife: number, lineWidth: number) => {
+      ringsRef.current.push({
+        x: cx,
+        y: cy,
+        maxR,
+        life: 0,
+        maxLife,
+        color: pal.main,
+        lineWidth,
+      });
+    };
+
+    // Casting sparkles & Lv.2/Lv.3 staff-tip charging ring around hero's staff
     if (activeVfx.caster === 'hero') {
-      spawnBurst(heroStaffX, heroStaffY, 10, 42);
+      spawnBurst(heroStaffX, heroStaffY, Math.round(10 * lvMult), 42 * (lv >= 2 ? 1.15 : 1));
+      if (lv >= 2) {
+        spawnRing(heroStaffX, heroStaffY, lv === 3 ? 34 : 24, 0.26, lv === 3 ? 3.2 : 2.2);
+      }
     }
 
     if (activeVfx.style === 'fire_projectile') {
@@ -166,8 +196,13 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
         color: pal.main,
         coreColor: pal.core,
         element: activeVfx.element,
+        radius: lv === 3 ? 23 : lv === 2 ? 19 : 16,
+        burstCount: Math.round(22 * lvMult),
         burstDone: false,
       });
+      if (lv >= 2) {
+        spawnRing(enemyX, enemyY, lv === 3 ? 72 : 52, 0.42, lv === 3 ? 3.6 : 2.4);
+      }
     } else if (activeVfx.style === 'pet_orb') {
       orbsRef.current.push({
         x: petX,
@@ -181,6 +216,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
         color: pal.main,
         coreColor: pal.core,
         element: activeVfx.element,
+        radius: 14,
+        burstCount: 18,
         burstDone: false,
       });
     } else if (activeVfx.style === 'enemy_bolt') {
@@ -196,6 +233,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
         color: pal.main,
         coreColor: pal.core,
         element: activeVfx.element,
+        radius: 14,
+        burstCount: 16,
         burstDone: false,
       });
     } else if (
@@ -203,10 +242,19 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
       activeVfx.style === 'earth_rise' ||
       activeVfx.style === 'lightning_strike'
     ) {
-      spawnBurst(enemyX, enemyY, 26, 95);
+      spawnBurst(enemyX, enemyY, Math.round(24 * lvMult), 92 * (lv === 3 ? 1.2 : 1));
+      if (lv >= 2) {
+        spawnRing(enemyX, enemyY, lv === 3 ? 74 : 52, 0.4, lv === 3 ? 3.5 : 2.2);
+      }
+      if (lv === 3) {
+        spawnRing(enemyX, enemyY, 46, 0.28, 2.2);
+      }
     } else {
       // Heal / Shield / Buff around Hero
-      spawnBurst(heroCenterX, heroCenterY, 20, 62);
+      spawnBurst(heroCenterX, heroCenterY, Math.round(18 * lvMult), 62);
+      if (lv >= 2) {
+        spawnRing(heroCenterX, heroCenterY, lv === 3 ? 62 : 44, 0.44, lv === 3 ? 3 : 2);
+      }
     }
   }, [activeVfx]);
 
@@ -288,32 +336,34 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
           gravity: 0,
         });
 
-        // Draw luminous orb head
-        const grad = ctx.createRadialGradient(orb.x, orb.y, 1, orb.x, orb.y, 16);
+        // Draw luminous orb head (scales with spell level!)
+        const rHead = orb.radius;
+        const grad = ctx.createRadialGradient(orb.x, orb.y, 1, orb.x, orb.y, rHead);
         grad.addColorStop(0, orb.coreColor);
         grad.addColorStop(0.42, orb.color);
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.globalAlpha = 0.95;
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(orb.x, orb.y, 16, 0, Math.PI * 2);
+        ctx.arc(orb.x, orb.y, rHead, 0, Math.PI * 2);
         ctx.fill();
 
         if (p < 1) {
           nextOrbs.push(orb);
         } else if (!orb.burstDone) {
           orb.burstDone = true;
-          for (let i = 0; i < 22; i++) {
-            const a = (Math.PI * 2 * i) / 22 + (Math.random() - 0.5) * 0.4;
-            const spd = 45 + Math.random() * 75;
+          const cnt = orb.burstCount;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + (Math.random() - 0.5) * 0.4;
+            const spd = 45 + Math.random() * 82;
             particlesRef.current.push({
               x: orb.tx,
               y: orb.ty,
               vx: Math.cos(a) * spd,
               vy: Math.sin(a) * spd - 15,
-              r: 1.6 + Math.random() * 2.6,
+              r: 1.6 + Math.random() * 2.8,
               life: 0,
-              maxLife: 0.34 + Math.random() * 0.25,
+              maxLife: 0.34 + Math.random() * 0.28,
               color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
               gravity: orb.element === 'fire' ? -40 : 60,
             });
@@ -321,6 +371,24 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({ zoneId, activeVf
         }
       }
       orbsRef.current = nextOrbs;
+
+      // 2.5) Expanding Lv.2 / Lv.3 elemental charge & impact rings
+      const nextRings: ShockRing[] = [];
+      for (const rg of ringsRef.current) {
+        rg.life += dt;
+        if (rg.life >= rg.maxLife) continue;
+        const prog = rg.life / rg.maxLife;
+        const ease = 1 - Math.pow(1 - prog, 3);
+        const rad = 6 + rg.maxR * ease;
+        ctx.globalAlpha = (1 - prog) * 0.78;
+        ctx.strokeStyle = rg.color;
+        ctx.lineWidth = rg.lineWidth * (1 - prog * 0.55);
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        nextRings.push(rg);
+      }
+      ringsRef.current = nextRings;
 
       const nextParticles: BurstParticle[] = [];
       for (const pt of particlesRef.current) {

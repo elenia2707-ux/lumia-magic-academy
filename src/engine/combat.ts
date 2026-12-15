@@ -222,10 +222,23 @@ function makeVfx(
   element: ElementType,
   caster: BattleVfx['caster'],
   target: BattleVfx['target'],
-  style: BattleVfx['style']
+  style: BattleVfx['style'],
+  spellLevel = 1,
+  spellName?: string,
+  spellTier = 1
 ): BattleVfx {
   vfxIdCounter += 1;
-  return { id: vfxIdCounter, element, caster, target, style, createdAt: Date.now() };
+  return {
+    id: vfxIdCounter,
+    element,
+    caster,
+    target,
+    style,
+    spellLevel,
+    spellTier,
+    spellName,
+    createdAt: Date.now(),
+  };
 }
 
 export interface BattleStepResult {
@@ -327,26 +340,26 @@ export function stepBattle(
           cooldowns[chosen.id] = chosen.cooldownTurns;
         }
         const spellLv = save.spellLevels[chosen.id] ?? 1;
-        const lvMult = 1 + (spellLv - 1) * 0.25;
+        const lvMult = spellLv >= 3 ? 1.72 : spellLv === 2 ? 1.32 : 1.0;
         const elemPct = 1 + (stats.elementBonusPct[chosen.element] ?? 0) / 100;
 
         if (chosen.kind === 'heal') {
           const healAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
           hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura');
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name);
           lastActionText = `🌿 [${chosen.name} Lv.${spellLv}] HP +${healAmt} 회복!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `+${healAmt}`, 'heal')];
         } else if (chosen.kind === 'shield') {
           const shieldAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
           hero.shield = Math.max(hero.shield, shieldAmt);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura');
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name);
           lastActionText = `🛡️ [${chosen.name} Lv.${spellLv}] 보호막 ${shieldAmt} 전개!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${shieldAmt}`, 'heal')];
         } else if (chosen.kind === 'buff') {
           hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', 4);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura');
-          lastActionText = `⚡ [${chosen.name}] 행동 속도 25% 가속!`;
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura', spellLv, chosen.name);
+          lastActionText = `⚡ [${chosen.name} Lv.${spellLv}] 행동 속도 25% 가속!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', '신속 UP!', 'status')];
         } else {
           const { mult, relation } = getElementMultiplier(chosen.element, enemy.element);
@@ -366,7 +379,9 @@ export function stepBattle(
             chosen.element,
             'hero',
             'enemy',
-            elementAttackVfxStyle(chosen.element)
+            elementAttackVfxStyle(chosen.element),
+            spellLv,
+            chosen.name
           );
 
           const tag =

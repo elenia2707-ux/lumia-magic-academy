@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP } from '../data/monsters';
+import { soundEngine } from '../engine/sound';
 import type { BattleState, BattleVfx } from '../types/game';
 import { BattleCanvasFx } from './BattleCanvasFx';
 
 interface BattleStageProps {
   battle: BattleState;
   battleSpeed: 1 | 1.5 | 2;
+  soundOn: boolean;
+  onToggleSound: () => void;
   onCycleSpeed: () => void;
   onOpenZonePicker: () => void;
   onRetreatExam?: () => void;
@@ -330,6 +333,12 @@ const SpellVfx24f: React.FC<{
                 ? 'vfx-canvas-hero'
                 : 'vfx-canvas-enemy';
 
+  const spellLv = Math.max(1, Math.min(3, vfx?.spellLevel ?? 1));
+  const lvClass = vfx?.caster === 'hero' ? `vfx-lv-${spellLv}` : 'vfx-lv-1';
+  const showMasterCallout = Boolean(
+    vfx && vfx.caster === 'hero' && spellLv >= 3 && vfx.spellName
+  );
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !vfx || vfx.id === lastVfxIdRef.current) return;
@@ -360,6 +369,7 @@ const SpellVfx24f: React.FC<{
     const startTime = performance.now();
     let rafId = 0;
     let lastDrawn = -1;
+    let sfxPlayed = false;
 
     const clearCanvas = () => {
       const ctx = canvas.getContext('2d');
@@ -372,6 +382,11 @@ const SpellVfx24f: React.FC<{
       if (sinceStart < onsetDelayMs) {
         rafId = window.requestAnimationFrame(tick);
         return;
+      }
+
+      if (!sfxPlayed) {
+        sfxPlayed = true;
+        soundEngine.playSpellSfx(vfx.element, vfx.style, vfx.spellLevel ?? 1);
       }
 
       const elapsed = sinceStart - onsetDelayMs;
@@ -416,11 +431,16 @@ const SpellVfx24f: React.FC<{
 
   return (
     <div className="stage-vfx-layer" aria-hidden="true">
+      {showMasterCallout && vfx && (
+        <div key={`callout-${vfx.id}`} className={`spell-callout-pill elem-${vfx.element}`}>
+          ✨ {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{spellLv}!
+        </div>
+      )}
       <canvas
         ref={canvasRef}
         width={VFX_CELL_S}
         height={VFX_CELL_S}
-        className={`vfx-24f-canvas ${placementClass}`}
+        className={`vfx-24f-canvas ${placementClass} ${lvClass}`}
       />
     </div>
   );
@@ -429,6 +449,8 @@ const SpellVfx24f: React.FC<{
 export const BattleStage: React.FC<BattleStageProps> = ({
   battle,
   battleSpeed,
+  soundOn,
+  onToggleSound,
   onCycleSpeed,
   onOpenZonePicker,
   onRetreatExam,
@@ -472,7 +494,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         style={{ backgroundImage: `url(${zone.background})` }}
       />
 
-      {/* 1. Top Zone & Speed Bar */}
+      {/* 1. Top Zone, Audio & Speed Bar */}
       <div className="stage-top-bar">
         <button
           type="button"
@@ -488,6 +510,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </button>
 
         <div className="stage-controls">
+          <button
+            type="button"
+            className="speed-pill"
+            onClick={onToggleSound}
+            aria-label={soundOn ? '소리 끄기' : '소리 켜기'}
+            title={soundOn ? 'BGM·효과음 끄기' : 'BGM·효과음 켜기'}
+          >
+            {soundOn ? '🔊' : '🔇'}
+          </button>
           <button type="button" className="speed-pill" onClick={onCycleSpeed}>
             ⏩ {battleSpeed}x
           </button>

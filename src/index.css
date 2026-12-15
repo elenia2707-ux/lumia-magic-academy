@@ -627,6 +627,53 @@ body,
   height: 132px;
 }
 
+/* Spell Level Visual Impact Escalation (Lv.1 -> Lv.2 -> Lv.3) */
+.vfx-24f-canvas.vfx-lv-1 {
+  transform: scale(1);
+}
+
+.vfx-24f-canvas.vfx-lv-2 {
+  transform: scale(1.16);
+  filter: saturate(1.16) brightness(1.08) drop-shadow(0 0 8px rgba(255, 232, 165, 0.42));
+}
+
+.vfx-24f-canvas.vfx-lv-3 {
+  transform: scale(1.32);
+  filter: saturate(1.28) brightness(1.14) drop-shadow(0 0 14px rgba(255, 224, 130, 0.68));
+}
+
+.spell-callout-pill {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fffaf0;
+  background: rgba(34, 22, 14, 0.82);
+  border: 1px solid rgba(246, 206, 118, 0.85);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: spellCalloutPop 0.86s ease-out forwards;
+}
+
+.spell-callout-pill.elem-fire { border-color: #ff9955; }
+.spell-callout-pill.elem-ice { border-color: #8fd3ff; }
+.spell-callout-pill.elem-earth { border-color: #9be07a; }
+.spell-callout-pill.elem-lightning { border-color: #ffe066; }
+
+@keyframes spellCalloutPop {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.88); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.03); }
+  75% { opacity: 1; transform: translate(-50%, -2px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
+}
+
 /* Floating combat numbers */
 .floating-layer {
   position: absolute;

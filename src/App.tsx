@@ -39,6 +39,7 @@ import {
   loadSave,
   persistSave,
 } from './engine/storage';
+import { soundEngine } from './engine/sound';
 import type {
   AutoDeckMode,
   BattleState,
@@ -72,6 +73,7 @@ export function App() {
   } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [soundPrefs, setSoundPrefs] = useState(() => soundEngine.getPrefs());
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -81,6 +83,23 @@ export function App() {
     setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  // Unlock iOS Safari Web Audio cleanly on first user interaction & sync toggle state
+  useEffect(() => {
+    const unsub = soundEngine.subscribe(setSoundPrefs);
+    const unlockOnce = () => {
+      soundEngine.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('touchstart', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('touchstart', unlockOnce, { passive: true });
+    return () => {
+      unsub();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('touchstart', unlockOnce);
+    };
   }, []);
 
   // Boot check: prologue auto-start or offline rewards modal
@@ -151,6 +170,7 @@ export function App() {
                 [elem]: Math.min(100, (prev.teacherAffinity[elem] ?? 0) + 6),
               },
             }));
+            soundEngine.playFanfare('lesson');
             notify(
               newlyUnlocked
                 ? `${ELEMENTS[elem].emoji} ${ELEMENTS[elem].label} 수업 Lv.${newLv}! 새 마법 [${newlyUnlocked.name}] 해금!`
@@ -198,6 +218,7 @@ export function App() {
                   (nextMaterials.item_pet_treat ?? 0) + 1;
               }
               if (leveledUp > 0) {
+                soundEngine.playFanfare('levelup');
                 notify(`🎉 레벨 업! 주인공 Lv.${level} 달성!`);
               }
               return {
@@ -221,6 +242,7 @@ export function App() {
             if (prevBattle.mode === 'exam' && prevBattle.examEpisodeId) {
               const ep = STORY_MAP[prevBattle.examEpisodeId];
               if (ep) {
+                soundEngine.playFanfare('victory');
                 setSave((prev) => {
                   const already = prev.completedStories.includes(ep.id);
                   const nextStories = already
@@ -415,7 +437,12 @@ export function App() {
       },
       spellLevels: { ...prev.spellLevels, [spellId]: lv + 1 },
     }));
-    notify(`✨ [${SPELL_MAP[spellId]?.name}] Lv.${lv + 1} 승급 완료!`);
+    soundEngine.playFanfare('levelup');
+    notify(
+      lv + 1 >= 3
+        ? `🌟 [${SPELL_MAP[spellId]?.name}] Lv.3 마스터 승급! 위력·임팩트·컷인 강화!`
+        : `✨ [${SPELL_MAP[spellId]?.name}] Lv.${lv + 1} 승급! 위력·임팩트 상승!`
+    );
   };
 
   const handleEquipSpellSlot = (slotIndex: number, spellId: string) => {
@@ -588,6 +615,8 @@ export function App() {
       <BattleStage
         battle={battle}
         battleSpeed={save.battleSpeed}
+        soundOn={soundPrefs.bgmEnabled || soundPrefs.sfxEnabled}
+        onToggleSound={() => soundEngine.toggleAll()}
         onCycleSpeed={handleCycleSpeed}
         onOpenZonePicker={() => setActiveTab('story')}
         onRetreatExam={() => {

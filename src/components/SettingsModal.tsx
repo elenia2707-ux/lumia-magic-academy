@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { soundEngine } from '../engine/sound';
 import { decodeSaveCode, encodeSaveCode } from '../engine/storage';
 import type { PlayerSaveState } from '../types/game';
 
@@ -22,6 +23,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [nameInput, setNameInput] = useState(save.playerName);
   const [importText, setImportText] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [soundPrefs, setSoundPrefs] = useState(() => soundEngine.getPrefs());
 
   const handleCopyCode = async () => {
     const code = encodeSaveCode(save);
@@ -55,6 +57,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="item-list">
+          {/* Audio Controls */}
+          <div className="section-card" style={{ padding: 10 }}>
+            <div className="item-name-line" style={{ marginBottom: 6 }}>
+              🎵 사운드 설정 (BGM · 마법 효과음)
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className={soundPrefs.bgmEnabled ? 'btn-primary' : 'btn-secondary'}
+                style={{ flex: 1, fontSize: 12 }}
+                onClick={() => {
+                  const next = !soundPrefs.bgmEnabled;
+                  soundEngine.setBgmEnabled(next);
+                  setSoundPrefs(soundEngine.getPrefs());
+                }}
+              >
+                {soundPrefs.bgmEnabled ? '🎶 BGM 켜짐' : '🔇 BGM 꺼짐'}
+              </button>
+              <button
+                type="button"
+                className={soundPrefs.sfxEnabled ? 'btn-primary' : 'btn-secondary'}
+                style={{ flex: 1, fontSize: 12 }}
+                onClick={() => {
+                  const next = !soundPrefs.sfxEnabled;
+                  soundEngine.setSfxEnabled(next);
+                  setSoundPrefs(soundEngine.getPrefs());
+                }}
+              >
+                {soundPrefs.sfxEnabled ? '✨ 효과음 켜짐' : '🔇 효과음 꺼짐'}
+              </button>
+            </div>
+          </div>
+
           {/* Student Name */}
           <div className="section-card" style={{ padding: 10 }}>
             <div className="item-name-line" style={{ marginBottom: 6 }}>
