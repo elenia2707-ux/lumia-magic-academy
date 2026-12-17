@@ -79,8 +79,8 @@
   - 중간 실기 보스 `boss_frost_colossus`(얼음 보호막 + 노란 해골), 최종 보스 `boss_masked_raven`(50% HP 2페이즈 암흑 보호막 + 2턴 과부하 차징 + ❄️빙결 차징 캔슬 기믹)
 - **스토리 & 사운드**: Ch.2 메인 `ep_2_1`~`ep_2_4` + 사이드 3편(`side_2_1`~`side_2_3`), 2학년 던전 단조 챔버 왈츠 & 보스전 전용 BGM 테마 전환.
 
-### 신규 생성된 66개 WebP 에셋 (규격 100% 검증 완료)
-> **참고 (Phase 5-5 무중단 폴백 안내)**: 작업 세션 중 이미지 생성 모델(`gemini-nano-banana-3`)의 일시적 쿼터 제한으로 인해, 아래 66개 신규 에셋은 기존 고해상도 2005 수채화 원화 베이스에서 Python/OpenCV RGBA 정밀 변환 파이프라인(`build_grade2_assets.py`)으로 규격·알파 채널을 100% 맞춰 생성했습니다. 추후 쿼터 회복 시 아래 경로에 동일 해상도 규격으로 파일만 덮어쓰면 코드 수정 없이 즉시 교체됩니다.
+### 신규 생성된 66개 WebP 에셋 (Track A 원본 수채화 원화 교체 & 규격 100% 검증 완료)
+> **Track A 완료**: 아래 66개 2학년·Tier-2 에셋 전체를 **Nano Banana 3 신규 2005 수채화 원화 28종**으로 직접 생성한 뒤, OpenCV DIS 광학흐름 24프레임 보간 + LAB 순수 RGBA 누끼/비프리멀티플라이 알파 변환 파이프라인으로 일괄 교체 완료했습니다.
 
 - **2학년 주인공 (4속성, `1920×1120` 6×4 시트 + 스탠딩)**: `public/assets/hero/hero_grade2_{fire,ice,earth,lightning}.webp`, `hero_cast_g2_24f_{fire,ice,earth,lightning}.webp`
 - **2학년 보스 (2종, `1680×1120` 6×4 시트 + 스탠딩)**: `public/assets/monsters/boss_masked_raven{.webp,_24f_sheet.webp}`, `boss_frost_colossus{.webp,_24f_sheet.webp}`
