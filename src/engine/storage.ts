@@ -1,13 +1,29 @@
-import type { PlayerSaveState } from '../types/game';
+import type {
+  DeckPreset,
+  PlayerSaveState,
+  SlotCondition,
+} from '../types/game';
 
 const STORAGE_KEY = 'lumia_magic_academy_save_v1';
+const IDB_NAME = 'lumia_db';
+const IDB_STORE = 'saves';
+const IDB_KEY = 'primary';
+
+const VALID_SLOT_CONDITIONS = new Set<SlotCondition>([
+  'default',
+  'priority_cd',
+  'no_debuff',
+  'weakness_only',
+  'low_hp_60',
+]);
 
 export function createInitialSave(): PlayerSaveState {
   const now = Date.now();
   return {
-    version: 1,
+    version: 2,
     playerName: '견습 마법사',
     grade: 1,
+    skinGrade: 1,
     starterElement: null,
     level: 1,
     exp: 0,
@@ -23,13 +39,18 @@ export function createInitialSave(): PlayerSaveState {
       lightning_bolt: 1,
     },
     equippedSpells: ['fire_ball', 'ice_shard', 'earth_boulder', 'lightning_bolt'],
+    slotConditions: ['default', 'default', 'default', 'default'],
+    decodedScrollIds: [],
+    deckPresets: [null, null, null],
     ownedPets: {},
     activePetId: null,
+    activePetIds: [null, null],
     ownedGearIds: ['staff_apprentice', 'gear_robe'],
     equippedGear: {
       staff: 'staff_apprentice',
       robe: 'gear_robe',
     },
+    gearEnhancements: {},
     materials: {
       mat_herb: 2,
       mat_crystal: 1,
@@ -63,35 +84,235 @@ export function createInitialSave(): PlayerSaveState {
   };
 }
 
+function normalizeSlotConditions(raw: unknown): SlotCondition[] {
+  const result: SlotCondition[] = ['default', 'default', 'default', 'default'];
+  if (!Array.isArray(raw)) return result;
+  for (let i = 0; i < 4; i += 1) {
+    const val = raw[i];
+    if (typeof val === 'string' && VALID_SLOT_CONDITIONS.has(val as SlotCondition)) {
+      result[i] = val as SlotCondition;
+    }
+  }
+  return result;
+}
+
+function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
+  const result: (DeckPreset | null)[] = [null, null, null];
+  if (!Array.isArray(raw)) return result;
+  for (let i = 0; i < 3; i += 1) {
+    const p = raw[i];
+    if (p && typeof p === 'object' && Array.isArray((p as DeckPreset).equippedSpells)) {
+      const preset = p as DeckPreset;
+      const petsRaw = Array.isArray(preset.activePetIds) ? preset.activePetIds : [null, null];
+      result[i] = {
+        name: typeof preset.name === 'string' && preset.name.trim() ? preset.name : `프리셋 ${i + 1}`,
+        equippedSpells: preset.equippedSpells.slice(0, 4),
+        slotConditions: normalizeSlotConditions(preset.slotConditions),
+        autoDeckMode:
+          preset.autoDeckMode === 'aggressive' || preset.autoDeckMode === 'defensive'
+            ? preset.autoDeckMode
+            : 'balanced',
+        activePetIds: [petsRaw[0] ?? null, petsRaw[1] ?? null],
+        staffId: typeof preset.staffId === 'string' ? preset.staffId : undefined,
+        accessoryId: typeof preset.accessoryId === 'string' ? preset.accessoryId : undefined,
+      };
+    }
+  }
+  return result;
+}
+
+/**
+ * Losslessly migrates any v1 or partial v2 save object into a complete v2 PlayerSaveState.
+ */
+export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
+  const base = createInitialSave();
+  const completedStories = Array.isArray(parsed.completedStories)
+    ? [...parsed.completedStories]
+    : [];
+
+  // Infer grade safely if v1 player already beat ep_1_5
+  let grade = typeof parsed.grade === 'number' && parsed.grade >= 1 ? parsed.grade : 1;
+  if (grade < 2 && completedStories.includes('ep_1_5')) {
+    grade = 2;
+  }
+
+  const skinGrade: 1 | 2 =
+    parsed.skinGrade === 1 || parsed.skinGrade === 2
+      ? parsed.skinGrade
+      : grade >= 2
+        ? 2
+        : 1;
+
+  // Normalize main/sub companion pets from v1 activePetId or v2 activePetIds
+  let mainPet: string | null = null;
+  let subPet: string | null = null;
+  if (Array.isArray(parsed.activePetIds)) {
+    mainPet = typeof parsed.activePetIds[0] === 'string' ? parsed.activePetIds[0] : null;
+    subPet = typeof parsed.activePetIds[1] === 'string' ? parsed.activePetIds[1] : null;
+  } else if (typeof parsed.activePetId === 'string') {
+    mainPet = parsed.activePetId;
+  }
+  if (subPet && subPet === mainPet) {
+    subPet = null;
+  }
+
+  // Normalize gear enhancements (0..5)
+  const gearEnhancements: Record<string, number> = {};
+  if (parsed.gearEnhancements && typeof parsed.gearEnhancements === 'object') {
+    for (const [k, v] of Object.entries(parsed.gearEnhancements)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        gearEnhancements[k] = Math.max(0, Math.min(5, Math.floor(v)));
+      }
+    }
+  }
+
+  const ownedGearIds = Array.isArray(parsed.ownedGearIds)
+    ? Array.from(new Set([...base.ownedGearIds, ...parsed.ownedGearIds]))
+    : base.ownedGearIds;
+
+  return {
+    ...base,
+    ...parsed,
+    version: 2,
+    grade,
+    skinGrade,
+    completedStories,
+    ownedGearIds,
+    equippedSpells:
+      Array.isArray(parsed.equippedSpells) && parsed.equippedSpells.length > 0
+        ? parsed.equippedSpells.slice(0, 4)
+        : base.equippedSpells,
+    slotConditions: normalizeSlotConditions(parsed.slotConditions),
+    decodedScrollIds: Array.isArray(parsed.decodedScrollIds)
+      ? Array.from(new Set(parsed.decodedScrollIds.filter((s): s is string => typeof s === 'string')))
+      : [],
+    deckPresets: normalizeDeckPresets(parsed.deckPresets),
+    activePetId: mainPet,
+    activePetIds: [mainPet, grade >= 2 ? subPet : null],
+    gearEnhancements,
+    lessonLevels: { ...base.lessonLevels, ...(parsed.lessonLevels ?? {}) },
+    teacherAffinity: { ...base.teacherAffinity, ...(parsed.teacherAffinity ?? {}) },
+    materials: { ...base.materials, ...(parsed.materials ?? {}) },
+    spellLevels: { ...base.spellLevels, ...(parsed.spellLevels ?? {}) },
+    equippedGear: { ...base.equippedGear, ...(parsed.equippedGear ?? {}) },
+    ownedPets: { ...(parsed.ownedPets ?? {}) },
+    monsterKills: { ...(parsed.monsterKills ?? {}) },
+    zoneKills: { ...(parsed.zoneKills ?? {}) },
+  };
+}
+
+// --- Lightweight IndexedDB mirror backup (zero external dependencies) ---
+
+function openIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function mirrorSaveToIdb(payload: string): void {
+  void openIdb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(payload, IDB_KEY);
+    } catch {
+      // Ignore iOS private mode IndexedDB errors
+    }
+  });
+}
+
+function clearIdbSave(): void {
+  void openIdb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(IDB_KEY);
+    } catch {
+      // Ignore
+    }
+  });
+}
+
+export function hasLocalStorageSave(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && Boolean(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
+export async function recoverSaveFromIdb(): Promise<PlayerSaveState | null> {
+  const db = await openIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+      req.onsuccess = () => {
+        const raw = req.result;
+        if (typeof raw !== 'string') {
+          resolve(null);
+          return;
+        }
+        try {
+          const parsed = JSON.parse(raw) as Partial<PlayerSaveState>;
+          const migrated = migrateSave(parsed);
+          // Re-populate localStorage so future synchronous boots are immediate
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+          } catch {
+            // Ignore
+          }
+          resolve(migrated);
+        } catch {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 export function loadSave(): PlayerSaveState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialSave();
     const parsed = JSON.parse(raw) as Partial<PlayerSaveState>;
-    const base = createInitialSave();
-    return {
-      ...base,
-      ...parsed,
-      lessonLevels: { ...base.lessonLevels, ...(parsed.lessonLevels ?? {}) },
-      teacherAffinity: { ...base.teacherAffinity, ...(parsed.teacherAffinity ?? {}) },
-      materials: { ...base.materials, ...(parsed.materials ?? {}) },
-      spellLevels: { ...base.spellLevels, ...(parsed.spellLevels ?? {}) },
-      equippedGear: { ...base.equippedGear, ...(parsed.equippedGear ?? {}) },
-    };
+    return migrateSave(parsed);
   } catch {
     return createInitialSave();
   }
 }
 
-export function persistSave(save: PlayerSaveState): void {
+export function persistSave(save: PlayerSaveState, timestampMs = Date.now()): void {
+  const normalized: PlayerSaveState = {
+    ...save,
+    version: 2,
+    activePetId: save.activePetIds[0] ?? save.activePetId ?? null,
+    lastSavedAt: timestampMs,
+  };
+  const serialized = JSON.stringify(normalized);
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...save, lastSavedAt: Date.now() })
-    );
+    localStorage.setItem(STORAGE_KEY, serialized);
   } catch {
     // Ignore Safari private browsing quota errors gracefully
   }
+  mirrorSaveToIdb(serialized);
 }
 
 export function clearSave(): void {
@@ -100,25 +321,36 @@ export function clearSave(): void {
   } catch {
     // Ignore
   }
+  clearIdbSave();
 }
 
 export function encodeSaveCode(save: PlayerSaveState): string {
-  const json = JSON.stringify(save);
+  const normalized: PlayerSaveState = {
+    ...save,
+    version: 2,
+    activePetId: save.activePetIds[0] ?? save.activePetId ?? null,
+  };
+  const json = JSON.stringify(normalized);
   const bytes = new TextEncoder().encode(json);
   let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
+  for (let i = 0; i < bytes.length; i += 1) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return 'LUMIA1:' + btoa(binary);
+  return 'LUMIA2:' + btoa(binary);
 }
 
 export function decodeSaveCode(code: string): PlayerSaveState | null {
   try {
     const trimmed = code.trim();
-    const payload = trimmed.startsWith('LUMIA1:') ? trimmed.slice(7) : trimmed;
+    let payload = trimmed;
+    if (trimmed.startsWith('LUMIA2:')) {
+      payload = trimmed.slice(7);
+    } else if (trimmed.startsWith('LUMIA1:')) {
+      payload = trimmed.slice(7);
+    }
     const binary = atob(payload);
     const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
+    for (let i = 0; i < binary.length; i += 1) {
       bytes[i] = binary.charCodeAt(i);
     }
     const json = new TextDecoder().decode(bytes);
@@ -126,15 +358,8 @@ export function decodeSaveCode(code: string): PlayerSaveState | null {
     if (typeof parsed.level !== 'number' || typeof parsed.gold !== 'number') {
       return null;
     }
-    const base = createInitialSave();
     return {
-      ...base,
-      ...parsed,
-      lessonLevels: { ...base.lessonLevels, ...(parsed.lessonLevels ?? {}) },
-      teacherAffinity: { ...base.teacherAffinity, ...(parsed.teacherAffinity ?? {}) },
-      materials: { ...base.materials, ...(parsed.materials ?? {}) },
-      spellLevels: { ...base.spellLevels, ...(parsed.spellLevels ?? {}) },
-      equippedGear: { ...base.equippedGear, ...(parsed.equippedGear ?? {}) },
+      ...migrateSave(parsed),
       lastSavedAt: Date.now(),
     };
   } catch {

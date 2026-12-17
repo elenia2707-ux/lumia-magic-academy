@@ -88,6 +88,7 @@ export const OfflineRewardModal: React.FC<OfflineRewardModalProps> = ({
               <div className="item-name-line">탐험 전투 정산 ({summary.killsGained}마리 처치)</div>
               <div className="item-stats">
                 EXP +{summary.expGained.toLocaleString()} · 골드 +{summary.goldGained.toLocaleString()}G
+                {summary.petExpGained > 0 && ` · 펫 EXP +${summary.petExpGained.toLocaleString()}`}
               </div>
             </div>
           </div>
@@ -100,12 +101,19 @@ export const OfflineRewardModal: React.FC<OfflineRewardModalProps> = ({
             />
             <div className="item-info">
               <div className="item-name-line">
-                {lessonElem.emoji} {lessonElem.label} 교실 수업 진행
+                {lessonElem.emoji} {lessonElem.label} 교실 수업 &amp; 자율 연구
               </div>
               <div className="item-stats">
-                {summary.lessonsCompleted > 0
-                  ? `수업 Lv +${summary.lessonsCompleted} 상승! (학점 +${summary.lessonsCompleted * 15})`
-                  : '수업 진도가 차곡차곡 쌓였습니다!'}
+                {summary.lessonsCompleted > 0 || summary.selfStudiesCompleted > 0 ? (
+                  <>
+                    {summary.lessonsCompleted > 0 && `수업 Lv +${summary.lessonsCompleted} `}
+                    {summary.selfStudiesCompleted > 0 &&
+                      `심화 자율 연구 ${summary.selfStudiesCompleted}회 `}
+                    (학점 +{summary.creditsGained})
+                  </>
+                ) : (
+                  '수업 진도가 차곡차곡 쌓였습니다!'
+                )}
               </div>
             </div>
           </div>
@@ -119,7 +127,7 @@ export const OfflineRewardModal: React.FC<OfflineRewardModalProps> = ({
                 className="rpg-icon sm"
               />
               <div className="item-info">
-                <div className="item-name-line">획득한 재료 & 펫 간식</div>
+                <div className="item-name-line">획득한 재료 &amp; 펫 간식</div>
                 <div className="item-desc">
                   {Object.entries(summary.materialsGained)
                     .map(([id, qty]) => `${MATERIALS[id]?.name ?? id} ×${qty}`)

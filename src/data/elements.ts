@@ -23,7 +23,8 @@ export const ELEMENTS: Record<
     color: '#b83c28',
     softBg: '#fae8e2',
     borderColor: '#d97757',
-    vfxGradient: 'radial-gradient(circle, rgba(255,155,70,0.85) 0%, rgba(196,52,32,0.35) 55%, transparent 75%)',
+    vfxGradient:
+      'radial-gradient(circle, rgba(255,155,70,0.85) 0%, rgba(196,52,32,0.35) 55%, transparent 75%)',
   },
   ice: {
     id: 'ice',
@@ -34,7 +35,8 @@ export const ELEMENTS: Record<
     color: '#2e6e9e',
     softBg: '#e4f0f8',
     borderColor: '#6da5cd',
-    vfxGradient: 'radial-gradient(circle, rgba(165,222,255,0.88) 0%, rgba(56,128,186,0.35) 55%, transparent 75%)',
+    vfxGradient:
+      'radial-gradient(circle, rgba(165,222,255,0.88) 0%, rgba(56,128,186,0.35) 55%, transparent 75%)',
   },
   earth: {
     id: 'earth',
@@ -45,7 +47,8 @@ export const ELEMENTS: Record<
     color: '#3e7a48',
     softBg: '#e6f2e5',
     borderColor: '#78ab7d',
-    vfxGradient: 'radial-gradient(circle, rgba(154,214,128,0.85) 0%, rgba(62,122,72,0.35) 55%, transparent 75%)',
+    vfxGradient:
+      'radial-gradient(circle, rgba(154,214,128,0.85) 0%, rgba(62,122,72,0.35) 55%, transparent 75%)',
   },
   lightning: {
     id: 'lightning',
@@ -56,7 +59,8 @@ export const ELEMENTS: Record<
     color: '#a37517',
     softBg: '#f9f2da',
     borderColor: '#d4a63a',
-    vfxGradient: 'radial-gradient(circle, rgba(255,232,120,0.92) 0%, rgba(198,146,32,0.35) 55%, transparent 75%)',
+    vfxGradient:
+      'radial-gradient(circle, rgba(255,232,120,0.92) 0%, rgba(198,146,32,0.35) 55%, transparent 75%)',
   },
 };
 
@@ -84,6 +88,12 @@ export const STATUS_META: Record<
   slow_yellow: { label: '노란 해골', badge: '💀', color: '#c79b1e', desc: '민첩 감소(행동 둔화)' },
   atk_down_red: { label: '빨간 해골', badge: '💀', color: '#b53838', desc: '공격력 20% 감소' },
   def_down_blue: { label: '파란 해골', badge: '💀', color: '#356ea8', desc: '방어력 25% 감소' },
+  blind_black: {
+    label: '검은 해골',
+    badge: '💀',
+    color: '#3c3645',
+    desc: '명중률 -22% · 공격력 -10%',
+  },
   poison: { label: '중독', badge: '☠️', color: '#6b4796', desc: '매 턴 독 피해' },
   shock: { label: '감전', badge: '⚡', color: '#c48f18', desc: '받는 피해 +18%' },
   shield: { label: '보호막', badge: '🛡️', color: '#3b7ea8', desc: '피해 흡수' },

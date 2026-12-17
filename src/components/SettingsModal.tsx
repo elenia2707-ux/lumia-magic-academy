@@ -29,7 +29,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const code = encodeSaveCode(save);
     try {
       await navigator.clipboard.writeText(code);
-      onNotify('세이브 코드가 클립보드에 복사되었습니다!');
+      onNotify('세이브 코드(LUMIA2)가 클립보드에 복사되었습니다!');
     } catch {
       setImportText(code);
       onNotify('아래 입력칸에서 코드를 전체 선택해 복사해 주세요.');
@@ -50,7 +50,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
         <div className="section-heading">
-          <h2 className="section-title">⚙️ 학생증 & 백업 설정</h2>
+          <h2 className="section-title">⚙️ 학생증 &amp; 백업 설정</h2>
           <button type="button" className="btn-secondary" onClick={onClose}>
             닫기
           </button>
@@ -90,7 +90,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Student Name */}
+          {/* Student Name (>=16px prevents iOS Safari Auto-Zoom!) */}
           <div className="section-card" style={{ padding: 10 }}>
             <div className="item-name-line" style={{ marginBottom: 6 }}>
               학생 이름 변경
@@ -107,7 +107,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   borderRadius: 8,
                   border: '1px solid var(--parchment-border)',
                   background: '#fff',
-                  fontSize: 13,
+                  fontSize: 16,
                 }}
               />
               <button
@@ -129,10 +129,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Save Code Backup for iOS Safari safety */}
           <div className="section-card" style={{ padding: 10 }}>
             <div className="item-name-line" style={{ marginBottom: 4 }}>
-              💾 세이브 코드 백업 / 복원 (아이폰 안전 백업)
+              💾 세이브 코드 백업 / 복원 (IndexedDB 이중 보호)
             </div>
             <p className="item-desc" style={{ margin: '0 0 8px' }}>
-              아이폰 홈 화면에 PWA로 추가하면 데이터가 안전하게 유지되며, 메모장에 코드를 백업해 두면 기기를 바꿔도 이어할 수 있습니다.
+              브라우저 저장소와 IndexedDB에 자동 이중 백업됩니다. 기존 LUMIA1 및 신규 LUMIA2 코드를 모두 복원할 수 있습니다.
             </p>
             <button
               type="button"
@@ -140,11 +140,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               style={{ width: '100%', marginBottom: 8 }}
               onClick={handleCopyCode}
             >
-              📋 내 세이브 코드 복사하기
+              📋 내 세이브 코드 복사하기 (LUMIA2)
             </button>
             <textarea
               rows={3}
-              placeholder="복원할 세이브 코드(LUMIA1:...)를 붙여넣으세요"
+              placeholder="복원할 세이브 코드(LUMIA2:... 또는 LUMIA1:...)를 붙여넣으세요"
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               style={{
@@ -152,7 +152,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 padding: 8,
                 borderRadius: 8,
                 border: '1px solid var(--parchment-border)',
-                fontSize: 11,
+                fontSize: 16,
                 fontFamily: 'monospace',
                 resize: 'none',
               }}

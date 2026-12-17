@@ -1,6 +1,7 @@
 import type { StoryEpisodeData } from '../types/game';
 
 export const STORIES: StoryEpisodeData[] = [
+  // ===== 프롤로그 & 1학년 메인 스토리 =====
   {
     id: 'ep_0_1',
     code: 'Ch.0-1',
@@ -314,7 +315,7 @@ export const STORIES: StoryEpisodeData[] = [
     code: 'Ch.1-3',
     grade: 1,
     title: '1학년 중간고사 — 불타는 연습장!',
-    subtitle: '제논의 과부하 허수아비 골렘',
+    subtitle: '제논의 번개 과부하 허수아비 골렘',
     background: './assets/backgrounds/bg_crystal_cave.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_1_2',
@@ -359,7 +360,7 @@ export const STORIES: StoryEpisodeData[] = [
       {
         speakerId: 'narrator',
         speakerName: '내레이션',
-        text: '파지직—! 요란한 불꽃을 튀기던 과부하 코어가 산산조각 나며 허수아비 골렘이 멋지게 쓰러졌습니다.',
+        text: '파지직—! 요란한 불꽃을 튀기던 번개 과부하 코어가 산산조각 나며 허수아비 골렘이 멋지게 쓰러졌습니다.',
       },
       {
         speakerId: 'lightning',
@@ -412,7 +413,7 @@ export const STORIES: StoryEpisodeData[] = [
         text: '짙은 청회색 안개 사이로, 검은 후드 망토와 복면을 쓴 낯선 마도사가 조용히 모습을 드러냈습니다. 손끝에선 옅은 번개 스파크가 흐릅니다.',
       },
       {
-        speakerId: 'mystery',
+        speakerId: 'raven',
         speakerName: '??? (복면의 마도사)',
         text: '……루미아의 1학년치고는 꽤 끈질기군. 펫과 호흡을 맞추는 솜씨도 나쁘지 않아.',
       },
@@ -422,7 +423,7 @@ export const STORIES: StoryEpisodeData[] = [
         text: '당신은 누구세요?! 수정 동굴에 결계석 조각을 떨어뜨린 것도 당신인가요?!',
       },
       {
-        speakerId: 'mystery',
+        speakerId: 'raven',
         speakerName: '??? (복면의 마도사)',
         text: '하…… 그 낡은 결계가 무엇을 가두고 있는지도 모르는 꼬마에게 설명할 시간은 없다. 곧 시계탑의 종소리가 멈출 거다.',
       },
@@ -443,7 +444,7 @@ export const STORIES: StoryEpisodeData[] = [
     code: 'Ch.1-5',
     grade: 1,
     title: '1학년 진급시험 — 고대 올빼미 수호상',
-    subtitle: '2학년으로 향하는 마지막 시련!',
+    subtitle: '2학년 진급 & 펫 2마리 동행 해금!',
     background: './assets/backgrounds/bg_misty_forest.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_1_4',
@@ -451,6 +452,7 @@ export const STORIES: StoryEpisodeData[] = [
     examBossId: 'boss_owl_guardian',
     examRewardGold: 900,
     examRewardExp: 850,
+    unlocksZoneId: 'library_depths',
     lines: [
       {
         speakerId: 'narrator',
@@ -492,32 +494,283 @@ export const STORIES: StoryEpisodeData[] = [
       {
         speakerId: 'headmaster',
         speakerName: '알베르트 교장',
-        text: '훌륭하다!! 고대 올빼미 수호상의 인정을 받았구나. 이제 너는 당당한 마법학교 루미아 2학년 진급 예정자다!',
+        text: '훌륭하다!! 이제 너는 당당한 마법학교 루미아의 **정식 2학년 중급 마법사**다! 한층 성숙해진 눈빛에 2학년 중급 코트가 참 잘 어울리는구나.',
       },
       {
         speakerId: 'homeroom',
         speakerName: '리나 담임선생님',
-        text: '축하해, {{playerName}}!! 입학식 날 작은 나무 지팡이 쥐고 두근거리며 서 있던 게 엊그제 같은데…… 정말 멋지게 자랐네.',
-      },
-      {
-        speakerId: 'hero',
-        speakerName: '{{playerName}}',
-        text: '선생님들, 그리고 {{petName}} 덕분에 해낼 수 있었어요! 2학년이 되면 안개 숲의 그 복면 마도사 정체도 꼭 밝혀낼게요!',
-      },
-      {
-        speakerId: 'pet',
-        speakerName: '{{petName}}',
-        text: '(기쁨에 겨워 네 주위를 빙글빙글 돌며 신나게 뛰어오른다!)',
+        text: '진급 축하해, {{playerName}}!! 입학식 날 작은 나무 지팡이 쥐고 서 있던 게 엊그제 같은데…… 어느새 키도 쑥 크고 듬직해졌네!',
       },
       {
         speakerId: 'librarian',
         speakerName: '미리암 사서',
-        text: '다음 이야기인 [2학년: 흔들리는 결계와 복면의 그림자]에서 지하 서고의 광역 주문서와 새로운 모험이 기다리고 있을 거예요. 그때까지 도감과 선생님 호감도를 채우며 천천히 준비해 보세요!',
+        text: '2학년이 되셨으니 이제 **[고대 도서관 지하]** 출입과 **Tier-2 광역 주문서 해독**, 그리고 **파트너 펫 2마리 동시 동행**을 허가해 드릴게요!',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '감사합니다!! 이제 2학년의 실력으로 안개 숲의 복면 마도사와 시계탑 결계의 비밀을 꼭 밝혀낼게요!',
       },
     ],
   },
 
-  // ===== Grade 1 School-Life Side Stories =====
+  // ===== 🎓 2학년 메인 스토리 (Ch.2-1 ~ Ch.2-4) =====
+  {
+    id: 'ep_2_1',
+    code: 'Ch.2-1',
+    grade: 2,
+    title: '도서관 지하의 봉인 주문서',
+    subtitle: '제논의 흔들리는 눈빛과 얼음 호수로 이어진 흔적',
+    background: './assets/backgrounds/bg_library_depths.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_1_5',
+    requiresZoneKills: { zoneId: 'library_depths', count: 12 },
+    storyRewardGold: 320,
+    storyRewardCredits: 40,
+    unlocksZoneId: 'frozen_lake',
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '촛불과 보랏빛 별빛이 어우러진 고대 도서관 지하 서고. 부서진 철제 봉인 자물쇠에서 희미한 탄 내가 피어오릅니다.',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '2학년부터는 지하 서고의 **Tier-2 광역 마법 주문서**를 해독할 수 있어요. ……그런데 어젯밤 누군가 봉인을 풀고 〈제5원소와 시계탑 기록〉을 훔쳐 가려다 실패했어요.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '……잠깐. 자물쇠를 태운 이 번개 룬 필체…… 두 번 꺾이는 고속 전류 패턴은 학교에서 딱 한 명밖에 못 쓰는데……',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '제논, 너 혹시 안개 숲에 나타났다는 그 복면 쓴 놈 누군지 짐작 가는 거야? 얼굴이 하얗게 질렸잖아!',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '……아직 확실하진 않아. 마력 흔적이 학교 북쪽 **[얼어붙은 호수]**로 이어져 있어. {{playerName}}, 2학년이 된 네가 같이 가줄래?',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '물론이죠, 제논 선생님! 펫 두 마리랑 새로 배운 2학년 마법까지 든든히 챙겨서 같이 확인할게요!',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '얼어붙은 호수엔 차가운 얼음 마물이 많을 거야. 🔥불꽃 마법 덱이랑 2학년 중급 장비를 꼭 점검하고 출발해!',
+      },
+    ],
+  },
+  {
+    id: 'ep_2_2',
+    code: 'Ch.2-2',
+    grade: 2,
+    title: '얼어붙은 호수의 침입자',
+    subtitle: '2학년 중간 실기 · 얼음 호수 결계 거수',
+    background: './assets/backgrounds/bg_frozen_lake.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_2_1',
+    requiresZoneKills: { zoneId: 'frozen_lake', count: 15 },
+    requiresHeroLv: 15,
+    examBossId: 'boss_frost_colossus',
+    examRewardGold: 1800,
+    examRewardExp: 1650,
+    unlocksZoneId: 'abandoned_greenhouse',
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '한여름인데도 하얀 서리가 자욱하게 낀 얼어붙은 호수. 깨진 별빛 결계석 앞에 검은 망토의 마도사가 등을 돌린 채 서 있습니다.',
+      },
+      {
+        speakerId: 'ice',
+        speakerName: '세레나 선생님',
+        text: '호수가 통째로 얼어붙고 있어요…… 결계석의 냉기 균형이 완전히 무너졌다는 신호예요.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '거기 서!! ……역시 너였구나, **레이븐**!!',
+      },
+      {
+        speakerId: 'raven',
+        speakerName: '복면의 마도사 레이븐',
+        text: '오랜만이군, 제논. 아직도 내가 만들어 준 그 고철 황동 고글을 쓰고 있나.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '왜 학교 결계에 손을 대는 거야?! 7년 전 그 사고 때문에 아직도 학교를 원망하는 거냐?!',
+      },
+      {
+        speakerId: 'raven',
+        speakerName: '복면의 마도사 레이븐',
+        text: '원망? ……웃기지 마. 너희 선생님들은 아직도 **시계탑 지하**에서 무슨 일이 벌어지고 있는지 모르는군. 방해하지 마라!',
+      },
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '레이븐이 지팡이를 내리치자 호수 밑바닥에서 거대한 **얼음 호수 결계 거수**가 빙판을 뚫고 솟아올랐습니다!',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '저 거대한 빙결 골렘은 ❄️얼음 속성이야! {{playerName}}, 🔥불꽃 마법으로 화끈하게 녹여버려!',
+      },
+    ],
+    clearLines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '거대한 빙결 수문장이 산산조각 나며 맑은 달빛 이슬로 흩어졌습니다. 하지만 레이븐은 이미 안개 너머로 자취를 감춘 뒤였습니다.',
+      },
+      {
+        speakerId: 'ice',
+        speakerName: '세레나 선생님',
+        text: '정말 대단해요, {{playerName}}. 2학년 중간 실기를 넘어설 만큼 마력 제어가 훌륭해졌군요. ……제논 선생님, 레이븐이라는 분은 누구신가요?',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '……예전에 나랑 같이 번개 마법을 연구하던 동문이야. 나보다 훨씬 천재였지. 근데 7년 전 시계탑 지하를 조사하다 마력 폭주 사고를 겪고 학교를 떠났어.',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '허허, 잠시 멈추게. 레이븐이 급히 물러나며 **[버려진 온실]** 쪽으로 낡은 수첩을 흘리고 갔더군. 가서 확인해 보세.',
+      },
+    ],
+  },
+  {
+    id: 'ep_2_3',
+    code: 'Ch.2-3',
+    grade: 2,
+    title: '버려진 온실의 기억',
+    subtitle: '레이븐이 남긴 수첩의 진실',
+    background: './assets/backgrounds/bg_abandoned_greenhouse.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_2_2',
+    requiresZoneKills: { zoneId: 'abandoned_greenhouse', count: 15 },
+    storyRewardGold: 480,
+    storyRewardCredits: 55,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '노을빛이 깨진 유리창을 통해 쏟아지는 버려진 온실. 브람 선생님이 덩굴 틈에서 그을린 가죽 수첩 한 권을 조심스레 펼칩니다.',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '허허, 무거운 표정은 잠시 내려놓게. 여기 레이븐 녀석이 두고 간 연구 수첩을 보게나……',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '녀석은 학교 결계를 *부수려고* 한 게 아니야. 시계탑 지하에 고인 **오래된 탁한 마력**이 학교 전체로 터져 나오기 전에, 자기 몸으로 흡수해서 빼내려고 했던 걸세!',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '뭐?! 그 바보 같은 놈이 아무한테도 말 안 하고 혼자 다 떠안으려고 했다고?!',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '시계탑 결계는 원래 네 원소가 순환하며 정화하는 구조인데, 7년 전 사고 이후 번개 축이 약해져 지하에 탁한 마력이 고여 있었나 봐요……',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '젠장…… 그 녀석, 옛날부터 남한테 부탁하는 걸 죽기보다 싫어했거든! 혼자 사라지게 둘 순 없어. 당장 쫓아가자, {{playerName}}!!',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '네!! 혼자 짊어지지 않아도 된다고, 우리 모두의 4원소 마법으로 꼭 전해 줄게요!',
+      },
+    ],
+  },
+  {
+    id: 'ep_2_4',
+    code: 'Ch.2-4',
+    grade: 2,
+    title: '2학년 진급 실기 — 복면의 그림자',
+    subtitle: '레이븐의 폭주를 막고 3학년으로!',
+    background: './assets/backgrounds/bg_abandoned_greenhouse.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_2_3',
+    requiresHeroLv: 20,
+    examBossId: 'boss_masked_raven',
+    examRewardGold: 3800,
+    examRewardExp: 3400,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '온실 끝자락 결계석 제단. 레이븐의 지팡이 주변으로 검푸른 번개와 탁한 마력이 위태롭게 소용돌이칩니다.',
+      },
+      {
+        speakerId: 'raven',
+        speakerName: '복면의 마도사 레이븐',
+        text: '또 따라왔나, 2학년. 비켜라. 이 탁한 마력 덩어리가 터지면 학교가 통째로 날아간다. 나 혼자 끌어안고 사라지면 끝날 일이야.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '야 이 바보야!! 혼자 영웅 놀이하지 마! 네가 7년 동안 못 본 사이에, 여기 네 속성을 전부 다루는 말도 안 되는 후배가 자랐거든?!',
+      },
+      {
+        speakerId: 'ice',
+        speakerName: '세레나 선생님',
+        text: '{{playerName}}, 레이븐의 체력이 절반 이하로 떨어지면 암흑 보호막과 **2턴 차징**을 시작할 거예요. 그때 **❄️빙결 마법**으로 흐름을 끊으면 큰 빈틈이 열립니다!',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '번개 속성엔 🌿대지 마법이 유리하고, 해골 연쇄와 펫 2마리 공명을 잘 살리면 충분히 버텨낼 수 있다네!',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '2학년 최고의 마법사 {{playerName}}! 저 고집불통 선배님, 멋지게 정신 번쩍 들게 해주고 돌아와!!',
+      },
+    ],
+    clearLines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '거센 번개 폭풍이 잦아들며 레이븐의 복면이 스르르 풀렸습니다. 억눌려 있던 탁한 마력이 네 원소의 빛에 정화되어 밤하늘로 흩어집니다.',
+      },
+      {
+        speakerId: 'raven',
+        speakerName: '레이븐',
+        text: '……하, 말도 안 되는군. 불꽃, 얼음, 대지, 번개가 한 사람 안에서 이렇게 매끄럽게 순환하다니…… 내가 완패했다, 후배.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '크윽… 야, 이 녀석아! 이제 도망치지 말고 학교로 돌아와! 네 자리 아직도 실험실 옆에 그대로 비워뒀다고!',
+      },
+      {
+        speakerId: 'headmaster',
+        speakerName: '알베르트 교장',
+        text: '오랜만이구나, 레이븐. 7년 전 너를 믿어주지 못해 미안했다. 이제 혼자 짊어지지 말거라.',
+      },
+      {
+        speakerId: 'headmaster',
+        speakerName: '알베르트 교장',
+        text: '그리고 {{playerName}}— 너는 오늘로써 **마법학교 루미아 3학년 진급 예정자**다! 다음 장 [3학년: 네 개의 빛이 모이는 시계탑 & 별빛 수호룡 아스트라]에서 모두 함께 시계탑 최상층의 진실을 마주하자구나!',
+      },
+    ],
+  },
+
+  // ===== 1학년 일상 사이드 스토리 =====
   {
     id: 'side_1_1',
     code: 'Side 1-A',
@@ -685,6 +938,138 @@ export const STORIES: StoryEpisodeData[] = [
         speakerId: 'librarian',
         speakerName: '미리암 사서',
         text: '오늘 밤 이야기는 우리 셋만의 비밀이에요. 늦었으니 어서 기숙사로 돌아가 푹 쉬세요, {{playerName}}.',
+      },
+    ],
+  },
+
+  // ===== 🎓 2학년 사이드 스토리 3편 =====
+  {
+    id: 'side_2_1',
+    code: 'Side 2-A',
+    grade: 2,
+    isSideStory: true,
+    title: '7년 전 황동 고글의 기억',
+    subtitle: '제논과 레이븐의 찬란했던 연구실 시절',
+    background: './assets/backgrounds/bg_library_depths.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_2_1',
+    storyRewardGold: 260,
+    storyRewardCredits: 35,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '비 내리는 저녁, 제논 선생님이 작업대 위에서 낡은 황동 고글의 나사를 조이며 드물게 조용히 웃고 있습니다.',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '제논 선생님, 맨날 실험실 터뜨릴 때도 그 고글은 절대 안 벗으시더라고요. 되게 아끼시는 것 같아요!',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '하하, 들켰네? 7년 전 내 생일에 레이븐이 밤새워서 깎아 준 거거든. "넌 번개 쏠 때마다 앞을 안 보니까 이거라도 써라"면서 툭 던져주더라.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '그 녀석, 겉으론 차갑고 까칠한 척해도 사실 누구보다 학교를 아꼈어. 그래서 시계탑 지하 이상 징후도 제일 먼저 눈치챘던 거고……',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '선생님…… 그럼 이번에 얼음 호수에서 만나면, 꼭 같이 돌아오자고 말해요!',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '고마워, {{playerName}}. 넌 진짜 좋은 후배야. 자, 보너스 학점이랑 룬 연구비 챙겨 가!',
+      },
+    ],
+  },
+  {
+    id: 'side_2_2',
+    code: 'Side 2-B',
+    grade: 2,
+    isSideStory: true,
+    title: '두 파트너 펫의 첫 합동 훈련!',
+    subtitle: '메인 펫과 서브 펫의 좌충우돌 원소 공명',
+    background: './assets/backgrounds/bg_courtyard.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_1_5',
+    storyRewardGold: 240,
+    storyRewardCredits: 30,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '2학년이 되어 펫 2마리 동시 동행이 허가된 첫날! 중앙 광장에서 카일라 선생님이 팔짱을 끼고 웃고 있습니다.',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '오, 드디어 2학년 특권인 **펫 2마리 동행** 시작이네! 전열 메인 펫이랑 후열 서브 펫 호흡 맞추는 게 진짜 재밌거든!',
+      },
+      {
+        speakerId: 'pet',
+        speakerName: '{{petName}}',
+        text: '(자신이 선배라며 의기양양하게 가슴을 펴고 후열 파트너 쪽을 쓱 돌아본다!)',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '허허, 같은 속성 펫 둘을 세우면 해당 속성 화력이 `+12%` 오르고, 상성 순환 인접 속성을 짝지으면 행동 속도와 마력이 `+8%`씩 오른다네!',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '상황에 맞춰 [마법/펫] 탭에서 프리셋 1·2·3에 저장해 두면 보스전마다 원터치로 바꿀 수 있어. 진짜 편하지?',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '우와, 펫 둘이 같이 싸우니까 훨씬 든든해요! 앞으로도 잘 부탁해, {{petName}}!',
+      },
+    ],
+  },
+  {
+    id: 'side_2_3',
+    code: 'Side 2-C',
+    grade: 2,
+    isSideStory: true,
+    title: '지하 서고의 야간 순찰',
+    subtitle: '미리암 사서와 리나 선생님의 촛불 티타임',
+    background: './assets/backgrounds/bg_library_depths.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_2_2',
+    storyRewardGold: 300,
+    storyRewardCredits: 40,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '고대 도서관 지하 서고 순찰을 마친 밤. 미리암 사서가 작은 주전자에 따뜻한 라벤더 차를 따르고 있습니다.',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '후후, 2학년이 되신 뒤로 지하 서고가 훨씬 조용하고 평온해졌어요. {{playerName}}가 주문서 봉인을 깔끔하게 정돈해 주신 덕분이에요.',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '미리암 사서님, 사실 저도 학생 때 지하 서고에서 길 잃고 울 뻔한 적 있거든요. {{playerName}}는 나보다 훨씬 대담해!',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '에이, 리나 선생님도요? 그래도 두 분이 늘 챙겨주셔서 든든해요!',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '앞으로 버려진 온실과 시계탑까지 험난한 길이 남았지만, 당신의 도감 기록은 분명 루미아 역사에 남을 멋진 이야기가 될 거예요.',
       },
     ],
   },

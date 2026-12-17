@@ -1,11 +1,12 @@
 import type { SpellData } from '../types/game';
 
 export const SPELLS: SpellData[] = [
-  // 🔥 Fire
+  // 🔥 Fire (Grade 1 Tier 1)
   {
     id: 'fire_ball',
     name: '파이어볼',
     element: 'fire',
+    tier: 1,
     icon: './assets/icons/spells/fire_ball.webp',
     kind: 'single',
     basePower: 1.35,
@@ -19,6 +20,7 @@ export const SPELLS: SpellData[] = [
     id: 'fire_arrow',
     name: '파이어 애로우',
     element: 'fire',
+    tier: 1,
     icon: './assets/icons/spells/fire_arrow.webp',
     kind: 'single',
     basePower: 1.75,
@@ -32,6 +34,7 @@ export const SPELLS: SpellData[] = [
     id: 'fire_shield',
     name: '불꽃 방패',
     element: 'fire',
+    tier: 1,
     icon: './assets/icons/spells/fire_shield.webp',
     kind: 'shield',
     basePower: 1.5,
@@ -45,6 +48,7 @@ export const SPELLS: SpellData[] = [
     id: 'fire_phoenix',
     name: '피닉스 버스트',
     element: 'fire',
+    tier: 1,
     icon: './assets/icons/spells/fire_phoenix.webp',
     kind: 'aoe',
     basePower: 2.35,
@@ -55,11 +59,12 @@ export const SPELLS: SpellData[] = [
     description: '카일라 선생님의 상급 술식! 불사조의 화염으로 적을 불태웁니다.',
   },
 
-  // ❄️ Ice
+  // ❄️ Ice (Grade 1 Tier 1)
   {
     id: 'ice_shard',
     name: '아이스 샤드',
     element: 'ice',
+    tier: 1,
     icon: './assets/icons/spells/ice_shard.webp',
     kind: 'single',
     basePower: 1.32,
@@ -73,6 +78,7 @@ export const SPELLS: SpellData[] = [
     id: 'ice_nova',
     name: '프로스트 노바',
     element: 'ice',
+    tier: 1,
     icon: './assets/icons/spells/ice_nova.webp',
     kind: 'single',
     basePower: 1.68,
@@ -86,6 +92,7 @@ export const SPELLS: SpellData[] = [
     id: 'ice_barrier',
     name: '빙결 방벽',
     element: 'ice',
+    tier: 1,
     icon: './assets/icons/spells/ice_barrier.webp',
     kind: 'shield',
     basePower: 1.75,
@@ -99,6 +106,7 @@ export const SPELLS: SpellData[] = [
     id: 'ice_blizzard',
     name: '스노우 스톰',
     element: 'ice',
+    tier: 1,
     icon: './assets/icons/spells/ice_blizzard.webp',
     kind: 'aoe',
     basePower: 2.25,
@@ -109,11 +117,12 @@ export const SPELLS: SpellData[] = [
     description: '세레나 선생님의 상급 술식! 매서운 눈보라로 적을 얼려버립니다.',
   },
 
-  // 🌿 Earth
+  // 🌿 Earth (Grade 1 Tier 1)
   {
     id: 'earth_boulder',
     name: '메테오 바위',
     element: 'earth',
+    tier: 1,
     icon: './assets/icons/spells/earth_boulder.webp',
     kind: 'single',
     basePower: 1.34,
@@ -127,6 +136,7 @@ export const SPELLS: SpellData[] = [
     id: 'earth_vine',
     name: '가시 덩굴',
     element: 'earth',
+    tier: 1,
     icon: './assets/icons/spells/earth_vine.webp',
     kind: 'single',
     basePower: 1.65,
@@ -140,6 +150,7 @@ export const SPELLS: SpellData[] = [
     id: 'earth_heal',
     name: '자연 치유',
     element: 'earth',
+    tier: 1,
     icon: './assets/icons/spells/earth_heal.webp',
     kind: 'heal',
     basePower: 1.75,
@@ -152,6 +163,7 @@ export const SPELLS: SpellData[] = [
     id: 'earth_poison',
     name: '맹독 포자',
     element: 'earth',
+    tier: 1,
     icon: './assets/icons/spells/earth_poison.webp',
     kind: 'aoe',
     basePower: 2.15,
@@ -162,11 +174,12 @@ export const SPELLS: SpellData[] = [
     description: '브람 선생님의 상급 술식! 치명적인 포자로 적의 방어를 무너뜨립니다.',
   },
 
-  // ⚡ Lightning
+  // ⚡ Lightning (Grade 1 Tier 1)
   {
     id: 'lightning_bolt',
     name: '스파크 볼트',
     element: 'lightning',
+    tier: 1,
     icon: './assets/icons/spells/lightning_bolt.webp',
     kind: 'single',
     basePower: 1.36,
@@ -180,19 +193,21 @@ export const SPELLS: SpellData[] = [
     id: 'lightning_chain',
     name: '체인 라이트닝',
     element: 'lightning',
+    tier: 1,
     icon: './assets/icons/spells/lightning_chain.webp',
     kind: 'single',
     basePower: 1.82,
     mpCost: 12,
     cooldownTurns: 2,
-    statusEffect: { id: 'shock', chance: 0.65, turns: 3 },
+    statusEffect: { id: 'blind_black', chance: 0.5, turns: 2 },
     unlockLessonLv: 2,
-    description: '고전압 연쇄 번개로 치명적인 충격을 안깁니다.',
+    description: '고전압 연쇄 번개로 강한 충격과 검은 해골(명중·공격 감소)을 안깁니다.',
   },
   {
     id: 'lightning_haste',
     name: '신속의 날개',
     element: 'lightning',
+    tier: 1,
     icon: './assets/icons/spells/lightning_haste.webp',
     kind: 'buff',
     basePower: 0,
@@ -206,6 +221,7 @@ export const SPELLS: SpellData[] = [
     id: 'lightning_storm',
     name: '뇌운 낙뢰',
     element: 'lightning',
+    tier: 1,
     icon: './assets/icons/spells/lightning_storm.webp',
     kind: 'aoe',
     basePower: 2.4,
@@ -214,6 +230,100 @@ export const SPELLS: SpellData[] = [
     statusEffect: { id: 'shock', chance: 0.95, turns: 3 },
     unlockLessonLv: 6,
     description: '제논 선생님의 상급 술식! 먹구름에서 강력한 낙뢰를 내리꽂습니다.',
+  },
+
+  // ===== 🎓 2학년 Tier-2 중급 대마법 4종 (고대 도서관 지하 주문서 해독) =====
+  {
+    id: 'fire_tempest',
+    name: '화염 폭풍',
+    element: 'fire',
+    tier: 2,
+    hits: 2,
+    icon: './assets/icons/spells/fire_tempest.webp',
+    kind: 'aoe',
+    basePower: 1.62, // 2 hits => 3.24 total
+    mpCost: 24,
+    cooldownTurns: 4,
+    statusEffect: { id: 'burn', chance: 0.9, turns: 3 },
+    secondaryStatusEffect: { id: 'atk_down_red', chance: 0.65, turns: 3 },
+    unlockLessonLv: 11,
+    requiresScrollDecode: {
+      costGold: 750,
+      costScrolls: 4,
+      costMaterialId: 'mat_rune_shard',
+      costMaterialQty: 4,
+    },
+    description:
+      '2학년 Tier-2 비기! 거대한 폭염 소용돌이로 2연속 타격하며 화상과 빨간 해골을 동시에 새깁니다.',
+  },
+  {
+    id: 'ice_glacier_fang',
+    name: '거대 빙하 송곳니',
+    element: 'ice',
+    tier: 2,
+    icon: './assets/icons/spells/ice_glacier_fang.webp',
+    kind: 'aoe',
+    basePower: 3.12,
+    mpCost: 24,
+    cooldownTurns: 4,
+    statusEffect: { id: 'freeze', chance: 0.58, turns: 1 },
+    bonusShieldRatio: 0.85,
+    unlockLessonLv: 11,
+    requiresScrollDecode: {
+      costGold: 750,
+      costScrolls: 4,
+      costMaterialId: 'mat_moon_dew',
+      costMaterialQty: 4,
+    },
+    description:
+      '2학년 Tier-2 비기! 거대한 빙하 송곳니로 적을 관통해 높은 확률로 빙결시키고 자신에게 얼음 보호막을 두릅니다.',
+  },
+  {
+    id: 'earth_briar_burst',
+    name: '가시나무 대폭발',
+    element: 'earth',
+    tier: 2,
+    icon: './assets/icons/spells/earth_briar_burst.webp',
+    kind: 'aoe',
+    basePower: 2.95,
+    mpCost: 23,
+    cooldownTurns: 4,
+    statusEffect: { id: 'poison', chance: 0.85, turns: 3 },
+    secondaryStatusEffect: { id: 'def_down_blue', chance: 0.8, turns: 3 },
+    lifestealRatio: 0.24,
+    unlockLessonLv: 11,
+    requiresScrollDecode: {
+      costGold: 750,
+      costScrolls: 4,
+      costMaterialId: 'mat_moon_dew',
+      costMaterialQty: 4,
+    },
+    description:
+      '2학년 Tier-2 비기! 거대한 가시나무가 폭발하며 중독·파란 해골을 부여하고 피해량의 24%를 HP로 흡수합니다.',
+  },
+  {
+    id: 'lightning_twin_thunder',
+    name: '연쇄 쌍둥이 낙뢰',
+    element: 'lightning',
+    tier: 2,
+    hits: 2,
+    critBonus: 0.15,
+    icon: './assets/icons/spells/lightning_twin_thunder.webp',
+    kind: 'aoe',
+    basePower: 1.58, // 2 hits => 3.16 total
+    mpCost: 25,
+    cooldownTurns: 4,
+    statusEffect: { id: 'shock', chance: 0.9, turns: 3 },
+    secondaryStatusEffect: { id: 'blind_black', chance: 0.7, turns: 2 },
+    unlockLessonLv: 11,
+    requiresScrollDecode: {
+      costGold: 750,
+      costScrolls: 4,
+      costMaterialId: 'mat_rune_shard',
+      costMaterialQty: 4,
+    },
+    description:
+      '2학년 Tier-2 비기! 치명타 확률 +15%의 쌍둥이 낙뢰를 2연속 내리꽂아 감전과 검은 해골을 부여합니다.',
   },
 ];
 

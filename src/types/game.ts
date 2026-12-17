@@ -6,6 +6,7 @@ export type StatusEffectId =
   | 'slow_yellow'
   | 'atk_down_red'
   | 'def_down_blue'
+  | 'blind_black'
   | 'poison'
   | 'shock'
   | 'shield'
@@ -44,12 +45,35 @@ export interface TeacherData {
   favoriteGiftId?: string;
 }
 
+export type SlotCondition =
+  | 'default'
+  | 'priority_cd'
+  | 'no_debuff'
+  | 'weakness_only'
+  | 'low_hp_60';
+
 export interface SpellData {
   id: string;
   name: string;
   element: ElementType;
   icon: string;
   kind: 'single' | 'aoe' | 'heal' | 'shield' | 'buff';
+  tier?: 1 | 2 | 3; // 1 = Grade 1, 2 = Grade 2 Tier-2 Arcane, 3 = Grade 3
+  hits?: number; // Multi-hit count (e.g. 2 for fire_tempest / lightning_twin_thunder)
+  critBonus?: number; // Extra crit rate (e.g. 0.15)
+  lifestealRatio?: number; // Heal ratio of damage dealt
+  bonusShieldRatio?: number; // Bonus self shield ratio of MATK
+  secondaryStatusEffect?: {
+    id: StatusEffectId;
+    chance: number;
+    turns: number;
+  };
+  requiresScrollDecode?: {
+    costGold: number;
+    costScrolls: number;
+    costMaterialId: string;
+    costMaterialQty: number;
+  };
   basePower: number; // multiplier of MATK (e.g. 1.35) or heal/shield ratio
   mpCost: number;
   cooldownTurns: number;
@@ -82,6 +106,8 @@ export interface PetData {
     chance: number;
     turns: number;
   };
+  recruitLessonLv?: number;
+  recruitGold?: number;
   unlockHint: string;
 }
 
@@ -93,6 +119,7 @@ export interface MonsterData {
   sprite: string;
   isBoss?: boolean;
   bossTitle?: string;
+  bossPattern?: 'scarecrow' | 'owl' | 'frost_colossus' | 'masked_raven';
   baseHp: number;
   baseAtk: number;
   baseDef: number;
@@ -125,6 +152,7 @@ export interface GearItemData {
   id: string;
   name: string;
   slot: GearSlot;
+  grade?: 1 | 2 | 3;
   icon: string;
   rarity: 'common' | 'rare' | 'epic';
   elementBonus?: ElementType;
@@ -147,7 +175,7 @@ export interface MaterialData {
 }
 
 export interface DialogueLine {
-  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery';
+  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery' | 'raven';
   speakerName: string;
   text: string;
   sprite?: string;
@@ -179,10 +207,21 @@ export interface StoryEpisodeData {
 
 export type AutoDeckMode = 'balanced' | 'aggressive' | 'defensive';
 
+export interface DeckPreset {
+  name: string;
+  equippedSpells: string[];
+  slotConditions: SlotCondition[];
+  autoDeckMode: AutoDeckMode;
+  activePetIds: [string | null, string | null];
+  staffId?: string;
+  accessoryId?: string;
+}
+
 export interface PlayerSaveState {
-  version: number;
+  version: number; // 2 in v2.0
   playerName: string;
-  grade: number; // 1 = 1학년, 2 = 1학년 진급 완료(2학년 예고)
+  grade: number; // 1 = 1학년, 2 = 2학년, 3 = 2학년 진급 완료(3학년 예고)
+  skinGrade: 1 | 2;
   starterElement: ElementType | null;
   level: number;
   exp: number;
@@ -194,15 +233,20 @@ export interface PlayerSaveState {
   // Spells
   spellLevels: Record<string, number>; // 1..3
   equippedSpells: string[]; // up to 4
+  slotConditions: SlotCondition[]; // 4 slots
+  decodedScrollIds: string[]; // Grade 2 decoded Tier-2 arcane scrolls
+  deckPresets: (DeckPreset | null)[]; // 3 presets
   // Pets
   ownedPets: Record<string, { level: number; exp: number }>;
-  activePetId: string | null;
+  activePetId: string | null; // Legacy mirror of activePetIds[0] for safety
+  activePetIds: [string | null, string | null]; // [main, sub (Grade 2+)]
   // Gear & Inventory
   ownedGearIds: string[];
   equippedGear: Partial<Record<GearSlot, string>>;
+  gearEnhancements: Record<string, number>; // gearId -> 0..5
   materials: Record<string, number>;
   // Classroom idle lesson
-  lessonLevels: Record<ElementType, number>; // 0..10
+  lessonLevels: Record<ElementType, number>; // 0..10 (G1), 0..20 (G2)
   activeLesson: {
     element: ElementType;
     progressSec: number;
@@ -220,9 +264,9 @@ export interface PlayerSaveState {
 
 export interface FloatingText {
   id: number;
-  target: 'hero' | 'pet' | 'enemy';
+  target: 'hero' | 'pet' | 'subPet' | 'enemy';
   text: string;
-  kind: 'damage' | 'advantage' | 'disadvantage' | 'crit' | 'heal' | 'status';
+  kind: 'damage' | 'advantage' | 'disadvantage' | 'crit' | 'heal' | 'status' | 'reaction';
   createdAt: number;
 }
 
@@ -242,6 +286,14 @@ export interface BattleCombatant {
   statuses: ActiveStatus[];
 }
 
+export interface BattlePetUnit {
+  id: string;
+  name: string;
+  element: ElementType;
+  sprite: string;
+  atb: number;
+}
+
 export type BattleVfxStyle =
   | 'fire_projectile'
   | 'ice_lance'
@@ -256,11 +308,11 @@ export type BattleVfxStyle =
 export interface BattleVfx {
   id: number;
   element: ElementType;
-  caster: 'hero' | 'pet' | 'enemy';
+  caster: 'hero' | 'pet' | 'subPet' | 'enemy';
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
   spellLevel?: number; // 1..3 (scales visual impact & particle density)
-  spellTier?: number;  // 1=Grade1, 2=Grade2, 3=Grade3
+  spellTier?: number; // 1=Grade1, 2=Grade2, 3=Grade3
   spellName?: string;
   createdAt: number;
 }
@@ -269,21 +321,25 @@ export interface BattleState {
   mode: 'farm' | 'exam';
   examEpisodeId?: string;
   zoneId: string;
+  skinGrade: 1 | 2;
   hero: BattleCombatant;
-  pet: {
-    id: string;
-    name: string;
-    element: ElementType;
-    sprite: string;
-    atb: number;
-  } | null;
-  enemy: BattleCombatant & { monsterId: string; isBoss: boolean };
+  pet: BattlePetUnit | null;
+  subPet: BattlePetUnit | null;
+  enemy: BattleCombatant & {
+    monsterId: string;
+    isBoss: boolean;
+    bossPattern?: MonsterData['bossPattern'];
+    bossPhase?: 1 | 2;
+    chargeTurns?: number; // Raven Phase 2 charging countdown (2 -> 1 -> unleash)
+    turnCount?: number;
+  };
   spellCooldowns: Record<string, number>;
   lastActionText: string;
   activeVfx: BattleVfx | null;
   heroAnim: 'idle' | 'cast' | 'hit';
   enemyAnim: 'idle' | 'cast' | 'hit' | 'defeated';
   petAnim: 'idle' | 'cast';
+  subPetAnim: 'idle' | 'cast';
   floatingTexts: FloatingText[];
   waveTransitionMs: number;
 }
@@ -292,8 +348,11 @@ export interface OfflineRewardSummary {
   elapsedSec: number;
   expGained: number;
   goldGained: number;
+  creditsGained: number;
   killsGained: number;
   lessonsCompleted: number;
+  selfStudiesCompleted: number;
+  petExpGained: number;
   lessonElement: ElementType;
   materialsGained: Record<string, number>;
   petTreatsGained: number;

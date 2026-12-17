@@ -2,6 +2,8 @@ import type { BattleVfxStyle, ElementType } from '../types/game';
 
 const SOUND_PREF_KEY = 'lumia_sound_prefs_v1';
 
+export type BgmTheme = 'campus' | 'dungeon' | 'boss';
+
 export interface SoundPrefs {
   bgmEnabled: boolean;
   sfxEnabled: boolean;
@@ -31,14 +33,12 @@ function savePrefs(prefs: SoundPrefs): void {
   }
 }
 
-// MIDI note to Hz helper
 function mtof(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-// Nostalgic 2005 Magic School Fantasy Waltz (G Major / E Minor Ellinia-inspired celesta + harp)
-// 32 steps @ 330ms per eighth-note (~91 BPM)
-const MELODY_NOTES: (number | null)[] = [
+// Track 1: Grade 1 Nostalgic Campus Waltz (G Major / E Minor, bright celesta + warm harp)
+const CAMPUS_MELODY: (number | null)[] = [
   74, null, 79, 81, 83, null, 79, null,
   76, null, 79, 78, 74, null, null, null,
   71, null, 74, 76, 79, null, 76, 74,
@@ -49,16 +49,61 @@ const MELODY_NOTES: (number | null)[] = [
   79, null, null, null, null, null, null, null,
 ];
 
-// Gentle plucked harp arpeggio accompaniment (16-step chord progression repeated)
-const HARP_ARPS: (number | null)[] = [
-  55, 62, 67, 71, 55, 62, 67, 71, // Gmaj7
-  52, 59, 64, 67, 52, 59, 64, 67, // Em7
-  48, 55, 60, 64, 48, 55, 60, 64, // Cmaj7
-  50, 57, 62, 66, 50, 57, 62, 66, // D
-  55, 62, 67, 71, 52, 59, 64, 67, // G -> Em
-  48, 55, 60, 64, 50, 57, 62, 66, // C -> D
-  48, 55, 60, 64, 50, 57, 62, 66, // C -> D
-  55, 62, 67, 71, 55, 62, 67, null, // G resolve
+const CAMPUS_HARP: (number | null)[] = [
+  55, 62, 67, 71, 55, 62, 67, 71,
+  52, 59, 64, 67, 52, 59, 64, 67,
+  48, 55, 60, 64, 48, 55, 60, 64,
+  50, 57, 62, 66, 50, 57, 62, 66,
+  55, 62, 67, 71, 52, 59, 64, 67,
+  48, 55, 60, 64, 50, 57, 62, 66,
+  48, 55, 60, 64, 50, 57, 62, 66,
+  55, 62, 67, 71, 55, 62, 67, null,
+];
+
+// Track 2: Grade 2 Dungeon Chamber Waltz (E Minor / B Minor, mysterious arcane strings & celesta)
+const DUNGEON_MELODY: (number | null)[] = [
+  71, null, 74, 76, 79, null, 78, null,
+  76, null, 74, 71, 67, null, null, null,
+  69, null, 72, 76, 74, null, 71, 69,
+  71, null, 75, null, 71, null, null, null,
+  76, null, 79, 83, 81, null, 79, 78,
+  76, null, 74, 71, 75, null, null, null,
+  72, null, 76, 79, 78, null, 75, 71,
+  76, null, null, null, null, null, null, null,
+];
+
+const DUNGEON_HARP: (number | null)[] = [
+  52, 59, 64, 67, 52, 59, 64, 67, // Em
+  48, 55, 60, 64, 48, 55, 60, 64, // C
+  45, 52, 57, 60, 45, 52, 57, 60, // Am
+  47, 54, 59, 63, 47, 54, 59, 63, // B7
+  52, 59, 64, 67, 45, 52, 57, 60, // Em -> Am
+  48, 55, 60, 64, 47, 54, 59, 63, // C -> B7
+  48, 55, 60, 64, 47, 54, 59, 63, // C -> B7
+  52, 59, 64, 67, 52, 59, 64, null,
+];
+
+// Track 3: Boss / Raven Duel Chamber Theme (A Minor, crisp dramatic arpeggio)
+const BOSS_MELODY: (number | null)[] = [
+  69, null, 72, 76, 77, null, 76, 72,
+  74, null, 72, 71, 69, null, 64, null,
+  69, 72, 76, 79, 81, null, 79, 76,
+  77, null, 76, 74, 76, null, null, null,
+  81, null, 79, 77, 76, null, 74, 72,
+  74, null, 71, 68, 71, null, null, null,
+  72, null, 74, 76, 79, null, 76, 74,
+  69, null, 72, null, 69, null, null, null,
+];
+
+const BOSS_HARP: (number | null)[] = [
+  45, 52, 57, 60, 45, 52, 57, 60, // Am
+  50, 57, 62, 65, 47, 52, 56, 59, // Dm -> E
+  45, 52, 57, 60, 48, 55, 60, 64, // Am -> C
+  41, 48, 53, 57, 44, 52, 56, 59, // F -> E
+  45, 52, 57, 60, 50, 57, 62, 65, // Am -> Dm
+  47, 53, 59, 62, 44, 52, 56, 59, // Bdim -> E
+  41, 48, 53, 57, 44, 52, 56, 59, // F -> E
+  45, 52, 57, 60, 45, 52, 57, null,
 ];
 
 class LumiaSoundEngine {
@@ -67,6 +112,7 @@ class LumiaSoundEngine {
   private prefs: SoundPrefs = loadPrefs();
   private bgmTimer: number | null = null;
   private bgmStep = 0;
+  private theme: BgmTheme = 'campus';
   private unlocked = false;
   private listeners = new Set<(prefs: SoundPrefs) => void>();
 
@@ -75,8 +121,12 @@ class LumiaSoundEngine {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           this.stopBgmLoop();
-        } else if (this.unlocked && this.prefs.bgmEnabled) {
-          this.startBgmLoop();
+        } else if (this.unlocked) {
+          // Recover from iOS Safari 'interrupted' or 'suspended' AudioContext
+          this.ensureContext();
+          if (this.prefs.bgmEnabled) {
+            this.startBgmLoop();
+          }
         }
       });
     }
@@ -109,7 +159,8 @@ class LumiaSoundEngine {
       this.ctx = new AC();
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
     }
-    if (this.ctx.state === 'suspended') {
+    // iOS Safari transitions AudioContext to 'interrupted' on lock/calls/alarms
+    if ((this.ctx.state as string) !== 'running') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -125,13 +176,24 @@ class LumiaSoundEngine {
     return buf;
   }
 
-  /** Call from first user gesture to unlock iOS Safari Web Audio cleanly */
   unlock(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.unlocked = true;
     if (this.prefs.bgmEnabled && !document.hidden) {
       this.startBgmLoop();
+    }
+  }
+
+  setTheme(nextTheme: BgmTheme): void {
+    if (this.theme === nextTheme) return;
+    this.theme = nextTheme;
+    this.bgmStep = 0;
+    if (this.bgmTimer !== null) {
+      this.stopBgmLoop();
+      if (this.prefs.bgmEnabled && !document.hidden) {
+        this.startBgmLoop();
+      }
     }
   }
 
@@ -174,29 +236,45 @@ class LumiaSoundEngine {
 
   private startBgmLoop(): void {
     if (this.bgmTimer !== null || !this.prefs.bgmEnabled) return;
+    const stepMs = this.theme === 'boss' ? 275 : this.theme === 'dungeon' ? 340 : 330;
+
     this.bgmTimer = window.setInterval(() => {
       if (!this.prefs.bgmEnabled || document.hidden) return;
-      const ctx = this.ctx;
+      const ctx = this.ensureContext();
       if (!ctx || ctx.state !== 'running') return;
 
-      const idx = this.bgmStep % MELODY_NOTES.length;
+      const melody =
+        this.theme === 'boss'
+          ? BOSS_MELODY
+          : this.theme === 'dungeon'
+            ? DUNGEON_MELODY
+            : CAMPUS_MELODY;
+      const harp =
+        this.theme === 'boss'
+          ? BOSS_HARP
+          : this.theme === 'dungeon'
+            ? DUNGEON_HARP
+            : CAMPUS_HARP;
+
+      const idx = this.bgmStep % melody.length;
       this.bgmStep += 1;
       const now = ctx.currentTime;
 
-      // 1) Plucked warm harp accompaniment
-      const harpMidi = HARP_ARPS[idx];
+      const harpMidi = harp[idx];
       if (harpMidi !== null) {
-        this.playSoftTone(ctx, mtof(harpMidi), now, 0.55, 0.022, 'triangle', 1400);
+        const harpGain = this.theme === 'boss' ? 0.028 : 0.022;
+        const harpFilter = this.theme === 'dungeon' ? 1150 : 1450;
+        this.playSoftTone(ctx, mtof(harpMidi), now, 0.52, harpGain, 'triangle', harpFilter);
       }
 
-      // 2) Music-box celesta melody
-      const melMidi = MELODY_NOTES[idx];
+      const melMidi = melody[idx];
       if (melMidi !== null) {
-        this.playSoftTone(ctx, mtof(melMidi), now, 0.68, 0.032, 'sine', 2800);
-        // Subtle gentle overtone shimmer
-        this.playSoftTone(ctx, mtof(melMidi + 12), now, 0.32, 0.008, 'sine', 3400);
+        const oscType: OscillatorType = this.theme === 'boss' ? 'triangle' : 'sine';
+        const melFilter = this.theme === 'dungeon' ? 2300 : 2800;
+        this.playSoftTone(ctx, mtof(melMidi), now, 0.65, 0.031, oscType, melFilter);
+        this.playSoftTone(ctx, mtof(melMidi + 12), now, 0.3, 0.008, 'sine', 3400);
       }
-    }, 330);
+    }, stepMs);
   }
 
   private stopBgmLoop(): void {
@@ -278,12 +356,35 @@ class LumiaSoundEngine {
     this.playSoftTone(ctx, 640, now, 0.055, 0.045, 'triangle', 1600);
   }
 
-  playSpellSfx(element: ElementType, style: BattleVfxStyle, spellLevel = 1): void {
+  playSpellSfx(
+    element: ElementType,
+    style: BattleVfxStyle,
+    spellLevel = 1,
+    spellTier = 1
+  ): void {
     if (!this.prefs.sfxEnabled || !this.unlocked) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
-    const lvBoost = 1 + (Math.max(1, Math.min(3, spellLevel)) - 1) * 0.22;
+    const lvBoost =
+      (1 + (Math.max(1, Math.min(3, spellLevel)) - 1) * 0.22) *
+      (spellTier >= 2 ? 1.18 : 1.0);
+
+    // Tier-2 Arcane sub-bass resonance layer (deep cinematic weight without loudness clipping)
+    if (spellTier >= 2 && style !== 'enemy_bolt') {
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(92, now);
+      sub.frequency.exponentialRampToValueAtTime(36, now + 0.42);
+      subGain.gain.setValueAtTime(0.0001, now);
+      subGain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+      sub.connect(subGain);
+      subGain.connect(ctx.destination);
+      sub.start(now);
+      sub.stop(now + 0.46);
+    }
 
     if (style === 'heal_aura' || style === 'shield_aura' || style === 'buff_aura') {
       const notes = style === 'shield_aura' ? [67, 71, 74, 79] : [64, 67, 71, 76];
@@ -294,73 +395,74 @@ class LumiaSoundEngine {
     }
 
     if (style === 'enemy_bolt') {
-      // Gentle muted impact thump on hero
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(160, now);
-      osc.frequency.exponentialRampToValueAtTime(62, now + 0.16);
-      g.gain.setValueAtTime(0.06, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      osc.frequency.setValueAtTime(spellTier >= 2 ? 210 : 160, now);
+      osc.frequency.exponentialRampToValueAtTime(spellTier >= 2 ? 45 : 62, now + 0.2);
+      g.gain.setValueAtTime(spellTier >= 2 ? 0.095 : 0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.2);
+      osc.stop(now + 0.24);
       return;
     }
 
     if (style === 'pet_orb') {
-      // Cute cheerful pet chime + light sparkle
       this.playSoftTone(ctx, mtof(76), now, 0.14, 0.04, 'triangle', 2600);
       this.playSoftTone(ctx, mtof(83), now + 0.06, 0.2, 0.045, 'sine', 3200);
       return;
     }
 
     if (element === 'fire') {
-      // Warm roaring whoosh + resonant ember boom
-      this.playFilteredNoise(ctx, now, 0.34, 0.095 * lvBoost, 'bandpass', 950, 220, 1.1);
+      this.playFilteredNoise(ctx, now, 0.36, 0.095 * lvBoost, 'bandpass', 950, 200, 1.1);
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(175, now + 0.03);
-      osc.frequency.exponentialRampToValueAtTime(52, now + 0.28);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.3);
       g.gain.setValueAtTime(0.075 * lvBoost, now + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now + 0.03);
-      osc.stop(now + 0.32);
-      if (spellLevel >= 2) {
-        this.playFilteredNoise(ctx, now + 0.08, 0.28, 0.055 * lvBoost, 'highpass', 1800, 600, 0.9);
+      osc.stop(now + 0.34);
+      if (spellLevel >= 2 || spellTier >= 2) {
+        this.playFilteredNoise(ctx, now + 0.08, 0.3, 0.055 * lvBoost, 'highpass', 1800, 560, 0.9);
       }
     } else if (element === 'ice') {
-      // Sparkling glacial chime cascade + crisp frost shatter
-      const notes = spellLevel >= 3 ? [79, 83, 86, 91, 95] : spellLevel === 2 ? [79, 83, 86, 91] : [79, 83, 86];
+      const notes =
+        spellTier >= 2
+          ? [76, 79, 83, 86, 91, 95]
+          : spellLevel >= 3
+            ? [79, 83, 86, 91, 95]
+            : spellLevel === 2
+              ? [79, 83, 86, 91]
+              : [79, 83, 86];
       notes.forEach((m, i) => {
-        this.playSoftTone(ctx, mtof(m), now + i * 0.04, 0.32, 0.045 * lvBoost, 'sine', 4200);
+        this.playSoftTone(ctx, mtof(m), now + i * 0.038, 0.34, 0.044 * lvBoost, 'sine', 4200);
       });
-      this.playFilteredNoise(ctx, now + 0.06, 0.22, 0.045 * lvBoost, 'highpass', 3200, 1400, 1.5);
+      this.playFilteredNoise(ctx, now + 0.06, 0.24, 0.045 * lvBoost, 'highpass', 3200, 1400, 1.5);
     } else if (element === 'earth') {
-      // Grounded stone rumble + warm emerald chime swell
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(135, now);
-      osc.frequency.exponentialRampToValueAtTime(48, now + 0.26);
+      osc.frequency.exponentialRampToValueAtTime(44, now + 0.3);
       g.gain.setValueAtTime(0.09 * lvBoost, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.3);
+      osc.stop(now + 0.34);
 
-      const chord = spellLevel >= 2 ? [62, 66, 69, 74] : [62, 66, 69];
+      const chord = spellTier >= 2 ? [57, 62, 66, 69, 74] : spellLevel >= 2 ? [62, 66, 69, 74] : [62, 66, 69];
       chord.forEach((m, i) => {
-        this.playSoftTone(ctx, mtof(m), now + 0.03 + i * 0.04, 0.28, 0.038 * lvBoost, 'triangle', 2000);
+        this.playSoftTone(ctx, mtof(m), now + 0.03 + i * 0.038, 0.3, 0.038 * lvBoost, 'triangle', 2000);
       });
     } else {
-      // Lightning: snappy electric crackle + bright zap arpeggio
-      this.playFilteredNoise(ctx, now, 0.18, 0.085 * lvBoost, 'highpass', 2400, 900, 1.4);
+      this.playFilteredNoise(ctx, now, 0.2, 0.085 * lvBoost, 'highpass', 2400, 900, 1.4);
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'sawtooth';
@@ -368,17 +470,20 @@ class LumiaSoundEngine {
       filt.type = 'lowpass';
       filt.frequency.setValueAtTime(2200, now);
       osc.frequency.setValueAtTime(880, now);
-      osc.frequency.exponentialRampToValueAtTime(240, now + 0.16);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.18);
       g.gain.setValueAtTime(0.045 * lvBoost, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
       osc.connect(filt);
       filt.connect(g);
       g.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.2);
+      osc.stop(now + 0.22);
 
-      if (spellLevel >= 2) {
-        this.playSoftTone(ctx, mtof(86), now + 0.05, 0.24, 0.04 * lvBoost, 'triangle', 3400);
+      if (spellLevel >= 2 || spellTier >= 2) {
+        this.playSoftTone(ctx, mtof(86), now + 0.05, 0.26, 0.042 * lvBoost, 'triangle', 3400);
+      }
+      if (spellTier >= 2) {
+        this.playSoftTone(ctx, mtof(91), now + 0.11, 0.24, 0.038 * lvBoost, 'sine', 3800);
       }
     }
   }

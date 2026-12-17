@@ -1,430 +1,680 @@
 import React, { useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
-import { GEAR_ITEMS, GEAR_SLOT_LABEL } from '../data/gear';
+import { GEAR_ITEMS, GEAR_SLOT_LABEL, getGearEnhanceCost } from '../data/gear';
 import { MATERIALS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELL_MAP, SPELLS } from '../data/spells';
-import { expForNextPetLevel, isSpellUnlocked } from '../engine/progression';
-import type { AutoDeckMode, ElementType, PlayerSaveState } from '../types/game';
+import {
+  canDecodeScroll,
+  expForNextPetLevel,
+  getDualPetResonance,
+  getMaxPetLevel,
+  isSpellUnlocked,
+} from '../engine/progression';
+import type {
+  AutoDeckMode,
+  ElementType,
+  PlayerSaveState,
+  SlotCondition,
+} from '../types/game';
 
 interface DeckAndGearTabProps {
   save: PlayerSaveState;
   onEquipSpellSlot: (slotIndex: number, spellId: string) => void;
+  onCycleSlotCondition: (slotIndex: number) => void;
   onChangeAutoMode: (mode: AutoDeckMode) => void;
-  onSelectPet: (petId: string) => void;
+  onSavePreset: (presetIndex: number) => void;
+  onLoadPreset: (presetIndex: number) => void;
+  onAutoRecommendDeck: () => void;
+  onUpgradeSpell: (spellId: string) => void;
+  onDecodeScroll: (spellId: string) => void;
+  onSelectPet: (petId: string, slot?: 0 | 1) => void;
   onRecruitPet: (petId: string) => void;
-  onFeedPet: (petId: string) => void;
+  onFeedPet: (petId: string, qty?: number) => void;
   onBuyOrEquipGear: (gearId: string) => void;
+  onEnhanceGear: (gearId: string) => void;
   onBuyBiscuit: () => void;
 }
 
-export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = ({
-  save,
-  onEquipSpellSlot,
-  onChangeAutoMode,
-  onSelectPet,
-  onRecruitPet,
-  onFeedPet,
-  onBuyOrEquipGear,
-  onBuyBiscuit,
-}) => {
-  const [subTab, setSubTab] = useState<'deck' | 'pets' | 'gear'>('deck');
-  const [selectedSlot, setSelectedSlot] = useState<number>(0);
-  const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
+const CONDITION_LABEL: Record<SlotCondition, string> = {
+  default: 'AI추천',
+  priority_cd: '쿨마다',
+  no_debuff: '디버프X',
+  weakness_only: '약점만',
+  low_hp_60: 'HP≤60%',
+};
 
-  const treatsHave = save.materials.item_pet_treat ?? 0;
+export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
+  ({
+    save,
+    onEquipSpellSlot,
+    onCycleSlotCondition,
+    onChangeAutoMode,
+    onSavePreset,
+    onLoadPreset,
+    onAutoRecommendDeck,
+    onUpgradeSpell,
+    onDecodeScroll,
+    onSelectPet,
+    onRecruitPet,
+    onFeedPet,
+    onBuyOrEquipGear,
+    onEnhanceGear,
+    onBuyBiscuit,
+  }) => {
+    const [subTab, setSubTab] = useState<'deck' | 'pets' | 'gear'>('deck');
+    const [selectedSlot, setSelectedSlot] = useState<number>(0);
+    const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
 
-  return (
-    <>
-      <div className="subtab-row">
-        <button
-          type="button"
-          className={`subtab-btn ${subTab === 'deck' ? 'active' : ''}`}
-          onClick={() => setSubTab('deck')}
-        >
-          ✨ 마법 덱 (4슬롯)
-        </button>
-        <button
-          type="button"
-          className={`subtab-btn ${subTab === 'pets' ? 'active' : ''}`}
-          onClick={() => setSubTab('pets')}
-        >
-          🐾 파트너 펫 ({Object.keys(save.ownedPets).length}/4)
-        </button>
-        <button
-          type="button"
-          className={`subtab-btn ${subTab === 'gear' ? 'active' : ''}`}
-          onClick={() => setSubTab('gear')}
-        >
-          🎒 장비 · 상점
-        </button>
-      </div>
+    const treatsHave = save.materials.item_pet_treat ?? 0;
+    const bulkTreatQty = Math.min(10, treatsHave);
+    const maxPetLv = getMaxPetLevel(save.grade);
+    const mainPetId = save.activePetIds[0] ?? save.activePetId;
+    const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
+    const resonance = getDualPetResonance(save);
 
-      {/* 1. SPELL DECK SETUP */}
-      {subTab === 'deck' && (
-        <>
-          <div className="section-card">
-            <div className="section-heading">
-              <h2 className="section-title">장착 중인 자동 마법 덱</h2>
-              <span className="section-sub">슬롯을 누르고 아래에서 교체</span>
-            </div>
+    return (
+      <>
+        <div className="subtab-row">
+          <button
+            type="button"
+            className={`subtab-btn ${subTab === 'deck' ? 'active' : ''}`}
+            onClick={() => setSubTab('deck')}
+          >
+            ✨ 마법 덱 (4슬롯)
+          </button>
+          <button
+            type="button"
+            className={`subtab-btn ${subTab === 'pets' ? 'active' : ''}`}
+            onClick={() => setSubTab('pets')}
+          >
+            🐾 펫 ({Object.keys(save.ownedPets).length}/{PETS.length})
+          </button>
+          <button
+            type="button"
+            className={`subtab-btn ${subTab === 'gear' ? 'active' : ''}`}
+            onClick={() => setSubTab('gear')}
+          >
+            🎒 장비 · 세공
+          </button>
+        </div>
 
-            <div className="deck-grid">
-              {[0, 1, 2, 3].map((idx) => {
-                const spId = save.equippedSpells[idx];
-                const sp = spId ? SPELL_MAP[spId] : null;
-                const lv = sp ? save.spellLevels[sp.id] ?? 1 : 1;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    className={`deck-slot ${selectedSlot === idx ? 'selected' : ''}`}
-                    onClick={() => setSelectedSlot(idx)}
-                  >
-                    {sp ? (
-                      <>
-                        <img src={sp.icon} alt={sp.name} className="rpg-icon" />
-                        <span className="deck-slot-lv">Lv.{lv}</span>
-                        <span className="deck-slot-name">
-                          {ELEMENTS[sp.element].emoji} {sp.name}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="deck-slot-name">빈 슬롯</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Auto-AI mode */}
-            <div style={{ marginTop: 10 }}>
-              <div className="section-sub" style={{ marginBottom: 5 }}>
-                자동 시전 성향 (100% 자동전투 전략)
+        {/* 1. SPELL DECK SETUP */}
+        {subTab === 'deck' && (
+          <>
+            {/* 3 Deck Presets + Weakness Auto-Recommend */}
+            <div className="section-card">
+              <div className="section-heading">
+                <h2 className="section-title">⚡ 덱 프리셋 &amp; 약점 세팅</h2>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ fontSize: 11, padding: '5px 9px' }}
+                  onClick={onAutoRecommendDeck}
+                >
+                  ✨ 약점 자동 추천
+                </button>
               </div>
-              <div className="subtab-row">
-                {(
-                  [
-                    ['balanced', '⚖️ 균형 (추천)'],
-                    ['aggressive', '🔥 극딜 우선'],
-                    ['defensive', '🛡️ 회복·방어 우선'],
-                  ] as [AutoDeckMode, string][]
-                ).map(([mode, label]) => (
+              <div className="preset-grid">
+                {[0, 1, 2].map((idx) => {
+                  const preset = save.deckPresets[idx];
+                  return (
+                    <div key={idx} className="preset-box">
+                      <button
+                        type="button"
+                        className={`btn-secondary ${preset ? '' : 'preset-empty'}`}
+                        style={{ flex: 1, fontSize: 11, padding: '5px 4px' }}
+                        disabled={!preset}
+                        onClick={() => onLoadPreset(idx)}
+                      >
+                        {preset ? `📂 ${preset.name}` : `프리셋 ${idx + 1}`}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ fontSize: 10, padding: '5px 6px' }}
+                        title={`현재 덱·펫·장비를 프리셋 ${idx + 1}에 저장`}
+                        onClick={() => onSavePreset(idx)}
+                      >
+                        저장
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="section-card">
+              <div className="section-heading">
+                <h2 className="section-title">장착 중인 자동 마법 덱</h2>
+                <span className="section-sub">조건 칩을 눌러 AI 시전 규칙 변경</span>
+              </div>
+
+              <div className="deck-grid">
+                {[0, 1, 2, 3].map((idx) => {
+                  const spId = save.equippedSpells[idx];
+                  const sp = spId ? SPELL_MAP[spId] : null;
+                  const lv = sp ? save.spellLevels[sp.id] ?? 1 : 1;
+                  const cond: SlotCondition = save.slotConditions[idx] ?? 'default';
+                  return (
+                    <div
+                      key={idx}
+                      className={`deck-slot ${selectedSlot === idx ? 'selected' : ''}`}
+                      onClick={() => setSelectedSlot(idx)}
+                    >
+                      {sp ? (
+                        <>
+                          <img src={sp.icon} alt={sp.name} className="rpg-icon" />
+                          <span className="deck-slot-lv">
+                            {sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
+                          </span>
+                          <span className="deck-slot-name">
+                            {ELEMENTS[sp.element].emoji} {sp.name}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="deck-slot-name">빈 슬롯</span>
+                      )}
+                      <button
+                        type="button"
+                        className={`cond-chip ${cond !== 'default' ? 'custom' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCycleSlotCondition(idx);
+                        }}
+                      >
+                        {CONDITION_LABEL[cond]}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Auto-AI mode */}
+              <div style={{ marginTop: 10 }}>
+                <div className="section-sub" style={{ marginBottom: 5 }}>
+                  자동 시전 성향 (원소 해골 연쇄 자동 노림)
+                </div>
+                <div className="subtab-row">
+                  {(
+                    [
+                      ['balanced', '⚖️ 균형 (추천)'],
+                      ['aggressive', '🔥 극딜 우선'],
+                      ['defensive', '🛡️ 회복·방어 우선'],
+                    ] as [AutoDeckMode, string][]
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`btn-secondary ${save.autoDeckMode === mode ? 'active' : ''}`}
+                      style={{ flex: 1, fontSize: 11, padding: '6px 4px' }}
+                      onClick={() => onChangeAutoMode(mode)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="section-card">
+              <div className="section-heading">
+                <h3 className="section-title">보유 마법서 ({selectedSlot + 1}번 슬롯 교체)</h3>
+                <span className="section-sub">
+                  학점 {save.credits} · 주문서 {save.materials.item_scroll ?? 0}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 5, marginBottom: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn-secondary ${elemFilter === 'all' ? 'active' : ''}`}
+                  style={{ padding: '4px 9px', fontSize: 11 }}
+                  onClick={() => setElemFilter('all')}
+                >
+                  전체
+                </button>
+                {ELEMENT_ORDER.map((el) => (
                   <button
-                    key={mode}
+                    key={el}
                     type="button"
-                    className={`btn-secondary ${save.autoDeckMode === mode ? 'active' : ''}`}
-                    style={{ flex: 1, fontSize: 11, padding: '6px 4px' }}
-                    onClick={() => onChangeAutoMode(mode)}
+                    className={`btn-secondary ${elemFilter === el ? 'active' : ''}`}
+                    style={{ padding: '4px 9px', fontSize: 11 }}
+                    onClick={() => setElemFilter(el)}
                   >
-                    {label}
+                    {ELEMENTS[el].emoji} {ELEMENTS[el].label}
                   </button>
                 ))}
               </div>
-            </div>
-          </div>
 
+              <div className="item-list">
+                {SPELLS.filter((s) => elemFilter === 'all' || s.element === elemFilter).map(
+                  (sp) => {
+                    const unlocked = isSpellUnlocked(save, sp.id);
+                    const equippedIdx = save.equippedSpells.indexOf(sp.id);
+                    const lv = save.spellLevels[sp.id] ?? 1;
+                    const meta = ELEMENTS[sp.element];
+                    const creditCost = lv * 20;
+                    const scrollCost = lv >= 2 ? 2 : 1;
+                    const canUpgrade =
+                      unlocked &&
+                      lv < 3 &&
+                      save.credits >= creditCost &&
+                      (save.materials.item_scroll ?? 0) >= scrollCost;
+                    const decodeCheck = sp.requiresScrollDecode
+                      ? canDecodeScroll(save, sp.id)
+                      : null;
+
+                    return (
+                      <div
+                        key={sp.id}
+                        className={`item-row ${equippedIdx >= 0 ? 'equipped' : ''}`}
+                        style={{ opacity: unlocked ? 1 : 0.6 }}
+                      >
+                        <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
+                        <div className="item-info">
+                          <div className="item-name-line">
+                            <span>{sp.name}</span>
+                            {sp.tier === 2 && <span className="tier-pill">T2</span>}
+                            <span
+                              className="elem-pill"
+                              style={{
+                                background: meta.softBg,
+                                color: meta.color,
+                                borderColor: meta.borderColor,
+                              }}
+                            >
+                              {meta.emoji} {meta.label}
+                            </span>
+                            {unlocked && (
+                              <span className="section-sub">
+                                Lv.{lv} · MP {sp.mpCost}
+                              </span>
+                            )}
+                          </div>
+                          <div className="item-desc">
+                            {unlocked
+                              ? sp.description
+                              : sp.requiresScrollDecode
+                                ? `2학년 ${meta.label} 수업 Lv.${sp.unlockLessonLv} 달성 후 도서관 주문서 해독`
+                                : `${meta.label} 교실 수업 Lv.${sp.unlockLessonLv} 달성 시 자동 해금`}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {unlocked ? (
+                            <>
+                              <button
+                                type="button"
+                                className={equippedIdx >= 0 ? 'btn-secondary' : 'btn-primary'}
+                                style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap' }}
+                                onClick={() => onEquipSpellSlot(selectedSlot, sp.id)}
+                              >
+                                {equippedIdx >= 0 ? `${equippedIdx + 1}번 장착` : '장착'}
+                              </button>
+                              {lv < 3 && (
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{ fontSize: 10, padding: '3px 6px', whiteSpace: 'nowrap' }}
+                                  disabled={!canUpgrade}
+                                  title={`학점 ${creditCost} + 주문서 ${scrollCost}`}
+                                  onClick={() => onUpgradeSpell(sp.id)}
+                                >
+                                  승급 ({creditCost}학점)
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            sp.requiresScrollDecode &&
+                            decodeCheck && (
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ fontSize: 10, padding: '5px 7px', whiteSpace: 'nowrap' }}
+                                disabled={!decodeCheck.ok}
+                                title={decodeCheck.reason}
+                                onClick={() => onDecodeScroll(sp.id)}
+                              >
+                                📜 해독
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* 2. PARTNER PETS (Grade 1 & Grade 2 + Dual Companion Resonance) */}
+        {subTab === 'pets' && (
           <div className="section-card">
             <div className="section-heading">
-              <h3 className="section-title">보유 마법서 ({selectedSlot + 1}번 슬롯 교체)</h3>
-            </div>
-            <div style={{ display: 'flex', gap: 5, marginBottom: 8, flexWrap: 'wrap' }}>
+              <h2 className="section-title">
+                🐾 파트너 펫 {save.grade >= 2 ? '(메인 + 보조 2마리 동행!)' : '(1학년 4속성)'}
+              </h2>
               <button
                 type="button"
-                className={`btn-secondary ${elemFilter === 'all' ? 'active' : ''}`}
-                style={{ padding: '4px 9px', fontSize: 11 }}
-                onClick={() => setElemFilter('all')}
+                className="btn-secondary"
+                style={{ fontSize: 11, padding: '5px 8px' }}
+                disabled={save.gold < 60}
+                onClick={onBuyBiscuit}
               >
-                전체
+                ⭐ 비스킷 (60G · {treatsHave})
               </button>
-              {ELEMENT_ORDER.map((el) => (
-                <button
-                  key={el}
-                  type="button"
-                  className={`btn-secondary ${elemFilter === el ? 'active' : ''}`}
-                  style={{ padding: '4px 9px', fontSize: 11 }}
-                  onClick={() => setElemFilter(el)}
+            </div>
+
+            {save.grade >= 2 && (
+              <div className="resonance-banner">
+                {resonance ? (
+                  <span>{resonance.label}</span>
+                ) : (
+                  <span>
+                    💡 2학년 특전: 메인·보조 펫 2마리를 동행시켜 <strong>동원소(+12% 피해)</strong>{' '}
+                    또는 <strong>상성 인접(+8% 속도·마력)</strong> 원소 공명을 발동해 보세요!
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="item-list">
+              {PETS.map((pet) => {
+                const owned = save.ownedPets[pet.id];
+                const isMain = mainPetId === pet.id;
+                const isSub = subPetId === pet.id;
+                const meta = ELEMENTS[pet.element];
+                const reqLesson = pet.recruitLessonLv ?? 2;
+                const reqGold = pet.recruitGold ?? 220;
+                const gradeLocked = pet.grade > save.grade;
+                const lessonReady = !gradeLocked && (save.lessonLevels[pet.element] ?? 0) >= reqLesson;
+                const canRecruit = !owned && !gradeLocked && (lessonReady || save.gold >= reqGold);
+
+                return (
+                  <div
+                    key={pet.id}
+                    className={`item-row ${isMain || isSub ? 'equipped' : ''}`}
+                    style={{
+                      alignItems: 'flex-start',
+                      opacity: gradeLocked ? 0.55 : 1,
+                    }}
+                  >
+                    <img
+                      src={pet.sprite}
+                      alt={pet.name}
+                      style={{
+                        width: 64,
+                        height: 64,
+                        objectFit: 'contain',
+                        filter: owned
+                          ? 'drop-shadow(0 3px 4px rgba(0,0,0,0.22))'
+                          : 'grayscale(0.9) opacity(0.55)',
+                      }}
+                    />
+                    <div className="item-info">
+                      <div className="item-name-line">
+                        <span>{pet.name}</span>
+                        <span className="grade-pill">{pet.grade}학년</span>
+                        <span
+                          className="elem-pill"
+                          style={{
+                            background: meta.softBg,
+                            color: meta.color,
+                            borderColor: meta.borderColor,
+                          }}
+                        >
+                          {meta.emoji} {pet.species}
+                        </span>
+                        {owned && (
+                          <span className="section-sub">
+                            Lv.{owned.level}/{maxPetLv}
+                          </span>
+                        )}
+                      </div>
+                      <div className="item-desc">
+                        <strong>{pet.skillName}</strong>: {pet.skillDesc}
+                      </div>
+                      <div className="item-stats">
+                        패시브: {pet.passiveLabel} +{pet.passivePerLv * (owned?.level ?? 1)}
+                        {isSub ? ' (보조 50%)' : ''}
+                        {owned &&
+                          owned.level < maxPetLv &&
+                          ` · EXP ${owned.exp}/${expForNextPetLevel(owned.level)}`}
+                      </div>
+                      {owned && (
+                        <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
+                          "{pet.speech}"
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 7 }}>
+                        {owned ? (
+                          <>
+                            <button
+                              type="button"
+                              className={isMain ? 'btn-secondary active' : 'btn-primary'}
+                              style={{ fontSize: 11, padding: '5px 8px' }}
+                              onClick={() => onSelectPet(pet.id, 0)}
+                            >
+                              {isMain ? '★ 메인 동행' : '메인 배치'}
+                            </button>
+                            {save.grade >= 2 && (
+                              <button
+                                type="button"
+                                className={isSub ? 'btn-secondary active' : 'btn-secondary'}
+                                style={{ fontSize: 11, padding: '5px 8px' }}
+                                disabled={isMain}
+                                onClick={() => onSelectPet(pet.id, 1)}
+                              >
+                                {isSub ? '☆ 보조 동행' : '보조 배치'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ fontSize: 11, padding: '5px 8px' }}
+                              disabled={treatsHave <= 0 || owned.level >= maxPetLv}
+                              onClick={() => onFeedPet(pet.id, 1)}
+                            >
+                              🍪 ×1
+                            </button>
+                            {treatsHave >= 2 && owned.level < maxPetLv && (
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ fontSize: 11, padding: '5px 8px' }}
+                                onClick={() => onFeedPet(pet.id, bulkTreatQty)}
+                              >
+                                {treatsHave >= 10 ? '×10' : 'MAX'}
+                              </button>
+                            )}
+                          </>
+                        ) : gradeLocked ? (
+                          <span className="section-sub">🔒 {pet.unlockHint}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ fontSize: 11, padding: '5px 10px' }}
+                            disabled={!canRecruit}
+                            onClick={() => onRecruitPet(pet.id)}
+                          >
+                            {lessonReady
+                              ? `✨ ${meta.label} 수업 Lv.${reqLesson} 달성! 무료 영입`
+                              : `친밀 영입 (${reqGold}G 또는 수업 Lv.${reqLesson})`}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5 마력 세공) */}
+        {subTab === 'gear' && (
+          <div className="section-card">
+            <div className="section-heading">
+              <h2 className="section-title">🎒 루미아 장비 · 마력 세공(+5)</h2>
+              <span className="section-sub">보유 {save.gold.toLocaleString()}G</span>
+            </div>
+
+            {/* Materials strip */}
+            <div
+              style={{
+                display: 'flex',
+                gap: 6,
+                flexWrap: 'wrap',
+                marginBottom: 10,
+              }}
+            >
+              {Object.values(MATERIALS).map((m) => (
+                <div
+                  key={m.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    background: 'var(--parchment-deep)',
+                    border: '1px solid var(--parchment-border)',
+                    borderRadius: 8,
+                    padding: '3px 7px',
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
                 >
-                  {ELEMENTS[el].emoji} {ELEMENTS[el].label}
-                </button>
+                  <img
+                    src={m.icon}
+                    alt={m.name}
+                    style={{ width: 16, height: 16, borderRadius: 3 }}
+                  />
+                  <span>
+                    {m.name.split(' ')[0]} {save.materials[m.id] ?? 0}
+                  </span>
+                </div>
               ))}
             </div>
 
             <div className="item-list">
-              {SPELLS.filter((s) => elemFilter === 'all' || s.element === elemFilter).map(
-                (sp) => {
-                  const unlocked = isSpellUnlocked(save, sp.id);
-                  const equippedIdx = save.equippedSpells.indexOf(sp.id);
-                  const lv = save.spellLevels[sp.id] ?? 1;
-                  const meta = ELEMENTS[sp.element];
-                  return (
-                    <div
-                      key={sp.id}
-                      className={`item-row ${equippedIdx >= 0 ? 'equipped' : ''}`}
-                      style={{ opacity: unlocked ? 1 : 0.55 }}
-                    >
-                      <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
-                      <div className="item-info">
-                        <div className="item-name-line">
-                          <span>{sp.name}</span>
-                          <span
-                            className="elem-pill"
-                            style={{
-                              background: meta.softBg,
-                              color: meta.color,
-                              borderColor: meta.borderColor,
-                            }}
-                          >
-                            {meta.emoji} {meta.label}
-                          </span>
-                          {unlocked && <span className="section-sub">Lv.{lv} · MP {sp.mpCost}</span>}
-                        </div>
-                        <div className="item-desc">
-                          {unlocked
-                            ? sp.description
-                            : `${meta.label} 교실 수업 Lv.${sp.unlockLessonLv} 달성 시 자동 해금`}
-                        </div>
+              {GEAR_ITEMS.map((item) => {
+                const owned = save.ownedGearIds.includes(item.id);
+                const equipped = save.equippedGear[item.slot] === item.id;
+                const enhLv = save.gearEnhancements[item.id] ?? 0;
+                const enhMult = 1 + enhLv * 0.1;
+                const enhCost = owned && enhLv < 5 ? getGearEnhanceCost(item, enhLv) : null;
+                const canEnhance =
+                  Boolean(enhCost) &&
+                  save.gold >= enhCost!.gold &&
+                  (save.materials[enhCost!.materialId] ?? 0) >= enhCost!.materialQty;
+                const matHave = item.costMaterialId
+                  ? save.materials[item.costMaterialId] ?? 0
+                  : 999;
+                const gradeLocked = (item.grade ?? 1) > save.grade;
+                const canAfford =
+                  !gradeLocked &&
+                  save.gold >= item.costGold &&
+                  (!item.costMaterialQty || matHave >= item.costMaterialQty);
+
+                const statParts = [
+                  item.matk > 0 ? `마력+${Math.round(item.matk * enhMult)}` : null,
+                  item.hp > 0 ? `HP+${Math.round(item.hp * enhMult)}` : null,
+                  item.def > 0 ? `방어+${Math.round(item.def * enhMult)}` : null,
+                  item.spd > 0 ? `속도+${Math.round(item.spd * enhMult)}` : null,
+                  item.elementBonus && item.elementPct
+                    ? `${ELEMENTS[item.elementBonus].emoji}${ELEMENTS[item.elementBonus].label}+${item.elementPct}%`
+                    : null,
+                ].filter(Boolean);
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`item-row ${equipped ? 'equipped' : ''}`}
+                    style={{ opacity: gradeLocked && !owned ? 0.52 : 1 }}
+                  >
+                    <img src={item.icon} alt={item.name} className="rpg-icon" />
+                    <div className="item-info">
+                      <div className="item-name-line">
+                        <span>
+                          {item.name}
+                          {enhLv > 0 && (
+                            <span style={{ color: '#b46218', marginLeft: 3 }}>+{enhLv}</span>
+                          )}
+                        </span>
+                        <span className="section-sub">
+                          {item.grade === 2 ? '2학년 · ' : ''}
+                          {GEAR_SLOT_LABEL[item.slot]}
+                        </span>
                       </div>
-                      {unlocked && (
+                      <div className="item-stats">{statParts.join(' · ')}</div>
+                      <div className="item-desc">{item.description}</div>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <button
+                        type="button"
+                        className={
+                          equipped
+                            ? 'btn-secondary active'
+                            : owned
+                              ? 'btn-secondary'
+                              : 'btn-primary'
+                        }
+                        style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap' }}
+                        disabled={!owned && !canAfford}
+                        onClick={() => onBuyOrEquipGear(item.id)}
+                      >
+                        {equipped ? (
+                          '착용중'
+                        ) : owned ? (
+                          '착용하기'
+                        ) : gradeLocked ? (
+                          '🔒 2학년'
+                        ) : (
+                          <>
+                            제작/구매
+                            <div style={{ fontSize: 9, fontWeight: 600 }}>
+                              {item.costGold}G
+                              {item.costMaterialId && item.costMaterialQty
+                                ? ` + ${MATERIALS[item.costMaterialId].name.split(' ')[0]}${item.costMaterialQty}`
+                                : ''}
+                            </div>
+                          </>
+                        )}
+                      </button>
+
+                      {owned && enhLv < 5 && enhCost && (
                         <button
                           type="button"
-                          className={equippedIdx >= 0 ? 'btn-secondary' : 'btn-primary'}
-                          style={{ fontSize: 11, padding: '6px 9px' }}
-                          onClick={() => onEquipSpellSlot(selectedSlot, sp.id)}
+                          className="btn-secondary"
+                          style={{ fontSize: 10, padding: '4px 6px', whiteSpace: 'nowrap' }}
+                          disabled={!canEnhance}
+                          title={`세공 비용: ${enhCost.gold}G + ${MATERIALS[enhCost.materialId]?.name ?? ''} ×${enhCost.materialQty}`}
+                          onClick={() => onEnhanceGear(item.id)}
                         >
-                          {equippedIdx >= 0 ? `${equippedIdx + 1}번 장착` : '장착'}
+                          🔨 세공 +{enhLv + 1}
+                          <div style={{ fontSize: 9, color: 'var(--ink-muted)' }}>
+                            {enhCost.gold}G·{MATERIALS[enhCost.materialId]?.name.split(' ')[0]}
+                            {enhCost.materialQty}
+                          </div>
                         </button>
                       )}
+                      {owned && enhLv >= 5 && (
+                        <span className="grade-pill" style={{ textAlign: 'center' }}>
+                          세공 MAX
+                        </span>
+                      )}
                     </div>
-                  );
-                }
-              )}
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </>
-      )}
+        )}
+      </>
+    );
+  }
+);
 
-      {/* 2. PARTNER PETS */}
-      {subTab === 'pets' && (
-        <div className="section-card">
-          <div className="section-heading">
-            <h2 className="section-title">🐾 1학년 4속성 파트너 펫</h2>
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ fontSize: 11, padding: '5px 8px' }}
-              disabled={save.gold < 60}
-              onClick={onBuyBiscuit}
-            >
-              ⭐ 비스킷 구매 (60G · 보유 {treatsHave})
-            </button>
-          </div>
-          <div className="item-list">
-            {PETS.map((pet) => {
-              const owned = save.ownedPets[pet.id];
-              const isActive = save.activePetId === pet.id;
-              const meta = ELEMENTS[pet.element];
-              const lessonReady = (save.lessonLevels[pet.element] ?? 0) >= 2;
-              const canRecruit = !owned && (lessonReady || save.gold >= 220);
-
-              return (
-                <div
-                  key={pet.id}
-                  className={`item-row ${isActive ? 'equipped' : ''}`}
-                  style={{ alignItems: 'flex-start' }}
-                >
-                  <img
-                    src={pet.sprite}
-                    alt={pet.name}
-                    style={{
-                      width: 64,
-                      height: 64,
-                      objectFit: 'contain',
-                      filter: owned
-                        ? 'drop-shadow(0 3px 4px rgba(0,0,0,0.22))'
-                        : 'grayscale(0.9) opacity(0.55)',
-                    }}
-                  />
-                  <div className="item-info">
-                    <div className="item-name-line">
-                      <span>{pet.name}</span>
-                      <span
-                        className="elem-pill"
-                        style={{
-                          background: meta.softBg,
-                          color: meta.color,
-                          borderColor: meta.borderColor,
-                        }}
-                      >
-                        {meta.emoji} {pet.species}
-                      </span>
-                      {owned && <span className="grade-pill">Lv.{owned.level}</span>}
-                    </div>
-                    <div className="item-desc">
-                      <strong>{pet.skillName}</strong>: {pet.skillDesc}
-                    </div>
-                    <div className="item-stats">
-                      동행 패시브: {pet.passiveLabel} +{pet.passivePerLv * (owned?.level ?? 1)}
-                      {owned && ` · 다음 Lv EXP ${owned.exp}/${expForNextPetLevel(owned.level)}`}
-                    </div>
-                    {owned && (
-                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                        "{pet.speech}"
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', gap: 6, marginTop: 7 }}>
-                      {owned ? (
-                        <>
-                          <button
-                            type="button"
-                            className={isActive ? 'btn-secondary active' : 'btn-primary'}
-                            style={{ fontSize: 11, padding: '5px 10px' }}
-                            onClick={() => onSelectPet(pet.id)}
-                          >
-                            {isActive ? '동행 중' : '함께 싸우기'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ fontSize: 11, padding: '5px 10px' }}
-                            disabled={treatsHave <= 0}
-                            onClick={() => onFeedPet(pet.id)}
-                          >
-                            🍪 간식 주기 ({treatsHave})
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ fontSize: 11, padding: '5px 10px' }}
-                          disabled={!canRecruit}
-                          onClick={() => onRecruitPet(pet.id)}
-                        >
-                          {lessonReady
-                            ? `✨ ${meta.label} 수업 Lv.2 달성! 무료 영입`
-                            : '친밀 영입 (220G 또는 수업 Lv.2)'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* 3. GEAR & ACADEMY SHOP */}
-      {subTab === 'gear' && (
-        <div className="section-card">
-          <div className="section-heading">
-            <h2 className="section-title">🎒 루미아 장비 · 제작 상점</h2>
-            <span className="section-sub">보유 {save.gold.toLocaleString()}G</span>
-          </div>
-
-          {/* Materials strip */}
-          <div
-            style={{
-              display: 'flex',
-              gap: 6,
-              flexWrap: 'wrap',
-              marginBottom: 10,
-            }}
-          >
-            {Object.values(MATERIALS).map((m) => (
-              <div
-                key={m.id}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  background: 'var(--parchment-deep)',
-                  border: '1px solid var(--parchment-border)',
-                  borderRadius: 8,
-                  padding: '3px 7px',
-                  fontSize: 11,
-                  fontWeight: 600,
-                }}
-              >
-                <img
-                  src={m.icon}
-                  alt={m.name}
-                  style={{ width: 16, height: 16, borderRadius: 3 }}
-                />
-                <span>
-                  {m.name.split(' ')[0]} {save.materials[m.id] ?? 0}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="item-list">
-            {GEAR_ITEMS.map((item) => {
-              const owned = save.ownedGearIds.includes(item.id);
-              const equipped = save.equippedGear[item.slot] === item.id;
-              const matHave = item.costMaterialId
-                ? save.materials[item.costMaterialId] ?? 0
-                : 999;
-              const canAfford =
-                save.gold >= item.costGold &&
-                (!item.costMaterialQty || matHave >= item.costMaterialQty);
-
-              const statParts = [
-                item.matk > 0 ? `마력+${item.matk}` : null,
-                item.hp > 0 ? `HP+${item.hp}` : null,
-                item.def > 0 ? `방어+${item.def}` : null,
-                item.spd > 0 ? `속도+${item.spd}` : null,
-                item.elementBonus && item.elementPct
-                  ? `${ELEMENTS[item.elementBonus].emoji}${ELEMENTS[item.elementBonus].label}+${item.elementPct}%`
-                  : null,
-              ].filter(Boolean);
-
-              return (
-                <div
-                  key={item.id}
-                  className={`item-row ${equipped ? 'equipped' : ''}`}
-                >
-                  <img src={item.icon} alt={item.name} className="rpg-icon" />
-                  <div className="item-info">
-                    <div className="item-name-line">
-                      <span>{item.name}</span>
-                      <span className="section-sub">{GEAR_SLOT_LABEL[item.slot]}</span>
-                    </div>
-                    <div className="item-stats">{statParts.join(' · ')}</div>
-                    <div className="item-desc">{item.description}</div>
-                  </div>
-                  <button
-                    type="button"
-                    className={
-                      equipped ? 'btn-secondary active' : owned ? 'btn-secondary' : 'btn-primary'
-                    }
-                    style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-                    disabled={!owned && !canAfford}
-                    onClick={() => onBuyOrEquipGear(item.id)}
-                  >
-                    {equipped ? (
-                      '착용중'
-                    ) : owned ? (
-                      '착용하기'
-                    ) : (
-                      <>
-                        제작/구매
-                        <div style={{ fontSize: 9, fontWeight: 600 }}>
-                          {item.costGold}G
-                          {item.costMaterialId && item.costMaterialQty
-                            ? ` + ${MATERIALS[item.costMaterialId].name.split(' ')[0]}${item.costMaterialQty}`
-                            : ''}
-                        </div>
-                      </>
-                    )}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </>
-  );
-};
+DeckAndGearTab.displayName = 'DeckAndGearTab';

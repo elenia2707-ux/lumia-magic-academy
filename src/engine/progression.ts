@@ -1,16 +1,24 @@
-import { ELEMENT_ORDER } from '../data/elements';
+import { ELEMENT_ORDER, ELEMENTS, getElementMultiplier } from '../data/elements';
 import { GEAR_MAP } from '../data/gear';
 import { CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
 import { PET_MAP } from '../data/pets';
-import { SPELLS } from '../data/spells';
+import { SPELL_MAP, SPELLS } from '../data/spells';
 import { STORY_MAP } from '../data/stories';
-import { TEACHERS } from '../data/teachers';
 import type {
   ElementType,
   OfflineRewardSummary,
   PlayerSaveState,
   StoryEpisodeData,
 } from '../types/game';
+
+export interface DualPetResonance {
+  type: 'same' | 'adjacent';
+  element?: ElementType;
+  elementBonusPct: number;
+  spdPct: number;
+  matkPct: number;
+  label: string;
+}
 
 export interface ComputedHeroStats {
   maxHp: number;
@@ -20,6 +28,27 @@ export interface ComputedHeroStats {
   spd: number;
   elementBonusPct: Record<ElementType, number>;
   powerScore: number;
+  resonance: DualPetResonance | null;
+}
+
+// Exponential idle classroom duration curve (seconds):
+// Grade 1 (Lv.0..9): quick early feedback -> idle pacing up to 30m
+// Grade 2 (Lv.10..19): 35m -> 90m idle sessions
+const LESSON_DURATION_TABLE_SEC = [
+  30, 50, 85, 140, 230, 380, 600, 900, 1320, 1800,
+  2100, 2400, 2700, 3000, 3360, 3720, 4080, 4500, 4920, 5400,
+];
+
+export function getMaxLessonLevel(grade: number): number {
+  return grade >= 2 ? 20 : 10;
+}
+
+export function getMaxPetLevel(grade: number): number {
+  return grade >= 2 ? 35 : 20;
+}
+
+export function getSelfStudyDurationSec(grade: number): number {
+  return grade >= 2 ? 240 : 180;
 }
 
 export function expForNextLevel(level: number): number {
@@ -27,7 +56,26 @@ export function expForNextLevel(level: number): number {
 }
 
 export function expForNextPetLevel(level: number): number {
-  return Math.round(30 + (level - 1) * 25);
+  return Math.round(30 + (level - 1) * 25 + Math.max(0, level - 10) * 10);
+}
+
+export function applyPetExp(
+  petState: { level: number; exp: number },
+  gainedExp: number,
+  maxLv: number
+): { level: number; exp: number; leveledUp: number } {
+  let level = petState.level;
+  let exp = petState.exp + Math.max(0, gainedExp);
+  let leveledUp = 0;
+  while (level < maxLv && exp >= expForNextPetLevel(level)) {
+    exp -= expForNextPetLevel(level);
+    level += 1;
+    leveledUp += 1;
+  }
+  if (level >= maxLv) {
+    exp = Math.min(exp, expForNextPetLevel(maxLv));
+  }
+  return { level, exp, leveledUp };
 }
 
 export function getCodexTier(kills: number): number {
@@ -46,9 +94,56 @@ export function getAffinityLevel(points: number): number {
   return 1;
 }
 
-export function getLessonDurationSec(element: ElementType, currentLv: number): number {
-  const base = TEACHERS[element].lessonSeconds ?? 25;
-  return Math.round(base + currentLv * 12);
+export function getHomeroomCreditBonusPct(save: PlayerSaveState): number {
+  const homeroomLv = getAffinityLevel(save.teacherAffinity.homeroom ?? 0);
+  return Math.max(0, (homeroomLv - 1) * 12);
+}
+
+export function applyHomeroomCreditBonus(save: PlayerSaveState, baseCredits: number): number {
+  const homeroomLv = getAffinityLevel(save.teacherAffinity.homeroom ?? 0);
+  return Math.round(baseCredits * (1 + (homeroomLv - 1) * 0.12));
+}
+
+export function getLessonDurationSec(_element: ElementType, currentLv: number): number {
+  const idx = Math.max(0, Math.min(LESSON_DURATION_TABLE_SEC.length - 1, currentLv));
+  return LESSON_DURATION_TABLE_SEC[idx];
+}
+
+export function getDualPetResonance(save: PlayerSaveState): DualPetResonance | null {
+  if (save.grade < 2) return null;
+  const mainId = save.activePetIds[0] ?? save.activePetId;
+  const subId = save.activePetIds[1];
+  if (!mainId || !subId || mainId === subId) return null;
+  if (!save.ownedPets[mainId] || !save.ownedPets[subId]) return null;
+  const mainPet = PET_MAP[mainId];
+  const subPet = PET_MAP[subId];
+  if (!mainPet || !subPet) return null;
+
+  if (mainPet.element === subPet.element) {
+    const meta = ELEMENTS[mainPet.element];
+    return {
+      type: 'same',
+      element: mainPet.element,
+      elementBonusPct: 12,
+      spdPct: 0,
+      matkPct: 0,
+      label: `${meta.emoji} 동원소 공명 (${meta.label} 피해 +12%)`,
+    };
+  }
+
+  const rel1 = getElementMultiplier(mainPet.element, subPet.element).relation;
+  const rel2 = getElementMultiplier(subPet.element, mainPet.element).relation;
+  if (rel1 === 'advantage' || rel2 === 'advantage') {
+    return {
+      type: 'adjacent',
+      elementBonusPct: 0,
+      spdPct: 8,
+      matkPct: 8,
+      label: '✨ 원소 순환 공명 (속도 +8% · 마력 +8%)',
+    };
+  }
+
+  return null;
 }
 
 export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
@@ -65,7 +160,7 @@ export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
     lightning: 0,
   };
 
-  // Classroom lesson passives
+  // Classroom lesson passives (scales smoothly through Grade 1 Lv.10 & Grade 2 Lv.20)
   const fireLv = save.lessonLevels.fire ?? 0;
   const iceLv = save.lessonLevels.ice ?? 0;
   const earthLv = save.lessonLevels.earth ?? 0;
@@ -84,30 +179,47 @@ export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
   elementBonusPct.lightning += lightningLv * 6;
   spd += lightningLv * 2;
 
-  // Equipped gear
+  // Equipped gear + enhancement (+10% base stats per +1..+5)
   for (const gearId of Object.values(save.equippedGear)) {
     if (!gearId) continue;
     const item = GEAR_MAP[gearId];
     if (!item) continue;
-    matk += item.matk;
-    maxHp += item.hp;
-    def += item.def;
-    spd += item.spd;
+    const enhLv = Math.max(0, Math.min(5, save.gearEnhancements[gearId] ?? 0));
+    const enhMult = 1 + enhLv * 0.1;
+    matk += Math.round(item.matk * enhMult);
+    maxHp += Math.round(item.hp * enhMult);
+    def += Math.round(item.def * enhMult);
+    spd += Math.round(item.spd * enhMult);
     if (item.elementBonus && item.elementPct) {
       elementBonusPct[item.elementBonus] += item.elementPct;
     }
   }
 
-  // Active pet passive
-  if (save.activePetId && save.ownedPets[save.activePetId]) {
-    const petData = PET_MAP[save.activePetId];
-    const petLv = save.ownedPets[save.activePetId].level;
+  // Main companion pet passive (100%)
+  const mainPetId = save.activePetIds[0] ?? save.activePetId;
+  if (mainPetId && save.ownedPets[mainPetId]) {
+    const petData = PET_MAP[mainPetId];
+    const petLv = save.ownedPets[mainPetId].level;
     if (petData) {
       const gain = petData.passivePerLv * petLv;
       if (petData.passiveStat === 'matk') matk += gain;
       if (petData.passiveStat === 'def') def += gain;
       if (petData.passiveStat === 'hp') maxHp += gain;
       if (petData.passiveStat === 'spd') spd += gain;
+    }
+  }
+
+  // Sub companion pet passive (50%, unlocked at Grade 2+)
+  const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
+  if (subPetId && subPetId !== mainPetId && save.ownedPets[subPetId]) {
+    const subData = PET_MAP[subPetId];
+    const subLv = save.ownedPets[subPetId].level;
+    if (subData) {
+      const gain = Math.round(subData.passivePerLv * subLv * 0.5);
+      if (subData.passiveStat === 'matk') matk += gain;
+      if (subData.passiveStat === 'def') def += gain;
+      if (subData.passiveStat === 'hp') maxHp += gain;
+      if (subData.passiveStat === 'spd') spd += gain;
     }
   }
 
@@ -123,20 +235,66 @@ export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
     }
   }
 
+  // Dual-Pet Resonance synergy (Grade 2+)
+  const resonance = getDualPetResonance(save);
+  if (resonance) {
+    if (resonance.type === 'same' && resonance.element) {
+      elementBonusPct[resonance.element] += resonance.elementBonusPct;
+    } else if (resonance.type === 'adjacent') {
+      matk = Math.round(matk * (1 + resonance.matkPct / 100));
+      spd = Math.round(spd * (1 + resonance.spdPct / 100));
+    }
+  }
+
   const avgElem =
     ELEMENT_ORDER.reduce((acc, el) => acc + elementBonusPct[el], 0) / 4;
   const powerScore = Math.round(
     matk * 4.2 + maxHp * 0.45 + def * 3.2 + spd * 2.8 + avgElem * 2.2
   );
 
-  return { maxHp, maxMp, matk, def, spd, elementBonusPct, powerScore };
+  return { maxHp, maxMp, matk, def, spd, elementBonusPct, powerScore, resonance };
 }
 
 export function isSpellUnlocked(save: PlayerSaveState, spellId: string): boolean {
-  const spell = SPELLS.find((s) => s.id === spellId);
+  const spell = SPELL_MAP[spellId] ?? SPELLS.find((s) => s.id === spellId);
   if (!spell) return false;
-  if (spell.unlockLessonLv === 0) return true;
-  return (save.lessonLevels[spell.element] ?? 0) >= spell.unlockLessonLv;
+  if (spell.unlockLessonLv > 0 && (save.lessonLevels[spell.element] ?? 0) < spell.unlockLessonLv) {
+    return false;
+  }
+  if (spell.requiresScrollDecode && !save.decodedScrollIds.includes(spell.id)) {
+    return false;
+  }
+  return true;
+}
+
+export function canDecodeScroll(save: PlayerSaveState, spellId: string): {
+  ok: boolean;
+  reason?: string;
+} {
+  const spell = SPELL_MAP[spellId];
+  if (!spell || !spell.requiresScrollDecode) {
+    return { ok: false, reason: '해독 대상 주문서가 아닙니다.' };
+  }
+  if (save.grade < 2) {
+    return { ok: false, reason: '2학년 진급 후 도서관 지하 해독 가능' };
+  }
+  if (save.decodedScrollIds.includes(spell.id)) {
+    return { ok: false, reason: '이미 해독 완료' };
+  }
+  if ((save.lessonLevels[spell.element] ?? 0) < spell.unlockLessonLv) {
+    return { ok: false, reason: `${ELEMENTS[spell.element].label} 수업 Lv.${spell.unlockLessonLv} 필요` };
+  }
+  const req = spell.requiresScrollDecode;
+  if (save.gold < req.costGold) {
+    return { ok: false, reason: `골드 ${req.costGold}G 필요` };
+  }
+  if ((save.materials.item_scroll ?? 0) < req.costScrolls) {
+    return { ok: false, reason: `고대 주문서 ${req.costScrolls}개 필요` };
+  }
+  if ((save.materials[req.costMaterialId] ?? 0) < req.costMaterialQty) {
+    return { ok: false, reason: `재료 ${req.costMaterialQty}개 필요` };
+  }
+  return { ok: true };
 }
 
 export function applyExpAndLevelUp(
@@ -234,7 +392,7 @@ export function calculateOfflineRewards(
   const materials = { ...save.materials };
 
   const pool = zone.monsterIds.map((id) => MONSTER_MAP[id]).filter(Boolean);
-  for (let i = 0; i < killsGained; i++) {
+  for (let i = 0; i < killsGained; i += 1) {
     const mon = pool[i % pool.length];
     expGained += mon.expReward;
     goldGained += mon.goldReward;
@@ -247,6 +405,10 @@ export function calculateOfflineRewards(
     if (i % 7 === 0) {
       petTreatsGained += 1;
     }
+    if (zone.grade >= 2 && i % 16 === 0) {
+      materials.item_scroll = (materials.item_scroll ?? 0) + 1;
+      materialsGained.item_scroll = (materialsGained.item_scroll ?? 0) + 1;
+    }
   }
 
   zoneKills[zone.id] = (zoneKills[zone.id] ?? 0) + killsGained;
@@ -254,13 +416,34 @@ export function calculateOfflineRewards(
     materials.item_pet_treat = (materials.item_pet_treat ?? 0) + petTreatsGained;
   }
 
-  // Simultaneous idle classroom lesson progress
+  // Companion pet offline EXP (main 25% min 2/kill, sub 15% min 1/kill)
+  const maxPetLv = getMaxPetLevel(save.grade);
+  const ownedPets = { ...save.ownedPets };
+  let petExpGained = 0;
+  const mainPetId = save.activePetIds[0] ?? save.activePetId;
+  const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
+  if (mainPetId && ownedPets[mainPetId]) {
+    const mainGain = Math.max(killsGained * 2, Math.round(expGained * 0.25));
+    const res = applyPetExp(ownedPets[mainPetId], mainGain, maxPetLv);
+    ownedPets[mainPetId] = { level: res.level, exp: res.exp };
+    petExpGained += mainGain;
+  }
+  if (subPetId && subPetId !== mainPetId && ownedPets[subPetId]) {
+    const subGain = Math.max(killsGained, Math.round(expGained * 0.15));
+    const res = applyPetExp(ownedPets[subPetId], subGain, maxPetLv);
+    ownedPets[subPetId] = { level: res.level, exp: res.exp };
+    petExpGained += subGain;
+  }
+
+  // Simultaneous idle classroom lesson progress + infinite Self-Study loop when capped
   const lessonElement = save.activeLesson.element;
+  const maxLessonLv = getMaxLessonLevel(save.grade);
   let lessonLv = save.lessonLevels[lessonElement] ?? 0;
   let progress = save.activeLesson.progressSec + elapsedSec;
   let lessonsCompleted = 0;
+  let selfStudiesCompleted = 0;
 
-  while (lessonLv < 10) {
+  while (lessonLv < maxLessonLv) {
     const needed = getLessonDurationSec(lessonElement, lessonLv);
     if (progress >= needed) {
       progress -= needed;
@@ -271,12 +454,27 @@ export function calculateOfflineRewards(
     }
   }
 
+  if (lessonLv >= maxLessonLv) {
+    const selfStudySec = getSelfStudyDurationSec(save.grade);
+    if (progress >= selfStudySec) {
+      selfStudiesCompleted = Math.floor(progress / selfStudySec);
+      progress -= selfStudiesCompleted * selfStudySec;
+    }
+  }
+
+  const rawLessonCredits = lessonsCompleted * 15 + selfStudiesCompleted * 12;
+  const creditsGained =
+    rawLessonCredits > 0 ? applyHomeroomCreditBonus(save, rawLessonCredits) : 0;
+  const selfStudyGold = selfStudiesCompleted * 80 * save.grade;
+  goldGained += selfStudyGold;
+
   const lessonLevels = { ...save.lessonLevels, [lessonElement]: lessonLv };
   const teacherAffinity = { ...save.teacherAffinity };
-  if (lessonsCompleted > 0) {
+  const affinityGain = lessonsCompleted * 6 + selfStudiesCompleted * 3;
+  if (affinityGain > 0) {
     teacherAffinity[lessonElement] = Math.min(
       100,
-      (teacherAffinity[lessonElement] ?? 0) + lessonsCompleted * 6
+      (teacherAffinity[lessonElement] ?? 0) + affinityGain
     );
   }
   teacherAffinity.homeroom = Math.min(100, (teacherAffinity.homeroom ?? 0) + 4);
@@ -288,7 +486,8 @@ export function calculateOfflineRewards(
     level,
     exp,
     gold: save.gold + goldGained,
-    credits: save.credits + lessonsCompleted * 15,
+    credits: save.credits + creditsGained,
+    ownedPets,
     monsterKills,
     zoneKills,
     materials,
@@ -306,8 +505,11 @@ export function calculateOfflineRewards(
       elapsedSec,
       expGained,
       goldGained,
+      creditsGained,
       killsGained,
       lessonsCompleted,
+      selfStudiesCompleted,
+      petExpGained,
       lessonElement,
       materialsGained,
       petTreatsGained,

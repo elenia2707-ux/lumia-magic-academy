@@ -10,10 +10,12 @@ import type {
   ElementType,
   FloatingText,
   PlayerSaveState,
+  SlotCondition,
   SpellData,
   StatusEffectId,
 } from '../types/game';
-import { computeHeroStats } from './progression';
+import { getHeroPortraitSrc } from './assets';
+import { computeHeroStats, type ComputedHeroStats } from './progression';
 
 let floatingIdCounter = 1;
 let vfxIdCounter = 1;
@@ -31,6 +33,10 @@ function hasStatus(list: ActiveStatus[], id: StatusEffectId): boolean {
   return list.some((s) => s.id === id && s.turns > 0);
 }
 
+function getStatusTurns(list: ActiveStatus[], id: StatusEffectId): number {
+  return list.find((s) => s.id === id)?.turns ?? 0;
+}
+
 function addOrRefreshStatus(
   list: ActiveStatus[],
   id: StatusEffectId,
@@ -41,6 +47,10 @@ function addOrRefreshStatus(
     return list.map((s) => (s.id === id ? { ...s, turns: Math.max(s.turns, turns) } : s));
   }
   return [...list, { id, turns }];
+}
+
+function removeStatus(list: ActiveStatus[], id: StatusEffectId): ActiveStatus[] {
+  return list.filter((s) => s.id !== id);
 }
 
 function tickStatusesOnTurnStart(
@@ -71,11 +81,18 @@ export function pickRandomZoneMonsterId(zoneId: string, prevId?: string): string
   return pickFrom[Math.floor(Math.random() * pickFrom.length)];
 }
 
+export interface WaveCarryOver {
+  hp: number;
+  mp: number;
+  spellCooldowns: Record<string, number>;
+}
+
 export function createBattleState(
   save: PlayerSaveState,
   mode: 'farm' | 'exam',
   examEpisodeId?: string,
-  prevMonsterId?: string
+  prevMonsterId?: string,
+  carryOver?: WaveCarryOver
 ): BattleState {
   const stats = computeHeroStats(save);
   let monsterId: string;
@@ -91,20 +108,42 @@ export function createBattleState(
   }
 
   const mon = MONSTER_MAP[monsterId] ?? MONSTER_MAP.mon_leaf_sprite;
-  const petData = save.activePetId ? PET_MAP[save.activePetId] : null;
+  const mainPetId = save.activePetIds[0] ?? save.activePetId;
+  const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
+  const petData = mainPetId && save.ownedPets[mainPetId] ? PET_MAP[mainPetId] : null;
+  const subPetData =
+    subPetId && subPetId !== mainPetId && save.ownedPets[subPetId] ? PET_MAP[subPetId] : null;
   const heroEl: ElementType = save.starterElement ?? 'fire';
+  const skinGrade: 1 | 2 = save.skinGrade ?? (save.grade >= 2 ? 2 : 1);
+
+  // Wave HP/MP continuity in farm mode (+8% maxHp, +14% maxMp breather between waves)
+  let heroHp = stats.maxHp;
+  let heroMp = stats.maxMp;
+  let spellCooldowns: Record<string, number> = {};
+  if (mode === 'farm' && carryOver) {
+    heroHp = Math.min(
+      stats.maxHp,
+      Math.max(1, Math.round(carryOver.hp + stats.maxHp * 0.08))
+    );
+    heroMp = Math.min(
+      stats.maxMp,
+      Math.max(0, Math.round(carryOver.mp + stats.maxMp * 0.14))
+    );
+    spellCooldowns = { ...carryOver.spellCooldowns };
+  }
 
   return {
     mode,
     examEpisodeId,
     zoneId,
+    skinGrade,
     hero: {
       name: save.playerName,
       element: heroEl,
-      sprite: `./assets/hero/hero_grade1_${heroEl}.webp`,
-      hp: stats.maxHp,
+      sprite: getHeroPortraitSrc(skinGrade, heroEl),
+      hp: heroHp,
       maxHp: stats.maxHp,
-      mp: stats.maxMp,
+      mp: heroMp,
       maxMp: stats.maxMp,
       matk: stats.matk,
       def: stats.def,
@@ -122,9 +161,22 @@ export function createBattleState(
           atb: 20,
         }
       : null,
+    subPet: subPetData
+      ? {
+          id: subPetData.id,
+          name: subPetData.name,
+          element: subPetData.element,
+          sprite: subPetData.sprite,
+          atb: 12,
+        }
+      : null,
     enemy: {
       monsterId: mon.id,
       isBoss: Boolean(mon.isBoss),
+      bossPattern: mon.bossPattern,
+      bossPhase: 1,
+      chargeTurns: 0,
+      turnCount: 0,
       name: mon.name,
       element: mon.element,
       sprite: mon.sprite,
@@ -139,14 +191,15 @@ export function createBattleState(
       shield: 0,
       statuses: [],
     },
-    spellCooldowns: {},
+    spellCooldowns,
     lastActionText: mon.isBoss
       ? `🎓 시험 보스 [${mon.name}] 등장! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
-      : `${mon.name} 구름과 조우했습니다!`,
+      : `${mon.name}과(와) 조우했습니다!`,
     activeVfx: null,
     heroAnim: 'idle',
     enemyAnim: 'idle',
     petAnim: 'idle',
+    subPetAnim: 'idle',
     floatingTexts: [],
     waveTransitionMs: 0,
   };
@@ -156,17 +209,6 @@ function chooseAutoSpell(
   save: PlayerSaveState,
   battle: BattleState
 ): SpellData | null {
-  const readySpells = save.equippedSpells
-    .map((id) => SPELL_MAP[id])
-    .filter(
-      (s): s is SpellData =>
-        Boolean(s) &&
-        (battle.spellCooldowns[s.id] ?? 0) <= 0 &&
-        battle.hero.mp >= s.mpCost
-    );
-
-  if (readySpells.length === 0) return null;
-
   const hpRatio = battle.hero.hp / Math.max(1, battle.hero.maxHp);
   const healThreshold =
     save.autoDeckMode === 'defensive'
@@ -175,31 +217,109 @@ function chooseAutoSpell(
         ? 0.54
         : 0.32;
 
+  interface SlotCandidate {
+    spell: SpellData;
+    cond: SlotCondition;
+  }
+
+  const ready: SlotCandidate[] = [];
+  for (let i = 0; i < save.equippedSpells.length; i += 1) {
+    const id = save.equippedSpells[i];
+    const sp = SPELL_MAP[id];
+    if (!sp) continue;
+    if ((battle.spellCooldowns[sp.id] ?? 0) > 0) continue;
+    if (battle.hero.mp < sp.mpCost) continue;
+    const cond: SlotCondition = save.slotConditions[i] ?? 'default';
+
+    // Evaluate explicit slot gate conditions
+    if (cond === 'low_hp_60' && hpRatio > 0.6) continue;
+    if (cond === 'weakness_only') {
+      const { relation } = getElementMultiplier(sp.element, battle.enemy.element);
+      if (relation !== 'advantage') continue;
+    }
+    if (cond === 'no_debuff' && sp.statusEffect) {
+      if (hasStatus(battle.enemy.statuses, sp.statusEffect.id)) continue;
+    }
+
+    ready.push({ spell: sp, cond });
+  }
+
+  if (ready.length === 0) return null;
+
+  // 0. Explicit high-priority conditional slots in user slot order
+  for (const item of ready) {
+    if (item.cond === 'low_hp_60' && hpRatio <= 0.6) {
+      return item.spell;
+    }
+  }
+  for (const item of ready) {
+    if (item.cond === 'priority_cd') {
+      return item.spell;
+    }
+  }
+  for (const item of ready) {
+    if (item.cond === 'no_debuff' && item.spell.statusEffect) {
+      return item.spell;
+    }
+  }
+
   // 1. Heal / Shield priority when low HP
   if (hpRatio <= healThreshold) {
-    const heal = readySpells.find((s) => s.kind === 'heal');
-    if (heal) return heal;
+    const heal = ready.find((c) => c.spell.kind === 'heal');
+    if (heal) return heal.spell;
     if (battle.hero.shield <= 0) {
-      const shield = readySpells.find((s) => s.kind === 'shield');
-      if (shield) return shield;
+      const shield = ready.find((c) => c.spell.kind === 'shield');
+      if (shield) return shield.spell;
     }
   }
 
   // 2. Haste buff when not active
   if (!hasStatus(battle.hero.statuses, 'haste')) {
-    const buff = readySpells.find((s) => s.kind === 'buff');
-    if (buff) return buff;
+    const buff = ready.find((c) => c.spell.kind === 'buff');
+    if (buff) return buff.spell;
   }
 
-  // 3. Attack spells scored by elemental advantage + power
-  const attacks = readySpells.filter((s) => s.kind === 'single' || s.kind === 'aoe');
+  // 3. Attack spells scored by elemental advantage + reaction + Raven freeze cancel + power
+  const attacks = ready.filter((c) => c.spell.kind === 'single' || c.spell.kind === 'aoe');
   if (attacks.length > 0) {
-    let best = attacks[0];
+    let best = attacks[0].spell;
     let bestScore = -1;
-    for (const sp of attacks) {
+    const enemyCharging = (battle.enemy.chargeTurns ?? 0) > 0;
+
+    for (const { spell: sp, cond } of attacks) {
       const { mult } = getElementMultiplier(sp.element, battle.enemy.element);
       const lvMult = 1 + ((save.spellLevels[sp.id] ?? 1) - 1) * 0.25;
-      const score = sp.basePower * mult * lvMult;
+      const hits = sp.hits ?? 1;
+      let bonus = 1.0;
+
+      // Smart bonus for triggering 4-elemental skull reactions
+      if (sp.element === 'ice' && hasStatus(battle.enemy.statuses, 'burn')) bonus += 0.28;
+      if (
+        sp.element === 'earth' &&
+        (hasStatus(battle.enemy.statuses, 'freeze') || hasStatus(battle.enemy.statuses, 'slow_yellow'))
+      ) {
+        bonus += 0.26;
+      }
+      if (
+        sp.element === 'lightning' &&
+        (hasStatus(battle.enemy.statuses, 'def_down_blue') || hasStatus(battle.enemy.statuses, 'poison'))
+      ) {
+        bonus += 0.26;
+      }
+      if (
+        sp.element === 'fire' &&
+        (hasStatus(battle.enemy.statuses, 'shock') || hasStatus(battle.enemy.statuses, 'blind_black'))
+      ) {
+        bonus += 0.3;
+      }
+      if (enemyCharging && sp.statusEffect?.id === 'freeze') {
+        bonus += 0.55;
+      }
+      if (cond === 'weakness_only') {
+        bonus += 0.15;
+      }
+
+      const score = sp.basePower * hits * mult * lvMult * bonus;
       if (score > bestScore) {
         bestScore = score;
         best = sp;
@@ -241,6 +361,142 @@ function makeVfx(
   };
 }
 
+interface ReactionOutcome {
+  label: string;
+  mult: number;
+  extraDmg: number;
+  appliedStatus?: { id: StatusEffectId; turns: number };
+  consumeStatus?: StatusEffectId;
+  heroAtbGain?: number;
+}
+
+/**
+ * 4-Elemental Skull Reaction (해골 연쇄):
+ * - burn + ice -> ❄️💥 열충격 (+30% dmg & immediate remaining burn burst)
+ * - freeze/slow_yellow + earth -> 🌿💥 쇄빙 (+28% dmg & def_down_blue 2t)
+ * - def_down_blue/poison + lightning -> ⚡💥 과전도 (+28% dmg & hero ATB +22)
+ * - shock/blind_black + fire -> 🔥💥 과부하 (+32% dmg & atk_down_red 2t)
+ */
+function checkElementalReaction(
+  attackEl: ElementType,
+  enemyStatuses: ActiveStatus[],
+  enemyMaxHp: number
+): ReactionOutcome | null {
+  if (attackEl === 'ice' && hasStatus(enemyStatuses, 'burn')) {
+    const turnsLeft = Math.max(1, getStatusTurns(enemyStatuses, 'burn'));
+    const burst = Math.max(8, Math.round(enemyMaxHp * 0.055 * turnsLeft));
+    return {
+      label: '❄️💥 열충격!',
+      mult: 1.3,
+      extraDmg: burst,
+      consumeStatus: 'burn',
+    };
+  }
+  if (
+    attackEl === 'earth' &&
+    (hasStatus(enemyStatuses, 'freeze') || hasStatus(enemyStatuses, 'slow_yellow'))
+  ) {
+    return {
+      label: '🌿💥 쇄빙!',
+      mult: 1.28,
+      extraDmg: 0,
+      appliedStatus: { id: 'def_down_blue', turns: 2 },
+    };
+  }
+  if (
+    attackEl === 'lightning' &&
+    (hasStatus(enemyStatuses, 'def_down_blue') || hasStatus(enemyStatuses, 'poison'))
+  ) {
+    return {
+      label: '⚡💥 과전도!',
+      mult: 1.28,
+      extraDmg: 0,
+      heroAtbGain: 22,
+    };
+  }
+  if (
+    attackEl === 'fire' &&
+    (hasStatus(enemyStatuses, 'shock') || hasStatus(enemyStatuses, 'blind_black'))
+  ) {
+    return {
+      label: '🔥💥 과부하!',
+      mult: 1.32,
+      extraDmg: 0,
+      appliedStatus: { id: 'atk_down_red', turns: 2 },
+    };
+  }
+  return null;
+}
+
+function applyDamageToEnemy(
+  enemy: BattleState['enemy'],
+  dmg: number
+): { hpDamage: number; shieldAbsorbed: number } {
+  let remaining = Math.max(0, Math.round(dmg));
+  let shieldAbsorbed = 0;
+  if (enemy.shield > 0) {
+    shieldAbsorbed = Math.min(enemy.shield, remaining);
+    enemy.shield -= shieldAbsorbed;
+    remaining -= shieldAbsorbed;
+    if (enemy.shield <= 0) {
+      enemy.statuses = removeStatus(enemy.statuses, 'shield');
+    }
+  }
+  let nextHp = Math.max(0, enemy.hp - remaining);
+  // Guarantee Raven's dramatic Phase 2 transition cannot be skipped by a single overkill burst
+  if (enemy.bossPattern === 'masked_raven' && enemy.bossPhase === 1) {
+    const phaseGate = Math.floor(enemy.maxHp * 0.48);
+    if (nextHp < phaseGate) {
+      nextHp = phaseGate;
+    }
+  }
+  enemy.hp = nextHp;
+  return { hpDamage: remaining, shieldAbsorbed };
+}
+
+function tryApplyEnemyStatus(
+  enemy: BattleState['enemy'],
+  statusId: StatusEffectId,
+  turns: number,
+  floatingTexts: FloatingText[]
+): { cancelledCharge: boolean } {
+  let cancelledCharge = false;
+  enemy.statuses = addOrRefreshStatus(enemy.statuses, statusId, turns);
+  const meta = STATUS_META[statusId];
+  floatingTexts.push(nextFloating('enemy', `${meta.badge}${meta.label}`, 'status'));
+
+  // Strategic Boss Counterplay: Freeze cancels Raven Phase 2 charging!
+  if (statusId === 'freeze' && (enemy.chargeTurns ?? 0) > 0) {
+    enemy.chargeTurns = 0;
+    enemy.shield = 0;
+    enemy.statuses = removeStatus(enemy.statuses, 'shield');
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'def_down_blue', 3);
+    floatingTexts.push(nextFloating('enemy', '❄️ 차징 캔슬!', 'reaction'));
+    cancelledCharge = true;
+  }
+  return { cancelledCharge };
+}
+
+function checkRavenPhase2(
+  enemy: BattleState['enemy'],
+  floatingTexts: FloatingText[]
+): string | null {
+  if (
+    enemy.bossPattern === 'masked_raven' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.14));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '⚡과부하 방출 준비!', 'status'));
+    return '🎭 레이븐: "시계탑 지하의 탁한 마력이… 억눌러지지 않아…!" (⚡과부하 방출 2턴 차징!)';
+  }
+  return null;
+}
+
 export interface BattleStepResult {
   battle: BattleState;
   outcome: 'ongoing' | 'victory' | 'defeat';
@@ -250,15 +506,17 @@ export interface BattleStepResult {
 export function stepBattle(
   prev: BattleState,
   save: PlayerSaveState,
-  dtMs: number
+  dtMs: number,
+  precomputedStats?: ComputedHeroStats
 ): BattleStepResult {
   const now = Date.now();
   const speedDt = dtMs * save.battleSpeed;
 
-  // Keep recent floating texts (1.1s) and painted VFX + cast pose (0.78s)
-  let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1100);
+  // Keep recent floating texts (1.15s) and painted VFX + cast pose (0.82s for Tier-2, 0.78s for Tier-1)
+  const vfxLifetime = (prev.activeVfx?.spellTier ?? 1) >= 2 ? 860 : 780;
+  let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1150);
   let activeVfx =
-    prev.activeVfx && now - prev.activeVfx.createdAt < 780 ? prev.activeVfx : null;
+    prev.activeVfx && now - prev.activeVfx.createdAt < vfxLifetime ? prev.activeVfx : null;
 
   // Brief wave transition pause after enemy defeat
   if (prev.waveTransitionMs > 0) {
@@ -271,12 +529,13 @@ export function stepBattle(
         waveTransitionMs: left,
         heroAnim: 'idle',
         petAnim: 'idle',
+        subPetAnim: 'idle',
       },
       outcome: 'ongoing',
     };
   }
 
-  const stats = computeHeroStats(save);
+  const stats = precomputedStats ?? computeHeroStats(save);
   const hero = {
     ...prev.hero,
     maxHp: stats.maxHp,
@@ -290,22 +549,29 @@ export function stepBattle(
   };
   const enemy = { ...prev.enemy, statuses: [...prev.enemy.statuses] };
   const pet = prev.pet ? { ...prev.pet } : null;
+  const subPet = prev.subPet ? { ...prev.subPet } : null;
   const cooldowns = { ...prev.spellCooldowns };
 
   let lastActionText = prev.lastActionText;
   let heroAnim: BattleState['heroAnim'] = 'idle';
   let enemyAnim: BattleState['enemyAnim'] = 'idle';
   let petAnim: BattleState['petAnim'] = 'idle';
+  let subPetAnim: BattleState['subPetAnim'] = 'idle';
 
   // Advance ATB gauges
   const heroSpdMod =
     (hasStatus(hero.statuses, 'haste') ? 1.25 : 1) *
     (hasStatus(hero.statuses, 'slow_yellow') ? 0.75 : 1);
-  const enemySpdMod = hasStatus(enemy.statuses, 'slow_yellow') ? 0.72 : 1;
+  const enemySpdMod =
+    (hasStatus(enemy.statuses, 'haste') ? 1.2 : 1) *
+    (hasStatus(enemy.statuses, 'slow_yellow') ? 0.72 : 1);
 
   hero.atb = Math.min(100, hero.atb + (hero.spd * heroSpdMod * speedDt) / 520);
   if (pet) {
     pet.atb = Math.min(100, pet.atb + (17 * speedDt) / 520);
+  }
+  if (subPet) {
+    subPet.atb = Math.min(100, subPet.atb + (13.5 * speedDt) / 520);
   }
   enemy.atb = Math.min(100, enemy.atb + (enemy.spd * enemySpdMod * speedDt) / 560);
 
@@ -340,40 +606,61 @@ export function stepBattle(
           cooldowns[chosen.id] = chosen.cooldownTurns;
         }
         const spellLv = save.spellLevels[chosen.id] ?? 1;
+        const spellTier = chosen.tier ?? 1;
         const lvMult = spellLv >= 3 ? 1.72 : spellLv === 2 ? 1.32 : 1.0;
         const elemPct = 1 + (stats.elementBonusPct[chosen.element] ?? 0) / 100;
 
         if (chosen.kind === 'heal') {
           const healAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
           hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name);
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name, spellTier);
           lastActionText = `🌿 [${chosen.name} Lv.${spellLv}] HP +${healAmt} 회복!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `+${healAmt}`, 'heal')];
         } else if (chosen.kind === 'shield') {
           const shieldAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
           hero.shield = Math.max(hero.shield, shieldAmt);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name);
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name, spellTier);
           lastActionText = `🛡️ [${chosen.name} Lv.${spellLv}] 보호막 ${shieldAmt} 전개!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${shieldAmt}`, 'heal')];
         } else if (chosen.kind === 'buff') {
           hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', 4);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura', spellLv, chosen.name);
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura', spellLv, chosen.name, spellTier);
           lastActionText = `⚡ [${chosen.name} Lv.${spellLv}] 행동 속도 25% 가속!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', '신속 UP!', 'status')];
         } else {
           const { mult, relation } = getElementMultiplier(chosen.element, enemy.element);
+          const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
           const enemyDef = hasStatus(enemy.statuses, 'def_down_blue')
             ? enemy.def * 0.75
             : enemy.def;
           const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
-          const isCrit = Math.random() < 0.14;
-          const critMult = isCrit ? 1.42 : 1.0;
-          const raw =
-            hero.matk * chosen.basePower * lvMult * elemPct * mult * shockMult * critMult;
-          const dmg = Math.max(6, Math.round(raw - enemyDef * 0.48));
+          const reactionMult = reaction ? reaction.mult : 1.0;
+          const hits = chosen.hits ?? 1;
+          const critRate = 0.14 + (chosen.critBonus ?? 0);
 
-          enemy.hp = Math.max(0, enemy.hp - dmg);
+          let totalDmg = 0;
+          let anyCrit = false;
+          for (let h = 0; h < hits; h += 1) {
+            const isCrit = Math.random() < critRate;
+            if (isCrit) anyCrit = true;
+            const critMult = isCrit ? 1.42 : 1.0;
+            const raw =
+              hero.matk *
+              chosen.basePower *
+              lvMult *
+              elemPct *
+              mult *
+              shockMult *
+              reactionMult *
+              critMult;
+            totalDmg += Math.max(6, Math.round(raw - enemyDef * 0.48));
+          }
+          if (reaction?.extraDmg) {
+            totalDmg += reaction.extraDmg;
+          }
+
+          applyDamageToEnemy(enemy, totalDmg);
           enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
           activeVfx = makeVfx(
             chosen.element,
@@ -381,22 +668,57 @@ export function stepBattle(
             'enemy',
             elementAttackVfxStyle(chosen.element),
             spellLv,
-            chosen.name
+            chosen.name,
+            spellTier
           );
 
-          const tag =
+          // Apply reaction side effects
+          if (reaction) {
+            floatingTexts = [...floatingTexts, nextFloating('enemy', reaction.label, 'reaction')];
+            if (reaction.consumeStatus) {
+              enemy.statuses = removeStatus(enemy.statuses, reaction.consumeStatus);
+            }
+            if (reaction.appliedStatus && enemy.hp > 0) {
+              enemy.statuses = addOrRefreshStatus(
+                enemy.statuses,
+                reaction.appliedStatus.id,
+                reaction.appliedStatus.turns
+              );
+            }
+            if (reaction.heroAtbGain) {
+              hero.atb = Math.min(100, hero.atb + reaction.heroAtbGain);
+              floatingTexts = [...floatingTexts, nextFloating('hero', 'ATB +22!', 'status')];
+            }
+          }
+
+          // Tier-2 lifesteal / bonus shield effects
+          if (chosen.lifestealRatio && totalDmg > 0) {
+            const drained = Math.max(6, Math.round(totalDmg * chosen.lifestealRatio));
+            hero.hp = Math.min(hero.maxHp, hero.hp + drained);
+            floatingTexts = [...floatingTexts, nextFloating('hero', `+${drained}`, 'heal')];
+          }
+          if (chosen.bonusShieldRatio) {
+            const bonusShield = Math.round(hero.matk * chosen.bonusShieldRatio * lvMult);
+            hero.shield = Math.max(hero.shield, bonusShield);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
+            floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${bonusShield}`, 'heal')];
+          }
+
+          const hitTag = hits > 1 ? ` ${hits}연타` : '';
+          const relTag =
             relation === 'advantage'
               ? ' 상성유리!'
               : relation === 'disadvantage'
                 ? ' 상성불리'
                 : '';
-          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}] ${dmg} 피해!${tag}`;
+          const reactTag = reaction ? ` ${reaction.label}` : '';
+          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}]${hitTag} ${totalDmg} 피해!${relTag}${reactTag}`;
           floatingTexts = [
             ...floatingTexts,
             nextFloating(
               'enemy',
-              isCrit ? `치명 ${dmg}!` : relation === 'advantage' ? `${dmg} 유리!` : `${dmg}`,
-              isCrit
+              anyCrit ? `치명 ${totalDmg}!` : relation === 'advantage' ? `${totalDmg} 유리!` : `${totalDmg}`,
+              anyCrit
                 ? 'crit'
                 : relation === 'advantage'
                   ? 'advantage'
@@ -406,32 +728,52 @@ export function stepBattle(
             ),
           ];
 
+          const chanceBonus = relation === 'advantage' ? 0.15 : 0;
           if (chosen.statusEffect && enemy.hp > 0) {
-            const chanceBonus = relation === 'advantage' ? 0.15 : 0;
             if (Math.random() < chosen.statusEffect.chance + chanceBonus) {
-              enemy.statuses = addOrRefreshStatus(
-                enemy.statuses,
+              const { cancelledCharge } = tryApplyEnemyStatus(
+                enemy,
                 chosen.statusEffect.id,
-                chosen.statusEffect.turns
+                chosen.statusEffect.turns,
+                floatingTexts
               );
-              const meta = STATUS_META[chosen.statusEffect.id];
-              floatingTexts = [
-                ...floatingTexts,
-                nextFloating('enemy', `${meta.badge}${meta.label}`, 'status'),
-              ];
+              if (cancelledCharge) {
+                lastActionText = `❄️ 빙결로 [${enemy.name}]의 과부하 차징을 캔슬하고 방어력을 무너뜨렸습니다!`;
+              }
             }
+          }
+          if (chosen.secondaryStatusEffect && enemy.hp > 0) {
+            if (Math.random() < chosen.secondaryStatusEffect.chance + chanceBonus * 0.5) {
+              const { cancelledCharge } = tryApplyEnemyStatus(
+                enemy,
+                chosen.secondaryStatusEffect.id,
+                chosen.secondaryStatusEffect.turns,
+                floatingTexts
+              );
+              if (cancelledCharge) {
+                lastActionText = `❄️ 빙결로 [${enemy.name}]의 과부하 차징을 캔슬했습니다!`;
+              }
+            }
+          }
+
+          const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+          if (phaseMsg) {
+            lastActionText = phaseMsg;
           }
         }
       } else {
         const { mult, relation } = getElementMultiplier(hero.element, enemy.element);
         const dmg = Math.max(5, Math.round(hero.matk * 0.95 * mult - enemy.def * 0.45));
-        enemy.hp = Math.max(0, enemy.hp - dmg);
+        applyDamageToEnemy(enemy, dmg);
         enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
         activeVfx = makeVfx(
           hero.element,
           'hero',
           'enemy',
-          elementAttackVfxStyle(hero.element)
+          elementAttackVfxStyle(hero.element),
+          1,
+          undefined,
+          1
         );
         lastActionText = `✨ 지팡이 마탄! ${dmg} 피해`;
         floatingTexts = [
@@ -442,6 +784,8 @@ export function stepBattle(
             relation === 'advantage' ? 'advantage' : 'damage'
           ),
         ];
+        const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+        if (phaseMsg) lastActionText = phaseMsg;
       }
     }
 
@@ -451,6 +795,7 @@ export function stepBattle(
           ...prev,
           hero,
           pet,
+          subPet,
           enemy,
           spellCooldowns: cooldowns,
           lastActionText: `🎉 ${enemy.name} 처치 완료!`,
@@ -458,6 +803,7 @@ export function stepBattle(
           heroAnim,
           enemyAnim: 'defeated',
           petAnim,
+          subPetAnim,
           floatingTexts,
           waveTransitionMs: 650,
         },
@@ -467,83 +813,109 @@ export function stepBattle(
     }
   }
 
-  // 2) PET TURN
-  if (pet && pet.atb >= 100 && enemy.hp > 0) {
-    pet.atb = 0;
-    const petData = PET_MAP[pet.id];
-    const petLv = save.ownedPets[pet.id]?.level ?? 1;
-    if (petData) {
-      petAnim = 'cast';
-      const petScale = 1 + (petLv - 1) * 0.14;
-      const { mult } = getElementMultiplier(petData.element, enemy.element);
+  // Helper to resolve main or sub companion pet turn cleanly
+  const runPetTurn = (
+    unit: NonNullable<BattleState['pet']>,
+    caster: 'pet' | 'subPet',
+    powerRatio: number
+  ): BattleStepResult | null => {
+    unit.atb = 0;
+    const petData = PET_MAP[unit.id];
+    const petLv = save.ownedPets[unit.id]?.level ?? 1;
+    if (!petData) return null;
 
-      if (petData.skillKind === 'heal') {
-        const healAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
-        hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
-        activeVfx = makeVfx(petData.element, 'pet', 'hero', 'heal_aura');
-        floatingTexts = [...floatingTexts, nextFloating('hero', `🐾+${healAmt}`, 'heal')];
-        lastActionText = `🐾 ${petData.name}의 [${petData.skillName}] HP +${healAmt}!`;
-      } else if (petData.skillKind === 'shield') {
-        const shAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
-        hero.shield = Math.max(hero.shield, shAmt);
-        hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
-        activeVfx = makeVfx(petData.element, 'pet', 'hero', 'shield_aura');
-        floatingTexts = [...floatingTexts, nextFloating('hero', `🐾보호막+${shAmt}`, 'heal')];
-        lastActionText = `🐾 ${petData.name}의 [${petData.skillName}] 보호막 전개!`;
-      } else {
-        const dmg = Math.max(
-          5,
-          Math.round(hero.matk * petData.skillPower * petScale * mult - enemy.def * 0.35)
-        );
-        enemy.hp = Math.max(0, enemy.hp - dmg);
-        enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
-        activeVfx = makeVfx(petData.element, 'pet', 'enemy', 'pet_orb');
-        floatingTexts = [...floatingTexts, nextFloating('enemy', `🐾${dmg}`, 'damage')];
-        lastActionText = `🐾 ${petData.name}의 [${petData.skillName}] ${dmg} 피해!`;
-        if (petData.skillKind === 'haste') {
-          hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', 2);
-        }
-      }
+    if (caster === 'pet') petAnim = 'cast';
+    else subPetAnim = 'cast';
 
-      if (petData.statusEffect && enemy.hp > 0 && Math.random() < petData.statusEffect.chance) {
-        enemy.statuses = addOrRefreshStatus(
-          enemy.statuses,
-          petData.statusEffect.id,
-          petData.statusEffect.turns
-        );
-        const meta = STATUS_META[petData.statusEffect.id];
-        floatingTexts = [
-          ...floatingTexts,
-          nextFloating('enemy', `${meta.badge}${meta.label}`, 'status'),
-        ];
-      }
+    const petScale = (1 + (petLv - 1) * 0.14) * powerRatio;
+    const { mult } = getElementMultiplier(petData.element, enemy.element);
+    const badge = caster === 'subPet' ? '🐾[보조]' : '🐾';
 
-      if (enemy.hp <= 0) {
-        return {
-          battle: {
-            ...prev,
-            hero,
-            pet,
-            enemy,
-            spellCooldowns: cooldowns,
-            lastActionText: `🎉 ${petData.name}의 마무리! ${enemy.name} 처치!`,
-            activeVfx,
-            heroAnim,
-            enemyAnim: 'defeated',
-            petAnim,
-            floatingTexts,
-            waveTransitionMs: 650,
-          },
-          outcome: 'victory',
-          defeatedMonsterId: enemy.monsterId,
-        };
+    if (petData.skillKind === 'heal') {
+      const healAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
+      hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
+      activeVfx = makeVfx(petData.element, caster, 'hero', 'heal_aura');
+      floatingTexts = [...floatingTexts, nextFloating('hero', `${badge}+${healAmt}`, 'heal')];
+      lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] HP +${healAmt}!`;
+    } else if (petData.skillKind === 'shield') {
+      const shAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
+      hero.shield = Math.max(hero.shield, shAmt);
+      hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
+      activeVfx = makeVfx(petData.element, caster, 'hero', 'shield_aura');
+      floatingTexts = [...floatingTexts, nextFloating('hero', `${badge}보호막+${shAmt}`, 'heal')];
+      lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] 보호막 전개!`;
+    } else {
+      const dmg = Math.max(
+        5,
+        Math.round(hero.matk * petData.skillPower * petScale * mult - enemy.def * 0.35)
+      );
+      applyDamageToEnemy(enemy, dmg);
+      enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
+      activeVfx = makeVfx(petData.element, caster, 'enemy', 'pet_orb');
+      floatingTexts = [...floatingTexts, nextFloating('enemy', `${badge}${dmg}`, 'damage')];
+      lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] ${dmg} 피해!`;
+      if (petData.skillKind === 'haste') {
+        hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', 2);
       }
     }
+
+    if (petData.statusEffect && enemy.hp > 0 && Math.random() < petData.statusEffect.chance) {
+      const { cancelledCharge } = tryApplyEnemyStatus(
+        enemy,
+        petData.statusEffect.id,
+        petData.statusEffect.turns,
+        floatingTexts
+      );
+      if (cancelledCharge) {
+        lastActionText = `❄️ ${petData.name}의 빙결로 [${enemy.name}]의 차징이 캔슬되었습니다!`;
+      }
+    }
+
+    const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+    if (phaseMsg) lastActionText = phaseMsg;
+
+    if (enemy.hp <= 0) {
+      return {
+        battle: {
+          ...prev,
+          hero,
+          pet,
+          subPet,
+          enemy,
+          spellCooldowns: cooldowns,
+          lastActionText: `🎉 ${petData.name}의 마무리! ${enemy.name} 처치!`,
+          activeVfx,
+          heroAnim,
+          enemyAnim: 'defeated',
+          petAnim,
+          subPetAnim,
+          floatingTexts,
+          waveTransitionMs: 650,
+        },
+        outcome: 'victory',
+        defeatedMonsterId: enemy.monsterId,
+      };
+    }
+    return null;
+  };
+
+  // 2) MAIN PET TURN
+  if (pet && pet.atb >= 100 && enemy.hp > 0) {
+    const victory = runPetTurn(pet, 'pet', 1.0);
+    if (victory) return victory;
+  }
+
+  // 2.5) SUB PET TURN (Grade 2+)
+  if (subPet && subPet.atb >= 100 && enemy.hp > 0) {
+    const victory = runPetTurn(subPet, 'subPet', 0.78);
+    if (victory) return victory;
   }
 
   // 3) ENEMY TURN
   if (enemy.atb >= 100 && enemy.hp > 0) {
     enemy.atb = 0;
+    enemy.turnCount = (enemy.turnCount ?? 0) + 1;
+
     const { nextList, dotDamage, frozen } = tickStatusesOnTurnStart(
       enemy.statuses,
       enemy.maxHp
@@ -559,6 +931,7 @@ export function stepBattle(
             ...prev,
             hero,
             pet,
+            subPet,
             enemy,
             spellCooldowns: cooldowns,
             lastActionText: `🔥 지속 피해로 ${enemy.name} 처치!`,
@@ -566,6 +939,7 @@ export function stepBattle(
             heroAnim,
             enemyAnim: 'defeated',
             petAnim,
+            subPetAnim,
             floatingTexts,
             waveTransitionMs: 650,
           },
@@ -573,63 +947,139 @@ export function stepBattle(
           defeatedMonsterId: enemy.monsterId,
         };
       }
+      const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+      if (phaseMsg) lastActionText = phaseMsg;
     }
 
     if (frozen) {
       lastActionText = `❄️ ${enemy.name}은(는) 빙결되어 움직이지 못했습니다!`;
       floatingTexts = [...floatingTexts, nextFloating('enemy', '빙결!', 'status')];
-    } else {
-      const atkMod = hasStatus(enemy.statuses, 'atk_down_red') ? 0.8 : 1.0;
-      const rawDmg = Math.max(4, Math.round(enemy.matk * atkMod - hero.def * 0.55));
-      let remaining = rawDmg;
-
-      if (hero.shield > 0) {
-        const absorbed = Math.min(hero.shield, remaining);
-        hero.shield -= absorbed;
-        remaining -= absorbed;
-        if (hero.shield <= 0) {
-          hero.statuses = hero.statuses.filter((s) => s.id !== 'shield');
-        }
-      }
-
-      hero.hp = Math.max(0, hero.hp - remaining);
-      heroAnim = 'hit';
+    } else if (enemy.bossPattern === 'masked_raven' && (enemy.chargeTurns ?? 0) > 1) {
+      // Raven Phase 2 charging telegraph turn
+      enemy.chargeTurns = (enemy.chargeTurns ?? 2) - 1;
       enemyAnim = 'cast';
-      activeVfx = makeVfx(enemy.element, 'enemy', 'hero', 'enemy_bolt');
-      floatingTexts = [
-        ...floatingTexts,
-        nextFloating(
-          'hero',
-          remaining === 0 ? '방어!' : `-${remaining}`,
-          remaining === 0 ? 'status' : 'damage'
-        ),
-      ];
-      lastActionText =
-        remaining === 0
-          ? `🛡️ ${enemy.name}의 공격을 보호막으로 완벽히 막아냈습니다!`
-          : `✨ ${enemy.name}의 원소 공격! ${remaining} 피해`;
+      activeVfx = makeVfx('lightning', 'enemy', 'enemy', 'buff_aura', 2, '과부하 방출 차징', 2);
+      floatingTexts = [...floatingTexts, nextFloating('enemy', '⚡방출 1턴 전!', 'status')];
+      lastActionText = '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
+    } else {
+      // Blind (검은 해골): -22% accuracy & -10% ATK
+      const blinded = hasStatus(enemy.statuses, 'blind_black');
+      const isRavenUnleash = enemy.bossPattern === 'masked_raven' && enemy.chargeTurns === 1;
 
-      if (hero.hp <= 0) {
-        return {
-          battle: {
-            ...prev,
-            hero,
-            pet,
-            enemy,
-            spellCooldowns: cooldowns,
-            lastActionText:
-              prev.mode === 'exam'
-                ? '시험에 아쉽게 실패했습니다. 속성 세팅과 수업을 보강해 다시 도전해 보세요!'
-                : '잠시 휴식하며 체력을 회복합니다...',
-            activeVfx,
-            heroAnim: 'hit',
-            enemyAnim,
-            petAnim,
-            floatingTexts,
-            waveTransitionMs: 800,
-          },
-          outcome: 'defeat',
-        };
+      if (blinded && !isRavenUnleash && Math.random() < 0.22) {
+        enemyAnim = 'cast';
+        floatingTexts = [...floatingTexts, nextFloating('hero', '회피!', 'status')];
+        lastActionText = `⚫ 검은 해골의 영향으로 ${enemy.name}의 공격이 빗나갔습니다!`;
+      } else {
+        let atkMod = hasStatus(enemy.statuses, 'atk_down_red') ? 0.8 : 1.0;
+        if (blinded) atkMod *= 0.9;
+        let skillLabel = `${enemy.name}의 원소 공격!`;
+
+        // Boss-specific special moves
+        if (isRavenUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.65;
+          skillLabel = '⚡ 레이븐의 [암흑 과부하 방출]!';
+        } else if (
+          enemy.bossPattern === 'frost_colossus' &&
+          enemy.turnCount % 3 === 0
+        ) {
+          const barrier = Math.round(enemy.maxHp * 0.12);
+          enemy.shield = Math.max(enemy.shield, barrier);
+          enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('enemy', `빙결 장벽 +${barrier}`, 'status'),
+            nextFloating('hero', '🟡둔화', 'status'),
+          ];
+          atkMod *= 0.85;
+          skillLabel = '❄️ 얼음 호수 결계 거수의 [서리 결계파]!';
+        } else if (enemy.bossPattern === 'masked_raven') {
+          if (enemy.bossPhase === 2 && enemy.turnCount % 4 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.1));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '⚡과부하 재차징!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'haste', 2);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '⚡신속!', 'status')];
+          }
+          if (Math.random() < 0.35) {
+            const debuff: StatusEffectId = Math.random() < 0.5 ? 'shock' : 'blind_black';
+            hero.statuses = addOrRefreshStatus(hero.statuses, debuff, 2);
+          }
+          skillLabel = '⚡ 레이븐의 [고압 번개 연타]!';
+        }
+
+        const rawDmg = Math.max(4, Math.round(enemy.matk * atkMod - hero.def * 0.55));
+        let remaining = rawDmg;
+
+        if (hero.shield > 0) {
+          const absorbed = Math.min(hero.shield, remaining);
+          hero.shield -= absorbed;
+          remaining -= absorbed;
+          if (hero.shield <= 0) {
+            hero.statuses = removeStatus(hero.statuses, 'shield');
+          }
+        }
+
+        hero.hp = Math.max(0, hero.hp - remaining);
+        heroAnim = 'hit';
+        enemyAnim = 'cast';
+        activeVfx = makeVfx(
+          enemy.element,
+          'enemy',
+          'hero',
+          'enemy_bolt',
+          isRavenUnleash ? 3 : 1,
+          isRavenUnleash ? '암흑 과부하 방출' : undefined,
+          isRavenUnleash ? 2 : 1
+        );
+        floatingTexts = [
+          ...floatingTexts,
+          nextFloating(
+            'hero',
+            remaining === 0 ? '방어!' : `-${remaining}`,
+            remaining === 0 ? 'status' : 'damage'
+          ),
+        ];
+        lastActionText =
+          remaining === 0
+            ? `🛡️ ${enemy.name}의 공격을 보호막으로 완벽히 막아냈습니다!`
+            : `✨ ${skillLabel} ${remaining} 피해`;
+
+        // After Raven unleashes his Phase 2 blast, recoil exposes a defensive opening
+        if (isRavenUnleash && hero.hp > 0) {
+          enemy.statuses = addOrRefreshStatus(enemy.statuses, 'def_down_blue', 2);
+          floatingTexts = [...floatingTexts, nextFloating('enemy', '🔵마력 반동!', 'status')];
+          lastActionText = `⚡ 암흑 과부하를 버텨냈습니다! 레이븐에게 마력 반동(방어 약화)이 발생했습니다!`;
+        }
+
+        if (hero.hp <= 0) {
+          return {
+            battle: {
+              ...prev,
+              hero,
+              pet,
+              subPet,
+              enemy,
+              spellCooldowns: cooldowns,
+              lastActionText:
+                prev.mode === 'exam'
+                  ? '시험에 아쉽게 실패했습니다. 속성 세팅과 수업을 보강해 다시 도전해 보세요!'
+                  : '잠시 휴식하며 체력을 회복합니다...',
+              activeVfx,
+              heroAnim: 'hit',
+              enemyAnim,
+              petAnim,
+              subPetAnim,
+              floatingTexts,
+              waveTransitionMs: 800,
+            },
+            outcome: 'defeat',
+          };
+        }
       }
     }
   }
@@ -639,6 +1089,7 @@ export function stepBattle(
       ...prev,
       hero,
       pet,
+      subPet,
       enemy,
       spellCooldowns: cooldowns,
       lastActionText,
@@ -646,6 +1097,7 @@ export function stepBattle(
       heroAnim,
       enemyAnim,
       petAnim,
+      subPetAnim,
       floatingTexts,
     },
     outcome: 'ongoing',
