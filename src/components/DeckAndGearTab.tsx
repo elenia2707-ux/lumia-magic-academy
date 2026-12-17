@@ -25,6 +25,7 @@ interface DeckAndGearTabProps {
   onChangeAutoMode: (mode: AutoDeckMode) => void;
   onSavePreset: (presetIndex: number) => void;
   onLoadPreset: (presetIndex: number) => void;
+  onRenamePreset: (presetIndex: number, name: string) => void;
   onAutoRecommendDeck: () => void;
   onUpgradeSpell: (spellId: string) => void;
   onDecodeScroll: (spellId: string) => void;
@@ -52,6 +53,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onChangeAutoMode,
     onSavePreset,
     onLoadPreset,
+    onRenamePreset,
     onAutoRecommendDeck,
     onUpgradeSpell,
     onDecodeScroll,
@@ -65,6 +67,9 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     const [subTab, setSubTab] = useState<'deck' | 'pets' | 'gear'>('deck');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
     const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
+    const [gearFilter, setGearFilter] = useState<'all' | 'equipped' | 'g1' | 'g2'>('all');
+    const [editingPreset, setEditingPreset] = useState<number | null>(null);
+    const [presetDraft, setPresetDraft] = useState('');
 
     const treatsHave = save.materials.item_pet_treat ?? 0;
     const bulkTreatQty = Math.min(10, treatsHave);
@@ -102,7 +107,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
         {/* 1. SPELL DECK SETUP */}
         {subTab === 'deck' && (
           <>
-            {/* 3 Deck Presets + Weakness Auto-Recommend */}
+            {/* 3 Deck Presets + Inline Rename + Weakness Auto-Recommend */}
             <div className="section-card">
               <div className="section-heading">
                 <h2 className="section-title">⚡ 덱 프리셋 &amp; 약점 세팅</h2>
@@ -123,16 +128,37 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       <button
                         type="button"
                         className={`btn-secondary ${preset ? '' : 'preset-empty'}`}
-                        style={{ flex: 1, fontSize: 11, padding: '5px 4px' }}
+                        style={{
+                          flex: 1,
+                          fontSize: 11,
+                          padding: '5px 4px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
                         disabled={!preset}
                         onClick={() => onLoadPreset(idx)}
                       >
                         {preset ? `📂 ${preset.name}` : `프리셋 ${idx + 1}`}
                       </button>
+                      {preset && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ fontSize: 10, padding: '5px 5px' }}
+                          title={`프리셋 ${idx + 1} 이름 변경`}
+                          onClick={() => {
+                            setEditingPreset(idx);
+                            setPresetDraft(preset.name);
+                          }}
+                        >
+                          ✏️
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn-secondary"
-                        style={{ fontSize: 10, padding: '5px 6px' }}
+                        style={{ fontSize: 10, padding: '5px 5px' }}
                         title={`현재 덱·펫·장비를 프리셋 ${idx + 1}에 저장`}
                         onClick={() => onSavePreset(idx)}
                       >
@@ -142,6 +168,46 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   );
                 })}
               </div>
+
+              {editingPreset !== null && (
+                <div className="preset-rename-row">
+                  <input
+                    type="text"
+                    value={presetDraft}
+                    maxLength={8}
+                    placeholder="프리셋 이름 (최대 8자)"
+                    onChange={(e) => setPresetDraft(e.target.value)}
+                    style={{
+                      flex: 1,
+                      padding: '5px 8px',
+                      borderRadius: 7,
+                      border: '1px solid var(--parchment-border)',
+                      background: '#fff',
+                      fontSize: 16,
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ fontSize: 11, padding: '5px 9px' }}
+                    onClick={() => {
+                      const trimmed = presetDraft.trim();
+                      if (trimmed) onRenamePreset(editingPreset, trimmed);
+                      setEditingPreset(null);
+                    }}
+                  >
+                    변경
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ fontSize: 11, padding: '5px 8px' }}
+                    onClick={() => setEditingPreset(null)}
+                  >
+                    취소
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="section-card">
@@ -558,12 +624,40 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               ))}
             </div>
 
+            {/* Gear filter chips */}
+            <div className="gear-filter-row">
+              {(
+                [
+                  ['all', '전체'],
+                  ['equipped', '착용중'],
+                  ['g1', '1학년'],
+                  ['g2', '2학년'],
+                ] as ['all' | 'equipped' | 'g1' | 'g2', string][]
+              ).map(([fk, flabel]) => (
+                <button
+                  key={fk}
+                  type="button"
+                  className={`btn-secondary ${gearFilter === fk ? 'active' : ''}`}
+                  style={{ padding: '4px 9px', fontSize: 11 }}
+                  onClick={() => setGearFilter(fk)}
+                >
+                  {flabel}
+                </button>
+              ))}
+            </div>
+
             <div className="item-list">
-              {GEAR_ITEMS.map((item) => {
+              {GEAR_ITEMS.filter((item) => {
+                if (gearFilter === 'equipped') return save.equippedGear[item.slot] === item.id;
+                if (gearFilter === 'g1') return (item.grade ?? 1) === 1;
+                if (gearFilter === 'g2') return (item.grade ?? 1) === 2;
+                return true;
+              }).map((item) => {
                 const owned = save.ownedGearIds.includes(item.id);
                 const equipped = save.equippedGear[item.slot] === item.id;
                 const enhLv = save.gearEnhancements[item.id] ?? 0;
                 const enhMult = 1 + enhLv * 0.1;
+                const nextEnhMult = 1 + (enhLv + 1) * 0.1;
                 const enhCost = owned && enhLv < 5 ? getGearEnhanceCost(item, enhLv) : null;
                 const canEnhance =
                   Boolean(enhCost) &&
@@ -588,6 +682,24 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     : null,
                 ].filter(Boolean);
 
+                const nextDeltaParts =
+                  owned && enhLv < 5
+                    ? [
+                        item.matk > 0
+                          ? `마력+${Math.round(item.matk * nextEnhMult) - Math.round(item.matk * enhMult)}`
+                          : null,
+                        item.hp > 0
+                          ? `HP+${Math.round(item.hp * nextEnhMult) - Math.round(item.hp * enhMult)}`
+                          : null,
+                        item.def > 0
+                          ? `방어+${Math.round(item.def * nextEnhMult) - Math.round(item.def * enhMult)}`
+                          : null,
+                        item.spd > 0
+                          ? `속도+${Math.round(item.spd * nextEnhMult) - Math.round(item.spd * enhMult)}`
+                          : null,
+                      ].filter(Boolean)
+                    : [];
+
                 return (
                   <div
                     key={item.id}
@@ -609,6 +721,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         </span>
                       </div>
                       <div className="item-stats">{statParts.join(' · ')}</div>
+                      {nextDeltaParts.length > 0 && (
+                        <div style={{ fontSize: 10, color: '#6b4785', fontWeight: 600 }}>
+                          다음 세공(+{enhLv + 1}): {nextDeltaParts.join(' · ')}
+                        </div>
+                      )}
                       <div className="item-desc">{item.description}</div>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

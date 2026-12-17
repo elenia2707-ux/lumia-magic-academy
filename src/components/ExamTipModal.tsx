@@ -1,0 +1,176 @@
+import React from 'react';
+import { ELEMENTS } from '../data/elements';
+import { MONSTER_MAP } from '../data/monsters';
+import { STORY_MAP } from '../data/stories';
+import { TEACHERS } from '../data/teachers';
+
+interface ExamTipModalProps {
+  examEpisodeId: string;
+  onClose: () => void;
+  onAutoSetupAndRetry: () => void;
+  onOpenDeck: () => void;
+}
+
+const BOSS_TIPS: Record<string, { headline: string; tips: string[] }> = {
+  boss_scarecrow_golem: {
+    headline: '입학 실기 첫 관문! 상성만 맞추면 거뜬해요.',
+    tips: [
+      '🔥 불꽃 속성 보스이므로 ⚡ 번개 마법(전격 화살)을 덱에 넣으면 피해가 +35% 올라가요.',
+      '이그니스·제논 교실 수업을 Lv.1~2만 올려도 기본 스탯이 크게 강화됩니다.',
+    ],
+  },
+  boss_scarecrow_overcharged: {
+    headline: '제논 선생님이 번개 과부하 코어를 달아놓았어요!',
+    tips: [
+      '⚡ 번개 속성 보스의 약점은 🌿 대지 마법이에요. 대지 지팡이(떡갈나무)와 바위 투척·덩굴 묶기를 챙겨보세요.',
+      '🌿 대지의 치유를 슬롯 조건 [HP≤60%]로 두면 후반 버티기가 훨씬 쉬워집니다.',
+    ],
+  },
+  boss_owl_guardian: {
+    headline: '1학년 진급시험 최종 관문이에요! 정비 후 도전해요.',
+    tips: [
+      '⚡ 번개 수호상에게는 🌿 대지 마법 + ❄️ 얼음 장벽(보호막) 조합이 가장 안정적이에요.',
+      '장비 탭에서 보유 장비를 +1~+3 마력 세공하고, 마법 승급(Lv.2~3)으로 화력을 끌어올려 보세요!',
+    ],
+  },
+  boss_frost_colossus: {
+    headline: '얼음 호수 결계 거수는 주기적으로 빙결 장벽을 쳐요!',
+    tips: [
+      '❄️ 얼음 속성 보스의 약점은 🔥 불꽃 마법(화염 폭풍·불사조의 날개)이에요.',
+      '🔥 화상을 걸고 ❄️ 얼음 마법으로 [열충격] 연쇄를 터뜨리거나, 2학년 펫 2마리 원소 공명을 활용해 보세요!',
+    ],
+  },
+  boss_masked_raven: {
+    headline: '레이븐의 2페이즈 과부하 차징을 끊는 게 핵심이에요!',
+    tips: [
+      'HP 50% 이하에서 ⚡ 과부하 방출 2턴 차징에 돌입합니다. 이때 ❄️ 빙결 마법(거대 빙하 송곳니·서리 파동)이 적중하면 차징이 즉시 캔슬되고 방어력이 무너져요!',
+      '⚡ 번개 속성이므로 주력 딜은 🌿 대지 비기(가시나무 대폭발)로 넣고, ❄️ 빙결 1칸 + 🌿 치유(HP≤60%) 1칸을 배치해 보세요.',
+    ],
+  },
+};
+
+export const ExamTipModal: React.FC<ExamTipModalProps> = ({
+  examEpisodeId,
+  onClose,
+  onAutoSetupAndRetry,
+  onOpenDeck,
+}) => {
+  const story = STORY_MAP[examEpisodeId];
+  const boss = story?.examBossId ? MONSTER_MAP[story.examBossId] : null;
+  const lina = TEACHERS.homeroom;
+  const bossElem = boss ? ELEMENTS[boss.element] : ELEMENTS.fire;
+  const weakElem = ELEMENTS[bossElem.weakTo];
+  const guide = (boss && BOSS_TIPS[boss.id]) || {
+    headline: '속성 상성과 수업·장비를 조금만 다듬으면 바로 합격할 수 있어요!',
+    tips: [
+      `보스의 약점인 ${weakElem.emoji} ${weakElem.label} 마법 중심으로 덱을 꾸려보세요.`,
+      '장비 마력 세공(+1~+5)과 마법 승급을 활용하면 전투력이 빠르게 올라갑니다.',
+    ],
+  };
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginBottom: 12 }}>
+          <img
+            src={lina.sprite}
+            alt={lina.name}
+            style={{
+              width: 66,
+              height: 102,
+              objectFit: 'contain',
+              filter: 'drop-shadow(0 4px 5px rgba(0,0,0,0.28))',
+              flexShrink: 0,
+            }}
+          />
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#764f8a', marginBottom: 2 }}>
+              ⭐ 리나 담임선생님의 시험 공략 노트
+            </div>
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 16 }}>
+              {story?.title ?? '실기 시험'} 재도전 팁
+            </h2>
+            <p
+              style={{
+                margin: '4px 0 0',
+                fontSize: 12,
+                color: 'var(--ink-secondary)',
+                lineHeight: 1.45,
+              }}
+            >
+              "{guide.headline}"
+            </p>
+          </div>
+        </div>
+
+        {boss && (
+          <div className="item-row" style={{ marginBottom: 10 }}>
+            <img
+              src={boss.sprite}
+              alt={boss.name}
+              style={{ width: 48, height: 48, objectFit: 'contain' }}
+            />
+            <div className="item-info">
+              <div className="item-name-line">
+                <span>{boss.name}</span>
+                <span
+                  className="elem-pill"
+                  style={{
+                    background: weakElem.softBg,
+                    color: weakElem.color,
+                    borderColor: weakElem.borderColor,
+                  }}
+                >
+                  약점 {weakElem.emoji} {weakElem.label}
+                </span>
+              </div>
+              <div className="item-desc">
+                속성: {bossElem.emoji} {bossElem.label} · 체력 {boss.baseHp.toLocaleString()}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="item-list" style={{ marginBottom: 14 }}>
+          {guide.tips.map((tip, i) => (
+            <div key={i} className="item-row" style={{ padding: '8px 10px' }}>
+              <span className="grade-pill">TIP {i + 1}</span>
+              <div className="item-desc" style={{ margin: 0, fontSize: 11.5 }}>
+                {tip}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ width: '100%', padding: '10px', fontSize: 13 }}
+            onClick={onAutoSetupAndRetry}
+          >
+            ✨ 약점 자동 세팅 후 바로 재도전
+          </button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ flex: 1, fontSize: 12 }}
+              onClick={onOpenDeck}
+            >
+              마법/펫 정비하기
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ flex: 1, fontSize: 12 }}
+              onClick={onClose}
+            >
+              닫기
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

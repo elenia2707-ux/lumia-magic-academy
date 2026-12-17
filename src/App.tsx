@@ -12,6 +12,7 @@ import { ClassroomsTab } from './components/ClassroomsTab';
 import { CodexTab } from './components/CodexTab';
 import { DeckAndGearTab } from './components/DeckAndGearTab';
 import { DialogueModal } from './components/DialogueModal';
+import { ExamTipModal } from './components/ExamTipModal';
 import { OfflineRewardModal } from './components/OfflineRewardModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StoryAndExamsTab } from './components/StoryAndExamsTab';
@@ -98,6 +99,8 @@ export function App() {
     summary: OfflineRewardSummary;
     nextSave: PlayerSaveState;
   } | null>(null);
+  const [examDefeatEpId, setExamDefeatEpId] = useState<string | null>(null);
+  const [swUpdateFn, setSwUpdateFn] = useState<(() => void) | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [docHidden, setDocHidden] = useState(
     () => typeof document !== 'undefined' && document.hidden
@@ -124,6 +127,18 @@ export function App() {
     statsRef.current = stats;
     pendingOfflineRef.current = pendingOffline;
   }, [save, battle, stats, pendingOffline]);
+
+  // Listen for new PWA Service Worker build availability
+  useEffect(() => {
+    const onSwUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ applyUpdate?: () => void }>).detail;
+      if (detail?.applyUpdate) {
+        setSwUpdateFn(() => detail.applyUpdate!);
+      }
+    };
+    window.addEventListener('lumia-sw-update', onSwUpdate);
+    return () => window.removeEventListener('lumia-sw-update', onSwUpdate);
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -253,7 +268,9 @@ export function App() {
   }, []);
 
   // Pause both combat loop AND 60fps Canvas RAF whenever modals are open or app is hidden
-  const paused = Boolean(activeDialogue || pendingOffline || showSettings || docHidden);
+  const paused = Boolean(
+    activeDialogue || pendingOffline || examDefeatEpId || showSettings || docHidden
+  );
 
   // Main real-time 100ms idle loop (ZERO nested setSave inside setBattle updaters!)
   useEffect(() => {
@@ -496,7 +513,11 @@ export function App() {
           }
         }
       } else if (res.outcome === 'defeat' && prevBattle.mode === 'exam') {
-        notify('시험 실패! 약점 속성과 펫을 정비하고 다시 도전해 보세요.');
+        if (prevBattle.examEpisodeId) {
+          setExamDefeatEpId(prevBattle.examEpisodeId);
+        } else {
+          notify('시험 실패! 약점 속성과 펫을 정비하고 다시 도전해 보세요.');
+        }
       }
     }, 100);
 
@@ -855,6 +876,22 @@ export function App() {
             : null,
       }));
       notify(`📂 [${preset.name}] 프리셋 일괄 적용 완료!`);
+    },
+    [notify]
+  );
+
+  const handleRenamePreset = useCallback(
+    (presetIndex: number, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      setSave((prev) => {
+        const existing = prev.deckPresets[presetIndex];
+        if (!existing) return prev;
+        const nextPresets = [...prev.deckPresets];
+        nextPresets[presetIndex] = { ...existing, name: trimmed };
+        return { ...prev, deckPresets: nextPresets };
+      });
+      notify(`✏️ 프리셋 이름을 [${trimmed}](으)로 변경했습니다!`);
     },
     [notify]
   );
@@ -1264,6 +1301,21 @@ export function App() {
         </div>
       </header>
 
+      {/* One-tap PWA Update Banner when a newer Service Worker build is ready */}
+      {swUpdateFn && (
+        <div className="pwa-update-banner" role="status">
+          <span>✨ 새 업데이트가 준비되었습니다!</span>
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ padding: '4px 10px', fontSize: 11 }}
+            onClick={() => swUpdateFn()}
+          >
+            새로고침 적용
+          </button>
+        </div>
+      )}
+
       {/* Upper 2D Watercolor Battle Stage */}
       <BattleStage
         battle={battle}
@@ -1489,6 +1541,7 @@ export function App() {
             onChangeAutoMode={handleChangeAutoMode}
             onSavePreset={handleSavePreset}
             onLoadPreset={handleLoadPreset}
+            onRenamePreset={handleRenamePreset}
             onAutoRecommendDeck={handleAutoRecommendDeck}
             onUpgradeSpell={handleUpgradeSpell}
             onDecodeScroll={handleDecodeScroll}
@@ -1603,6 +1656,35 @@ export function App() {
             persistSave(claimed, now);
             setPendingOffline(null);
             notify('⭐ 오프라인 방치 보상을 모두 수령했습니다!');
+          }}
+        />
+      )}
+
+      {/* Lina's Exam Boss Defeat Strategy Hint Modal */}
+      {examDefeatEpId && (
+        <ExamTipModal
+          examEpisodeId={examDefeatEpId}
+          onClose={() => {
+            setExamDefeatEpId(null);
+            const farmWave = createBattleState(saveRef.current, 'farm');
+            battleRef.current = farmWave;
+            setBattle(farmWave);
+          }}
+          onAutoSetupAndRetry={() => {
+            const epId = examDefeatEpId;
+            setExamDefeatEpId(null);
+            handleAutoRecommendDeck();
+            const retryBattle = createBattleState(saveRef.current, 'exam', epId);
+            battleRef.current = retryBattle;
+            setBattle(retryBattle);
+            setActiveTab('battle');
+          }}
+          onOpenDeck={() => {
+            setExamDefeatEpId(null);
+            const farmWave = createBattleState(saveRef.current, 'farm');
+            battleRef.current = farmWave;
+            setBattle(farmWave);
+            setActiveTab('deck');
           }}
         />
       )}

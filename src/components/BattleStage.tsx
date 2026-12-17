@@ -492,6 +492,19 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   onRetreatExam,
 }) => {
   const [zoneMenuOpen, setZoneMenuOpen] = useState(false);
+  const zonePickerRef = useRef<HTMLDivElement | null>(null);
+
+  // Close zone quick-switcher smoothly when tapping anywhere outside on mobile
+  useEffect(() => {
+    if (!zoneMenuOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (zonePickerRef.current && !zonePickerRef.current.contains(e.target as Node)) {
+        setZoneMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [zoneMenuOpen]);
 
   const heroCastId =
     battle.activeVfx && battle.activeVfx.caster === 'hero' ? battle.activeVfx.id : 0;
@@ -522,6 +535,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const enemyElem = ELEMENTS[battle.enemy.element];
   const heroElem = ELEMENTS[battle.hero.element];
 
+  const heroFloaters = battle.floatingTexts.filter((f) => f.target === 'hero');
+  const enemyFloaters = battle.floatingTexts.filter((f) => f.target === 'enemy');
+
   return (
     <section
       className={`battle-stage zone-mood-${battle.zoneId}`}
@@ -535,7 +551,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       {/* 1. Top Zone, Audio & Speed Bar */}
       <div className="stage-top-bar">
-        <div style={{ position: 'relative' }}>
+        <div ref={zonePickerRef} style={{ position: 'relative' }}>
           <button
             type="button"
             className={`zone-badge ${battle.mode === 'exam' ? 'boss-mode' : ''}`}
@@ -698,7 +714,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* 3. Grounded Foreground Watercolor Arena */}
       <div className="stage-arena grounded">
         {/* Hero + Dual Companion Pets (Triangular Formation on iPhone) */}
-        <div className="hero-group grounded-actors">
+        <div className={`hero-group grounded-actors ${battle.subPet ? 'has-subpet' : ''}`}>
           {battle.subPet && (
             <div className="subpet-sprite-wrap">
               <div className="ground-shadow-ambient subpet-shadow-wide" />
@@ -728,13 +744,18 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               paused={paused}
             />
             <div className="floating-layer">
-              {battle.floatingTexts
-                .filter((f) => f.target === 'hero')
-                .map((f) => (
-                  <div key={f.id} className={`floating-text ${f.kind}`}>
-                    {f.text}
-                  </div>
-                ))}
+              {heroFloaters.map((f, idx) => (
+                <div
+                  key={f.id}
+                  className={`floating-text ${f.kind}`}
+                  style={{
+                    top: `${-4 + (idx % 4) * 16}px`,
+                    left: `${50 + ((idx % 2 === 0 ? -1 : 1) * (idx > 0 ? 7 : 0))}%`,
+                  }}
+                >
+                  {f.text}
+                </div>
+              ))}
             </div>
           </div>
 
@@ -786,13 +807,18 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ariaLabel={battle.enemy.name}
           />
           <div className="floating-layer">
-            {battle.floatingTexts
-              .filter((f) => f.target === 'enemy')
-              .map((f) => (
-                <div key={f.id} className={`floating-text ${f.kind}`}>
-                  {f.text}
-                </div>
-              ))}
+            {enemyFloaters.map((f, idx) => (
+              <div
+                key={f.id}
+                className={`floating-text ${f.kind}`}
+                style={{
+                  top: `${f.kind === 'reaction' ? -18 : -2 + (idx % 4) * 16}px`,
+                  left: `${50 + ((idx % 2 === 0 ? -1 : 1) * (idx > 0 ? 8 : 0))}%`,
+                }}
+              >
+                {f.text}
+              </div>
+            ))}
           </div>
         </div>
 

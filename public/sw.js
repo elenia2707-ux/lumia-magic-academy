@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumia-academy-v2-static';
+const CACHE_NAME = 'lumia-academy-v2.1-static';
 const CORE_URLS = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -6,8 +6,7 @@ self.addEventListener('install', (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(CORE_URLS))
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
+      .catch(() => undefined)
   );
 });
 
@@ -22,6 +21,12 @@ self.addEventListener('activate', (event) => {
       )
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 // Stale-While-Revalidate for same-origin GET requests
