@@ -107,6 +107,8 @@ export function createBattleState(
     monsterId: string;
     isBoss: boolean;
     bossPattern?: BattleState['enemy']['bossPattern'];
+    artbook?: string;
+    bossTitle?: string;
     name: string;
     element: ElementType;
     sprite: string;
@@ -124,6 +126,8 @@ export function createBattleState(
       monsterId: cfg.monsterId,
       isBoss: cfg.isMilestoneBoss,
       bossPattern: cfg.bossPattern,
+      artbook: cfg.artbook,
+      bossTitle: cfg.bossTitle,
       name: cfg.name,
       element: cfg.element,
       sprite: cfg.sprite,
@@ -150,6 +154,8 @@ export function createBattleState(
       monsterId: mon.id,
       isBoss: Boolean(mon.isBoss),
       bossPattern: mon.bossPattern,
+      artbook: mon.artbook,
+      bossTitle: mon.bossTitle,
       name: mon.name,
       element: mon.element,
       sprite: mon.sprite,
@@ -232,6 +238,8 @@ export function createBattleState(
       monsterId: enemyConfig.monsterId,
       isBoss: enemyConfig.isBoss,
       bossPattern: enemyConfig.bossPattern,
+      artbook: enemyConfig.artbook,
+      bossTitle: enemyConfig.bossTitle,
       bossPhase: 1,
       chargeTurns: 0,
       turnCount: 0,
@@ -520,8 +528,11 @@ function applyDamageToEnemy(
     }
   }
   let nextHp = Math.max(0, enemy.hp - remaining);
-  // Guarantee Raven Phase 2 transition cannot be skipped by a single overkill burst
-  if (enemy.bossPattern === 'masked_raven' && enemy.bossPhase === 1) {
+  // Guarantee Raven & Night Crow Phase 2 transition cannot be skipped by a single overkill burst
+  if (
+    (enemy.bossPattern === 'masked_raven' || enemy.bossPattern === 'night_crow') &&
+    enemy.bossPhase === 1
+  ) {
     const phaseGate = Math.floor(enemy.maxHp * 0.48);
     if (nextHp < phaseGate) {
       nextHp = phaseGate;
@@ -583,6 +594,21 @@ function checkRavenPhase2(
     enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
     floatingTexts.push(nextFloating('enemy', '⚡과부하 방출 준비!', 'status'));
     return '🎭 레이븐: "시계탑 지하의 탁한 마력이… 억눌러지지 않아…!" (⚡과부하 방출 2턴 차징!)';
+  }
+
+  if (
+    enemy.bossPattern === 'night_crow' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    const barrier = Math.round(enemy.maxHp * 0.11);
+    enemy.shield = Math.max(enemy.shield, barrier);
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'haste', 3);
+    floatingTexts.push(nextFloating('enemy', '💀 사신의 밤!', 'reaction'));
+    return `🦅 크로우: "까악…… 칠흑의 날개가 밤을 부르리라!" (어둠 장벽 +${barrier} · 신속 가속!)`;
   }
 
   if (enemy.bossPattern === 'astra_dragon' && enemy.hp > 0) {
@@ -1223,6 +1249,26 @@ export function stepBattle(
           skillLabel = `🐉 아스트라의 [${ELEMENTS[enemy.element].emoji} 성좌 마력파]!`;
         }
 
+        const isNightCrowScythe =
+          enemy.bossPattern === 'night_crow' && (enemy.turnCount ?? 0) % 3 === 0;
+
+        if (isNightCrowScythe) {
+          atkMod *= 1.28;
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('hero', '⚫실명', 'status'),
+            nextFloating('hero', '🔴공격 약화', 'status'),
+          ];
+          skillLabel = '💀 밤의 사신 크로우의 [사신의 낫 베기]!';
+        } else if (enemy.bossPattern === 'night_crow') {
+          if (Math.random() < 0.3) {
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+          }
+          skillLabel = '🦅 크로우의 [칠흑 깃털 뇌격]!';
+        }
+
         const rawDmg = Math.max(
           4,
           Math.round((enemy.matk * atkMod - hero.def * 0.55) * heroShockMult)
@@ -1241,14 +1287,22 @@ export function stepBattle(
         hero.hp = Math.max(0, hero.hp - remaining);
         heroAnim = 'hit';
         enemyAnim = 'cast';
+        const enemyVfxTier = isAstraUnleash ? 3 : isRavenUnleash || isNightCrowScythe ? 2 : 1;
+        const enemyCalloutName = isAstraUnleash
+          ? '별빛 성좌 브레스'
+          : isRavenUnleash
+            ? '암흑 과부하 방출'
+            : isNightCrowScythe
+              ? '사신의 낫 베기'
+              : undefined;
         activeVfx = makeVfx(
           enemy.element,
           'enemy',
           'hero',
           'enemy_bolt',
-          isBigUnleash ? 3 : 1,
-          isAstraUnleash ? '별빛 성좌 브레스' : isRavenUnleash ? '암흑 과부하 방출' : undefined,
-          isAstraUnleash ? 3 : isRavenUnleash ? 2 : 1
+          isBigUnleash ? 3 : isNightCrowScythe ? 2 : 1,
+          enemyCalloutName,
+          enemyVfxTier
         );
         floatingTexts = [
           ...floatingTexts,

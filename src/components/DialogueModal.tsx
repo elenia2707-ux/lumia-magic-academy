@@ -57,6 +57,9 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
     if (line.speakerId === 'astra') {
       return './assets/monsters/boss_astra_dragon.webp';
     }
+    if (line.speakerId === 'crow') {
+      return './assets/monsters/boss_night_crow.webp';
+    }
     if (line.speakerId === 'narrator') return null;
     return TEACHERS[line.speakerId]?.sprite ?? null;
   };

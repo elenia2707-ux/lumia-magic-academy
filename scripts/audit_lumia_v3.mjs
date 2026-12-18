@@ -131,11 +131,17 @@ async function main() {
     checkFile(pet.sprite);
     checkFile(eng.getActorSheetSrc(pet.sprite), { w: 1080, h: 720 });
   }
+  let artbookCount = 0;
   for (const mon of eng.MONSTERS) {
     checkFile(mon.sprite);
     const dim = mon.isBoss ? { w: 1680, h: 1120 } : { w: 1320, h: 880 };
     checkFile(eng.getActorSheetSrc(mon.sprite), dim);
+    if (mon.artbook) {
+      checkFile(mon.artbook);
+      artbookCount += 1;
+    }
   }
+  assert(artbookCount >= 5, `Expected >=5 artbook plates, got ${artbookCount}`);
   for (const z of eng.ZONES) checkFile(z.background);
   for (const t of Object.values(eng.TEACHERS)) checkFile(t.sprite);
   for (const sp of eng.SPELLS) checkFile(sp.icon);
@@ -143,7 +149,7 @@ async function main() {
   for (const m of Object.values(eng.MATERIALS)) checkFile(m.icon);
   for (const st of eng.STORIES) checkFile(st.background);
 
-  console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files & all 6x4 grids.`);
+  console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
   // 2. ECONOMY, CREDITS, MATERIALS & GRADUATION LETTERS AUDIT
@@ -471,8 +477,38 @@ async function main() {
   }
   assert(towerClears >= 5 && clearedMilestone5, `Infinite Clocktower should clear 1F..5F+ (clears=${towerClears}, 5F=${clearedMilestone5})`);
 
+  // 4F. EX Hidden Boss (Night Crow — ep_ex_crow, Lightning boss, Earth weakness)
+  const crowSave = eng.migrateSave({
+    ...gradSave,
+    equippedSpells: ['earth_gaia_wrath', 'earth_briar_burst', 'earth_boulder', 'earth_heal'],
+    slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
+    ownedGearIds: ['staff_g3_earth', 'gear_g3_robe', 'gear_g3_hat', 'gear_g3_boots', 'gear_g3_crest'],
+    equippedGear: { staff: 'staff_g3_earth', robe: 'gear_g3_robe', hat: 'gear_g3_hat', boots: 'gear_g3_boots', accessory: 'gear_g3_crest' },
+    gearEnhancements: { staff_g3_earth: 5, gear_g3_robe: 5, gear_g3_crest: 5 },
+  });
+  let crowP2 = false;
+  let crowWins = 0;
+  for (let run = 0; run < 3; run += 1) {
+    let bCrow = eng.createBattleState(crowSave, 'exam', 'ep_ex_crow');
+    assert(
+      bCrow.enemy.monsterId === 'boss_night_crow' && Boolean(bCrow.enemy.artbook),
+      `4F boss mismatch or missing artbook: id=${bCrow.enemy.monsterId}, artbook=${bCrow.enemy.artbook}`
+    );
+    for (let t = 0; t < 5000; t += 1) {
+      const r = eng.stepBattle(bCrow, crowSave, 100);
+      bCrow = r.battle;
+      assertFiniteBattle(bCrow, 'EX Night Crow');
+      if (bCrow.enemy.bossPhase === 2) crowP2 = true;
+      if (r.outcome !== 'ongoing') {
+        if (r.outcome === 'victory') crowWins += 1;
+        break;
+      }
+    }
+  }
+  assert(crowP2 && crowWins >= 2, `EX Night Crow check failed (P2=${crowP2}, wins=${crowWins}/3)`);
+
   console.log(
-    `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork(ep_3_2): ${clockWins}/3 | Astra: ${astraWins}/3 (4-Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | Tower: ${towerClears}F (5F Boss: ${clearedMilestone5})`
+    `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork(ep_3_2): ${clockWins}/3 | Astra: ${astraWins}/3 (4-Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | NightCrow(ep_ex_crow): ${crowWins}/3 (P2) | Tower: ${towerClears}F (5F Boss: ${clearedMilestone5})`
   );
 
   // ---------------------------------------------------------

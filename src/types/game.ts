@@ -119,6 +119,7 @@ export interface MonsterData {
   element: ElementType;
   zoneId: string;
   sprite: string;
+  artbook?: string; // Full hand-painted watercolor artbook plate (Codex viewer & Boss intro cut-in)
   isBoss?: boolean;
   bossTitle?: string;
   bossPattern?:
@@ -127,7 +128,8 @@ export interface MonsterData {
     | 'frost_colossus'
     | 'masked_raven'
     | 'clockwork_warden'
-    | 'astra_dragon';
+    | 'astra_dragon'
+    | 'night_crow';
   baseHp: number;
   baseAtk: number;
   baseDef: number;
@@ -183,7 +185,7 @@ export interface MaterialData {
 }
 
 export interface DialogueLine {
-  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery' | 'raven' | 'astra';
+  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery' | 'raven' | 'astra' | 'crow';
   speakerName: string;
   text: string;
   sprite?: string;
@@ -350,6 +352,8 @@ export interface BattleState {
     monsterId: string;
     isBoss: boolean;
     bossPattern?: MonsterData['bossPattern'];
+    artbook?: string;
+    bossTitle?: string;
     bossPhase?: 1 | 2 | 3 | 4;
     chargeTurns?: number; // Boss charging countdown (2 -> 1 -> unleash)
     turnCount?: number;

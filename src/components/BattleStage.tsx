@@ -515,6 +515,25 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 }) => {
   const [zoneMenuOpen, setZoneMenuOpen] = useState(false);
   const zonePickerRef = useRef<HTMLDivElement | null>(null);
+  const [dismissedCutinKey, setDismissedCutinKey] = useState<string>('');
+
+  const bossEncounterKey =
+    battle.enemy.isBoss && battle.enemy.artbook
+      ? `${battle.enemy.monsterId}|${battle.mode}|${battle.towerFloor ?? 0}|${battle.examEpisodeId ?? ''}`
+      : '';
+
+  const showBossCutin = Boolean(
+    bossEncounterKey && !paused && dismissedCutinKey !== bossEncounterKey
+  );
+
+  useEffect(() => {
+    if (!showBossCutin) return;
+    const keyToDismiss = bossEncounterKey;
+    const timer = window.setTimeout(() => {
+      setDismissedCutinKey(keyToDismiss);
+    }, 2300);
+    return () => window.clearTimeout(timer);
+  }, [showBossCutin, bossEncounterKey]);
 
   // Close zone quick-switcher smoothly when tapping anywhere outside on mobile
   useEffect(() => {
@@ -879,6 +898,33 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           {ELEMENTS[enemyElem.weakTo].label}
         </span>
       </div>
+
+      {/* 5. Framed Watercolor Boss Intro Cut-in Overlay (auto-dismisses in 2.3s or tap to dismiss) */}
+      {showBossCutin && battle.enemy.artbook && (
+        <div
+          key={bossEncounterKey}
+          className="boss-cutin-overlay"
+          role="status"
+          onClick={() => setDismissedCutinKey(bossEncounterKey)}
+        >
+          <div className="boss-cutin-card">
+            <img
+              src={battle.enemy.artbook}
+              alt={`${battle.enemy.name} 원화 컷인`}
+              className="boss-cutin-thumb"
+            />
+            <div className="boss-cutin-info">
+              <div className="boss-cutin-eyebrow">
+                ⚔️ BOSS ENCOUNTER · {enemyElem.emoji} {enemyElem.label}
+              </div>
+              <div className="boss-cutin-name">{battle.enemy.name}</div>
+              <div className="boss-cutin-sub">
+                {battle.enemy.bossTitle ?? '강력한 수호 보스 출현'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

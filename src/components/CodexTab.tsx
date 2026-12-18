@@ -30,7 +30,9 @@ const BONUS_LABEL = {
 export const CodexTab: React.FC<CodexTabProps> = React.memo(
   ({ save, onChangeUniformElement, onChangeSkinGrade }) => {
     const [sub, setSub] = useState<'monsters' | 'spells' | 'stats'>('monsters');
+    const [artbookMonId, setArtbookMonId] = useState<string | null>(null);
     const stats = computeHeroStats(save);
+    const artbookMon = artbookMonId ? MONSTERS.find((m) => m.id === artbookMonId) ?? null : null;
 
     const discoveredMonsters = MONSTERS.filter(
       (m) => (save.monsterKills[m.id] ?? 0) > 0
@@ -92,12 +94,30 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 const tier = getCodexTier(kills, Boolean(mon.isBoss));
                 const nextGoal = tiers[tier] ?? tiers[tiers.length - 1];
                 const meta = ELEMENTS[mon.element];
+                const hasArtbook = Boolean(mon.artbook && discovered);
 
                 return (
                   <div
                     key={mon.id}
-                    className={`codex-card ${discovered ? '' : 'undiscovered'}`}
+                    className={`codex-card ${discovered ? '' : 'undiscovered'} ${
+                      hasArtbook ? 'has-artbook' : ''
+                    }`}
+                    onClick={() => {
+                      if (hasArtbook) setArtbookMonId(mon.id);
+                    }}
                   >
+                    {hasArtbook && (
+                      <button
+                        type="button"
+                        className="artbook-pill-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setArtbookMonId(mon.id);
+                        }}
+                      >
+                        🎨 원화 화보
+                      </button>
+                    )}
                     <img src={mon.sprite} alt={mon.name} />
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
                       {discovered ? mon.name : '???'}
@@ -133,6 +153,53 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {artbookMon && artbookMon.artbook && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setArtbookMonId(null)}
+          >
+            <div className="artbook-modal-card" onClick={(e) => e.stopPropagation()}>
+              <div className="artbook-modal-header">
+                <div>
+                  <div className="artbook-modal-eyebrow">
+                    🎨 LUMIA WATERCOLOR ARTBOOK ·{' '}
+                    {ELEMENTS[artbookMon.element].emoji} {ELEMENTS[artbookMon.element].label}
+                    {artbookMon.isBoss ? ' · BOSS' : ''}
+                  </div>
+                  <h3 className="artbook-modal-title">{artbookMon.name}</h3>
+                  {artbookMon.bossTitle && (
+                    <div className="artbook-modal-subtitle">{artbookMon.bossTitle}</div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: 12 }}
+                  onClick={() => setArtbookMonId(null)}
+                >
+                  닫기
+                </button>
+              </div>
+              <div className="artbook-plate-frame">
+                <img
+                  src={artbookMon.artbook}
+                  alt={`${artbookMon.name} 수채화 원화`}
+                  className="artbook-plate-img"
+                />
+              </div>
+              <p className="artbook-modal-lore">{artbookMon.lore}</p>
+              <div className="artbook-modal-meta">
+                <span>HP {artbookMon.baseHp.toLocaleString()}</span>
+                <span>공격 {artbookMon.baseAtk}</span>
+                <span>방어 {artbookMon.baseDef}</span>
+                <span>처치 {(save.monsterKills[artbookMon.id] ?? 0).toLocaleString()}회</span>
+              </div>
             </div>
           </div>
         )}

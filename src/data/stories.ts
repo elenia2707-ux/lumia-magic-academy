@@ -1466,6 +1466,61 @@ export const STORIES: StoryEpisodeData[] = [
       },
     ],
   },
+
+  // ===== 💀 졸업 후 히든 EX 보스전 =====
+  {
+    id: 'ep_ex_crow',
+    code: 'EX-1',
+    grade: 3,
+    isSideStory: true,
+    title: '시계탑 최심부의 밤 사신',
+    subtitle: '졸업생 특별 도전 · 밤의 사신 크로우',
+    background: './assets/backgrounds/bg_ancient_altar.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_3_5',
+    examBossId: 'boss_night_crow',
+    examRewardGold: 15000,
+    examRewardExp: 12000,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '졸업식이 끝난 뒤의 고요한 밤. 무한 시계탑의 봉인이 열리자, 고대 제단 너머로 칠흑 같은 깃털과 날카로운 뼈 낫이 모습을 드러냈습니다.',
+      },
+      {
+        speakerId: 'crow',
+        speakerName: '밤의 사신 크로우',
+        text: '「까악…… 별빛 수호룡의 시험을 넘었다고 들었노라. 허나 그림자가 남긴 밤의 시련까지 감당할 수 있을까?」',
+      },
+      {
+        speakerId: 'raven',
+        speakerName: '레이븐',
+        text: '조심해, {{playerName}}. 저 까마귀는 시계탑 그림자에서 태어난 **⚡번개 속성** 사신이야. 3턴마다 **사신의 낫 베기**로 검은 해골과 빨간 해골을 동시에 걸어온다.',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '약점인 **🌿대지 속성** 마법으로 정면 돌파하고, 체력이 절반 이하로 떨어질 때 펼쳐지는 어둠의 날개 장벽에 대비하게나!',
+      },
+    ],
+    clearLines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '칠흑의 깃털이 은빛 달빛 속으로 흩어지며, 밤의 사신 크로우가 고개를 숙여 새 대마도사에게 경의를 표했습니다!',
+      },
+      {
+        speakerId: 'crow',
+        speakerName: '밤의 사신 크로우',
+        text: '「훌륭하군…… 어둠조차 비추는 지팡이로구나. 무한 시계탑 5층에서도 다시 그대의 마법을 시험하겠다.」',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '와아!! 진짜 숨겨진 보스까지 격파했어?! 도감에 등록된 원화 화보도 꼭 감상해 봐, {{playerName}}!!',
+      },
+    ],
+  },
 ];
 
 export const STORY_MAP: Record<string, StoryEpisodeData> = Object.fromEntries(

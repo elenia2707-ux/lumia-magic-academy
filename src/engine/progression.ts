@@ -380,6 +380,8 @@ export interface TowerFloorConfig {
   name: string;
   element: ElementType;
   sprite: string;
+  artbook?: string;
+  bossTitle?: string;
   zoneId: string;
   bossPattern?:
     | 'scarecrow'
@@ -387,7 +389,8 @@ export interface TowerFloorConfig {
     | 'frost_colossus'
     | 'masked_raven'
     | 'clockwork_warden'
-    | 'astra_dragon';
+    | 'astra_dragon'
+    | 'night_crow';
   hp: number;
   atk: number;
   def: number;
@@ -414,6 +417,7 @@ const TOWER_MOB_POOL = [
 ];
 
 const TOWER_BOSS_POOL = [
+  'boss_night_crow',
   'boss_owl_guardian',
   'boss_frost_colossus',
   'boss_masked_raven',
@@ -441,6 +445,8 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
       name: `[시계탑 ${floor}층 수호자] ${base.name}`,
       element: base.element,
       sprite: base.sprite,
+      artbook: base.artbook,
+      bossTitle: base.bossTitle,
       zoneId: floor % 10 === 0 ? 'ancient_altar' : 'clocktower_interior',
       bossPattern: base.bossPattern,
       hp: Math.round(hpBase * Math.pow(1.05, Math.max(0, floor - 5))),
