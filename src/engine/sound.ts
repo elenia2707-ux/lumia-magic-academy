@@ -3,10 +3,21 @@ import type { BattleVfxStyle, ElementType } from '../types/game';
 const SOUND_PREF_KEY = 'lumia_sound_prefs_v1';
 
 export type BgmTheme = 'campus' | 'dungeon' | 'boss' | 'astra';
+export type BgmTrackMode = 'auto' | BgmTheme;
 
 export interface SoundPrefs {
   bgmEnabled: boolean;
   sfxEnabled: boolean;
+  bgmVolume: number; // 0..1
+  sfxVolume: number; // 0..1
+  bgmTrackMode: BgmTrackMode;
+}
+
+const VALID_TRACK_MODES = new Set<BgmTrackMode>(['auto', 'campus', 'dungeon', 'boss', 'astra']);
+
+function clampVol(v: unknown, fallback = 0.85): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(0, Math.min(1, v));
 }
 
 function loadPrefs(): SoundPrefs {
@@ -17,12 +28,25 @@ function loadPrefs(): SoundPrefs {
       return {
         bgmEnabled: parsed.bgmEnabled !== false,
         sfxEnabled: parsed.sfxEnabled !== false,
+        bgmVolume: clampVol(parsed.bgmVolume, 0.85),
+        sfxVolume: clampVol(parsed.sfxVolume, 0.85),
+        bgmTrackMode:
+          typeof parsed.bgmTrackMode === 'string' &&
+          VALID_TRACK_MODES.has(parsed.bgmTrackMode as BgmTrackMode)
+            ? (parsed.bgmTrackMode as BgmTrackMode)
+            : 'auto',
       };
     }
   } catch {
     // ignore storage errors
   }
-  return { bgmEnabled: true, sfxEnabled: true };
+  return {
+    bgmEnabled: true,
+    sfxEnabled: true,
+    bgmVolume: 0.85,
+    sfxVolume: 0.85,
+    bgmTrackMode: 'auto',
+  };
 }
 
 function savePrefs(prefs: SoundPrefs): void {
@@ -208,9 +232,14 @@ class LumiaSoundEngine {
     }
   }
 
+  private getEffectiveTheme(): BgmTheme {
+    return this.prefs.bgmTrackMode === 'auto' ? this.theme : this.prefs.bgmTrackMode;
+  }
+
   setTheme(nextTheme: BgmTheme): void {
     if (this.theme === nextTheme) return;
     this.theme = nextTheme;
+    if (this.prefs.bgmTrackMode !== 'auto') return;
     this.bgmStep = 0;
     if (this.bgmTimer !== null) {
       this.stopBgmLoop();
@@ -218,6 +247,31 @@ class LumiaSoundEngine {
         this.startBgmLoop();
       }
     }
+  }
+
+  setBgmTrackMode(mode: BgmTrackMode): void {
+    this.prefs = { ...this.prefs, bgmTrackMode: mode };
+    savePrefs(this.prefs);
+    this.bgmStep = 0;
+    if (this.bgmTimer !== null) {
+      this.stopBgmLoop();
+      if (this.prefs.bgmEnabled && !document.hidden) {
+        this.startBgmLoop();
+      }
+    }
+    this.emit();
+  }
+
+  setBgmVolume(vol: number): void {
+    this.prefs = { ...this.prefs, bgmVolume: clampVol(vol, 0.85) };
+    savePrefs(this.prefs);
+    this.emit();
+  }
+
+  setSfxVolume(vol: number): void {
+    this.prefs = { ...this.prefs, sfxVolume: clampVol(vol, 0.85) };
+    savePrefs(this.prefs);
+    this.emit();
   }
 
   setBgmEnabled(enabled: boolean): void {
@@ -245,7 +299,7 @@ class LumiaSoundEngine {
   toggleAll(): void {
     const anyOn = this.prefs.bgmEnabled || this.prefs.sfxEnabled;
     const next = !anyOn;
-    this.prefs = { bgmEnabled: next, sfxEnabled: next };
+    this.prefs = { ...this.prefs, bgmEnabled: next, sfxEnabled: next };
     savePrefs(this.prefs);
     if (next) {
       this.unlock();
@@ -259,34 +313,37 @@ class LumiaSoundEngine {
 
   private startBgmLoop(): void {
     if (this.bgmTimer !== null || !this.prefs.bgmEnabled) return;
+    const activeTheme = this.getEffectiveTheme();
     const stepMs =
-      this.theme === 'boss'
+      activeTheme === 'boss'
         ? 275
-        : this.theme === 'astra'
+        : activeTheme === 'astra'
           ? 300
-          : this.theme === 'dungeon'
+          : activeTheme === 'dungeon'
             ? 340
             : 330;
 
     this.bgmTimer = window.setInterval(() => {
-      if (!this.prefs.bgmEnabled || document.hidden) return;
+      if (!this.prefs.bgmEnabled || document.hidden || this.prefs.bgmVolume <= 0.01) return;
       const ctx = this.ensureContext();
       if (!ctx || ctx.state !== 'running') return;
 
+      const eff = this.getEffectiveTheme();
+      const vol = this.prefs.bgmVolume;
       const melody =
-        this.theme === 'astra'
+        eff === 'astra'
           ? ASTRA_MELODY
-          : this.theme === 'boss'
+          : eff === 'boss'
             ? BOSS_MELODY
-            : this.theme === 'dungeon'
+            : eff === 'dungeon'
               ? DUNGEON_MELODY
               : CAMPUS_MELODY;
       const harp =
-        this.theme === 'astra'
+        eff === 'astra'
           ? ASTRA_HARP
-          : this.theme === 'boss'
+          : eff === 'boss'
             ? BOSS_HARP
-            : this.theme === 'dungeon'
+            : eff === 'dungeon'
               ? DUNGEON_HARP
               : CAMPUS_HARP;
 
@@ -296,22 +353,22 @@ class LumiaSoundEngine {
 
       const harpMidi = harp[idx];
       if (harpMidi !== null) {
-        const harpGain = this.theme === 'boss' ? 0.028 : this.theme === 'astra' ? 0.025 : 0.022;
-        const harpFilter = this.theme === 'dungeon' ? 1150 : this.theme === 'astra' ? 1750 : 1450;
+        const harpGain = (eff === 'boss' ? 0.028 : eff === 'astra' ? 0.025 : 0.022) * vol;
+        const harpFilter = eff === 'dungeon' ? 1150 : eff === 'astra' ? 1750 : 1450;
         this.playSoftTone(ctx, mtof(harpMidi), now, 0.54, harpGain, 'triangle', harpFilter);
       }
 
       const melMidi = melody[idx];
       if (melMidi !== null) {
-        const oscType: OscillatorType = this.theme === 'boss' ? 'triangle' : 'sine';
-        const melFilter = this.theme === 'dungeon' ? 2300 : this.theme === 'astra' ? 3200 : 2800;
-        this.playSoftTone(ctx, mtof(melMidi), now, 0.68, 0.032, oscType, melFilter);
+        const oscType: OscillatorType = eff === 'boss' ? 'triangle' : 'sine';
+        const melFilter = eff === 'dungeon' ? 2300 : eff === 'astra' ? 3200 : 2800;
+        this.playSoftTone(ctx, mtof(melMidi), now, 0.68, 0.032 * vol, oscType, melFilter);
         this.playSoftTone(
           ctx,
           mtof(melMidi + 12),
           now,
-          this.theme === 'astra' ? 0.42 : 0.3,
-          this.theme === 'astra' ? 0.011 : 0.008,
+          eff === 'astra' ? 0.42 : 0.3,
+          (eff === 'astra' ? 0.011 : 0.008) * vol,
           'sine',
           3800
         );
@@ -335,6 +392,7 @@ class LumiaSoundEngine {
     type: OscillatorType,
     filterHz: number
   ): void {
+    if (peakGain <= 0.0001) return;
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
@@ -367,7 +425,7 @@ class LumiaSoundEngine {
     endHz: number,
     q = 1.2
   ): void {
-    if (!this.noiseBuffer) return;
+    if (!this.noiseBuffer || peakGain <= 0.0001) return;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
@@ -391,11 +449,11 @@ class LumiaSoundEngine {
   }
 
   playUiTap(): void {
-    if (!this.prefs.sfxEnabled || !this.unlocked) return;
+    if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
-    this.playSoftTone(ctx, 640, now, 0.055, 0.045, 'triangle', 1600);
+    this.playSoftTone(ctx, 640, now, 0.055, 0.045 * this.prefs.sfxVolume, 'triangle', 1600);
   }
 
   playSpellSfx(
@@ -404,13 +462,15 @@ class LumiaSoundEngine {
     spellLevel = 1,
     spellTier = 1
   ): void {
-    if (!this.prefs.sfxEnabled || !this.unlocked) return;
+    if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
+    const sfxVol = this.prefs.sfxVolume;
     const lvBoost =
       (1 + (Math.max(1, Math.min(3, spellLevel)) - 1) * 0.22) *
-      (spellTier >= 3 ? 1.28 : spellTier >= 2 ? 1.18 : 1.0);
+      (spellTier >= 3 ? 1.28 : spellTier >= 2 ? 1.18 : 1.0) *
+      sfxVol;
 
     // Tier-2 / Tier-3 Arcane sub-bass resonance layer (deep cinematic weight without loudness clipping)
     if (spellTier >= 2 && style !== 'enemy_bolt') {
@@ -420,7 +480,7 @@ class LumiaSoundEngine {
       sub.frequency.setValueAtTime(spellTier >= 3 ? 105 : 92, now);
       sub.frequency.exponentialRampToValueAtTime(spellTier >= 3 ? 32 : 36, now + (spellTier >= 3 ? 0.56 : 0.42));
       subGain.gain.setValueAtTime(0.0001, now);
-      subGain.gain.linearRampToValueAtTime(spellTier >= 3 ? 0.13 : 0.11, now + 0.03);
+      subGain.gain.linearRampToValueAtTime((spellTier >= 3 ? 0.13 : 0.11) * sfxVol, now + 0.03);
       subGain.gain.exponentialRampToValueAtTime(0.0001, now + (spellTier >= 3 ? 0.58 : 0.44));
       sub.connect(subGain);
       subGain.connect(ctx.destination);
@@ -431,7 +491,7 @@ class LumiaSoundEngine {
     // Tier-3 Ultimate Celestial Starlight Chime Shimmer
     if (spellTier >= 3 && style !== 'enemy_bolt') {
       [81, 86, 90, 93, 98].forEach((midi, i) => {
-        this.playSoftTone(ctx, mtof(midi), now + 0.04 + i * 0.032, 0.45, 0.032, 'sine', 4800);
+        this.playSoftTone(ctx, mtof(midi), now + 0.04 + i * 0.032, 0.45, 0.032 * sfxVol, 'sine', 4800);
       });
     }
 
@@ -449,7 +509,7 @@ class LumiaSoundEngine {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(spellTier >= 2 ? 210 : 160, now);
       osc.frequency.exponentialRampToValueAtTime(spellTier >= 2 ? 45 : 62, now + 0.2);
-      g.gain.setValueAtTime(spellTier >= 2 ? 0.095 : 0.06, now);
+      g.gain.setValueAtTime((spellTier >= 2 ? 0.095 : 0.06) * sfxVol, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
       osc.connect(g);
       g.connect(ctx.destination);
@@ -459,8 +519,8 @@ class LumiaSoundEngine {
     }
 
     if (style === 'pet_orb') {
-      this.playSoftTone(ctx, mtof(76), now, 0.14, 0.04, 'triangle', 2600);
-      this.playSoftTone(ctx, mtof(83), now + 0.06, 0.2, 0.045, 'sine', 3200);
+      this.playSoftTone(ctx, mtof(76), now, 0.14, 0.04 * sfxVol, 'triangle', 2600);
+      this.playSoftTone(ctx, mtof(83), now + 0.06, 0.2, 0.045 * sfxVol, 'sine', 3200);
       return;
     }
 
@@ -538,10 +598,11 @@ class LumiaSoundEngine {
   }
 
   playFanfare(kind: 'levelup' | 'lesson' | 'victory'): void {
-    if (!this.prefs.sfxEnabled || !this.unlocked) return;
+    if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
+    const sfxVol = this.prefs.sfxVolume;
 
     const seq =
       kind === 'victory'
@@ -551,8 +612,8 @@ class LumiaSoundEngine {
           : [64, 67, 71, 74];
 
     seq.forEach((midi, i) => {
-      this.playSoftTone(ctx, mtof(midi), now + i * 0.08, 0.42, 0.055, 'triangle', 3000);
-      this.playSoftTone(ctx, mtof(midi + 12), now + i * 0.08, 0.24, 0.018, 'sine', 3800);
+      this.playSoftTone(ctx, mtof(midi), now + i * 0.08, 0.42, 0.055 * sfxVol, 'triangle', 3000);
+      this.playSoftTone(ctx, mtof(midi + 12), now + i * 0.08, 0.24, 0.018 * sfxVol, 'sine', 3800);
     });
   }
 }

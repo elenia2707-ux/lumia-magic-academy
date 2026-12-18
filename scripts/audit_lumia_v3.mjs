@@ -59,6 +59,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/data/elements.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/gear.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/monsters.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/pets.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/quests.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/spells.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/stories.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/teachers.ts'))};
@@ -239,7 +240,35 @@ async function main() {
   assert(lumia3Code.startsWith('LUMIA3:'), 'encodeSaveCode must output LUMIA3: prefix');
   const rt3 = eng.decodeSaveCode(lumia3Code);
   assert(rt3 !== null && rt3.infiniteTowerBestFloor === 12 && rt3.skinGrade === 3, 'LUMIA3 round-trip mismatch');
-  console.log('   -> v1->v3, v2->v3, LUMIA1/LUMIA2/LUMIA3 round-trip 100% lossless.');
+  assert(
+    Array.isArray(rt3.dailyClaimedIds) &&
+      Array.isArray(rt3.claimedAchievementIds) &&
+      typeof rt3.dailyDateKey === 'string' &&
+      rt3.dailyStats &&
+      typeof rt3.dailyStats.kills === 'number',
+    'LUMIA3 missing Track D quest/achievement fields'
+  );
+  assert(eng.DAILY_QUESTS.length === 4, `Expected 4 daily quests, got ${eng.DAILY_QUESTS.length}`);
+  assert(eng.ACHIEVEMENTS.length === 11, `Expected 11 achievements, got ${eng.ACHIEVEMENTS.length}`);
+  const yesterdaySave = {
+    ...rt3,
+    dailyDateKey: '2020-01-01',
+    dailyStats: { kills: 55, lessons: 3, enhancesOrFeeds: 4 },
+    dailyClaimedIds: ['daily_kills_20'],
+  };
+  const resetSave = eng.ensureDailyReset(yesterdaySave, new Date('2026-12-18T03:00:00Z'));
+  assert(
+    resetSave.dailyStats.kills === 0 &&
+      resetSave.dailyStats.lessons === 0 &&
+      resetSave.dailyClaimedIds.length === 0,
+    'ensureDailyReset failed to clear yesterday daily stats & claimed IDs'
+  );
+  const claimableOnGrad = eng.countClaimableQuests({
+    ...resetSave,
+    dailyStats: { kills: 25, lessons: 1, enhancesOrFeeds: 3 },
+  });
+  assert(claimableOnGrad >= 4, `Expected >=4 claimable quests/achievements on graduated save, got ${claimableOnGrad}`);
+  console.log('   -> v1->v3, v2->v3, LUMIA1/LUMIA2/LUMIA3 + Track D quests/achievements & midnight reset 100% valid.');
 
   // ---------------------------------------------------------
   // 4. HEADLESS COMBAT SIM (G1 OWL -> G2 RAVEN -> G3 CLOCKWORK -> ASTRA 4-SHIFT -> TOWER 1..6)

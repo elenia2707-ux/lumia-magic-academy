@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { soundEngine } from '../engine/sound';
+import { soundEngine, type BgmTrackMode } from '../engine/sound';
 import { decodeSaveCode, encodeSaveCode } from '../engine/storage';
 import type { PlayerSaveState } from '../types/game';
 
@@ -11,6 +11,14 @@ interface SettingsModalProps {
   onResetSave: () => void;
   onNotify: (msg: string) => void;
 }
+
+const JUKEBOX_TRACKS: { id: BgmTrackMode; label: string }[] = [
+  { id: 'auto', label: '🔄 자동 전환' },
+  { id: 'campus', label: '🏫 1학년 캠퍼스' },
+  { id: 'dungeon', label: '🌙 2학년 던전' },
+  { id: 'boss', label: '⚔️ 보스 결투' },
+  { id: 'astra', label: '🌟 3학년 아스트라' },
+];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   save,
@@ -57,12 +65,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="item-list">
-          {/* Audio Controls */}
+          {/* Audio Controls, Volume Sliders & Campus BGM Jukebox */}
           <div className="section-card" style={{ padding: 10 }}>
             <div className="item-name-line" style={{ marginBottom: 6 }}>
-              🎵 사운드 설정 (BGM · 마법 효과음)
+              🎵 사운드 &amp; BGM 주크박스
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               <button
                 type="button"
                 className={soundPrefs.bgmEnabled ? 'btn-primary' : 'btn-secondary'}
@@ -87,6 +95,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 {soundPrefs.sfxEnabled ? '✨ 효과음 켜짐' : '🔇 효과음 꺼짐'}
               </button>
+            </div>
+
+            <div className="vol-slider-row">
+              <span>BGM {Math.round(soundPrefs.bgmVolume * 100)}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(soundPrefs.bgmVolume * 100)}
+                onChange={(e) => {
+                  soundEngine.setBgmVolume(Number(e.target.value) / 100);
+                  setSoundPrefs(soundEngine.getPrefs());
+                }}
+              />
+            </div>
+            <div className="vol-slider-row" style={{ marginBottom: 8 }}>
+              <span>효과음 {Math.round(soundPrefs.sfxVolume * 100)}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(soundPrefs.sfxVolume * 100)}
+                onChange={(e) => {
+                  soundEngine.setSfxVolume(Number(e.target.value) / 100);
+                  setSoundPrefs(soundEngine.getPrefs());
+                }}
+              />
+            </div>
+
+            <div className="section-sub" style={{ marginBottom: 5 }}>
+              BGM 테마 고정 (주크박스)
+            </div>
+            <div className="jukebox-grid">
+              {JUKEBOX_TRACKS.map((tr) => (
+                <button
+                  key={tr.id}
+                  type="button"
+                  className={`btn-secondary ${soundPrefs.bgmTrackMode === tr.id ? 'active' : ''}`}
+                  style={{ fontSize: 10.5, padding: '5px 4px' }}
+                  onClick={() => {
+                    soundEngine.setBgmTrackMode(tr.id);
+                    setSoundPrefs(soundEngine.getPrefs());
+                  }}
+                >
+                  {tr.label}
+                </button>
+              ))}
             </div>
           </div>
 

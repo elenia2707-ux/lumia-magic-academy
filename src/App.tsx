@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  ClipboardList,
   Compass,
   GraduationCap,
   Settings,
@@ -14,12 +15,19 @@ import { DeckAndGearTab } from './components/DeckAndGearTab';
 import { DialogueModal } from './components/DialogueModal';
 import { ExamTipModal } from './components/ExamTipModal';
 import { OfflineRewardModal } from './components/OfflineRewardModal';
+import { QuestsModal } from './components/QuestsModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StoryAndExamsTab } from './components/StoryAndExamsTab';
 import { ELEMENTS } from './data/elements';
 import { GEAR_MAP, getGearEnhanceCost } from './data/gear';
 import { MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from './data/pets';
+import {
+  ACHIEVEMENTS,
+  countClaimableQuests,
+  DAILY_QUESTS,
+  ensureDailyReset,
+} from './data/quests';
 import { SPELL_MAP, SPELLS } from './data/spells';
 import { STORIES, STORY_MAP } from './data/stories';
 import { TEACHERS } from './data/teachers';
@@ -103,6 +111,11 @@ export function App() {
   const [examDefeatEpId, setExamDefeatEpId] = useState<string | null>(null);
   const [swUpdateFn, setSwUpdateFn] = useState<(() => void) | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showQuests, setShowQuests] = useState(false);
+  const [farmSession, setFarmSession] = useState(() => {
+    const now = Date.now();
+    return { startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 };
+  });
   const [docHidden, setDocHidden] = useState(
     () => typeof document !== 'undefined' && document.hidden
   );
@@ -110,6 +123,7 @@ export function App() {
   const [soundPrefs, setSoundPrefs] = useState(() => soundEngine.getPrefs());
 
   const stats = useMemo(() => computeHeroStats(save), [save]);
+  const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
   const unlockedZoneIds = useMemo(
     () => ZONES.filter((z) => isZoneUnlocked(save, z.id)).map((z) => z.id),
     [save]
@@ -276,7 +290,7 @@ export function App() {
 
   // Pause both combat loop AND 60fps Canvas RAF whenever modals are open or app is hidden
   const paused = Boolean(
-    activeDialogue || pendingOffline || examDefeatEpId || showSettings || docHidden
+    activeDialogue || pendingOffline || examDefeatEpId || showSettings || showQuests || docHidden
   );
 
   // Main real-time 100ms idle loop (ZERO nested setSave inside setBattle updaters!)
@@ -304,16 +318,23 @@ export function App() {
           if (isCapped) {
             const creditsGain = applyHomeroomCreditBonus(currSave, 12);
             const goldGain = 80 * currSave.grade;
-            setSave((prev) => ({
-              ...prev,
-              credits: prev.credits + creditsGain,
-              gold: prev.gold + goldGain,
-              activeLesson: { element: elem, progressSec: 0 },
-              teacherAffinity: {
-                ...prev.teacherAffinity,
-                [elem]: Math.min(100, (prev.teacherAffinity[elem] ?? 0) + 3),
-              },
-            }));
+            setSave((prev) => {
+              const base = ensureDailyReset(prev);
+              return {
+                ...base,
+                credits: base.credits + creditsGain,
+                gold: base.gold + goldGain,
+                activeLesson: { element: elem, progressSec: 0 },
+                teacherAffinity: {
+                  ...base.teacherAffinity,
+                  [elem]: Math.min(100, (base.teacherAffinity[elem] ?? 0) + 3),
+                },
+                dailyStats: {
+                  ...base.dailyStats,
+                  lessons: base.dailyStats.lessons + 1,
+                },
+              };
+            });
             soundEngine.playFanfare('lesson');
             notify(
               `🔬 ${ELEMENTS[elem].emoji} 심화 자율 연구 완료! (+${creditsGain}학점 · +${goldGain}G)`
@@ -333,16 +354,23 @@ export function App() {
                 sp.unlockLessonLv === newLv &&
                 Boolean(sp.requiresScrollDecode)
             );
-            setSave((prev) => ({
-              ...prev,
-              credits: prev.credits + creditsGain,
-              lessonLevels: { ...prev.lessonLevels, [elem]: newLv },
-              activeLesson: { element: elem, progressSec: 0 },
-              teacherAffinity: {
-                ...prev.teacherAffinity,
-                [elem]: Math.min(100, (prev.teacherAffinity[elem] ?? 0) + 6),
-              },
-            }));
+            setSave((prev) => {
+              const base = ensureDailyReset(prev);
+              return {
+                ...base,
+                credits: base.credits + creditsGain,
+                lessonLevels: { ...base.lessonLevels, [elem]: newLv },
+                activeLesson: { element: elem, progressSec: 0 },
+                teacherAffinity: {
+                  ...base.teacherAffinity,
+                  [elem]: Math.min(100, (base.teacherAffinity[elem] ?? 0) + 6),
+                },
+                dailyStats: {
+                  ...base.dailyStats,
+                  lessons: base.dailyStats.lessons + 1,
+                },
+              };
+            });
             soundEngine.playFanfare('lesson');
             notify(
               newlyUnlocked
@@ -415,20 +443,29 @@ export function App() {
           const creditsGain = applyHomeroomCreditBonus(currSave, cfg.rewardCredits);
           let levelUpNotice: string | null = null;
 
+          setFarmSession((fs) => ({
+            ...fs,
+            updatedAt: Date.now(),
+            kills: fs.kills + 1,
+            gold: fs.gold + cfg.rewardGold,
+            exp: fs.exp + cfg.rewardExp,
+          }));
+
           setSave((prev) => {
-            const { level, exp, leveledUp } = applyExpAndLevelUp(prev, cfg.rewardExp);
+            const base = ensureDailyReset(prev);
+            const { level, exp, leveledUp } = applyExpAndLevelUp(base, cfg.rewardExp);
             if (leveledUp > 0) {
               levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
             }
-            const nextMaterials = { ...prev.materials };
+            const nextMaterials = { ...base.materials };
             if (cfg.rewardMaterialId) {
               nextMaterials[cfg.rewardMaterialId] =
                 (nextMaterials[cfg.rewardMaterialId] ?? 0) + (cfg.isMilestoneBoss ? 2 : 1);
             }
-            const maxPetLv = getMaxPetLevel(prev.grade);
-            const nextOwnedPets = { ...prev.ownedPets };
-            const mainId = prev.activePetIds[0] ?? prev.activePetId;
-            const subId = prev.grade >= 2 ? prev.activePetIds[1] : null;
+            const maxPetLv = getMaxPetLevel(base.grade);
+            const nextOwnedPets = { ...base.ownedPets };
+            const mainId = base.activePetIds[0] ?? base.activePetId;
+            const subId = base.grade >= 2 ? base.activePetIds[1] : null;
             if (mainId && nextOwnedPets[mainId]) {
               const r = applyPetExp(
                 nextOwnedPets[mainId],
@@ -446,18 +483,22 @@ export function App() {
               nextOwnedPets[subId] = { level: r.level, exp: r.exp };
             }
             return {
-              ...prev,
+              ...base,
               level,
               exp,
-              gold: prev.gold + cfg.rewardGold,
-              credits: prev.credits + creditsGain,
-              infiniteTowerBestFloor: Math.max(prev.infiniteTowerBestFloor, floor),
+              gold: base.gold + cfg.rewardGold,
+              credits: base.credits + creditsGain,
+              infiniteTowerBestFloor: Math.max(base.infiniteTowerBestFloor, floor),
               ownedPets: nextOwnedPets,
               monsterKills: {
-                ...prev.monsterKills,
-                [cfg.monsterId]: (prev.monsterKills[cfg.monsterId] ?? 0) + 1,
+                ...base.monsterKills,
+                [cfg.monsterId]: (base.monsterKills[cfg.monsterId] ?? 0) + 1,
               },
               materials: nextMaterials,
+              dailyStats: {
+                ...base.dailyStats,
+                kills: base.dailyStats.kills + 1,
+              },
             };
           });
 
@@ -488,13 +529,22 @@ export function App() {
 
           let levelUpNotice: string | null = null;
 
+          setFarmSession((fs) => ({
+            ...fs,
+            updatedAt: Date.now(),
+            kills: fs.kills + 1,
+            gold: fs.gold + mon.goldReward,
+            exp: fs.exp + mon.expReward,
+          }));
+
           setSave((prev) => {
-            const { level, exp, leveledUp } = applyExpAndLevelUp(prev, mon.expReward);
+            const base = ensureDailyReset(prev);
+            const { level, exp, leveledUp } = applyExpAndLevelUp(base, mon.expReward);
             if (leveledUp > 0) {
               levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
             }
 
-            const nextMaterials = { ...prev.materials };
+            const nextMaterials = { ...base.materials };
             if (droppedMat) {
               nextMaterials[mon.dropMaterialId] =
                 (nextMaterials[mon.dropMaterialId] ?? 0) + 1;
@@ -507,10 +557,10 @@ export function App() {
             }
 
             // Companion pet combat EXP (main 25% min 2, sub 15% min 1)
-            const maxPetLv = getMaxPetLevel(prev.grade);
-            const nextOwnedPets = { ...prev.ownedPets };
-            const mainId = prev.activePetIds[0] ?? prev.activePetId;
-            const subId = prev.grade >= 2 ? prev.activePetIds[1] : null;
+            const maxPetLv = getMaxPetLevel(base.grade);
+            const nextOwnedPets = { ...base.ownedPets };
+            const mainId = base.activePetIds[0] ?? base.activePetId;
+            const subId = base.grade >= 2 ? base.activePetIds[1] : null;
             if (mainId && nextOwnedPets[mainId]) {
               const gain = Math.max(2, Math.round(mon.expReward * 0.25));
               const r = applyPetExp(nextOwnedPets[mainId], gain, maxPetLv);
@@ -523,41 +573,45 @@ export function App() {
             }
 
             let nextState: PlayerSaveState = {
-              ...prev,
+              ...base,
               level,
               exp,
-              gold: prev.gold + mon.goldReward,
+              gold: base.gold + mon.goldReward,
               ownedPets: nextOwnedPets,
               monsterKills: {
-                ...prev.monsterKills,
-                [mon.id]: (prev.monsterKills[mon.id] ?? 0) + 1,
+                ...base.monsterKills,
+                [mon.id]: (base.monsterKills[mon.id] ?? 0) + 1,
               },
               zoneKills: {
-                ...prev.zoneKills,
-                [prevBattle.zoneId]: (prev.zoneKills[prevBattle.zoneId] ?? 0) + 1,
+                ...base.zoneKills,
+                [prevBattle.zoneId]: (base.zoneKills[prevBattle.zoneId] ?? 0) + 1,
               },
               materials: nextMaterials,
+              dailyStats: {
+                ...base.dailyStats,
+                kills: base.dailyStats.kills + 1,
+              },
             };
 
             // Exam Boss Clear Bonus + Grade Promotion (G2 / G3 / Graduation G4)!
             if (examEp) {
-              const already = prev.completedStories.includes(examEp.id);
+              const already = base.completedStories.includes(examEp.id);
               const nextStories = already
-                ? prev.completedStories
-                : [...prev.completedStories, examEp.id];
+                ? base.completedStories
+                : [...base.completedStories, examEp.id];
               const bonusExp = already ? 0 : examEp.examRewardExp ?? 0;
               const bonusGold = already ? 0 : examEp.examRewardGold ?? 0;
               const afterBonus = applyExpAndLevelUp(nextState, bonusExp);
-              const promotedToG2 = examEp.id === 'ep_1_5' && prev.grade < 2;
-              const promotedToG3 = examEp.id === 'ep_2_4' && prev.grade < 3;
-              const graduatedG4 = examEp.id === 'ep_3_5' && prev.grade < 4;
+              const promotedToG2 = examEp.id === 'ep_1_5' && base.grade < 2;
+              const promotedToG3 = examEp.id === 'ep_2_4' && base.grade < 3;
+              const graduatedG4 = examEp.id === 'ep_3_5' && base.grade < 4;
               const nextGrade = graduatedG4
                 ? 4
                 : promotedToG3
                   ? 3
                   : promotedToG2
                     ? 2
-                    : prev.grade;
+                    : base.grade;
               const nextSkinGrade: 1 | 2 | 3 = promotedToG3
                 ? 3
                 : promotedToG2
@@ -743,6 +797,8 @@ export function App() {
       const fresh = createBattleState(next, 'farm');
       battleRef.current = fresh;
       setBattle(fresh);
+      const now = Date.now();
+      setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
       notify(`🗺️ ${ZONE_MAP[zoneId]?.name ?? '탐험 필드'}로 이동했습니다!`);
     },
     [notify]
@@ -1241,14 +1297,21 @@ export function App() {
       const actualQty = Math.max(1, Math.min(qty, have));
       const { level, exp, leveledUp } = applyPetExp(owned, actualQty * 30, maxLv);
 
-      setSave((prev) => ({
-        ...prev,
-        materials: {
-          ...prev.materials,
-          item_pet_treat: Math.max(0, (prev.materials.item_pet_treat ?? 0) - actualQty),
-        },
-        ownedPets: { ...prev.ownedPets, [petId]: { level, exp } },
-      }));
+      setSave((prev) => {
+        const base = ensureDailyReset(prev);
+        return {
+          ...base,
+          materials: {
+            ...base.materials,
+            item_pet_treat: Math.max(0, (base.materials.item_pet_treat ?? 0) - actualQty),
+          },
+          ownedPets: { ...base.ownedPets, [petId]: { level, exp } },
+          dailyStats: {
+            ...base.dailyStats,
+            enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + actualQty,
+          },
+        };
+      });
       notify(
         leveledUp > 0
           ? `🎉 ${PET_MAP[petId]?.name} Lv.${level} 성장! (비스킷 ×${actualQty})`
@@ -1308,20 +1371,94 @@ export function App() {
       if (curr.gold < cost.gold || (curr.materials[cost.materialId] ?? 0) < cost.materialQty) {
         return;
       }
-      setSave((prev) => ({
-        ...prev,
-        gold: prev.gold - cost.gold,
-        materials: {
-          ...prev.materials,
-          [cost.materialId]: (prev.materials[cost.materialId] ?? 0) - cost.materialQty,
-        },
-        gearEnhancements: { ...prev.gearEnhancements, [gearId]: enhLv + 1 },
-      }));
+      setSave((prev) => {
+        const base = ensureDailyReset(prev);
+        return {
+          ...base,
+          gold: base.gold - cost.gold,
+          materials: {
+            ...base.materials,
+            [cost.materialId]: (base.materials[cost.materialId] ?? 0) - cost.materialQty,
+          },
+          gearEnhancements: { ...base.gearEnhancements, [gearId]: enhLv + 1 },
+          dailyStats: {
+            ...base.dailyStats,
+            enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+          },
+        };
+      });
       soundEngine.playFanfare('levelup');
       notify(`🔨 [${item.name} +${enhLv + 1}] 마력 세공 성공! 기본 스탯 +10%!`);
     },
     [notify]
   );
+
+  const handleClaimDaily = useCallback(
+    (questId: string) => {
+      const def = DAILY_QUESTS.find((q) => q.id === questId);
+      if (!def) return;
+      const fresh = ensureDailyReset(saveRef.current);
+      if (fresh.dailyClaimedIds.includes(questId) || def.getProgress(fresh) < def.target) {
+        return;
+      }
+      const reward = def.getReward(fresh.grade);
+      setSave((prev) => {
+        const base = ensureDailyReset(prev);
+        if (base.dailyClaimedIds.includes(questId)) return base;
+        const nextMats = { ...base.materials };
+        if (reward.materialId && reward.materialQty) {
+          nextMats[reward.materialId] =
+            (nextMats[reward.materialId] ?? 0) + reward.materialQty;
+        }
+        return {
+          ...base,
+          gold: base.gold + (reward.gold ?? 0),
+          credits: base.credits + (reward.credits ?? 0),
+          materials: nextMats,
+          dailyClaimedIds: [...base.dailyClaimedIds, questId],
+        };
+      });
+      soundEngine.playFanfare('victory');
+      notify(`☀️ 일일 과제 [${def.title}] 보상 수령 완료!`);
+    },
+    [notify]
+  );
+
+  const handleClaimAchievement = useCallback(
+    (achievementId: string) => {
+      const def = ACHIEVEMENTS.find((a) => a.id === achievementId);
+      if (!def) return;
+      const curr = saveRef.current;
+      if (curr.claimedAchievementIds.includes(achievementId) || def.getProgress(curr) < def.target) {
+        return;
+      }
+      const reward = def.reward;
+      setSave((prev) => {
+        if (prev.claimedAchievementIds.includes(achievementId)) return prev;
+        const nextMats = { ...prev.materials };
+        if (reward.materialId && reward.materialQty) {
+          nextMats[reward.materialId] =
+            (nextMats[reward.materialId] ?? 0) + reward.materialQty;
+        }
+        return {
+          ...prev,
+          gold: prev.gold + (reward.gold ?? 0),
+          credits: prev.credits + (reward.credits ?? 0),
+          materials: nextMats,
+          claimedAchievementIds: [...prev.claimedAchievementIds, achievementId],
+        };
+      });
+      soundEngine.playFanfare('victory');
+      notify(`🏆 학교 업적 [${def.title}] 보상 수령 완료!`);
+    },
+    [notify]
+  );
+
+  const handleResetFarmSession = useCallback(() => {
+    const now = Date.now();
+    setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
+    notify('📊 파밍 효율 측정기를 초기화했습니다.');
+  }, [notify]);
 
   const handleBuyBiscuit = useCallback(() => {
     if (saveRef.current.gold < 60) return;
@@ -1386,6 +1523,15 @@ export function App() {
 
   const mainPetId = save.activePetIds[0] ?? save.activePetId;
   const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
+  const farmElapsedMin = Math.max(
+    0.25,
+    (farmSession.updatedAt - farmSession.startedAt) / 60_000
+  );
+  const killsPerMin = farmSession.kills > 0 ? (farmSession.kills / farmElapsedMin).toFixed(1) : '0.0';
+  const goldPerMin =
+    farmSession.kills > 0 ? Math.round(farmSession.gold / farmElapsedMin) : 0;
+  const expPerMin =
+    farmSession.kills > 0 ? Math.round(farmSession.exp / farmElapsedMin) : 0;
 
   return (
     <div className="app-shell">
@@ -1419,6 +1565,15 @@ export function App() {
           <div className="resource-chip" title="수업 학점">
             <span>🎓{save.credits}</span>
           </div>
+          <button
+            type="button"
+            className={`icon-btn ${claimableQuests > 0 ? 'has-badge' : ''}`}
+            aria-label="일일 과제 및 업적"
+            onClick={() => setShowQuests(true)}
+          >
+            <ClipboardList size={16} />
+            {claimableQuests > 0 && <span className="icon-btn-dot" />}
+          </button>
           <button
             type="button"
             className="icon-btn"
@@ -1529,6 +1684,23 @@ export function App() {
       <main className="tab-content">
         {activeTab === 'battle' && (
           <>
+            {/* Live Farm Efficiency Telemetry Strip */}
+            <div className="telemetry-strip">
+              <div className="telemetry-metrics">
+                <span>📊 {killsPerMin}/분</span>
+                <span>🪙 {goldPerMin.toLocaleString()}G/분</span>
+                <span>✨ {expPerMin.toLocaleString()} EXP/분</span>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '2px 7px', fontSize: 10 }}
+                onClick={handleResetFarmSession}
+              >
+                초기화
+              </button>
+            </div>
+
             {/* Quick Active Deck Overview */}
             <div className="section-card">
               <div className="section-heading">
@@ -1867,6 +2039,16 @@ export function App() {
             setActiveDialogue({ story: STORY_MAP.ep_0_1, lines: STORY_MAP.ep_0_1.lines });
           }}
           onNotify={notify}
+        />
+      )}
+
+      {/* Daily Quests & Permanent Academy Achievements Modal */}
+      {showQuests && (
+        <QuestsModal
+          save={save}
+          onClose={() => setShowQuests(false)}
+          onClaimDaily={handleClaimDaily}
+          onClaimAchievement={handleClaimAchievement}
         />
       )}
 

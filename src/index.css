@@ -1900,3 +1900,67 @@ body,
   color: #5d3b0b;
   font-weight: 700;
 }
+
+/* === Track D (v3.1): Daily Quests Badge, Farm Telemetry Strip & BGM Jukebox === */
+
+.icon-btn.has-badge {
+  position: relative;
+}
+
+.icon-btn-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef5340;
+  border: 1px solid #231a15;
+}
+
+.telemetry-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f7edd6 0%, #efe1c1 100%);
+  border: 1px solid var(--parchment-border);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.telemetry-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b4712;
+  white-space: nowrap;
+}
+
+.vol-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-bottom: 4px;
+}
+
+.vol-slider-row span {
+  min-width: 74px;
+}
+
+.vol-slider-row input[type='range'] {
+  flex: 1;
+  accent-color: #a67322;
+}
+
+.jukebox-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}

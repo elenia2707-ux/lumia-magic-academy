@@ -80,6 +80,10 @@ export function createInitialSave(): PlayerSaveState {
     completedStories: [],
     monsterKills: {},
     zoneKills: {},
+    dailyDateKey: '',
+    dailyStats: { kills: 0, lessons: 0, enhancesOrFeeds: 0 },
+    dailyClaimedIds: [],
+    claimedAchievementIds: [],
     lastSavedAt: now,
     createdAt: now,
   };
@@ -185,6 +189,24 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       ? Math.max(0, Math.floor(parsed.infiniteTowerBestFloor))
       : 0;
 
+  const rawDaily = parsed.dailyStats;
+  const dailyStats = {
+    kills:
+      rawDaily && typeof rawDaily.kills === 'number' && Number.isFinite(rawDaily.kills)
+        ? Math.max(0, Math.floor(rawDaily.kills))
+        : 0,
+    lessons:
+      rawDaily && typeof rawDaily.lessons === 'number' && Number.isFinite(rawDaily.lessons)
+        ? Math.max(0, Math.floor(rawDaily.lessons))
+        : 0,
+    enhancesOrFeeds:
+      rawDaily &&
+      typeof rawDaily.enhancesOrFeeds === 'number' &&
+      Number.isFinite(rawDaily.enhancesOrFeeds)
+        ? Math.max(0, Math.floor(rawDaily.enhancesOrFeeds))
+        : 0,
+  };
+
   return {
     ...base,
     ...parsed,
@@ -214,6 +236,16 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     ownedPets: { ...(parsed.ownedPets ?? {}) },
     monsterKills: { ...(parsed.monsterKills ?? {}) },
     zoneKills: { ...(parsed.zoneKills ?? {}) },
+    dailyDateKey: typeof parsed.dailyDateKey === 'string' ? parsed.dailyDateKey : '',
+    dailyStats,
+    dailyClaimedIds: Array.isArray(parsed.dailyClaimedIds)
+      ? Array.from(new Set(parsed.dailyClaimedIds.filter((s): s is string => typeof s === 'string')))
+      : [],
+    claimedAchievementIds: Array.isArray(parsed.claimedAchievementIds)
+      ? Array.from(
+          new Set(parsed.claimedAchievementIds.filter((s): s is string => typeof s === 'string'))
+        )
+      : [],
   };
 }
 

@@ -266,6 +266,15 @@ export interface PlayerSaveState {
   completedStories: string[];
   monsterKills: Record<string, number>;
   zoneKills: Record<string, number>;
+  // Daily Quests & Permanent Achievements (Track D v3.1)
+  dailyDateKey: string; // YYYY-MM-DD local date key
+  dailyStats: {
+    kills: number;
+    lessons: number;
+    enhancesOrFeeds: number;
+  };
+  dailyClaimedIds: string[];
+  claimedAchievementIds: string[];
   // Timestamps
   lastSavedAt: number;
   createdAt: number;
