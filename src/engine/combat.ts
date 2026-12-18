@@ -15,7 +15,11 @@ import type {
   StatusEffectId,
 } from '../types/game';
 import { getHeroPortraitSrc } from './assets';
-import { computeHeroStats, type ComputedHeroStats } from './progression';
+import {
+  computeHeroStats,
+  getTowerFloorConfig,
+  type ComputedHeroStats,
+} from './progression';
 
 let floatingIdCounter = 1;
 let vfxIdCounter = 1;
@@ -89,45 +93,98 @@ export interface WaveCarryOver {
 
 export function createBattleState(
   save: PlayerSaveState,
-  mode: 'farm' | 'exam',
+  mode: 'farm' | 'exam' | 'tower',
   examEpisodeId?: string,
   prevMonsterId?: string,
-  carryOver?: WaveCarryOver
+  carryOver?: WaveCarryOver,
+  towerFloor?: number
 ): BattleState {
   const stats = computeHeroStats(save);
-  let monsterId: string;
   let zoneId = save.currentZoneId;
+  const activeTowerFloor = mode === 'tower' ? Math.max(1, Math.floor(towerFloor ?? 1)) : undefined;
 
-  if (mode === 'exam' && examEpisodeId) {
-    const ep = STORY_MAP[examEpisodeId];
-    monsterId = ep?.examBossId ?? 'boss_scarecrow_golem';
-    const mon = MONSTER_MAP[monsterId];
-    if (mon) zoneId = mon.zoneId;
+  let enemyConfig: {
+    monsterId: string;
+    isBoss: boolean;
+    bossPattern?: BattleState['enemy']['bossPattern'];
+    name: string;
+    element: ElementType;
+    sprite: string;
+    hp: number;
+    atk: number;
+    def: number;
+    spd: number;
+    introText: string;
+  };
+
+  if (mode === 'tower' && activeTowerFloor) {
+    const cfg = getTowerFloorConfig(activeTowerFloor);
+    zoneId = cfg.zoneId;
+    enemyConfig = {
+      monsterId: cfg.monsterId,
+      isBoss: cfg.isMilestoneBoss,
+      bossPattern: cfg.bossPattern,
+      name: cfg.name,
+      element: cfg.element,
+      sprite: cfg.sprite,
+      hp: cfg.hp,
+      atk: cfg.atk,
+      def: cfg.def,
+      spd: cfg.spd,
+      introText: cfg.isMilestoneBoss
+        ? `⏳ 무한 시계탑 ${cfg.floor}층 수호 보스 [${cfg.name}] 등장! (${ELEMENTS[cfg.element].emoji}${ELEMENTS[cfg.element].label})`
+        : `⏳ 무한 시계탑 ${cfg.floor}층 — ${cfg.name} 출현!`,
+    };
   } else {
-    monsterId = pickRandomZoneMonsterId(zoneId, prevMonsterId);
+    let monsterId: string;
+    if (mode === 'exam' && examEpisodeId) {
+      const ep = STORY_MAP[examEpisodeId];
+      monsterId = ep?.examBossId ?? 'boss_scarecrow_golem';
+      const mon = MONSTER_MAP[monsterId];
+      if (mon) zoneId = mon.zoneId;
+    } else {
+      monsterId = pickRandomZoneMonsterId(zoneId, prevMonsterId);
+    }
+    const mon = MONSTER_MAP[monsterId] ?? MONSTER_MAP.mon_leaf_sprite;
+    enemyConfig = {
+      monsterId: mon.id,
+      isBoss: Boolean(mon.isBoss),
+      bossPattern: mon.bossPattern,
+      name: mon.name,
+      element: mon.element,
+      sprite: mon.sprite,
+      hp: mon.baseHp,
+      atk: mon.baseAtk,
+      def: mon.baseDef,
+      spd: mon.baseSpd,
+      introText: mon.isBoss
+        ? `🎓 시험 보스 [${mon.name}] 등장! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
+        : `${mon.name}과(와) 조우했습니다!`,
+    };
   }
 
-  const mon = MONSTER_MAP[monsterId] ?? MONSTER_MAP.mon_leaf_sprite;
   const mainPetId = save.activePetIds[0] ?? save.activePetId;
   const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
   const petData = mainPetId && save.ownedPets[mainPetId] ? PET_MAP[mainPetId] : null;
   const subPetData =
     subPetId && subPetId !== mainPetId && save.ownedPets[subPetId] ? PET_MAP[subPetId] : null;
   const heroEl: ElementType = save.starterElement ?? 'fire';
-  const skinGrade: 1 | 2 = save.skinGrade ?? (save.grade >= 2 ? 2 : 1);
+  const skinGrade: 1 | 2 | 3 = save.skinGrade ?? (save.grade >= 3 ? 3 : save.grade >= 2 ? 2 : 1);
 
-  // Wave HP/MP continuity in farm mode (+8% maxHp, +14% maxMp breather between waves)
+  // Wave HP/MP continuity in farm & tower modes
   let heroHp = stats.maxHp;
   let heroMp = stats.maxMp;
   let spellCooldowns: Record<string, number> = {};
-  if (mode === 'farm' && carryOver) {
+  if ((mode === 'farm' || mode === 'tower') && carryOver) {
+    const hpBreather = mode === 'tower' ? 0.15 : 0.08;
+    const mpBreather = mode === 'tower' ? 0.22 : 0.14;
     heroHp = Math.min(
       stats.maxHp,
-      Math.max(1, Math.round(carryOver.hp + stats.maxHp * 0.08))
+      Math.max(1, Math.round(carryOver.hp + stats.maxHp * hpBreather))
     );
     heroMp = Math.min(
       stats.maxMp,
-      Math.max(0, Math.round(carryOver.mp + stats.maxMp * 0.14))
+      Math.max(0, Math.round(carryOver.mp + stats.maxMp * mpBreather))
     );
     spellCooldowns = { ...carryOver.spellCooldowns };
   }
@@ -135,6 +192,7 @@ export function createBattleState(
   return {
     mode,
     examEpisodeId,
+    towerFloor: activeTowerFloor,
     zoneId,
     skinGrade,
     hero: {
@@ -171,30 +229,29 @@ export function createBattleState(
         }
       : null,
     enemy: {
-      monsterId: mon.id,
-      isBoss: Boolean(mon.isBoss),
-      bossPattern: mon.bossPattern,
+      monsterId: enemyConfig.monsterId,
+      isBoss: enemyConfig.isBoss,
+      bossPattern: enemyConfig.bossPattern,
       bossPhase: 1,
       chargeTurns: 0,
       turnCount: 0,
-      name: mon.name,
-      element: mon.element,
-      sprite: mon.sprite,
-      hp: mon.baseHp,
-      maxHp: mon.baseHp,
+      elementShiftCount: 0,
+      name: enemyConfig.name,
+      element: enemyConfig.element,
+      sprite: enemyConfig.sprite,
+      hp: enemyConfig.hp,
+      maxHp: enemyConfig.hp,
       mp: 0,
       maxMp: 0,
-      matk: mon.baseAtk,
-      def: mon.baseDef,
-      spd: mon.baseSpd,
+      matk: enemyConfig.atk,
+      def: enemyConfig.def,
+      spd: enemyConfig.spd,
       atb: 10,
       shield: 0,
       statuses: [],
     },
     spellCooldowns,
-    lastActionText: mon.isBoss
-      ? `🎓 시험 보스 [${mon.name}] 등장! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
-      : `${mon.name}과(와) 조우했습니다!`,
+    lastActionText: enemyConfig.introText,
     activeVfx: null,
     heroAnim: 'idle',
     enemyAnim: 'idle',
@@ -443,11 +500,24 @@ function applyDamageToEnemy(
     }
   }
   let nextHp = Math.max(0, enemy.hp - remaining);
-  // Guarantee Raven's dramatic Phase 2 transition cannot be skipped by a single overkill burst
+  // Guarantee Raven Phase 2 transition cannot be skipped by a single overkill burst
   if (enemy.bossPattern === 'masked_raven' && enemy.bossPhase === 1) {
     const phaseGate = Math.floor(enemy.maxHp * 0.48);
     if (nextHp < phaseGate) {
       nextHp = phaseGate;
+    }
+  }
+  // Guarantee Astra Dragon's iconic 4-element cycle (fire -> ice -> earth -> lightning)
+  if (enemy.bossPattern === 'astra_dragon') {
+    if (enemy.bossPhase === 1) {
+      const gate = Math.floor(enemy.maxHp * 0.74);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 2) {
+      const gate = Math.floor(enemy.maxHp * 0.49);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 3) {
+      const gate = Math.floor(enemy.maxHp * 0.24);
+      if (nextHp < gate) nextHp = gate;
     }
   }
   enemy.hp = nextHp;
@@ -465,7 +535,7 @@ function tryApplyEnemyStatus(
   const meta = STATUS_META[statusId];
   floatingTexts.push(nextFloating('enemy', `${meta.badge}${meta.label}`, 'status'));
 
-  // Strategic Boss Counterplay: Freeze cancels Raven Phase 2 charging!
+  // Strategic Boss Counterplay: Freeze cancels Raven / Astra charging!
   if (statusId === 'freeze' && (enemy.chargeTurns ?? 0) > 0) {
     enemy.chargeTurns = 0;
     enemy.shield = 0;
@@ -494,6 +564,40 @@ function checkRavenPhase2(
     floatingTexts.push(nextFloating('enemy', '⚡과부하 방출 준비!', 'status'));
     return '🎭 레이븐: "시계탑 지하의 탁한 마력이… 억눌러지지 않아…!" (⚡과부하 방출 2턴 차징!)';
   }
+
+  if (enemy.bossPattern === 'astra_dragon' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.75) {
+      enemy.bossPhase = 2;
+      enemy.element = 'ice';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.1));
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '❄️ 원소 전환 · 얼음!', 'reaction'));
+      return '🐉 아스트라: "화염의 시험을 넘었구나… 만년 빙하의 결계를 견뎌보거라!" (❄️얼음 전환 · 별빛 브레스 차징!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.5) {
+      enemy.bossPhase = 3;
+      enemy.element = 'earth';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.1));
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌿 원소 전환 · 대지!', 'reaction'));
+      return '🐉 아스트라: "훌륭하다, 대지의 맥동이 네 지팡이에 응할지 시험하마!" (🌿대지 전환 · 별빛 브레스 차징!)';
+    }
+    if (enemy.bossPhase === 3 && ratio <= 0.25) {
+      enemy.bossPhase = 4;
+      enemy.element = 'lightning';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.12));
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '⚡ 원소 전환 · 번개!', 'reaction'));
+      return '🐉 아스트라: "마지막 별빛의 뇌전이다! 루미아의 진정한 계승자임을 증명하라!" (⚡번개 전환 · 성좌 브레스 차징!)';
+    }
+  }
   return null;
 }
 
@@ -512,8 +616,9 @@ export function stepBattle(
   const now = Date.now();
   const speedDt = dtMs * save.battleSpeed;
 
-  // Keep recent floating texts (1.15s) and painted VFX + cast pose (0.82s for Tier-2, 0.78s for Tier-1)
-  const vfxLifetime = (prev.activeVfx?.spellTier ?? 1) >= 2 ? 860 : 780;
+  // Keep recent floating texts (1.15s) and painted VFX + cast pose (0.96s T3, 0.86s T2, 0.78s T1)
+  const tier = prev.activeVfx?.spellTier ?? 1;
+  const vfxLifetime = tier >= 3 ? 960 : tier >= 2 ? 860 : 780;
   let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1150);
   let activeVfx =
     prev.activeVfx && now - prev.activeVfx.createdAt < vfxLifetime ? prev.activeVfx : null;
@@ -568,10 +673,12 @@ export function stepBattle(
 
   hero.atb = Math.min(100, hero.atb + (hero.spd * heroSpdMod * speedDt) / 520);
   if (pet) {
-    pet.atb = Math.min(100, pet.atb + (17 * speedDt) / 520);
+    const petSpd = Math.max(17, hero.spd * 0.44);
+    pet.atb = Math.min(100, pet.atb + (petSpd * speedDt) / 520);
   }
   if (subPet) {
-    subPet.atb = Math.min(100, subPet.atb + (13.5 * speedDt) / 520);
+    const subPetSpd = Math.max(13.5, hero.spd * 0.35);
+    subPet.atb = Math.min(100, subPet.atb + (subPetSpd * speedDt) / 520);
   }
   enemy.atb = Math.min(100, enemy.atb + (enemy.spd * enemySpdMod * speedDt) / 560);
 
@@ -954,19 +1061,38 @@ export function stepBattle(
     if (frozen) {
       lastActionText = `❄️ ${enemy.name}은(는) 빙결되어 움직이지 못했습니다!`;
       floatingTexts = [...floatingTexts, nextFloating('enemy', '빙결!', 'status')];
-    } else if (enemy.bossPattern === 'masked_raven' && (enemy.chargeTurns ?? 0) > 1) {
-      // Raven Phase 2 charging telegraph turn
+    } else if (
+      (enemy.bossPattern === 'masked_raven' || enemy.bossPattern === 'astra_dragon') &&
+      (enemy.chargeTurns ?? 0) > 1
+    ) {
+      // Raven / Astra charging telegraph turn
       enemy.chargeTurns = (enemy.chargeTurns ?? 2) - 1;
       enemyAnim = 'cast';
-      activeVfx = makeVfx('lightning', 'enemy', 'enemy', 'buff_aura', 2, '과부하 방출 차징', 2);
-      floatingTexts = [...floatingTexts, nextFloating('enemy', '⚡방출 1턴 전!', 'status')];
-      lastActionText = '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
+      const isAstra = enemy.bossPattern === 'astra_dragon';
+      activeVfx = makeVfx(
+        enemy.element,
+        'enemy',
+        'enemy',
+        'buff_aura',
+        isAstra ? 3 : 2,
+        isAstra ? '별빛 성좌 브레스 차징' : '과부하 방출 차징',
+        isAstra ? 3 : 2
+      );
+      floatingTexts = [
+        ...floatingTexts,
+        nextFloating('enemy', isAstra ? '✦브레스 1턴 전!' : '⚡방출 1턴 전!', 'status'),
+      ];
+      lastActionText = isAstra
+        ? `🐉 아스트라가 [${ELEMENTS[enemy.element].label}] 별빛 브레스를 응축합니다! (❄️빙결로 차징 캔슬 가능!)`
+        : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
     } else {
       // Blind (검은 해골): -22% accuracy & -10% ATK
       const blinded = hasStatus(enemy.statuses, 'blind_black');
       const isRavenUnleash = enemy.bossPattern === 'masked_raven' && enemy.chargeTurns === 1;
+      const isAstraUnleash = enemy.bossPattern === 'astra_dragon' && enemy.chargeTurns === 1;
+      const isBigUnleash = isRavenUnleash || isAstraUnleash;
 
-      if (blinded && !isRavenUnleash && Math.random() < 0.22) {
+      if (blinded && !isBigUnleash && Math.random() < 0.22) {
         enemyAnim = 'cast';
         floatingTexts = [...floatingTexts, nextFloating('hero', '회피!', 'status')];
         lastActionText = `⚫ 검은 해골의 영향으로 ${enemy.name}의 공격이 빗나갔습니다!`;
@@ -980,6 +1106,10 @@ export function stepBattle(
           enemy.chargeTurns = 0;
           atkMod *= 1.65;
           skillLabel = '⚡ 레이븐의 [암흑 과부하 방출]!';
+        } else if (isAstraUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.55;
+          skillLabel = `🐉 아스트라의 [✦ ${ELEMENTS[enemy.element].label} 성좌 브레스]!`;
         } else if (
           enemy.bossPattern === 'frost_colossus' &&
           enemy.turnCount % 3 === 0
@@ -995,6 +1125,21 @@ export function stepBattle(
           ];
           atkMod *= 0.85;
           skillLabel = '❄️ 얼음 호수 결계 거수의 [서리 결계파]!';
+        } else if (
+          enemy.bossPattern === 'clockwork_warden' &&
+          enemy.turnCount % 3 === 0
+        ) {
+          const barrier = Math.round(enemy.maxHp * 0.13);
+          enemy.shield = Math.max(enemy.shield, barrier);
+          enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('enemy', `황금 태엽장벽 +${barrier}`, 'status'),
+            nextFloating('hero', '🔴공격 약화', 'status'),
+          ];
+          atkMod *= 0.9;
+          skillLabel = '⚙️ 황금 태엽 수호기사의 [시침 결계 충격]!';
         } else if (enemy.bossPattern === 'masked_raven') {
           if (enemy.bossPhase === 2 && enemy.turnCount % 4 === 0) {
             enemy.chargeTurns = 2;
@@ -1010,6 +1155,23 @@ export function stepBattle(
             hero.statuses = addOrRefreshStatus(hero.statuses, debuff, 2);
           }
           skillLabel = '⚡ 레이븐의 [고압 번개 연타]!';
+        } else if (enemy.bossPattern === 'astra_dragon') {
+          if (enemy.turnCount % 3 === 0) {
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'haste', 2);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '✦성광 가속!', 'status')];
+          }
+          if (Math.random() < 0.32) {
+            const elDebuff: StatusEffectId =
+              enemy.element === 'fire'
+                ? 'burn'
+                : enemy.element === 'ice'
+                  ? 'slow_yellow'
+                  : enemy.element === 'earth'
+                    ? 'poison'
+                    : 'blind_black';
+            hero.statuses = addOrRefreshStatus(hero.statuses, elDebuff, 2);
+          }
+          skillLabel = `🐉 아스트라의 [${ELEMENTS[enemy.element].emoji} 성좌 마력파]!`;
         }
 
         const rawDmg = Math.max(4, Math.round(enemy.matk * atkMod - hero.def * 0.55));
@@ -1032,9 +1194,9 @@ export function stepBattle(
           'enemy',
           'hero',
           'enemy_bolt',
-          isRavenUnleash ? 3 : 1,
-          isRavenUnleash ? '암흑 과부하 방출' : undefined,
-          isRavenUnleash ? 2 : 1
+          isBigUnleash ? 3 : 1,
+          isAstraUnleash ? '별빛 성좌 브레스' : isRavenUnleash ? '암흑 과부하 방출' : undefined,
+          isAstraUnleash ? 3 : isRavenUnleash ? 2 : 1
         );
         floatingTexts = [
           ...floatingTexts,
@@ -1049,11 +1211,13 @@ export function stepBattle(
             ? `🛡️ ${enemy.name}의 공격을 보호막으로 완벽히 막아냈습니다!`
             : `✨ ${skillLabel} ${remaining} 피해`;
 
-        // After Raven unleashes his Phase 2 blast, recoil exposes a defensive opening
-        if (isRavenUnleash && hero.hp > 0) {
+        // After Raven or Astra unleashes charged blast, recoil exposes a defensive opening
+        if (isBigUnleash && hero.hp > 0) {
           enemy.statuses = addOrRefreshStatus(enemy.statuses, 'def_down_blue', 2);
           floatingTexts = [...floatingTexts, nextFloating('enemy', '🔵마력 반동!', 'status')];
-          lastActionText = `⚡ 암흑 과부하를 버텨냈습니다! 레이븐에게 마력 반동(방어 약화)이 발생했습니다!`;
+          lastActionText = isAstraUnleash
+            ? '✦ 별빛 성좌 브레스를 견뎌냈습니다! 아스트라의 결계에 방어 약화 틈이 열렸습니다!'
+            : '⚡ 암흑 과부하를 버텨냈습니다! 레이븐에게 마력 반동(방어 약화)이 발생했습니다!';
         }
 
         if (hero.hp <= 0) {
@@ -1068,7 +1232,9 @@ export function stepBattle(
               lastActionText:
                 prev.mode === 'exam'
                   ? '시험에 아쉽게 실패했습니다. 속성 세팅과 수업을 보강해 다시 도전해 보세요!'
-                  : '잠시 휴식하며 체력을 회복합니다...',
+                  : prev.mode === 'tower'
+                    ? `⏳ 무한 시계탑 ${prev.towerFloor ?? 1}층 도전 종료! 기록이 저장되었습니다.`
+                    : '잠시 휴식하며 체력을 회복합니다...',
               activeVfx,
               heroAnim: 'hit',
               enemyAnim,

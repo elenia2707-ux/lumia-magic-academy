@@ -2,7 +2,7 @@ import type { BattleVfxStyle, ElementType } from '../types/game';
 
 const SOUND_PREF_KEY = 'lumia_sound_prefs_v1';
 
-export type BgmTheme = 'campus' | 'dungeon' | 'boss';
+export type BgmTheme = 'campus' | 'dungeon' | 'boss' | 'astra';
 
 export interface SoundPrefs {
   bgmEnabled: boolean;
@@ -104,6 +104,29 @@ const BOSS_HARP: (number | null)[] = [
   47, 53, 59, 62, 44, 52, 56, 59, // Bdim -> E
   41, 48, 53, 57, 44, 52, 56, 59, // F -> E
   45, 52, 57, 60, 45, 52, 57, null,
+];
+
+// Track 4: Grade 3 Starlight Observatory / Astra Finale Waltz (D Minor / F Major celestial harp & chime)
+const ASTRA_MELODY: (number | null)[] = [
+  74, null, 77, 81, 86, null, 84, 81,
+  82, null, 81, 79, 77, null, 74, null,
+  76, null, 79, 81, 84, null, 81, 79,
+  77, null, 76, 74, 73, null, null, null,
+  74, null, 81, 84, 86, null, 88, 86,
+  84, null, 81, 77, 79, null, null, null,
+  77, null, 81, 82, 84, null, 81, 76,
+  74, null, 77, null, 86, null, null, null,
+];
+
+const ASTRA_HARP: (number | null)[] = [
+  50, 57, 62, 65, 50, 57, 62, 65, // Dm
+  46, 53, 58, 62, 46, 53, 58, 62, // Bb
+  48, 55, 60, 64, 48, 55, 60, 64, // C
+  45, 52, 57, 61, 45, 52, 57, 61, // A7
+  50, 57, 62, 65, 53, 60, 65, 69, // Dm -> F
+  48, 55, 60, 64, 43, 50, 55, 58, // C -> Gm
+  46, 53, 58, 62, 45, 52, 57, 61, // Bb -> A7
+  50, 57, 62, 65, 50, 57, 62, null,
 ];
 
 class LumiaSoundEngine {
@@ -236,7 +259,14 @@ class LumiaSoundEngine {
 
   private startBgmLoop(): void {
     if (this.bgmTimer !== null || !this.prefs.bgmEnabled) return;
-    const stepMs = this.theme === 'boss' ? 275 : this.theme === 'dungeon' ? 340 : 330;
+    const stepMs =
+      this.theme === 'boss'
+        ? 275
+        : this.theme === 'astra'
+          ? 300
+          : this.theme === 'dungeon'
+            ? 340
+            : 330;
 
     this.bgmTimer = window.setInterval(() => {
       if (!this.prefs.bgmEnabled || document.hidden) return;
@@ -244,17 +274,21 @@ class LumiaSoundEngine {
       if (!ctx || ctx.state !== 'running') return;
 
       const melody =
-        this.theme === 'boss'
-          ? BOSS_MELODY
-          : this.theme === 'dungeon'
-            ? DUNGEON_MELODY
-            : CAMPUS_MELODY;
+        this.theme === 'astra'
+          ? ASTRA_MELODY
+          : this.theme === 'boss'
+            ? BOSS_MELODY
+            : this.theme === 'dungeon'
+              ? DUNGEON_MELODY
+              : CAMPUS_MELODY;
       const harp =
-        this.theme === 'boss'
-          ? BOSS_HARP
-          : this.theme === 'dungeon'
-            ? DUNGEON_HARP
-            : CAMPUS_HARP;
+        this.theme === 'astra'
+          ? ASTRA_HARP
+          : this.theme === 'boss'
+            ? BOSS_HARP
+            : this.theme === 'dungeon'
+              ? DUNGEON_HARP
+              : CAMPUS_HARP;
 
       const idx = this.bgmStep % melody.length;
       this.bgmStep += 1;
@@ -262,17 +296,25 @@ class LumiaSoundEngine {
 
       const harpMidi = harp[idx];
       if (harpMidi !== null) {
-        const harpGain = this.theme === 'boss' ? 0.028 : 0.022;
-        const harpFilter = this.theme === 'dungeon' ? 1150 : 1450;
-        this.playSoftTone(ctx, mtof(harpMidi), now, 0.52, harpGain, 'triangle', harpFilter);
+        const harpGain = this.theme === 'boss' ? 0.028 : this.theme === 'astra' ? 0.025 : 0.022;
+        const harpFilter = this.theme === 'dungeon' ? 1150 : this.theme === 'astra' ? 1750 : 1450;
+        this.playSoftTone(ctx, mtof(harpMidi), now, 0.54, harpGain, 'triangle', harpFilter);
       }
 
       const melMidi = melody[idx];
       if (melMidi !== null) {
         const oscType: OscillatorType = this.theme === 'boss' ? 'triangle' : 'sine';
-        const melFilter = this.theme === 'dungeon' ? 2300 : 2800;
-        this.playSoftTone(ctx, mtof(melMidi), now, 0.65, 0.031, oscType, melFilter);
-        this.playSoftTone(ctx, mtof(melMidi + 12), now, 0.3, 0.008, 'sine', 3400);
+        const melFilter = this.theme === 'dungeon' ? 2300 : this.theme === 'astra' ? 3200 : 2800;
+        this.playSoftTone(ctx, mtof(melMidi), now, 0.68, 0.032, oscType, melFilter);
+        this.playSoftTone(
+          ctx,
+          mtof(melMidi + 12),
+          now,
+          this.theme === 'astra' ? 0.42 : 0.3,
+          this.theme === 'astra' ? 0.011 : 0.008,
+          'sine',
+          3800
+        );
       }
     }, stepMs);
   }
@@ -368,22 +410,29 @@ class LumiaSoundEngine {
     const now = ctx.currentTime;
     const lvBoost =
       (1 + (Math.max(1, Math.min(3, spellLevel)) - 1) * 0.22) *
-      (spellTier >= 2 ? 1.18 : 1.0);
+      (spellTier >= 3 ? 1.28 : spellTier >= 2 ? 1.18 : 1.0);
 
-    // Tier-2 Arcane sub-bass resonance layer (deep cinematic weight without loudness clipping)
+    // Tier-2 / Tier-3 Arcane sub-bass resonance layer (deep cinematic weight without loudness clipping)
     if (spellTier >= 2 && style !== 'enemy_bolt') {
       const sub = ctx.createOscillator();
       const subGain = ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(92, now);
-      sub.frequency.exponentialRampToValueAtTime(36, now + 0.42);
+      sub.frequency.setValueAtTime(spellTier >= 3 ? 105 : 92, now);
+      sub.frequency.exponentialRampToValueAtTime(spellTier >= 3 ? 32 : 36, now + (spellTier >= 3 ? 0.56 : 0.42));
       subGain.gain.setValueAtTime(0.0001, now);
-      subGain.gain.linearRampToValueAtTime(0.11, now + 0.03);
-      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+      subGain.gain.linearRampToValueAtTime(spellTier >= 3 ? 0.13 : 0.11, now + 0.03);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + (spellTier >= 3 ? 0.58 : 0.44));
       sub.connect(subGain);
       subGain.connect(ctx.destination);
       sub.start(now);
-      sub.stop(now + 0.46);
+      sub.stop(now + 0.6);
+    }
+
+    // Tier-3 Ultimate Celestial Starlight Chime Shimmer
+    if (spellTier >= 3 && style !== 'enemy_bolt') {
+      [81, 86, 90, 93, 98].forEach((midi, i) => {
+        this.playSoftTone(ctx, mtof(midi), now + 0.04 + i * 0.032, 0.45, 0.032, 'sine', 4800);
+      });
     }
 
     if (style === 'heal_aura' || style === 'shield_aura' || style === 'buff_aura') {

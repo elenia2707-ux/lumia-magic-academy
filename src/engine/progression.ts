@@ -34,20 +34,25 @@ export interface ComputedHeroStats {
 // Exponential idle classroom duration curve (seconds):
 // Grade 1 (Lv.0..9): quick early feedback -> idle pacing up to 30m
 // Grade 2 (Lv.10..19): 35m -> 90m idle sessions
+// Grade 3 (Lv.20..29): 95m -> 140m senior graduation research
 const LESSON_DURATION_TABLE_SEC = [
   30, 50, 85, 140, 230, 380, 600, 900, 1320, 1800,
   2100, 2400, 2700, 3000, 3360, 3720, 4080, 4500, 4920, 5400,
+  5700, 6000, 6300, 6600, 6900, 7200, 7500, 7800, 8100, 8400,
 ];
 
 export function getMaxLessonLevel(grade: number): number {
+  if (grade >= 3) return 30;
   return grade >= 2 ? 20 : 10;
 }
 
 export function getMaxPetLevel(grade: number): number {
+  if (grade >= 3) return 50;
   return grade >= 2 ? 35 : 20;
 }
 
 export function getSelfStudyDurationSec(grade: number): number {
+  if (grade >= 3) return 300;
   return grade >= 2 ? 240 : 180;
 }
 
@@ -275,8 +280,9 @@ export function canDecodeScroll(save: PlayerSaveState, spellId: string): {
   if (!spell || !spell.requiresScrollDecode) {
     return { ok: false, reason: '해독 대상 주문서가 아닙니다.' };
   }
-  if (save.grade < 2) {
-    return { ok: false, reason: '2학년 진급 후 도서관 지하 해독 가능' };
+  const reqGrade = spell.tier ?? 2;
+  if (save.grade < reqGrade) {
+    return { ok: false, reason: `${reqGrade}학년 진급 후 도서관 해독 가능` };
   }
   if (save.decodedScrollIds.includes(spell.id)) {
     return { ok: false, reason: '이미 해독 완료' };
@@ -304,12 +310,114 @@ export function applyExpAndLevelUp(
   let level = save.level;
   let exp = save.exp + gainedExp;
   let leveledUp = 0;
-  while (exp >= expForNextLevel(level) && level < 50) {
+  while (exp >= expForNextLevel(level) && level < 75) {
     exp -= expForNextLevel(level);
     level += 1;
     leveledUp += 1;
   }
   return { level, exp, leveledUp };
+}
+
+export interface TowerFloorConfig {
+  floor: number;
+  isMilestoneBoss: boolean;
+  monsterId: string;
+  name: string;
+  element: ElementType;
+  sprite: string;
+  zoneId: string;
+  bossPattern?:
+    | 'scarecrow'
+    | 'owl'
+    | 'frost_colossus'
+    | 'masked_raven'
+    | 'clockwork_warden'
+    | 'astra_dragon';
+  hp: number;
+  atk: number;
+  def: number;
+  spd: number;
+  rewardGold: number;
+  rewardCredits: number;
+  rewardExp: number;
+  rewardMaterialId?: string;
+}
+
+const TOWER_MOB_POOL = [
+  'mon_star_owl',
+  'mon_nebula_wisp',
+  'mon_astrolabe_golem',
+  'mon_comet_drake',
+  'mon_clockwork_knight',
+  'mon_pendulum_wraith',
+  'mon_brass_automaton',
+  'mon_chrono_hound',
+  'mon_void_acolyte',
+  'mon_obsidian_sentinel',
+  'mon_eclipse_serpent',
+  'mon_astral_chimera',
+];
+
+const TOWER_BOSS_POOL = [
+  'boss_owl_guardian',
+  'boss_frost_colossus',
+  'boss_masked_raven',
+  'boss_clockwork_warden',
+  'boss_astra_dragon',
+];
+
+export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
+  const floor = Math.max(1, Math.floor(rawFloor));
+  const isMilestoneBoss = floor % 5 === 0;
+  const scale = Math.pow(1.11, floor - 1);
+
+  if (isMilestoneBoss) {
+    const bossIndex = Math.floor(floor / 5 - 1) % TOWER_BOSS_POOL.length;
+    const monsterId = TOWER_BOSS_POOL[bossIndex];
+    const base = MONSTER_MAP[monsterId] ?? MONSTER_MAP.boss_clockwork_warden;
+    const hpBase = 26000 + floor * 4500;
+    const atkBase = 265 + floor * 18;
+    const defBase = 155 + floor * 9;
+    const spdBase = Math.min(130, 74 + Math.floor(floor * 2.5));
+    return {
+      floor,
+      isMilestoneBoss: true,
+      monsterId: base.id,
+      name: `[시계탑 ${floor}층 수호자] ${base.name}`,
+      element: base.element,
+      sprite: base.sprite,
+      zoneId: floor % 10 === 0 ? 'ancient_altar' : 'clocktower_interior',
+      bossPattern: base.bossPattern,
+      hp: Math.round(hpBase * Math.pow(1.05, Math.max(0, floor - 5))),
+      atk: Math.round(atkBase),
+      def: Math.round(defBase),
+      spd: spdBase,
+      rewardGold: Math.round(1600 * scale),
+      rewardCredits: Math.min(80, 14 + Math.floor(floor / 2)),
+      rewardExp: Math.round(2400 * scale),
+      rewardMaterialId: floor % 10 === 0 ? 'mat_star_crystal' : 'mat_clock_gear',
+    };
+  }
+
+  const mobId = TOWER_MOB_POOL[(floor - 1) % TOWER_MOB_POOL.length];
+  const base = MONSTER_MAP[mobId] ?? MONSTER_MAP.mon_clockwork_knight;
+  return {
+    floor,
+    isMilestoneBoss: false,
+    monsterId: base.id,
+    name: `[${floor}층] ${base.name}`,
+    element: base.element,
+    sprite: base.sprite,
+    zoneId: floor % 3 === 0 ? 'ancient_altar' : floor % 2 === 0 ? 'clocktower_interior' : 'starlight_observatory',
+    hp: Math.round((12500 + floor * 1800) * Math.pow(1.045, Math.max(0, floor - 1))),
+    atk: Math.round(220 + floor * 14),
+    def: Math.round(120 + floor * 6.5),
+    spd: Math.min(115, 62 + Math.floor(floor * 2)),
+    rewardGold: Math.round(620 * scale),
+    rewardCredits: 4 + Math.floor(floor / 5),
+    rewardExp: Math.round(980 * scale),
+    rewardMaterialId: floor % 2 === 0 ? 'mat_clock_gear' : 'mat_star_crystal',
+  };
 }
 
 export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {

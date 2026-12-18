@@ -42,6 +42,8 @@ export interface TeacherData {
   lessonCompleteLine?: string;
   offlineLine?: string;
   affinityLines: string[]; // Lv 1..5
+  graduationLetter?: string; // Unlocked upon Grade 3 graduation (grade >= 4)
+  graduationPs?: string; // Special postscript unlocked at Affinity Lv.5
   favoriteGiftId?: string;
 }
 
@@ -58,9 +60,9 @@ export interface SpellData {
   element: ElementType;
   icon: string;
   kind: 'single' | 'aoe' | 'heal' | 'shield' | 'buff';
-  tier?: 1 | 2 | 3; // 1 = Grade 1, 2 = Grade 2 Tier-2 Arcane, 3 = Grade 3
-  hits?: number; // Multi-hit count (e.g. 2 for fire_tempest / lightning_twin_thunder)
-  critBonus?: number; // Extra crit rate (e.g. 0.15)
+  tier?: 1 | 2 | 3; // 1 = Grade 1, 2 = Grade 2 Tier-2 Arcane, 3 = Grade 3 Tier-3 Ultimate
+  hits?: number; // Multi-hit count (e.g. 2 or 3)
+  critBonus?: number; // Extra crit rate
   lifestealRatio?: number; // Heal ratio of damage dealt
   bonusShieldRatio?: number; // Bonus self shield ratio of MATK
   secondaryStatusEffect?: {
@@ -119,7 +121,13 @@ export interface MonsterData {
   sprite: string;
   isBoss?: boolean;
   bossTitle?: string;
-  bossPattern?: 'scarecrow' | 'owl' | 'frost_colossus' | 'masked_raven';
+  bossPattern?:
+    | 'scarecrow'
+    | 'owl'
+    | 'frost_colossus'
+    | 'masked_raven'
+    | 'clockwork_warden'
+    | 'astra_dragon';
   baseHp: number;
   baseAtk: number;
   baseDef: number;
@@ -175,7 +183,7 @@ export interface MaterialData {
 }
 
 export interface DialogueLine {
-  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery' | 'raven';
+  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery' | 'raven' | 'astra';
   speakerName: string;
   text: string;
   sprite?: string;
@@ -218,23 +226,24 @@ export interface DeckPreset {
 }
 
 export interface PlayerSaveState {
-  version: number; // 2 in v2.0
+  version: number; // 3 in v3.0
   playerName: string;
-  grade: number; // 1 = 1학년, 2 = 2학년, 3 = 2학년 진급 완료(3학년 예고)
-  skinGrade: 1 | 2;
+  grade: number; // 1 = 1학년, 2 = 2학년, 3 = 3학년, 4 = 루미아 졸업생!
+  skinGrade: 1 | 2 | 3;
   starterElement: ElementType | null;
   level: number;
   exp: number;
   gold: number;
   credits: number; // 학점 (선생님 수업 보상)
   currentZoneId: string;
+  infiniteTowerBestFloor: number; // 졸업 후 해금되는 무한 시계탑 최고 돌파 층수
   autoDeckMode: AutoDeckMode;
   battleSpeed: 1 | 1.5 | 2;
   // Spells
   spellLevels: Record<string, number>; // 1..3
   equippedSpells: string[]; // up to 4
   slotConditions: SlotCondition[]; // 4 slots
-  decodedScrollIds: string[]; // Grade 2 decoded Tier-2 arcane scrolls
+  decodedScrollIds: string[]; // Grade 2 & Grade 3 decoded arcane/ultimate scrolls
   deckPresets: (DeckPreset | null)[]; // 3 presets
   // Pets
   ownedPets: Record<string, { level: number; exp: number }>;
@@ -246,7 +255,7 @@ export interface PlayerSaveState {
   gearEnhancements: Record<string, number>; // gearId -> 0..5
   materials: Record<string, number>;
   // Classroom idle lesson
-  lessonLevels: Record<ElementType, number>; // 0..10 (G1), 0..20 (G2)
+  lessonLevels: Record<ElementType, number>; // 0..10 (G1), 0..20 (G2), 0..30 (G3)
   activeLesson: {
     element: ElementType;
     progressSec: number;
@@ -312,16 +321,17 @@ export interface BattleVfx {
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
   spellLevel?: number; // 1..3 (scales visual impact & particle density)
-  spellTier?: number; // 1=Grade1, 2=Grade2, 3=Grade3
+  spellTier?: number; // 1=Grade1, 2=Grade2, 3=Grade3 Ultimate
   spellName?: string;
   createdAt: number;
 }
 
 export interface BattleState {
-  mode: 'farm' | 'exam';
+  mode: 'farm' | 'exam' | 'tower';
   examEpisodeId?: string;
+  towerFloor?: number;
   zoneId: string;
-  skinGrade: 1 | 2;
+  skinGrade: 1 | 2 | 3;
   hero: BattleCombatant;
   pet: BattlePetUnit | null;
   subPet: BattlePetUnit | null;
@@ -329,9 +339,10 @@ export interface BattleState {
     monsterId: string;
     isBoss: boolean;
     bossPattern?: MonsterData['bossPattern'];
-    bossPhase?: 1 | 2;
-    chargeTurns?: number; // Raven Phase 2 charging countdown (2 -> 1 -> unleash)
+    bossPhase?: 1 | 2 | 3 | 4;
+    chargeTurns?: number; // Boss charging countdown (2 -> 1 -> unleash)
     turnCount?: number;
+    elementShiftCount?: number; // Astra Dragon 4-element cycle shift counter
   };
   spellCooldowns: Record<string, number>;
   lastActionText: string;

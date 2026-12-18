@@ -325,6 +325,103 @@ export const SPELLS: SpellData[] = [
     description:
       '2학년 Tier-2 비기! 치명타 확률 +15%의 쌍둥이 낙뢰를 2연속 내리꽂아 감전과 검은 해골을 부여합니다.',
   },
+
+  // ===== 🎓 3학년 Tier-3 궁극 대마법 4종 (수업 Lv.21 + 시계탑 고대 주문서 해독) =====
+  {
+    id: 'fire_meteor_strike',
+    name: '메테오 스트라이크',
+    element: 'fire',
+    tier: 3,
+    hits: 2,
+    critBonus: 0.14,
+    icon: './assets/icons/spells/fire_meteor_strike.webp',
+    kind: 'aoe',
+    basePower: 2.25, // 2 hits => 4.50 total!
+    mpCost: 34,
+    cooldownTurns: 5,
+    statusEffect: { id: 'burn', chance: 0.98, turns: 4 },
+    secondaryStatusEffect: { id: 'atk_down_red', chance: 0.85, turns: 3 },
+    unlockLessonLv: 21,
+    requiresScrollDecode: {
+      costGold: 2400,
+      costScrolls: 6,
+      costMaterialId: 'mat_star_crystal',
+      costMaterialQty: 6,
+    },
+    description:
+      '3학년 Tier-3 궁극기! 밤하늘에서 쌍둥이 별빛 운석을 떨어뜨려 2연속 대폭발과 확정급 화상·빨간 해골을 새깁니다.',
+  },
+  {
+    id: 'ice_absolute_zero',
+    name: '앱솔루트 제로',
+    element: 'ice',
+    tier: 3,
+    critBonus: 0.12,
+    icon: './assets/icons/spells/ice_absolute_zero.webp',
+    kind: 'aoe',
+    basePower: 4.35,
+    mpCost: 34,
+    cooldownTurns: 5,
+    statusEffect: { id: 'freeze', chance: 0.72, turns: 1 },
+    secondaryStatusEffect: { id: 'slow_yellow', chance: 0.9, turns: 3 },
+    bonusShieldRatio: 1.35,
+    unlockLessonLv: 21,
+    requiresScrollDecode: {
+      costGold: 2400,
+      costScrolls: 6,
+      costMaterialId: 'mat_star_crystal',
+      costMaterialQty: 6,
+    },
+    description:
+      '3학년 Tier-3 궁극기! 시간마저 얼리는 절대영도의 빙하를 소환해 초고확률 빙결·노란 해골과 강력한 보호막을 얻습니다.',
+  },
+  {
+    id: 'earth_gaia_wrath',
+    name: '가이아의 분노',
+    element: 'earth',
+    tier: 3,
+    icon: './assets/icons/spells/earth_gaia_wrath.webp',
+    kind: 'aoe',
+    basePower: 4.2,
+    mpCost: 32,
+    cooldownTurns: 5,
+    statusEffect: { id: 'poison', chance: 0.95, turns: 4 },
+    secondaryStatusEffect: { id: 'def_down_blue', chance: 0.92, turns: 3 },
+    lifestealRatio: 0.3,
+    unlockLessonLv: 21,
+    requiresScrollDecode: {
+      costGold: 2400,
+      costScrolls: 6,
+      costMaterialId: 'mat_clock_gear',
+      costMaterialQty: 6,
+    },
+    description:
+      '3학년 Tier-3 궁극기! 대지의 여신이 깨어나 맹독·파란 해골을 부여하고 피해량의 30%를 주인공 HP로 흡수합니다.',
+  },
+  {
+    id: 'lightning_thunder_judgment',
+    name: '천둥신의 심판',
+    element: 'lightning',
+    tier: 3,
+    hits: 3,
+    critBonus: 0.2,
+    icon: './assets/icons/spells/lightning_thunder_judgment.webp',
+    kind: 'aoe',
+    basePower: 1.56, // 3 hits => 4.68 total!
+    mpCost: 36,
+    cooldownTurns: 5,
+    statusEffect: { id: 'shock', chance: 0.95, turns: 4 },
+    secondaryStatusEffect: { id: 'blind_black', chance: 0.85, turns: 3 },
+    unlockLessonLv: 21,
+    requiresScrollDecode: {
+      costGold: 2400,
+      costScrolls: 6,
+      costMaterialId: 'mat_clock_gear',
+      costMaterialQty: 6,
+    },
+    description:
+      '3학년 Tier-3 궁극기! 치명타 보정 +20%의 심판 낙뢰 3연타로 적을 관통하며 감전과 검은 해골을 새깁니다.',
+  },
 ];
 
 export const SPELL_MAP: Record<string, SpellData> = Object.fromEntries(

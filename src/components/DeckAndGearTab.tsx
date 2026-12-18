@@ -67,7 +67,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     const [subTab, setSubTab] = useState<'deck' | 'pets' | 'gear'>('deck');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
     const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
-    const [gearFilter, setGearFilter] = useState<'all' | 'equipped' | 'g1' | 'g2'>('all');
+    const [gearFilter, setGearFilter] = useState<'all' | 'equipped' | 'g1' | 'g2' | 'g3'>('all');
     const [editingPreset, setEditingPreset] = useState<number | null>(null);
     const [presetDraft, setPresetDraft] = useState('');
 
@@ -232,7 +232,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         <>
                           <img src={sp.icon} alt={sp.name} className="rpg-icon" />
                           <span className="deck-slot-lv">
-                            {sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
+                            {sp.tier === 3 ? `T3·${lv}` : sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
                           </span>
                           <span className="deck-slot-name">
                             {ELEMENTS[sp.element].emoji} {sp.name}
@@ -340,6 +340,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         <div className="item-info">
                           <div className="item-name-line">
                             <span>{sp.name}</span>
+                            {sp.tier === 3 && <span className="tier-pill t3">✦ T3</span>}
                             {sp.tier === 2 && <span className="tier-pill">T2</span>}
                             <span
                               className="elem-pill"
@@ -361,7 +362,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                             {unlocked
                               ? sp.description
                               : sp.requiresScrollDecode
-                                ? `2학년 ${meta.label} 수업 Lv.${sp.unlockLessonLv} 달성 후 도서관 주문서 해독`
+                                ? `${sp.tier ?? 2}학년 ${meta.label} 수업 Lv.${sp.unlockLessonLv} 달성 후 도서관 주문서 해독`
                                 : `${meta.label} 교실 수업 Lv.${sp.unlockLessonLv} 달성 시 자동 해금`}
                           </div>
                         </div>
@@ -632,7 +633,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   ['equipped', '착용중'],
                   ['g1', '1학년'],
                   ['g2', '2학년'],
-                ] as ['all' | 'equipped' | 'g1' | 'g2', string][]
+                  ['g3', '3학년'],
+                ] as ['all' | 'equipped' | 'g1' | 'g2' | 'g3', string][]
               ).map(([fk, flabel]) => (
                 <button
                   key={fk}
@@ -651,6 +653,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 if (gearFilter === 'equipped') return save.equippedGear[item.slot] === item.id;
                 if (gearFilter === 'g1') return (item.grade ?? 1) === 1;
                 if (gearFilter === 'g2') return (item.grade ?? 1) === 2;
+                if (gearFilter === 'g3') return (item.grade ?? 1) === 3;
                 return true;
               }).map((item) => {
                 const owned = save.ownedGearIds.includes(item.id);
@@ -716,7 +719,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           )}
                         </span>
                         <span className="section-sub">
-                          {item.grade === 2 ? '2학년 · ' : ''}
+                          {item.grade === 3 ? '🌟3학년 · ' : item.grade === 2 ? '2학년 · ' : ''}
                           {GEAR_SLOT_LABEL[item.slot]}
                         </span>
                       </div>
@@ -747,7 +750,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         ) : owned ? (
                           '착용하기'
                         ) : gradeLocked ? (
-                          '🔒 2학년'
+                          `🔒 ${item.grade ?? 2}학년`
                         ) : (
                           <>
                             제작/구매

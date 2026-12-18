@@ -3,14 +3,20 @@ import { ELEMENTS } from '../data/elements';
 import { CODEX_TIERS, MONSTERS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELLS } from '../data/spells';
+import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroPortraitSrc } from '../engine/assets';
-import { computeHeroStats, getCodexTier, isSpellUnlocked } from '../engine/progression';
+import {
+  computeHeroStats,
+  getAffinityLevel,
+  getCodexTier,
+  isSpellUnlocked,
+} from '../engine/progression';
 import type { ElementType, PlayerSaveState } from '../types/game';
 
 interface CodexTabProps {
   save: PlayerSaveState;
   onChangeUniformElement?: (element: ElementType) => void;
-  onChangeSkinGrade?: (skinGrade: 1 | 2) => void;
+  onChangeSkinGrade?: (skinGrade: 1 | 2 | 3) => void;
 }
 
 const BONUS_LABEL = {
@@ -29,6 +35,21 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       (m) => (save.monsterKills[m.id] ?? 0) > 0
     ).length;
     const unlockedSpellsCount = SPELLS.filter((s) => isSpellUnlocked(save, s.id)).length;
+    const ownedPetsCount = Object.keys(save.ownedPets).length;
+    const totalCodexItems = MONSTERS.length + SPELLS.length + PETS.length;
+    const completedCodexItems = discoveredMonsters + unlockedSpellsCount + ownedPetsCount;
+    const codexPct = Math.round((completedCodexItems / Math.max(1, totalCodexItems)) * 100);
+
+    const medal =
+      codexPct >= 95
+        ? { label: '🌟 루미아 수석 대마도사 훈장', tier: 'grandmaster' }
+        : codexPct >= 75
+          ? { label: '🥇 황금 성좌 도감 훈장', tier: 'gold' }
+          : codexPct >= 45
+            ? { label: '🥈 은빛 학자 도감 훈장', tier: 'silver' }
+            : { label: '🥉 청동 견습 도감 배지', tier: 'bronze' };
+
+    const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
     return (
       <>
@@ -52,7 +73,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             className={`subtab-btn ${sub === 'stats' ? 'active' : ''}`}
             onClick={() => setSub('stats')}
           >
-            📊 내 능력치
+            {isGraduated ? '🎓 졸업 기록' : '📊 내 능력치'}
           </button>
         </div>
 
@@ -139,7 +160,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
                     {unlocked && (
                       <span className="deck-slot-lv">
-                        {sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
+                        {sp.tier === 3 ? `T3·${lv}` : sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
                       </span>
                     )}
                     <span className="deck-slot-name">{sp.name}</span>
@@ -172,125 +193,214 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         )}
 
         {sub === 'stats' && (
-          <div className="section-card">
-            <div className="section-heading">
-              <h2 className="section-title">📊 학생 기록부 — {save.playerName}</h2>
-              <span className="grade-pill">전투력 {stats.powerScore}</span>
-            </div>
-            <div className="item-list">
-              <div className="item-row">
-                <img
-                  src={getHeroPortraitSrc(save.skinGrade, save.starterElement)}
-                  alt="주인공"
-                  style={{ width: 66, height: 100, objectFit: 'contain' }}
-                />
-                <div className="item-info">
-                  <div className="item-name-line">
-                    {save.grade >= 3
-                      ? '🎓 2학년 수료 (3학년 진급 예정)'
-                      : save.grade >= 2
-                        ? '🎓 2학년 중급 마법사'
-                        : '1학년 견습 마법사'}{' '}
-                    · Lv.{save.level}
-                  </div>
-                  <div className="item-stats">
-                    최대 HP {stats.maxHp} · 최대 MP {stats.maxMp}
-                  </div>
-                  <div className="item-stats">
-                    마력 {stats.matk} · 방어 {stats.def} · 속도 {stats.spd}
-                  </div>
-                  <div className="item-desc">
-                    🔥+{stats.elementBonusPct.fire}% · ❄️+{stats.elementBonusPct.ice}% · 🌿+
-                    {stats.elementBonusPct.earth}% · ⚡+{stats.elementBonusPct.lightning}%
-                  </div>
-                  {stats.resonance && (
-                    <div className="item-stats">{stats.resonance.label}</div>
-                  )}
-                </div>
+          <>
+            <div className="section-card">
+              <div className="section-heading">
+                <h2 className="section-title">📊 학생 기록부 — {save.playerName}</h2>
+                <span className="grade-pill">전투력 {stats.powerScore}</span>
               </div>
 
-              {/* Wardrobe: Grade 1 Uniform vs Grade 2 Field Coat */}
-              {onChangeSkinGrade && (
-                <div
-                  className="item-row"
-                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
-                >
-                  <div className="item-name-line" style={{ justifyContent: 'space-between' }}>
-                    <span>🎩 학생 옷장 (학년 외형 선택)</span>
-                    <span className="section-sub">
-                      {save.grade >= 2 ? '자유롭게 전환 가능' : '2학년 진급 시 해금'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                    <button
-                      type="button"
-                      className={save.skinGrade === 1 ? 'btn-primary' : 'btn-secondary'}
-                      style={{ fontSize: 11, padding: '6px 6px' }}
-                      onClick={() => onChangeSkinGrade(1)}
-                    >
-                      🎒 1학년 신입 교복
-                    </button>
-                    <button
-                      type="button"
-                      className={save.skinGrade === 2 ? 'btn-primary' : 'btn-secondary'}
-                      style={{ fontSize: 11, padding: '6px 6px' }}
-                      disabled={save.grade < 2}
-                      onClick={() => onChangeSkinGrade(2)}
-                    >
-                      {save.grade >= 2 ? '🧥 2학년 중급 실전 코트' : '🔒 2학년 진급 필요'}
-                    </button>
+              {/* Codex Completion Graduation Medal */}
+              <div className={`medal-badge medal-${medal.tier}`}>
+                <span>{medal.label}</span>
+                <span>
+                  도감 완성도 {codexPct}% ({completedCodexItems}/{totalCodexItems})
+                </span>
+              </div>
+
+              <div className="item-list">
+                <div className="item-row">
+                  <img
+                    src={getHeroPortraitSrc(save.skinGrade, save.starterElement)}
+                    alt="주인공"
+                    style={{ width: 66, height: 100, objectFit: 'contain' }}
+                  />
+                  <div className="item-info">
+                    <div className="item-name-line">
+                      {save.grade >= 4
+                        ? '🌟 루미아 마법학교 수석 졸업생'
+                        : save.grade >= 3
+                          ? '🎓 3학년 졸업반 대마도사'
+                          : save.grade >= 2
+                            ? '🎓 2학년 중급 마법사'
+                            : '1학년 견습 마법사'}{' '}
+                      · Lv.{save.level}
+                    </div>
+                    <div className="item-stats">
+                      최대 HP {stats.maxHp} · 최대 MP {stats.maxMp}
+                    </div>
+                    <div className="item-stats">
+                      마력 {stats.matk} · 방어 {stats.def} · 속도 {stats.spd}
+                    </div>
+                    <div className="item-desc">
+                      🔥+{stats.elementBonusPct.fire}% · ❄️+{stats.elementBonusPct.ice}% · 🌿+
+                      {stats.elementBonusPct.earth}% · ⚡+{stats.elementBonusPct.lightning}%
+                    </div>
+                    {stats.resonance && (
+                      <div className="item-stats">{stats.resonance.label}</div>
+                    )}
+                    {save.infiniteTowerBestFloor > 0 && (
+                      <div className="item-stats">
+                        ⏳ 무한 시계탑 최고 기록: {save.infiniteTowerBestFloor}층
+                      </div>
+                    )}
                   </div>
                 </div>
-              )}
 
-              {onChangeUniformElement && (
-                <div
-                  className="item-row"
-                  style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
-                >
-                  <div className="item-name-line" style={{ justifyContent: 'space-between' }}>
-                    <span>🧥 교복 &amp; 지팡이 속성 색상</span>
-                    <span className="section-sub">전투·대사 실시간 반영</span>
+                {/* Wardrobe: Grade 1 / Grade 2 / Grade 3 Mature Senior Coat */}
+                {onChangeSkinGrade && (
+                  <div
+                    className="item-row"
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
+                  >
+                    <div className="item-name-line" style={{ justifyContent: 'space-between' }}>
+                      <span>🎩 학생 옷장 (학년 외형 선택)</span>
+                      <span className="section-sub">
+                        {save.grade >= 3
+                          ? '1~3학년 외형 자유 전환'
+                          : save.grade >= 2
+                            ? '1·2학년 전환 가능'
+                            : '진급 시 해금'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+                      <button
+                        type="button"
+                        className={save.skinGrade === 1 ? 'btn-primary' : 'btn-secondary'}
+                        style={{ fontSize: 10.5, padding: '6px 4px' }}
+                        onClick={() => onChangeSkinGrade(1)}
+                      >
+                        🎒 1학년 교복
+                      </button>
+                      <button
+                        type="button"
+                        className={save.skinGrade === 2 ? 'btn-primary' : 'btn-secondary'}
+                        style={{ fontSize: 10.5, padding: '6px 4px' }}
+                        disabled={save.grade < 2}
+                        onClick={() => onChangeSkinGrade(2)}
+                      >
+                        {save.grade >= 2 ? '🧥 2학년 코트' : '🔒 2학년'}
+                      </button>
+                      <button
+                        type="button"
+                        className={save.skinGrade === 3 ? 'btn-primary' : 'btn-secondary'}
+                        style={{ fontSize: 10.5, padding: '6px 4px' }}
+                        disabled={save.grade < 3}
+                        onClick={() => onChangeSkinGrade(3)}
+                      >
+                        {save.grade >= 3 ? '🌟 3학년 정복' : '🔒 3학년'}
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-                    {(['fire', 'ice', 'earth', 'lightning'] as ElementType[]).map((el) => {
-                      const active = (save.starterElement ?? 'ice') === el;
-                      const meta = ELEMENTS[el];
-                      return (
-                        <button
-                          key={el}
-                          type="button"
-                          className={active ? 'btn-primary' : 'btn-secondary'}
-                          style={{
-                            padding: '6px 4px',
-                            fontSize: 11,
-                            borderColor: active ? meta.borderColor : undefined,
-                          }}
-                          onClick={() => onChangeUniformElement(el)}
-                        >
-                          {meta.emoji} {meta.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                )}
 
-              <div className="item-row">
-                <div className="item-info">
-                  <div className="item-name-line">4속성 순환 상성 &amp; 해골 연쇄표</div>
-                  <div className="item-desc">
-                    🔥 불꽃 &gt; ❄️ 얼음 &gt; 🌿 대지 &gt; ⚡ 번개 &gt; 🔥 불꽃 (유리 시 피해{' '}
-                    <strong>+35%</strong>)
-                    <br />• 화상 + ❄️얼음 → <strong>열충격</strong> (+30% &amp; 잔여 화상 폭발)
-                    <br />• 빙결/둔화 + 🌿대지 → <strong>쇄빙</strong> (+28% &amp; 파란 해골)
-                    <br />• 방깎/중독 + ⚡번개 → <strong>과전도</strong> (+28% &amp; ATB +22)
-                    <br />• 감전/검은 해골 + 🔥불꽃 → <strong>과부하</strong> (+32% &amp; 빨간 해골)
+                {onChangeUniformElement && (
+                  <div
+                    className="item-row"
+                    style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
+                  >
+                    <div className="item-name-line" style={{ justifyContent: 'space-between' }}>
+                      <span>🧥 교복 &amp; 지팡이 속성 색상</span>
+                      <span className="section-sub">전투·대사 실시간 반영</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                      {(['fire', 'ice', 'earth', 'lightning'] as ElementType[]).map((el) => {
+                        const active = (save.starterElement ?? 'ice') === el;
+                        const meta = ELEMENTS[el];
+                        return (
+                          <button
+                            key={el}
+                            type="button"
+                            className={active ? 'btn-primary' : 'btn-secondary'}
+                            style={{
+                              padding: '6px 4px',
+                              fontSize: 11,
+                              borderColor: active ? meta.borderColor : undefined,
+                            }}
+                            onClick={() => onChangeUniformElement(el)}
+                          >
+                            {meta.emoji} {meta.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="item-row">
+                  <div className="item-info">
+                    <div className="item-name-line">4속성 순환 상성 &amp; 해골 연쇄표</div>
+                    <div className="item-desc">
+                      🔥 불꽃 &gt; ❄️ 얼음 &gt; 🌿 대지 &gt; ⚡ 번개 &gt; 🔥 불꽃 (유리 시 피해{' '}
+                      <strong>+35%</strong>)
+                      <br />• 화상 + ❄️얼음 → <strong>열충격</strong> (+30% &amp; 잔여 화상 폭발)
+                      <br />• 빙결/둔화 + 🌿대지 → <strong>쇄빙</strong> (+28% &amp; 파란 해골)
+                      <br />• 방깎/중독 + ⚡번개 → <strong>과전도</strong> (+28% &amp; ATB +22)
+                      <br />• 감전/검은 해골 + 🔥불꽃 → <strong>과부하</strong> (+32% &amp; 빨간 해골)
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
+
+            {/* 7-Teacher Graduation Letters Box (Unlocked on Grade 3 Graduation!) */}
+            <div className="section-card">
+              <div className="section-heading">
+                <h2 className="section-title">💌 7인 선생님의 졸업 편지함</h2>
+                <span className="section-sub">
+                  {isGraduated ? '졸업 기념 열람 가능' : '🔒 졸업 시 개봉'}
+                </span>
+              </div>
+              {isGraduated ? (
+                <div className="item-list">
+                  {ALL_TEACHER_IDS.map((id) => {
+                    const t = TEACHERS[id];
+                    const affLv = getAffinityLevel(save.teacherAffinity[id] ?? 0);
+                    return (
+                      <div key={id} className="grad-letter-card">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
+                          <img
+                            src={t.sprite}
+                            alt={t.name}
+                            style={{
+                              width: 38,
+                              height: 46,
+                              objectFit: 'contain',
+                              objectPosition: 'top center',
+                            }}
+                          />
+                          <div>
+                            <div style={{ fontSize: 12.5, fontWeight: 800, color: t.accentColor }}>
+                              {t.name}
+                            </div>
+                            <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                              {t.title} · 호감도 Lv.{affLv}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="grad-letter-body">
+                          "{t.graduationLetter ?? t.affinityLines[t.affinityLines.length - 1]}"
+                        </div>
+                        {t.graduationPs && (
+                          <div
+                            className={`grad-letter-ps ${affLv >= 5 ? 'unlocked' : ''}`}
+                          >
+                            {affLv >= 5
+                              ? `✨ ${t.graduationPs}`
+                              : `🔒 호감도 Lv.5 달성 시 선생님의 특별한 추신(P.S.)이 열립니다.`}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="item-desc" style={{ margin: 0 }}>
+                  🔒 3학년 최종 졸업시험(Ch.3-5)을 마치고 루미아를 졸업하면 7인 선생님 모두가 직접 써 준 졸업 편지와 호감도 Lv.5 특별 추신이 개봉됩니다.
+                </p>
+              )}
+            </div>
+          </>
         )}
       </>
     );

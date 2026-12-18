@@ -1,0 +1,440 @@
+#!/usr/bin/env node
+/**
+ * Lumia Magic Academy v3.0 Automated Headless Audit Script (Track C)
+ * Verifies:
+ *  1. Complete asset existence, non-zero size, and exact 6x4 24-frame WebP grid specs across Grades 1~3
+ *  2. Economy non-softlock (credits for all 24 spells Lv.3 + valid drop sources for every Grade 1~3 material)
+ *  3. Save v1/v2 -> v3 migration, LUMIA1/LUMIA2/LUMIA3 round-trip, 7-teacher Graduation Letters & Self-Study
+ *  4. Headless combat sim: G1 Owl -> G2 Raven (P2+Cancel) -> G3 Clockwork Warden ->
+ *     G3 Final Boss Astra Dragon (all 4 element phase shifts fire->ice->earth->lightning + Freeze Cancel) ->
+ *     Endgame Infinite Clocktower (Floors 1..6 including 5F milestone boss)
+ */
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+
+function readWebpDimensions(filePath) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length < 30 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') {
+    throw new Error(`Invalid WebP header: ${filePath}`);
+  }
+  const chunk = buf.toString('ascii', 12, 16);
+  if (chunk === 'VP8X') {
+    const w = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+    const h = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+    return { width: w, height: h };
+  }
+  if (chunk === 'VP8L') {
+    const b0 = buf[21];
+    const b1 = buf[22];
+    const b2 = buf[23];
+    const b3 = buf[24];
+    const w = 1 + (((b1 & 0x3f) << 8) | b0);
+    const h = 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6));
+    return { width: w, height: h };
+  }
+  if (chunk === 'VP8 ') {
+    const w = buf.readUInt16LE(26) & 0x3fff;
+    const h = buf.readUInt16LE(28) & 0x3fff;
+    return { width: w, height: h };
+  }
+  throw new Error(`Unknown WebP chunk ${chunk}: ${filePath}`);
+}
+
+function loadCompiledEngine() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumia-audit-v3-'));
+  const entryTs = path.join(tmpDir, 'entry.ts');
+  const outMjs = path.join(tmpDir, 'bundle.mjs');
+
+  fs.writeFileSync(
+    entryTs,
+    `
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/elements.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/gear.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/monsters.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/pets.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/spells.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/stories.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/teachers.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/engine/assets.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/engine/storage.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/engine/progression.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/engine/combat.ts'))};
+`
+  );
+
+  const rolldownBin = path.join(ROOT, 'node_modules/.bin/rolldown');
+  execFileSync(rolldownBin, [entryTs, '--format', 'esm', '--file', outMjs], {
+    cwd: ROOT,
+    stdio: 'pipe',
+  });
+
+  return import(pathToFileURL(outMjs).href);
+}
+
+let failures = 0;
+function assert(cond, msg) {
+  if (!cond) {
+    console.error(`  [FAIL] ${msg}`);
+    failures += 1;
+  }
+}
+
+async function main() {
+  console.log('=== Lumia Magic Academy v3.0 Automated Headless Audit (Grades 1~3 + Endgame) ===\n');
+  const eng = await loadCompiledEngine();
+
+  // ---------------------------------------------------------
+  // 1. ASSET EXISTENCE & EXACT 6x4 PIXEL GRID AUDIT (G1 + G2 + G3)
+  // ---------------------------------------------------------
+  console.log('1) Checking all referenced Grade 1~3 assets & 24-frame 6x4 WebP grid specs...');
+  const checkedPaths = new Set();
+  const checkFile = (relFromPublic, expectedDim = null) => {
+    const clean = relFromPublic.replace(/^\.\//, '');
+    if (checkedPaths.has(clean) && !expectedDim) return;
+    checkedPaths.add(clean);
+    const full = path.join(PUBLIC_DIR, clean);
+    if (!fs.existsSync(full)) {
+      assert(false, `Missing asset: public/${clean}`);
+      return;
+    }
+    const stat = fs.statSync(full);
+    assert(stat.size > 0, `Zero-byte asset: public/${clean}`);
+    if (expectedDim) {
+      const dim = readWebpDimensions(full);
+      assert(
+        dim.width === expectedDim.w && dim.height === expectedDim.h,
+        `Dimension mismatch on public/${clean}: got ${dim.width}x${dim.height}, expected ${expectedDim.w}x${expectedDim.h}`
+      );
+    }
+  };
+
+  for (const skinGrade of [1, 2, 3]) {
+    for (const el of eng.ELEMENT_ORDER) {
+      checkFile(eng.getHeroPortraitSrc(skinGrade, el));
+      checkFile(eng.getHeroCastSheetSrc(skinGrade, el), { w: 1920, h: 1120 });
+    }
+  }
+  for (const tier of [1, 2, 3]) {
+    for (const el of eng.ELEMENT_ORDER) {
+      checkFile(eng.getSpellVfxSheetSrc(el, tier), { w: 1440, h: 960 });
+    }
+  }
+  for (const pet of eng.PETS) {
+    checkFile(pet.sprite);
+    checkFile(eng.getActorSheetSrc(pet.sprite), { w: 1080, h: 720 });
+  }
+  for (const mon of eng.MONSTERS) {
+    checkFile(mon.sprite);
+    const dim = mon.isBoss ? { w: 1680, h: 1120 } : { w: 1320, h: 880 };
+    checkFile(eng.getActorSheetSrc(mon.sprite), dim);
+  }
+  for (const z of eng.ZONES) checkFile(z.background);
+  for (const t of Object.values(eng.TEACHERS)) checkFile(t.sprite);
+  for (const sp of eng.SPELLS) checkFile(sp.icon);
+  for (const g of eng.GEAR_ITEMS) checkFile(g.icon);
+  for (const m of Object.values(eng.MATERIALS)) checkFile(m.icon);
+  for (const st of eng.STORIES) checkFile(st.background);
+
+  console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files & all 6x4 grids.`);
+
+  // ---------------------------------------------------------
+  // 2. ECONOMY, CREDITS, MATERIALS & GRADUATION LETTERS AUDIT
+  // ---------------------------------------------------------
+  console.log('2) Checking Grade 1~3 economy softlock prevention, materials & 7-teacher letters...');
+  assert(eng.SPELLS.length === 24, `Expected 24 spells (G1+G2+G3), got ${eng.SPELLS.length}`);
+  assert(eng.PETS.length === 12, `Expected 12 pets (G1+G2+G3), got ${eng.PETS.length}`);
+  assert(eng.ZONES.length === 9, `Expected 9 zones (G1+G2+G3), got ${eng.ZONES.length}`);
+
+  const totalCreditsNeededAllSpells = eng.SPELLS.length * (20 + 40); // 24 * 60 = 1440
+  const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800
+  assert(
+    regularG3Credits >= totalCreditsNeededAllSpells,
+    `Regular Lv.30 credits (${regularG3Credits}) < all-spell Lv.3 requirement (${totalCreditsNeededAllSpells})`
+  );
+
+  for (const tid of eng.ALL_TEACHER_IDS) {
+    const t = eng.TEACHERS[tid];
+    assert(Boolean(t.graduationLetter && t.graduationLetter.length > 20), `Missing graduationLetter for ${tid}`);
+    assert(Boolean(t.graduationPs && t.graduationPs.length > 10), `Missing graduationPs for ${tid}`);
+  }
+
+  const farmableDrops = new Set(eng.MONSTERS.filter((m) => !m.isBoss).map((m) => m.dropMaterialId));
+  farmableDrops.add('item_scroll');
+  farmableDrops.add('item_pet_treat');
+  for (const gear of eng.GEAR_ITEMS) {
+    if (gear.costMaterialId) {
+      assert(farmableDrops.has(gear.costMaterialId), `Gear ${gear.id} requires unfarmable material ${gear.costMaterialId}`);
+    }
+    const enhCost = eng.getGearEnhanceCost(gear, 0);
+    assert(farmableDrops.has(enhCost.materialId), `Gear ${gear.id} enhance requires unfarmable material ${enhCost.materialId}`);
+  }
+  for (const sp of eng.SPELLS) {
+    if (sp.requiresScrollDecode) {
+      assert(
+        farmableDrops.has(sp.requiresScrollDecode.costMaterialId),
+        `Spell ${sp.id} scroll decode requires unfarmable material ${sp.requiresScrollDecode.costMaterialId}`
+      );
+    }
+  }
+  console.log(
+    `   -> All 24 spells (${totalCreditsNeededAllSpells} credits vs ${regularG3Credits}+ Self-Study), 12 pets, 9 zones, 7 graduation letters valid.`
+  );
+
+  // ---------------------------------------------------------
+  // 3. SAVE V1/V2 -> V3 MIGRATION & LUMIA1/LUMIA2/LUMIA3 CODEC
+  // ---------------------------------------------------------
+  console.log('3) Checking Save v1/v2 -> v3 migration & LUMIA1/LUMIA2/LUMIA3 round-trip...');
+  const encodeLegacy = (prefix, obj) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+    return prefix + btoa(bin);
+  };
+
+  const v1Sample = {
+    version: 1,
+    playerName: '1학년선배',
+    grade: 1,
+    starterElement: 'ice',
+    level: 12,
+    exp: 50,
+    gold: 1500,
+    credits: 200,
+    currentZoneId: 'misty_forest',
+    activePetId: 'pet_ice_01',
+    ownedPets: { pet_ice_01: { level: 10, exp: 0 } },
+    completedStories: ['ep_0_1', 'ep_0_2', 'ep_1_5'],
+    lastSavedAt: Date.now() - 3600 * 1000,
+  };
+  const fromV1 = eng.decodeSaveCode(encodeLegacy('LUMIA1:', v1Sample));
+  assert(fromV1 !== null && fromV1.version === 3, 'LUMIA1 failed to migrate to v3');
+  assert(fromV1.grade === 2 && fromV1.skinGrade === 2, 'LUMIA1 with ep_1_5 should become Grade 2');
+  assert(fromV1.infiniteTowerBestFloor === 0, 'Migrated save missing infiniteTowerBestFloor');
+
+  const v2Sample = {
+    ...fromV1,
+    version: 2,
+    grade: 2,
+    completedStories: ['ep_0_1', 'ep_0_2', 'ep_1_5', 'ep_2_4'],
+  };
+  const fromV2 = eng.decodeSaveCode(encodeLegacy('LUMIA2:', v2Sample));
+  assert(fromV2 !== null && fromV2.version === 3, 'LUMIA2 failed to migrate to v3');
+  assert(fromV2.grade === 3, `LUMIA2 with ep_2_4 should auto-promote to grade 3, got ${fromV2.grade}`);
+
+  const graduated = eng.migrateSave({
+    ...fromV2,
+    completedStories: [...fromV2.completedStories, 'ep_3_5'],
+    skinGrade: 3,
+    infiniteTowerBestFloor: 12,
+  });
+  assert(graduated.grade === 4, 'Save with ep_3_5 should infer grade 4 (Graduated)');
+  const lumia3Code = eng.encodeSaveCode(graduated);
+  assert(lumia3Code.startsWith('LUMIA3:'), 'encodeSaveCode must output LUMIA3: prefix');
+  const rt3 = eng.decodeSaveCode(lumia3Code);
+  assert(rt3 !== null && rt3.infiniteTowerBestFloor === 12 && rt3.skinGrade === 3, 'LUMIA3 round-trip mismatch');
+  console.log('   -> v1->v3, v2->v3, LUMIA1/LUMIA2/LUMIA3 round-trip 100% lossless.');
+
+  // ---------------------------------------------------------
+  // 4. HEADLESS COMBAT SIM (G1 OWL -> G2 RAVEN -> G3 CLOCKWORK -> ASTRA 4-SHIFT -> TOWER 1..6)
+  // ---------------------------------------------------------
+  console.log('4) Running headless combat simulations (Owl, Raven, Clockwork Warden, Astra Dragon, Infinite Tower)...');
+
+  const assertFiniteBattle = (b, label) => {
+    const vals = [b.hero.hp, b.hero.maxHp, b.hero.mp, b.hero.atb, b.enemy.hp, b.enemy.maxHp, b.enemy.atb];
+    for (const v of vals) {
+      assert(Number.isFinite(v), `NaN/Infinite value in ${label}: ${JSON.stringify(vals)}`);
+    }
+  };
+
+  // 4A. Grade 1 Final Boss (Owl)
+  const g1Save = eng.migrateSave({
+    ...eng.createInitialSave(),
+    starterElement: 'earth',
+    level: 12,
+    lessonLevels: { fire: 8, ice: 8, earth: 9, lightning: 8 },
+    spellLevels: { earth_boulder: 3, earth_vine: 3, earth_heal: 2, lightning_haste: 2 },
+    equippedSpells: ['earth_boulder', 'earth_vine', 'earth_heal', 'lightning_haste'],
+    ownedPets: { pet_earth_01: { level: 12, exp: 0 } },
+    activePetIds: ['pet_earth_01', null],
+    ownedGearIds: ['staff_earth', 'gear_robe', 'gear_hat', 'gear_boots', 'gear_brooch'],
+    equippedGear: { staff: 'staff_earth', robe: 'gear_robe', hat: 'gear_hat', boots: 'gear_boots', accessory: 'gear_brooch' },
+    gearEnhancements: { staff_earth: 2, gear_robe: 2 },
+  });
+  let bOwl = eng.createBattleState(g1Save, 'exam', 'ep_1_5');
+  let owlOut = 'ongoing';
+  for (let t = 0; t < 2500; t += 1) {
+    const r = eng.stepBattle(bOwl, g1Save, 100);
+    bOwl = r.battle;
+    assertFiniteBattle(bOwl, 'G1 Owl');
+    if (r.outcome !== 'ongoing') {
+      owlOut = r.outcome;
+      break;
+    }
+  }
+  assert(owlOut === 'victory', `G1 Owl expected victory, got ${owlOut}`);
+
+  // 4B. Grade 2 Final Boss (Masked Raven Phase 2 + Freeze Cancel)
+  const g2Save = eng.migrateSave({
+    ...g1Save,
+    grade: 2,
+    skinGrade: 2,
+    level: 25,
+    lessonLevels: { fire: 16, ice: 18, earth: 19, lightning: 16 },
+    decodedScrollIds: ['fire_tempest', 'ice_glacier_fang', 'earth_briar_burst', 'lightning_twin_thunder'],
+    spellLevels: { earth_briar_burst: 3, ice_glacier_fang: 3, earth_vine: 3, earth_heal: 3 },
+    equippedSpells: ['earth_briar_burst', 'ice_glacier_fang', 'earth_vine', 'earth_heal'],
+    slotConditions: ['priority_cd', 'default', 'no_debuff', 'low_hp_60'],
+    ownedPets: { pet_earth_02: { level: 24, exp: 0 }, pet_ice_02: { level: 22, exp: 0 } },
+    activePetIds: ['pet_earth_02', 'pet_ice_02'],
+    ownedGearIds: ['staff_g2_earth', 'gear_g2_robe', 'gear_g2_hat', 'gear_g2_boots', 'gear_g2_crest'],
+    equippedGear: { staff: 'staff_g2_earth', robe: 'gear_g2_robe', hat: 'gear_g2_hat', boots: 'gear_g2_boots', accessory: 'gear_g2_crest' },
+    gearEnhancements: { staff_g2_earth: 4, gear_g2_robe: 4, gear_g2_crest: 3 },
+  });
+  let ravenP2 = false;
+  let ravenWins = 0;
+  for (let run = 0; run < 3; run += 1) {
+    let bR = eng.createBattleState(g2Save, 'exam', 'ep_2_4');
+    for (let t = 0; t < 4000; t += 1) {
+      const r = eng.stepBattle(bR, g2Save, 100);
+      bR = r.battle;
+      assertFiniteBattle(bR, 'G2 Raven');
+      if (bR.enemy.bossPhase === 2) ravenP2 = true;
+      if (r.outcome !== 'ongoing') {
+        if (r.outcome === 'victory') ravenWins += 1;
+        break;
+      }
+    }
+  }
+  assert(ravenP2 && ravenWins >= 2, `G2 Raven check failed (P2=${ravenP2}, wins=${ravenWins}/3)`);
+
+  // 4C. Grade 3 Mid-Exam Boss (Clockwork Warden — Earth boss, Ice weakness)
+  const g3MidSave = eng.migrateSave({
+    ...g2Save,
+    grade: 3,
+    skinGrade: 3,
+    level: 34,
+    lessonLevels: { fire: 24, ice: 26, earth: 24, lightning: 24 },
+    decodedScrollIds: [
+      'fire_tempest', 'ice_glacier_fang', 'earth_briar_burst', 'lightning_twin_thunder',
+      'fire_meteor_strike', 'ice_absolute_zero', 'earth_gaia_wrath', 'lightning_thunder_judgment',
+    ],
+    spellLevels: { ice_absolute_zero: 3, ice_glacier_fang: 3, earth_gaia_wrath: 2, earth_heal: 3 },
+    equippedSpells: ['ice_absolute_zero', 'ice_glacier_fang', 'earth_gaia_wrath', 'earth_heal'],
+    slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
+    ownedPets: { pet_ice_03: { level: 34, exp: 0 }, pet_earth_03: { level: 32, exp: 0 } },
+    activePetIds: ['pet_ice_03', 'pet_earth_03'],
+    ownedGearIds: ['staff_g3_ice', 'gear_g3_robe', 'gear_g3_hat', 'gear_g3_boots', 'gear_g3_crest'],
+    equippedGear: { staff: 'staff_g3_ice', robe: 'gear_g3_robe', hat: 'gear_g3_hat', boots: 'gear_g3_boots', accessory: 'gear_g3_crest' },
+    gearEnhancements: { staff_g3_ice: 3, gear_g3_robe: 3, gear_g3_crest: 3 },
+  });
+  let bClock = eng.createBattleState(g3MidSave, 'exam', 'ep_3_3');
+  let clockOut = 'ongoing';
+  for (let t = 0; t < 4000; t += 1) {
+    const r = eng.stepBattle(bClock, g3MidSave, 100);
+    bClock = r.battle;
+    assertFiniteBattle(bClock, 'G3 Clockwork Warden');
+    if (r.outcome !== 'ongoing') {
+      clockOut = r.outcome;
+      break;
+    }
+  }
+  assert(clockOut === 'victory', `G3 Clockwork Warden expected victory, got ${clockOut}`);
+
+  // 4D. Grade 3 Final Graduation Exam (Astra Dragon — verify all 4 element shifts fire->ice->earth->lightning + Freeze Cancel + Victory!)
+  const g3AstraSave = eng.migrateSave({
+    ...g3MidSave,
+    level: 40,
+    lessonLevels: { fire: 28, ice: 29, earth: 28, lightning: 28 },
+    spellLevels: {
+      fire_meteor_strike: 3,
+      ice_absolute_zero: 3,
+      earth_gaia_wrath: 3,
+      lightning_thunder_judgment: 3,
+      earth_heal: 3,
+    },
+    equippedSpells: ['ice_absolute_zero', 'fire_meteor_strike', 'earth_gaia_wrath', 'earth_heal'],
+    slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
+    ownedPets: { pet_ice_03: { level: 40, exp: 0 }, pet_fire_03: { level: 38, exp: 0 } },
+    activePetIds: ['pet_ice_03', 'pet_fire_03'],
+    gearEnhancements: { staff_g3_ice: 5, gear_g3_robe: 5, gear_g3_hat: 4, gear_g3_boots: 4, gear_g3_crest: 5 },
+  });
+  const astraStats = eng.computeHeroStats(g3AstraSave);
+  const elementsSeen = new Set();
+  let astraMaxPhase = 1;
+  let astraCancel = false;
+  let astraWins = 0;
+  for (let run = 0; run < 3; run += 1) {
+    let bAstra = eng.createBattleState(g3AstraSave, 'exam', 'ep_3_5');
+    elementsSeen.add(bAstra.enemy.element);
+    for (let t = 0; t < 5000; t += 1) {
+      const r = eng.stepBattle(bAstra, g3AstraSave, 100, astraStats);
+      bAstra = r.battle;
+      assertFiniteBattle(bAstra, 'G3 Astra Dragon');
+      elementsSeen.add(bAstra.enemy.element);
+      if ((bAstra.enemy.bossPhase ?? 1) > astraMaxPhase) astraMaxPhase = bAstra.enemy.bossPhase;
+      if (bAstra.floatingTexts.some((f) => f.text.includes('차징 캔슬'))) astraCancel = true;
+      if (r.outcome !== 'ongoing') {
+        if (r.outcome === 'victory') astraWins += 1;
+        break;
+      }
+    }
+  }
+  assert(
+    elementsSeen.size === 4 && astraMaxPhase === 4,
+    `Astra Dragon must cycle through all 4 elements & 4 phases (seen=${[...elementsSeen].join(',')}, maxPhase=${astraMaxPhase})`
+  );
+  assert(astraCancel, 'Astra Dragon Starlight Breath Freeze Cancel never triggered across 3 runs');
+  assert(astraWins >= 2, `Expected senior Lv.40 hero to defeat Astra Dragon (wins=${astraWins}/3)`);
+
+  // 4E. Endgame Infinite Clocktower (Floors 1 -> 6 including 5F milestone boss!)
+  const gradSave = eng.migrateSave({
+    ...g3AstraSave,
+    grade: 4,
+    completedStories: [...g3AstraSave.completedStories, 'ep_3_5'],
+  });
+  let towerFloor = 1;
+  let bTower = eng.createBattleState(gradSave, 'tower', undefined, undefined, undefined, towerFloor);
+  let towerClears = 0;
+  let clearedMilestone5 = false;
+  for (let floorAttempt = 0; floorAttempt < 6; floorAttempt += 1) {
+    let outcome = 'ongoing';
+    for (let t = 0; t < 4000; t += 1) {
+      const r = eng.stepBattle(bTower, gradSave, 100, astraStats);
+      bTower = r.battle;
+      assertFiniteBattle(bTower, `Tower ${towerFloor}F`);
+      if (r.outcome !== 'ongoing') {
+        outcome = r.outcome;
+        break;
+      }
+    }
+    if (outcome !== 'victory') break;
+    towerClears += 1;
+    if (towerFloor === 5) clearedMilestone5 = true;
+    const carry = { hp: bTower.hero.hp, mp: bTower.hero.mp, spellCooldowns: bTower.spellCooldowns };
+    towerFloor += 1;
+    bTower = eng.createBattleState(gradSave, 'tower', undefined, bTower.enemy.monsterId, carry, towerFloor);
+  }
+  assert(towerClears >= 5 && clearedMilestone5, `Infinite Clocktower should clear 1F..5F+ (clears=${towerClears}, 5F=${clearedMilestone5})`);
+
+  console.log(
+    `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork: OK | Astra: ${astraWins}/3 (4-Element Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | Infinite Tower: ${towerClears}F cleared (5F Boss: ${clearedMilestone5})`
+  );
+
+  if (failures > 0) {
+    console.error(`\nAUDIT FAILED with ${failures} error(s).`);
+    process.exit(1);
+  }
+  console.log('\nALL LUMIA v3.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

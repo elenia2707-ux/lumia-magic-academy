@@ -38,6 +38,7 @@ import {
   getMaxPetLevel,
   getSelfStudyDurationSec,
   getStoryAvailability,
+  getTowerFloorConfig,
   isSpellUnlocked,
   isZoneUnlocked,
 } from './engine/progression';
@@ -163,16 +164,22 @@ export function App() {
     };
   }, []);
 
-  // Dynamic BGM theme switching (Grade 1 campus waltz / Grade 2 minor dungeon / Boss duel)
+  // Dynamic BGM theme switching (Grade 1 campus / Grade 2 dungeon / Grade 3 Astra / Boss duel)
   useEffect(() => {
-    if (battle.mode === 'exam') {
-      soundEngine.setTheme('boss');
+    if (battle.mode === 'tower') {
+      soundEngine.setTheme('astra');
+    } else if (battle.mode === 'exam') {
+      soundEngine.setTheme(
+        battle.enemy.bossPattern === 'astra_dragon' ? 'astra' : 'boss'
+      );
+    } else if ((ZONE_MAP[battle.zoneId]?.grade ?? 1) >= 3) {
+      soundEngine.setTheme('astra');
     } else if ((ZONE_MAP[battle.zoneId]?.grade ?? 1) >= 2) {
       soundEngine.setTheme('dungeon');
     } else {
       soundEngine.setTheme('campus');
     }
-  }, [battle.mode, battle.zoneId]);
+  }, [battle.mode, battle.zoneId, battle.enemy.bossPattern]);
 
   // Boot check: IndexedDB fallback recovery -> prologue auto-start or offline rewards modal
   useEffect(() => {
@@ -356,30 +363,40 @@ export function App() {
       // 2) Pure Auto-ATB Combat Tick using refs (React 19 strict-mode clean!)
       const prevBattle = battleRef.current;
 
-      // Respawn wave once transition timer finishes
+      // Respawn wave (or advance to next Infinite Clocktower floor) once transition timer finishes
       if (prevBattle.enemy.hp <= 0 && prevBattle.waveTransitionMs <= 0) {
         const carryOver =
-          prevBattle.mode === 'farm'
+          prevBattle.mode === 'farm' || prevBattle.mode === 'tower'
             ? {
                 hp: prevBattle.hero.hp,
                 mp: prevBattle.hero.mp,
                 spellCooldowns: prevBattle.spellCooldowns,
               }
             : undefined;
-        const nextWave = createBattleState(
-          currSave,
-          'farm',
-          undefined,
-          prevBattle.enemy.monsterId,
-          carryOver
-        );
+        const nextWave =
+          prevBattle.mode === 'tower'
+            ? createBattleState(
+                currSave,
+                'tower',
+                undefined,
+                prevBattle.enemy.monsterId,
+                carryOver,
+                (prevBattle.towerFloor ?? 1) + 1
+              )
+            : createBattleState(
+                currSave,
+                'farm',
+                undefined,
+                prevBattle.enemy.monsterId,
+                carryOver
+              );
         battleRef.current = nextWave;
         setBattle(nextWave);
         return;
       }
 
       if (prevBattle.hero.hp <= 0 && prevBattle.waveTransitionMs <= 0) {
-        // Full 100% HP/MP recovery after defeat
+        // Full 100% HP/MP recovery after defeat (returns cleanly to farm mode)
         const freshWave = createBattleState(currSave, 'farm');
         battleRef.current = freshWave;
         setBattle(freshWave);
@@ -391,6 +408,71 @@ export function App() {
       setBattle(res.battle);
 
       if (res.outcome === 'victory' && res.defeatedMonsterId) {
+        // Infinite Clocktower Floor Clear!
+        if (prevBattle.mode === 'tower' && prevBattle.towerFloor) {
+          const floor = prevBattle.towerFloor;
+          const cfg = getTowerFloorConfig(floor);
+          const creditsGain = applyHomeroomCreditBonus(currSave, cfg.rewardCredits);
+          let levelUpNotice: string | null = null;
+
+          setSave((prev) => {
+            const { level, exp, leveledUp } = applyExpAndLevelUp(prev, cfg.rewardExp);
+            if (leveledUp > 0) {
+              levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
+            }
+            const nextMaterials = { ...prev.materials };
+            if (cfg.rewardMaterialId) {
+              nextMaterials[cfg.rewardMaterialId] =
+                (nextMaterials[cfg.rewardMaterialId] ?? 0) + (cfg.isMilestoneBoss ? 2 : 1);
+            }
+            const maxPetLv = getMaxPetLevel(prev.grade);
+            const nextOwnedPets = { ...prev.ownedPets };
+            const mainId = prev.activePetIds[0] ?? prev.activePetId;
+            const subId = prev.grade >= 2 ? prev.activePetIds[1] : null;
+            if (mainId && nextOwnedPets[mainId]) {
+              const r = applyPetExp(
+                nextOwnedPets[mainId],
+                Math.max(4, Math.round(cfg.rewardExp * 0.25)),
+                maxPetLv
+              );
+              nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
+            }
+            if (subId && subId !== mainId && nextOwnedPets[subId]) {
+              const r = applyPetExp(
+                nextOwnedPets[subId],
+                Math.max(2, Math.round(cfg.rewardExp * 0.15)),
+                maxPetLv
+              );
+              nextOwnedPets[subId] = { level: r.level, exp: r.exp };
+            }
+            return {
+              ...prev,
+              level,
+              exp,
+              gold: prev.gold + cfg.rewardGold,
+              credits: prev.credits + creditsGain,
+              infiniteTowerBestFloor: Math.max(prev.infiniteTowerBestFloor, floor),
+              ownedPets: nextOwnedPets,
+              monsterKills: {
+                ...prev.monsterKills,
+                [cfg.monsterId]: (prev.monsterKills[cfg.monsterId] ?? 0) + 1,
+              },
+              materials: nextMaterials,
+            };
+          });
+
+          if (cfg.isMilestoneBoss) {
+            soundEngine.playFanfare('victory');
+            notify(
+              `⏳ 시계탑 ${floor}층 수호자 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점)`
+            );
+          } else if (levelUpNotice) {
+            soundEngine.playFanfare('levelup');
+            notify(levelUpNotice);
+          }
+          return;
+        }
+
         const mon = MONSTER_MAP[res.defeatedMonsterId];
         if (mon) {
           const isExamWin = prevBattle.mode === 'exam' && Boolean(prevBattle.examEpisodeId);
@@ -457,7 +539,7 @@ export function App() {
               materials: nextMaterials,
             };
 
-            // Exam Boss Clear Bonus + Grade Promotion!
+            // Exam Boss Clear Bonus + Grade Promotion (G2 / G3 / Graduation G4)!
             if (examEp) {
               const already = prev.completedStories.includes(examEp.id);
               const nextStories = already
@@ -468,11 +550,19 @@ export function App() {
               const afterBonus = applyExpAndLevelUp(nextState, bonusExp);
               const promotedToG2 = examEp.id === 'ep_1_5' && prev.grade < 2;
               const promotedToG3 = examEp.id === 'ep_2_4' && prev.grade < 3;
-              const nextGrade = promotedToG3
+              const graduatedG4 = examEp.id === 'ep_3_5' && prev.grade < 4;
+              const nextGrade = graduatedG4
+                ? 4
+                : promotedToG3
+                  ? 3
+                  : promotedToG2
+                    ? 2
+                    : prev.grade;
+              const nextSkinGrade: 1 | 2 | 3 = promotedToG3
                 ? 3
                 : promotedToG2
                   ? 2
-                  : prev.grade;
+                  : nextState.skinGrade;
 
               nextState = {
                 ...nextState,
@@ -480,7 +570,7 @@ export function App() {
                 exp: afterBonus.exp,
                 gold: nextState.gold + bonusGold,
                 grade: nextGrade,
-                skinGrade: promotedToG2 ? 2 : nextState.skinGrade,
+                skinGrade: nextSkinGrade,
                 completedStories: nextStories,
                 currentZoneId: examEp.unlocksZoneId ?? nextState.currentZoneId,
                 teacherAffinity: {
@@ -512,11 +602,17 @@ export function App() {
             }
           }
         }
-      } else if (res.outcome === 'defeat' && prevBattle.mode === 'exam') {
-        if (prevBattle.examEpisodeId) {
-          setExamDefeatEpId(prevBattle.examEpisodeId);
-        } else {
-          notify('시험 실패! 약점 속성과 펫을 정비하고 다시 도전해 보세요.');
+      } else if (res.outcome === 'defeat') {
+        if (prevBattle.mode === 'exam') {
+          if (prevBattle.examEpisodeId) {
+            setExamDefeatEpId(prevBattle.examEpisodeId);
+          } else {
+            notify('시험 실패! 약점 속성과 펫을 정비하고 다시 도전해 보세요.');
+          }
+        } else if (prevBattle.mode === 'tower') {
+          notify(
+            `⏳ 무한 시계탑 ${prevBattle.towerFloor ?? 1}층에서 도전 종료! (최고 ${saveRef.current.infiniteTowerBestFloor}층)`
+          );
         }
       }
     }, 100);
@@ -640,7 +736,7 @@ export function App() {
   const handleSelectZone = useCallback(
     (zoneId: string) => {
       const prev = saveRef.current;
-      if (!isZoneUnlocked(prev, zoneId) || battleRef.current.mode === 'exam') return;
+      if (!isZoneUnlocked(prev, zoneId) || battleRef.current.mode !== 'farm') return;
       const next: PlayerSaveState = { ...prev, currentZoneId: zoneId };
       saveRef.current = next;
       setSave(next);
@@ -648,6 +744,31 @@ export function App() {
       battleRef.current = fresh;
       setBattle(fresh);
       notify(`🗺️ ${ZONE_MAP[zoneId]?.name ?? '탐험 필드'}로 이동했습니다!`);
+    },
+    [notify]
+  );
+
+  const handleStartTower = useCallback(
+    (startFloor?: number) => {
+      const curr = saveRef.current;
+      const unlocked = curr.grade >= 4 || curr.completedStories.includes('ep_3_5');
+      if (!unlocked) {
+        notify('🔒 3학년 졸업시험(Ch.3-5) 합격 후 무한 시계탑이 개방됩니다!');
+        return;
+      }
+      const floor = Math.max(1, startFloor ?? curr.infiniteTowerBestFloor + 1);
+      const towerBattle = createBattleState(
+        curr,
+        'tower',
+        undefined,
+        undefined,
+        undefined,
+        floor
+      );
+      battleRef.current = towerBattle;
+      setBattle(towerBattle);
+      setActiveTab('battle');
+      notify(`⏳ 무한 시계탑 ${floor}층 도전 시작!`);
     },
     [notify]
   );
@@ -744,7 +865,11 @@ export function App() {
         spellLevels: { ...s.spellLevels, [spellId]: s.spellLevels[spellId] ?? 1 },
       }));
       soundEngine.playFanfare('victory');
-      notify(`📜 Tier-2 고대 비기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`);
+      notify(
+        sp.tier === 3
+          ? `✦ Tier-3 대마법 궁극기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
+          : `📜 Tier-2 고대 비기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
+      );
     },
     [notify]
   );
@@ -1236,8 +1361,8 @@ export function App() {
   );
 
   const handleChangeSkinGrade = useCallback(
-    (skinGrade: 1 | 2) => {
-      if (skinGrade === 2 && saveRef.current.grade < 2) return;
+    (skinGrade: 1 | 2 | 3) => {
+      if (skinGrade > saveRef.current.grade) return;
       const el = saveRef.current.starterElement ?? 'ice';
       setSave((prev) => ({ ...prev, skinGrade }));
       setBattle((b) => ({
@@ -1249,9 +1374,11 @@ export function App() {
         },
       }));
       notify(
-        skinGrade === 2
-          ? '🧥 2학년 중급 실전 코트로 갈아입었습니다!'
-          : '🎒 1학년 신입 교복으로 갈아입었습니다!'
+        skinGrade === 3
+          ? '🌟 3학년 대마도사 정복으로 갈아입었습니다!'
+          : skinGrade === 2
+            ? '🧥 2학년 중급 실전 코트로 갈아입었습니다!'
+            : '🎒 1학년 신입 교복으로 갈아입었습니다!'
       );
     },
     [notify]
@@ -1267,11 +1394,13 @@ export function App() {
         <div className="header-identity">
           <div className="header-title-row">
             <span className="grade-pill">
-              {save.grade >= 3
-                ? '🎓 2학년 수료'
-                : save.grade >= 2
-                  ? '🎓 2학년'
-                  : '1학년'}
+              {save.grade >= 4
+                ? '🌟 루미아 졸업생'
+                : save.grade >= 3
+                  ? '🎓 3학년'
+                  : save.grade >= 2
+                    ? '🎓 2학년'
+                    : '1학년'}
             </span>
             <h1 className="hero-level-text" style={{ margin: 0 }}>
               Lv.{save.level} {save.playerName}
@@ -1327,10 +1456,15 @@ export function App() {
         onCycleSpeed={handleCycleSpeed}
         onSelectZone={handleSelectZone}
         onRetreatExam={() => {
+          const wasTower = battleRef.current.mode === 'tower';
           const fresh = createBattleState(saveRef.current, 'farm');
           battleRef.current = fresh;
           setBattle(fresh);
-          notify('시험을 중단하고 탐험 필드로 돌아왔습니다.');
+          notify(
+            wasTower
+              ? '⏳ 무한 시계탑 도전을 마치고 탐험 필드로 돌아왔습니다.'
+              : '시험을 중단하고 탐험 필드로 돌아왔습니다.'
+          );
         }}
       />
 
@@ -1360,7 +1494,7 @@ export function App() {
           <button
             type="button"
             className="story-cta-btn ready"
-            disabled={battle.mode === 'exam'}
+            disabled={battle.mode !== 'farm'}
             onClick={() =>
               setActiveDialogue({
                 story: nextReadyStory,
@@ -1371,13 +1505,22 @@ export function App() {
           >
             {nextReadyStory.examBossId ? '🎓 시험 도전!' : `📖 ${nextReadyStory.code}`}
           </button>
+        ) : save.grade >= 4 ? (
+          <button
+            type="button"
+            className="story-cta-btn ready"
+            disabled={battle.mode !== 'farm'}
+            onClick={() => handleStartTower()}
+          >
+            ⏳ 시계탑 {save.infiniteTowerBestFloor + 1}F
+          </button>
         ) : (
           <button
             type="button"
             className="story-cta-btn"
             onClick={() => setActiveTab('story')}
           >
-            🗺️ {save.grade >= 2 ? '2학년 탐험' : '1학년 탐험'}
+            🗺️ {save.grade >= 3 ? '3학년 탐험' : save.grade >= 2 ? '2학년 탐험' : '1학년 탐험'}
           </button>
         )}
       </div>
@@ -1415,9 +1558,11 @@ export function App() {
                       <span className="deck-slot-lv">
                         {cd > 0
                           ? `CD${cd}`
-                          : sp.tier === 2
-                            ? `T2·${save.spellLevels[sp.id] ?? 1}`
-                            : `Lv.${save.spellLevels[sp.id] ?? 1}`}
+                          : sp.tier === 3
+                            ? `T3·${save.spellLevels[sp.id] ?? 1}`
+                            : sp.tier === 2
+                              ? `T2·${save.spellLevels[sp.id] ?? 1}`
+                              : `Lv.${save.spellLevels[sp.id] ?? 1}`}
                       </span>
                       <span className="deck-slot-name">
                         {ELEMENTS[sp.element].emoji} {sp.name}
@@ -1493,7 +1638,7 @@ export function App() {
                       type="button"
                       className={`btn-secondary ${active ? 'active' : ''}`}
                       style={{ fontSize: 11, padding: '7px 4px' }}
-                      disabled={!unlocked || battle.mode === 'exam'}
+                      disabled={!unlocked || battle.mode !== 'farm'}
                       onClick={() => handleSelectZone(z.id)}
                     >
                       {unlocked ? z.name.split('. ')[1] : `🔒 ${z.name.split('. ')[0]}`}
@@ -1516,6 +1661,8 @@ export function App() {
                 <span>수정 {save.materials.mat_crystal ?? 0}</span>
                 <span>룬 {save.materials.mat_rune_shard ?? 0}</span>
                 <span>달이슬 {save.materials.mat_moon_dew ?? 0}</span>
+                <span>별결정 {save.materials.mat_star_crystal ?? 0}</span>
+                <span>태엽 {save.materials.mat_clock_gear ?? 0}</span>
                 <span>주문서 {save.materials.item_scroll ?? 0}</span>
                 <span>비스킷 {save.materials.item_pet_treat ?? 0}</span>
               </div>
@@ -1557,7 +1704,7 @@ export function App() {
         {activeTab === 'story' && (
           <StoryAndExamsTab
             save={save}
-            isExamRunning={battle.mode === 'exam'}
+            isExamRunning={battle.mode !== 'farm'}
             onSelectZone={handleSelectZone}
             onLaunchStory={(story) =>
               setActiveDialogue({
@@ -1567,6 +1714,7 @@ export function App() {
                   story.chooseStarter && !save.completedStories.includes(story.id),
               })
             }
+            onStartTower={handleStartTower}
           />
         )}
 

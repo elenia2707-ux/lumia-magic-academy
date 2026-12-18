@@ -29,7 +29,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const code = encodeSaveCode(save);
     try {
       await navigator.clipboard.writeText(code);
-      onNotify('세이브 코드(LUMIA2)가 클립보드에 복사되었습니다!');
+      onNotify('세이브 코드(LUMIA3)가 클립보드에 복사되었습니다!');
     } catch {
       setImportText(code);
       onNotify('아래 입력칸에서 코드를 전체 선택해 복사해 주세요.');
@@ -132,7 +132,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               💾 세이브 코드 백업 / 복원 (IndexedDB 이중 보호)
             </div>
             <p className="item-desc" style={{ margin: '0 0 8px' }}>
-              브라우저 저장소와 IndexedDB에 자동 이중 백업됩니다. 기존 LUMIA1 및 신규 LUMIA2 코드를 모두 복원할 수 있습니다.
+              브라우저 저장소와 IndexedDB에 자동 이중 백업됩니다. LUMIA3·LUMIA2·LUMIA1 코드를 모두 손실 없이 복원할 수 있습니다.
             </p>
             <button
               type="button"
@@ -140,11 +140,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               style={{ width: '100%', marginBottom: 8 }}
               onClick={handleCopyCode}
             >
-              📋 내 세이브 코드 복사하기 (LUMIA2)
+              📋 내 세이브 코드 복사하기 (LUMIA3)
             </button>
             <textarea
               rows={3}
-              placeholder="복원할 세이브 코드(LUMIA2:... 또는 LUMIA1:...)를 붙여넣으세요"
+              placeholder="복원할 세이브 코드(LUMIA3:... / LUMIA2:... / LUMIA1:...)를 붙여넣으세요"
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               style={{

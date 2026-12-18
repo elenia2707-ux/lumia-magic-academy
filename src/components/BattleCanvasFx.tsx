@@ -82,19 +82,30 @@ const ELEMENT_PALETTE: Record<ElementType, { main: string; core: string; sparks:
 
 function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[] {
   const count =
-    zoneId === 'frozen_lake' || zoneId === 'misty_forest' ? 24 : 18;
+    zoneId === 'frozen_lake' ||
+    zoneId === 'misty_forest' ||
+    zoneId === 'starlight_observatory' ||
+    zoneId === 'ancient_altar'
+      ? 24
+      : 18;
   const colors =
-    zoneId === 'crystal_cave'
-      ? ['rgba(235,195,255,0.75)', 'rgba(175,225,255,0.75)', 'rgba(255,245,255,0.8)']
-      : zoneId === 'library_depths'
-        ? ['rgba(255,220,145,0.7)', 'rgba(180,150,245,0.65)', 'rgba(255,242,205,0.6)']
-        : zoneId === 'frozen_lake'
-          ? ['rgba(220,245,255,0.82)', 'rgba(165,215,255,0.72)', 'rgba(255,255,255,0.85)']
-          : zoneId === 'abandoned_greenhouse'
-            ? ['rgba(178,245,165,0.68)', 'rgba(228,175,255,0.62)', 'rgba(245,240,180,0.68)']
-            : zoneId === 'misty_forest'
-              ? ['rgba(220,242,205,0.65)', 'rgba(255,244,195,0.75)', 'rgba(198,225,215,0.6)']
-              : ['rgba(255,246,210,0.78)', 'rgba(255,226,185,0.7)', 'rgba(255,235,235,0.65)'];
+    zoneId === 'starlight_observatory'
+      ? ['rgba(255,244,190,0.85)', 'rgba(186,214,255,0.8)', 'rgba(220,190,255,0.75)']
+      : zoneId === 'clocktower_interior'
+        ? ['rgba(255,220,130,0.78)', 'rgba(235,188,110,0.68)', 'rgba(255,245,215,0.65)']
+        : zoneId === 'ancient_altar'
+          ? ['rgba(255,232,155,0.82)', 'rgba(188,162,255,0.78)', 'rgba(155,230,255,0.76)']
+          : zoneId === 'crystal_cave'
+            ? ['rgba(235,195,255,0.75)', 'rgba(175,225,255,0.75)', 'rgba(255,245,255,0.8)']
+            : zoneId === 'library_depths'
+              ? ['rgba(255,220,145,0.7)', 'rgba(180,150,245,0.65)', 'rgba(255,242,205,0.6)']
+              : zoneId === 'frozen_lake'
+                ? ['rgba(220,245,255,0.82)', 'rgba(165,215,255,0.72)', 'rgba(255,255,255,0.85)']
+                : zoneId === 'abandoned_greenhouse'
+                  ? ['rgba(178,245,165,0.68)', 'rgba(228,175,255,0.62)', 'rgba(245,240,180,0.68)']
+                  : zoneId === 'misty_forest'
+                    ? ['rgba(220,242,205,0.65)', 'rgba(255,244,195,0.75)', 'rgba(198,225,215,0.6)']
+                    : ['rgba(255,246,210,0.78)', 'rgba(255,226,185,0.7)', 'rgba(255,235,235,0.65)'];
 
   return Array.from({ length: count }, () => ({
     x: Math.random() * w,
@@ -108,7 +119,10 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
             ? 4 + Math.random() * 8
             : (Math.random() - 0.5) * 6,
     vy:
-      zoneId === 'crystal_cave' || zoneId === 'library_depths'
+      zoneId === 'crystal_cave' ||
+      zoneId === 'library_depths' ||
+      zoneId === 'ancient_altar' ||
+      zoneId === 'starlight_observatory'
         ? -(4 + Math.random() * 8)
         : zoneId === 'frozen_lake'
           ? 8 + Math.random() * 14
@@ -140,7 +154,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     ambientRef.current = createAmbientMotes(zoneId, w, h);
   }, [zoneId]);
 
-  // Spawn high-craft physics particles & Tier-1/Tier-2 escalated rings (ZERO screen shake!)
+  // Spawn high-craft physics particles & Tier-1/Tier-2/Tier-3 escalated rings (ZERO screen shake!)
   useEffect(() => {
     if (paused || !activeVfx || activeVfx.id === lastVfxIdRef.current) return;
     lastVfxIdRef.current = activeVfx.id;
@@ -151,7 +165,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     const pal = ELEMENT_PALETTE[activeVfx.element];
     const lv = Math.max(1, Math.min(3, activeVfx.spellLevel ?? 1));
     const tier = activeVfx.spellTier ?? 1;
-    const lvMult = (lv === 3 ? 2.1 : lv === 2 ? 1.5 : 1.0) * (tier >= 2 ? 1.35 : 1.0);
+    const lvMult =
+      (lv === 3 ? 2.1 : lv === 2 ? 1.5 : 1.0) *
+      (tier >= 3 ? 1.65 : tier >= 2 ? 1.35 : 1.0);
 
     const heroStaffX = w * 0.31;
     const heroStaffY = h * 0.62;
@@ -173,7 +189,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           y: cy + (Math.random() - 0.5) * 14,
           vx: Math.cos(angle) * mag,
           vy: Math.sin(angle) * mag - 18,
-          r: (1.5 + Math.random() * 2.6) * (tier >= 2 ? 1.3 : lv === 3 ? 1.2 : lv === 2 ? 1.1 : 1),
+          r:
+            (1.5 + Math.random() * 2.6) *
+            (tier >= 3 ? 1.45 : tier >= 2 ? 1.3 : lv === 3 ? 1.2 : lv === 2 ? 1.1 : 1),
           life: 0,
           maxLife: 0.38 + Math.random() * 0.38,
           color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
@@ -201,10 +219,14 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       });
     };
 
-    // Staff-tip charging sparkles & dual wave rings for Tier-2 / Lv.2+
+    // Staff-tip charging sparkles & multi-wave rings for Tier-2 / Tier-3 / Lv.2+
     if (activeVfx.caster === 'hero') {
-      spawnBurst(heroStaffX, heroStaffY, Math.round(10 * lvMult), 44 * (lv >= 2 || tier >= 2 ? 1.2 : 1));
-      if (tier >= 2) {
+      spawnBurst(heroStaffX, heroStaffY, Math.round(10 * lvMult), 44 * (lv >= 2 || tier >= 2 ? 1.25 : 1));
+      if (tier >= 3) {
+        spawnRing(heroStaffX, heroStaffY, 56, 0.36, 4.2, '#ffe899');
+        spawnRing(heroStaffX, heroStaffY, 38, 0.28, 3.0, pal.core);
+        spawnRing(heroStaffX, heroStaffY, 22, 0.2, 2.4, pal.main);
+      } else if (tier >= 2) {
         spawnRing(heroStaffX, heroStaffY, 44, 0.3, 3.6, pal.core);
         spawnRing(heroStaffX, heroStaffY, 26, 0.22, 2.6, pal.main);
       } else if (lv >= 2) {
@@ -225,11 +247,15 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         color: pal.main,
         coreColor: pal.core,
         element: activeVfx.element,
-        radius: tier >= 2 ? 27 : lv === 3 ? 23 : lv === 2 ? 19 : 16,
+        radius: tier >= 3 ? 32 : tier >= 2 ? 27 : lv === 3 ? 23 : lv === 2 ? 19 : 16,
         burstCount: Math.round(22 * lvMult),
         burstDone: false,
       });
-      if (tier >= 2) {
+      if (tier >= 3) {
+        spawnRing(enemyX, enemyY, 102, 0.54, 4.6, '#ffe899');
+        spawnRing(enemyX, enemyY, 76, 0.42, 3.6, pal.main);
+        spawnRing(enemyX, enemyY, 46, 0.3, 2.6, pal.core);
+      } else if (tier >= 2) {
         spawnRing(enemyX, enemyY, 84, 0.46, 4.0, pal.main);
         spawnRing(enemyX, enemyY, 54, 0.32, 2.8, pal.core);
       } else if (lv >= 2) {
@@ -267,20 +293,29 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         color: pal.main,
         coreColor: pal.core,
         element: activeVfx.element,
-        radius: tier >= 2 ? 22 : 14,
-        burstCount: tier >= 2 ? 28 : 16,
+        radius: tier >= 3 ? 28 : tier >= 2 ? 22 : 14,
+        burstCount: tier >= 3 ? 38 : tier >= 2 ? 28 : 16,
         burstDone: false,
       });
       if (tier >= 2) {
-        spawnRing(heroCenterX, heroCenterY, 64, 0.4, 3.2, pal.main);
+        spawnRing(heroCenterX, heroCenterY, tier >= 3 ? 82 : 64, 0.44, 3.6, pal.main);
       }
     } else if (
       activeVfx.style === 'ice_lance' ||
       activeVfx.style === 'earth_rise' ||
       activeVfx.style === 'lightning_strike'
     ) {
-      spawnBurst(enemyX, enemyY, Math.round(24 * lvMult), 94 * (tier >= 2 ? 1.25 : lv === 3 ? 1.2 : 1));
-      if (tier >= 2) {
+      spawnBurst(
+        enemyX,
+        enemyY,
+        Math.round(24 * lvMult),
+        94 * (tier >= 3 ? 1.38 : tier >= 2 ? 1.25 : lv === 3 ? 1.2 : 1)
+      );
+      if (tier >= 3) {
+        spawnRing(enemyX, enemyY, 104, 0.54, 4.6, '#ffe899');
+        spawnRing(enemyX, enemyY, 76, 0.42, 3.6, pal.main);
+        spawnRing(enemyX, enemyY, 46, 0.3, 2.6, pal.core);
+      } else if (tier >= 2) {
         spawnRing(enemyX, enemyY, 86, 0.46, 4.0, pal.main);
         spawnRing(enemyX, enemyY, 54, 0.32, 2.8, pal.core);
       } else if (lv >= 2) {
@@ -294,7 +329,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       const targetY = activeVfx.target === 'enemy' ? enemyY : heroCenterY;
       spawnBurst(targetX, targetY, Math.round(18 * lvMult), 62);
       if (lv >= 2 || tier >= 2) {
-        spawnRing(targetX, targetY, lv === 3 || tier >= 2 ? 64 : 44, 0.44, 3);
+        spawnRing(targetX, targetY, tier >= 3 ? 78 : lv === 3 || tier >= 2 ? 64 : 44, 0.44, 3);
       }
     }
   }, [activeVfx, paused]);

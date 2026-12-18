@@ -49,7 +49,7 @@ const FRAME_TIMESTAMPS_MS: number[] = (() => {
 const TOTAL_CAST_MS = FRAME_TIMESTAMPS_MS[FRAME_TIMESTAMPS_MS.length - 1] + 34;
 
 const HeroSprite24f: React.FC<{
-  skinGrade: 1 | 2;
+  skinGrade: 1 | 2 | 3;
   element: BattleVfx['element'];
   castTriggerId: number;
   battleSpeed: 1 | 1.5 | 2;
@@ -309,7 +309,7 @@ const ActorSprite24f: React.FC<{
   );
 };
 
-// Preload all Tier-1 AND Tier-2 true-RGBA 24-frame elemental VFX sheets once
+// Preload all Tier-1, Tier-2 AND Tier-3 true-RGBA 24-frame elemental VFX sheets once
 const SpellVfx24f: React.FC<{
   vfx: BattleVfx | null;
   battleSpeed: 1 | 1.5 | 2;
@@ -321,7 +321,7 @@ const SpellVfx24f: React.FC<{
 
   useEffect(() => {
     VFX_ELEMENTS.forEach((el) => {
-      [1, 2].forEach((tier) => {
+      [1, 2, 3].forEach((tier) => {
         const key = `${el}_t${tier}`;
         const img = new Image();
         img.src = getSpellVfxSheetSrc(el, tier);
@@ -354,9 +354,11 @@ const SpellVfx24f: React.FC<{
   const spellTier = vfx?.spellTier ?? 1;
   const lvClass =
     vfx?.caster === 'hero'
-      ? spellTier >= 2
-        ? 'vfx-lv-3 vfx-tier-2'
-        : `vfx-lv-${spellLv}`
+      ? spellTier >= 3
+        ? 'vfx-lv-3 vfx-tier-3'
+        : spellTier >= 2
+          ? 'vfx-lv-3 vfx-tier-2'
+          : `vfx-lv-${spellLv}`
       : 'vfx-lv-1';
   const showCallout = Boolean(
     vfx && vfx.caster === 'hero' && vfx.spellName && (spellLv >= 3 || spellTier >= 2)
@@ -373,7 +375,7 @@ const SpellVfx24f: React.FC<{
         : vfx.style === 'shield_aura'
           ? 'ice'
           : vfx.element;
-    const sheetKey = `${sheetEl}_t${spellTier >= 2 ? 2 : 1}`;
+    const sheetKey = `${sheetEl}_t${spellTier >= 3 ? 3 : spellTier >= 2 ? 2 : 1}`;
     const fallbackKey = `${sheetEl}_t1`;
 
     const speedDiv = battleSpeed === 2 ? 1.5 : battleSpeed === 1.5 ? 1.25 : 1;
@@ -384,13 +386,15 @@ const SpellVfx24f: React.FC<{
           ? 200 / speedDiv
           : 230 / speedDiv;
     const totalAnimMs =
-      (spellTier >= 2
-        ? 820
-        : vfx.style === 'lightning_strike'
-          ? 660
-          : vfx.style === 'enemy_bolt'
-            ? 560
-            : 760) / speedDiv;
+      (spellTier >= 3
+        ? 920
+        : spellTier >= 2
+          ? 820
+          : vfx.style === 'lightning_strike'
+            ? 660
+            : vfx.style === 'enemy_bolt'
+              ? 560
+              : 760) / speedDiv;
 
     const startTime = performance.now();
     let rafId = 0;
@@ -464,9 +468,11 @@ const SpellVfx24f: React.FC<{
       {showCallout && vfx && (
         <div
           key={`callout-${vfx.id}`}
-          className={`spell-callout-pill elem-${vfx.element} ${spellTier >= 2 ? 'tier-2-banner' : ''}`}
+          className={`spell-callout-pill elem-${vfx.element} ${
+            spellTier >= 3 ? 'tier-3-banner' : spellTier >= 2 ? 'tier-2-banner' : ''
+          }`}
         >
-          {spellTier >= 2 ? '✦ 비기 · ' : '✨ '}
+          {spellTier >= 3 ? '✦ 궁극 · ' : spellTier >= 2 ? '✦ 비기 · ' : '✨ '}
           {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{spellLv}!
         </div>
       )}
@@ -537,6 +543,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   const heroFloaters = battle.floatingTexts.filter((f) => f.target === 'hero');
   const enemyFloaters = battle.floatingTexts.filter((f) => f.target === 'enemy');
+  const isSpecialRun = battle.mode === 'exam' || battle.mode === 'tower';
 
   return (
     <section
@@ -554,18 +561,30 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         <div ref={zonePickerRef} style={{ position: 'relative' }}>
           <button
             type="button"
-            className={`zone-badge ${battle.mode === 'exam' ? 'boss-mode' : ''}`}
+            className={`zone-badge ${
+              battle.mode === 'exam'
+                ? 'boss-mode'
+                : battle.mode === 'tower'
+                  ? 'tower-mode'
+                  : ''
+            }`}
             onClick={() => {
-              if (battle.mode === 'exam') {
+              if (isSpecialRun) {
                 onRetreatExam?.();
               } else {
                 setZoneMenuOpen((open) => !open);
               }
             }}
           >
-            <span>{battle.mode === 'exam' ? '🎓 시험 보스전' : `🗺️ ${zone.name}`}</span>
-            {battle.mode === 'exam' ? (
-              <span style={{ opacity: 0.85 }}>· 포기</span>
+            <span>
+              {battle.mode === 'exam'
+                ? '🎓 시험 보스전'
+                : battle.mode === 'tower'
+                  ? `⏳ 무한 시계탑 ${battle.towerFloor ?? 1}층`
+                  : `🗺️ ${zone.name}`}
+            </span>
+            {isSpecialRun ? (
+              <span style={{ opacity: 0.85 }}>· 종료</span>
             ) : (
               <span>{zoneMenuOpen ? '▴' : '▾'}</span>
             )}
@@ -665,8 +684,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           <div className="unit-hud-top">
             <span className="unit-name">
               {enemyElem.emoji} {battle.enemy.name}
-              {battle.enemy.bossPhase === 2 && (
-                <span style={{ color: '#ffcb6b', marginLeft: 3 }}>2P</span>
+              {(battle.enemy.bossPhase ?? 1) >= 2 && (
+                <span style={{ color: '#ffcb6b', marginLeft: 3 }}>
+                  {battle.enemy.bossPhase}P
+                </span>
               )}
             </span>
             <span>
@@ -704,10 +725,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       </div>
 
-      {/* Boss Phase 2 Charging Warning Banner (Raven) */}
+      {/* Boss Charging Warning Banner (Raven / Astra Dragon) */}
       {(battle.enemy.chargeTurns ?? 0) > 0 && (
         <div className="boss-charge-banner">
-          ⚡ 과부하 방출 준비 중! ({battle.enemy.chargeTurns}턴) · ❄️빙결로 캔슬 가능
+          {battle.enemy.bossPattern === 'astra_dragon'
+            ? `✦ [${enemyElem.emoji}${enemyElem.label}] 별빛 성좌 브레스 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 캔슬`
+            : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 캔슬 가능`}
         </div>
       )}
 

@@ -1792,3 +1792,111 @@ body,
   margin-bottom: 8px;
   flex-wrap: wrap;
 }
+
+/* === Track C (v3.0): Grade 3 Zones, Tier-3 Ultimate VFX, Infinite Clocktower & Graduation Letters === */
+
+.zone-mood-starlight_observatory .stage-ground-veil {
+  background: linear-gradient(180deg, transparent 0%, rgba(34, 36, 86, 0.28) 100%);
+}
+.zone-mood-clocktower_interior .stage-ground-veil {
+  background: linear-gradient(180deg, transparent 0%, rgba(78, 52, 24, 0.28) 100%);
+}
+.zone-mood-ancient_altar .stage-ground-veil {
+  background: linear-gradient(180deg, transparent 0%, rgba(48, 24, 78, 0.3) 100%);
+}
+
+.tier-pill.t3 {
+  background: linear-gradient(135deg, #b8821c, #6e35a8);
+  border: 1px solid #ffe49b;
+  color: #fff9e4;
+}
+
+.spell-callout-pill.tier-3-banner {
+  padding: 5px 15px;
+  font-size: 12.5px;
+  background: linear-gradient(90deg, rgba(44, 18, 76, 0.95), rgba(118, 66, 18, 0.95), rgba(44, 18, 76, 0.95));
+  border: 1.5px solid #ffe285;
+  color: #fff9dc;
+  box-shadow: 0 4px 20px rgba(255, 215, 105, 0.62);
+}
+
+.vfx-24f-canvas.vfx-tier-3 {
+  transform: scale(1.36);
+  filter: drop-shadow(0 0 15px rgba(255, 224, 130, 0.68));
+}
+
+.zone-badge.tower-mode {
+  background: linear-gradient(135deg, #3c235c, #6d4020);
+  border-color: #f4cc6c;
+  color: #fff3cf;
+}
+
+.tower-card.unlocked {
+  background: linear-gradient(145deg, #f8efd9 0%, #f1e1be 100%);
+  border: 1.5px solid var(--brass);
+}
+
+.medal-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid var(--parchment-border);
+}
+
+.medal-bronze {
+  background: #f5eadb;
+  color: #7c4d24;
+  border-color: #c89d72;
+}
+.medal-silver {
+  background: #eef2f7;
+  color: #42556b;
+  border-color: #a3b5c9;
+}
+.medal-gold {
+  background: linear-gradient(135deg, #fbf0cc, #f2d992);
+  color: #6b470c;
+  border-color: #c99832;
+}
+.medal-grandmaster {
+  background: linear-gradient(135deg, #3f2664, #6f3f9c);
+  color: #fff4c9;
+  border-color: #f2cc6b;
+}
+
+.grad-letter-card {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--parchment-card);
+  border: 1px solid var(--parchment-border);
+}
+
+.grad-letter-body {
+  font-family: var(--font-serif);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.grad-letter-ps {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--parchment-deep);
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.grad-letter-ps.unlocked {
+  background: linear-gradient(135deg, #fbf1d4, #f5e2ad);
+  border: 1px solid #d4a64a;
+  color: #5d3b0b;
+  font-weight: 700;
+}

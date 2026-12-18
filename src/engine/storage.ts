@@ -20,7 +20,7 @@ const VALID_SLOT_CONDITIONS = new Set<SlotCondition>([
 export function createInitialSave(): PlayerSaveState {
   const now = Date.now();
   return {
-    version: 2,
+    version: 3,
     playerName: '견습 마법사',
     grade: 1,
     skinGrade: 1,
@@ -30,6 +30,7 @@ export function createInitialSave(): PlayerSaveState {
     gold: 80,
     credits: 0,
     currentZoneId: 'hill_trail',
+    infiniteTowerBestFloor: 0,
     autoDeckMode: 'balanced',
     battleSpeed: 1,
     spellLevels: {
@@ -122,7 +123,7 @@ function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
 }
 
 /**
- * Losslessly migrates any v1 or partial v2 save object into a complete v2 PlayerSaveState.
+ * Losslessly migrates any v1, v2, or partial v3 save object into a complete v3 PlayerSaveState.
  */
 export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
   const base = createInitialSave();
@@ -130,20 +131,28 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     ? [...parsed.completedStories]
     : [];
 
-  // Infer grade safely if v1 player already beat ep_1_5
+  // Infer grade safely from completed milestone stories
   let grade = typeof parsed.grade === 'number' && parsed.grade >= 1 ? parsed.grade : 1;
   if (grade < 2 && completedStories.includes('ep_1_5')) {
     grade = 2;
   }
+  if (grade < 3 && completedStories.includes('ep_2_4')) {
+    grade = 3;
+  }
+  if (grade < 4 && completedStories.includes('ep_3_5')) {
+    grade = 4;
+  }
 
-  const skinGrade: 1 | 2 =
-    parsed.skinGrade === 1 || parsed.skinGrade === 2
+  const skinGrade: 1 | 2 | 3 =
+    parsed.skinGrade === 1 || parsed.skinGrade === 2 || parsed.skinGrade === 3
       ? parsed.skinGrade
-      : grade >= 2
-        ? 2
-        : 1;
+      : grade >= 3
+        ? 3
+        : grade >= 2
+          ? 2
+          : 1;
 
-  // Normalize main/sub companion pets from v1 activePetId or v2 activePetIds
+  // Normalize main/sub companion pets from v1 activePetId or v2/v3 activePetIds
   let mainPet: string | null = null;
   let subPet: string | null = null;
   if (Array.isArray(parsed.activePetIds)) {
@@ -170,12 +179,19 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     ? Array.from(new Set([...base.ownedGearIds, ...parsed.ownedGearIds]))
     : base.ownedGearIds;
 
+  const infiniteTowerBestFloor =
+    typeof parsed.infiniteTowerBestFloor === 'number' &&
+    Number.isFinite(parsed.infiniteTowerBestFloor)
+      ? Math.max(0, Math.floor(parsed.infiniteTowerBestFloor))
+      : 0;
+
   return {
     ...base,
     ...parsed,
-    version: 2,
+    version: 3,
     grade,
     skinGrade,
+    infiniteTowerBestFloor,
     completedStories,
     ownedGearIds,
     equippedSpells:
@@ -302,7 +318,7 @@ export function loadSave(): PlayerSaveState {
 export function persistSave(save: PlayerSaveState, timestampMs = Date.now()): void {
   const normalized: PlayerSaveState = {
     ...save,
-    version: 2,
+    version: 3,
     activePetId: save.activePetIds[0] ?? save.activePetId ?? null,
     lastSavedAt: timestampMs,
   };
@@ -327,7 +343,7 @@ export function clearSave(): void {
 export function encodeSaveCode(save: PlayerSaveState): string {
   const normalized: PlayerSaveState = {
     ...save,
-    version: 2,
+    version: 3,
     activePetId: save.activePetIds[0] ?? save.activePetId ?? null,
   };
   const json = JSON.stringify(normalized);
@@ -336,16 +352,18 @@ export function encodeSaveCode(save: PlayerSaveState): string {
   for (let i = 0; i < bytes.length; i += 1) {
     binary += String.fromCharCode(bytes[i]);
   }
-  return 'LUMIA2:' + btoa(binary);
+  return 'LUMIA3:' + btoa(binary);
 }
 
 export function decodeSaveCode(code: string): PlayerSaveState | null {
   try {
     const trimmed = code.trim();
     let payload = trimmed;
-    if (trimmed.startsWith('LUMIA2:')) {
-      payload = trimmed.slice(7);
-    } else if (trimmed.startsWith('LUMIA1:')) {
+    if (
+      trimmed.startsWith('LUMIA3:') ||
+      trimmed.startsWith('LUMIA2:') ||
+      trimmed.startsWith('LUMIA1:')
+    ) {
       payload = trimmed.slice(7);
     }
     const binary = atob(payload);

@@ -9,7 +9,7 @@ interface DialogueModalProps {
   story: StoryEpisodeData;
   lines: DialogueLine[];
   playerName: string;
-  skinGrade: 1 | 2;
+  skinGrade: 1 | 2 | 3;
   starterElement?: ElementType | null;
   activePet?: { name: string; sprite: string; speech: string } | null;
   showStarterPicker?: boolean;
@@ -53,6 +53,9 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
     }
     if (line.speakerId === 'raven' || line.speakerId === 'mystery') {
       return './assets/monsters/boss_masked_raven.webp';
+    }
+    if (line.speakerId === 'astra') {
+      return './assets/monsters/boss_astra_dragon.webp';
     }
     if (line.speakerId === 'narrator') return null;
     return TEACHERS[line.speakerId]?.sprite ?? null;
