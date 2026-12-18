@@ -141,7 +141,7 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount >= 5, `Expected >=5 artbook plates, got ${artbookCount}`);
+  assert(artbookCount >= 9, `Expected >=9 artbook plates, got ${artbookCount}`);
   for (const z of eng.ZONES) checkFile(z.background);
   for (const t of Object.values(eng.TEACHERS)) checkFile(t.sprite);
   for (const sp of eng.SPELLS) checkFile(sp.icon);
