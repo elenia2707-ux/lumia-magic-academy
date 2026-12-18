@@ -129,7 +129,10 @@ export interface MonsterData {
     | 'masked_raven'
     | 'clockwork_warden'
     | 'astra_dragon'
-    | 'night_crow';
+    | 'night_crow'
+    | 'crystal_king'
+    | 'comet_drake'
+    | 'chrono_hound';
   baseHp: number;
   baseAtk: number;
   baseDef: number;

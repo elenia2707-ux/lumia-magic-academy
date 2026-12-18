@@ -1521,6 +1521,137 @@ export const STORIES: StoryEpisodeData[] = [
       },
     ],
   },
+
+  // ===== ⚔️ 구역 수호 중간보스 특별 토벌 3편 =====
+  {
+    id: 'mid_1_crystal',
+    code: 'Mid 1-B',
+    grade: 1,
+    isSideStory: true,
+    title: '수정 동굴의 왕관 슬라임',
+    subtitle: '1학년 중간보스 토벌 · 수정 슬라임 킹',
+    background: './assets/backgrounds/bg_crystal_cave.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_0_3',
+    examBossId: 'boss_crystal_slime_king',
+    examRewardGold: 320,
+    examRewardExp: 280,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '수정 동굴 가장 깊은 웅덩이에서 분홍빛 수정 왕관을 쓴 거대한 **수정 슬라임 킹**이 출렁이며 나타났습니다!',
+      },
+      {
+        speakerId: 'fire',
+        speakerName: '카일라 선생님',
+        text: '오, 귀엽다고 방심하면 안 돼! 저 녀석은 **❄️얼음 속성**이라 3턴마다 수정 방벽을 치거든. **🔥불꽃 마법**으로 화끈하게 녹여버려!',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '알겠어요! {{petName}}, 수정 동굴의 왕관 슬라임이랑 멋지게 한판 붙어보자!',
+      },
+    ],
+    clearLines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '수정 슬라임 킹이 볼을 붉히며 퐁! 하고 분홍 수정 조각을 선물로 떨어뜨리고 물러났습니다!',
+      },
+      {
+        speakerId: 'homeroom',
+        speakerName: '리나 담임선생님',
+        text: '우와, 수정 동굴 중간보스까지 격파했네! 도감에서 수정 슬라임 킹의 수채화 원화 화보도 열어봐!',
+      },
+    ],
+  },
+  {
+    id: 'mid_3_comet',
+    code: 'Mid 3-A',
+    grade: 3,
+    isSideStory: true,
+    title: '별빛 천문대의 혜성 비룡',
+    subtitle: '3학년 중간보스 토벌 · 성좌 혜성 비룡',
+    background: './assets/backgrounds/bg_starlight_observatory.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_2_4',
+    examBossId: 'boss_comet_drake_elder',
+    examRewardGold: 5200,
+    examRewardExp: 4600,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '은하수가 흐르는 별빛 천문대 난간 위로, 날개 가득 별자리를 수놓은 **성좌 혜성 비룡**이 우아하게 내려앉았습니다.',
+      },
+      {
+        speakerId: 'lightning',
+        speakerName: '제논 선생님',
+        text: '저 녀석은 천문대 결계를 지키던 **🔥불꽃 속성** 성좌 비룡이야! 3턴마다 날아오는 **성좌 혜성 브레스**를 조심하고 **⚡번개 마법**으로 속도를 압도해!',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '정말 아름다운 용이네요…… 3학년 대마도사의 실력으로 정정당당하게 시험에 응할게요!',
+      },
+    ],
+    clearLines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '성좌 혜성 비룡이 별빛 꼬리를 살랑이며 찬란한 별빛 결정을 건네주고 밤하늘로 날아올랐습니다!',
+      },
+      {
+        speakerId: 'librarian',
+        speakerName: '미리암 사서',
+        text: '정말 장관이었어요! 성좌 혜성 비룡의 귀중한 원화 기록을 도감에 정성껏 수록해 두었습니다.',
+      },
+    ],
+  },
+  {
+    id: 'mid_3_chrono',
+    code: 'Mid 3-B',
+    grade: 3,
+    isSideStory: true,
+    title: '태엽 회랑의 시간 사냥개',
+    subtitle: '3학년 중간보스 토벌 · 시계탑의 시간 사냥개',
+    background: './assets/backgrounds/bg_clocktower_interior.webp',
+    triggerType: 'manual',
+    requiresStoryId: 'ep_3_1',
+    examBossId: 'boss_chrono_hound_alpha',
+    examRewardGold: 6200,
+    examRewardExp: 5400,
+    lines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '거대한 톱니바퀴 사이에서 청빛 안개를 내뿜으며 **시계탑의 시간 사냥개**가 진자 추를 흔들며 낮게 으르렁거립니다!',
+      },
+      {
+        speakerId: 'earth',
+        speakerName: '브람 선생님',
+        text: '황금 태엽 수호기사 앞에 버티고 선 **⚡번개 속성** 태엽 늑대 우두머리일세! 3턴마다 **시침 가속 돌진**을 펼치니 **🌿대지 마법**과 보호막으로 맞서게나!',
+      },
+      {
+        speakerId: 'hero',
+        speakerName: '{{playerName}}',
+        text: '좋아요! 시계탑 심장부로 가기 전에 시간 사냥개부터 깔끔하게 돌파할게요!',
+      },
+    ],
+    clearLines: [
+      {
+        speakerId: 'narrator',
+        speakerName: '내레이션',
+        text: '시계탑의 시간 사냥개가 찰칵이는 태엽 소리와 함께 진정되며, 황금 시계탑 태엽을 남기고 회랑 너머로 사라졌습니다!',
+      },
+      {
+        speakerId: 'raven',
+        speakerName: '레이븐',
+        text: '……훌륭해. 시간 사냥개를 제압할 정도면 황금 태엽 수호기사도 충분히 돌파할 수 있겠군.',
+      },
+    ],
+  },
 ];
 
 export const STORY_MAP: Record<string, StoryEpisodeData> = Object.fromEntries(

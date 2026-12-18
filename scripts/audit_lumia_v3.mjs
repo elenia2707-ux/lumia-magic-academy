@@ -141,7 +141,7 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount >= 9, `Expected >=9 artbook plates, got ${artbookCount}`);
+  assert(artbookCount >= 12, `Expected >=12 artbook plates, got ${artbookCount}`);
   for (const z of eng.ZONES) checkFile(z.background);
   for (const t of Object.values(eng.TEACHERS)) checkFile(t.sprite);
   for (const sp of eng.SPELLS) checkFile(sp.icon);
@@ -507,8 +507,33 @@ async function main() {
   }
   assert(crowP2 && crowWins >= 2, `EX Night Crow check failed (P2=${crowP2}, wins=${crowWins}/3)`);
 
+  // 4G. 3 New Mid-Boss Duels (Crystal Slime King, Comet Drake Elder, Chrono Hound Alpha)
+  const midBossChecks = [
+    { ep: 'mid_1_crystal', id: 'boss_crystal_slime_king', save: g1Save },
+    { ep: 'mid_3_comet', id: 'boss_comet_drake_elder', save: g3MidSave },
+    { ep: 'mid_3_chrono', id: 'boss_chrono_hound_alpha', save: g3MidSave },
+  ];
+  for (const mc of midBossChecks) {
+    let bm = eng.createBattleState(mc.save, 'exam', mc.ep);
+    assert(
+      bm.enemy.monsterId === mc.id && Boolean(bm.enemy.artbook),
+      `4G mid-boss mismatch or missing artbook: ep=${mc.ep}, got=${bm.enemy.monsterId}`
+    );
+    let out = 'ongoing';
+    for (let t = 0; t < 4000; t += 1) {
+      const r = eng.stepBattle(bm, mc.save, 100);
+      bm = r.battle;
+      assertFiniteBattle(bm, `MidBoss ${mc.id}`);
+      if (r.outcome !== 'ongoing') {
+        out = r.outcome;
+        break;
+      }
+    }
+    assert(out === 'victory', `Mid-boss ${mc.id} (${mc.ep}) expected victory, got ${out}`);
+  }
+
   console.log(
-    `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork(ep_3_2): ${clockWins}/3 | Astra: ${astraWins}/3 (4-Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | NightCrow(ep_ex_crow): ${crowWins}/3 (P2) | Tower: ${towerClears}F (5F Boss: ${clearedMilestone5})`
+    `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork(ep_3_2): ${clockWins}/3 | Astra: ${astraWins}/3 (4-Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | NightCrow(ep_ex_crow): ${crowWins}/3 (P2) | MidBosses(3): OK | Tower: ${towerClears}F (5F Boss: ${clearedMilestone5})`
   );
 
   // ---------------------------------------------------------

@@ -1251,6 +1251,12 @@ export function stepBattle(
 
         const isNightCrowScythe =
           enemy.bossPattern === 'night_crow' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isCrystalKingWall =
+          enemy.bossPattern === 'crystal_king' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isCometDrakeBreath =
+          enemy.bossPattern === 'comet_drake' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isChronoHoundRush =
+          enemy.bossPattern === 'chrono_hound' && (enemy.turnCount ?? 0) % 3 === 0;
 
         if (isNightCrowScythe) {
           atkMod *= 1.28;
@@ -1267,6 +1273,33 @@ export function stepBattle(
             hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
           }
           skillLabel = '🦅 크로우의 [칠흑 깃털 뇌격]!';
+        } else if (isCrystalKingWall) {
+          const barrier = Math.round(enemy.maxHp * 0.11);
+          enemy.shield = Math.max(enemy.shield, barrier);
+          enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('enemy', `수정 방벽 +${barrier}`, 'status'),
+            nextFloating('hero', '🟡둔화', 'status'),
+          ];
+          atkMod *= 0.9;
+          skillLabel = '💎 수정 슬라임 킹의 [수정 광선 방벽]!';
+        } else if (isCometDrakeBreath) {
+          atkMod *= 1.24;
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
+          floatingTexts = [...floatingTexts, nextFloating('hero', '🔥화상', 'status')];
+          skillLabel = '☄️ 성좌 혜성 비룡의 [성좌 혜성 브레스]!';
+        } else if (isChronoHoundRush) {
+          atkMod *= 1.22;
+          enemy.statuses = addOrRefreshStatus(enemy.statuses, 'haste', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('enemy', '⚡시침 가속!', 'status'),
+            nextFloating('hero', '⚡감전', 'status'),
+          ];
+          skillLabel = '⚙️ 시간 사냥개의 [시침 가속 돌진]!';
         }
 
         const rawDmg = Math.max(
@@ -1287,20 +1320,28 @@ export function stepBattle(
         hero.hp = Math.max(0, hero.hp - remaining);
         heroAnim = 'hit';
         enemyAnim = 'cast';
-        const enemyVfxTier = isAstraUnleash ? 3 : isRavenUnleash || isNightCrowScythe ? 2 : 1;
+        const isMidBossSpecial =
+          isNightCrowScythe || isCrystalKingWall || isCometDrakeBreath || isChronoHoundRush;
+        const enemyVfxTier = isAstraUnleash ? 3 : isRavenUnleash || isMidBossSpecial ? 2 : 1;
         const enemyCalloutName = isAstraUnleash
           ? '별빛 성좌 브레스'
           : isRavenUnleash
             ? '암흑 과부하 방출'
             : isNightCrowScythe
               ? '사신의 낫 베기'
-              : undefined;
+              : isCrystalKingWall
+                ? '수정 광선 방벽'
+                : isCometDrakeBreath
+                  ? '성좌 혜성 브레스'
+                  : isChronoHoundRush
+                    ? '시침 가속 돌진'
+                    : undefined;
         activeVfx = makeVfx(
           enemy.element,
           'enemy',
           'hero',
           'enemy_bolt',
-          isBigUnleash ? 3 : isNightCrowScythe ? 2 : 1,
+          isBigUnleash ? 3 : isMidBossSpecial ? 2 : 1,
           enemyCalloutName,
           enemyVfxTier
         );

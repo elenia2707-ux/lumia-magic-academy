@@ -390,7 +390,10 @@ export interface TowerFloorConfig {
     | 'masked_raven'
     | 'clockwork_warden'
     | 'astra_dragon'
-    | 'night_crow';
+    | 'night_crow'
+    | 'crystal_king'
+    | 'comet_drake'
+    | 'chrono_hound';
   hp: number;
   atk: number;
   def: number;
@@ -418,6 +421,8 @@ const TOWER_MOB_POOL = [
 
 const TOWER_BOSS_POOL = [
   'boss_night_crow',
+  'boss_comet_drake_elder',
+  'boss_chrono_hound_alpha',
   'boss_owl_guardian',
   'boss_frost_colossus',
   'boss_masked_raven',
