@@ -359,9 +359,16 @@ const SpellVfx24f: React.FC<{
         : spellTier >= 2
           ? 'vfx-lv-3 vfx-tier-2'
           : `vfx-lv-${spellLv}`
-      : 'vfx-lv-1';
+      : vfx?.caster === 'enemy' && spellTier >= 3
+        ? 'vfx-lv-3 vfx-tier-3'
+        : vfx?.caster === 'enemy' && spellTier >= 2
+          ? 'vfx-lv-3 vfx-tier-2'
+          : 'vfx-lv-1';
   const showCallout = Boolean(
-    vfx && vfx.caster === 'hero' && vfx.spellName && (spellLv >= 3 || spellTier >= 2)
+    vfx &&
+      vfx.spellName &&
+      ((vfx.caster === 'hero' && (spellLv >= 3 || spellTier >= 2)) ||
+        (vfx.caster === 'enemy' && spellTier >= 2))
   );
 
   useEffect(() => {
@@ -472,8 +479,17 @@ const SpellVfx24f: React.FC<{
             spellTier >= 3 ? 'tier-3-banner' : spellTier >= 2 ? 'tier-2-banner' : ''
           }`}
         >
-          {spellTier >= 3 ? '✦ 궁극 · ' : spellTier >= 2 ? '✦ 비기 · ' : '✨ '}
-          {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{spellLv}!
+          {vfx.caster === 'enemy' ? (
+            <>
+              {spellTier >= 3 ? '⚠️ 보스 궁극 · ' : '⚠️ 보스 비기 · '}
+              {ELEMENTS[vfx.element].emoji} {vfx.spellName}!
+            </>
+          ) : (
+            <>
+              {spellTier >= 3 ? '✦ 궁극 · ' : spellTier >= 2 ? '✦ 비기 · ' : '✨ '}
+              {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{spellLv}!
+            </>
+          )}
         </div>
       )}
       <canvas

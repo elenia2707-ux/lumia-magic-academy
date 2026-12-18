@@ -14,11 +14,12 @@ interface StoryAndExamsTabProps {
   isExamRunning: boolean;
   onSelectZone: (zoneId: string) => void;
   onLaunchStory: (story: StoryEpisodeData) => void;
+  onMockBoss: (story: StoryEpisodeData) => void;
   onStartTower: (startFloor?: number) => void;
 }
 
 export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
-  ({ save, isExamRunning, onSelectZone, onLaunchStory, onStartTower }) => {
+  ({ save, isExamRunning, onSelectZone, onLaunchStory, onMockBoss, onStartTower }) => {
     const mainStories = STORIES.filter((s) => !s.isSideStory);
     const sideStories = STORIES.filter((s) => s.isSideStory);
     const mainDone = mainStories.filter((s) => save.completedStories.includes(s.id)).length;
@@ -62,21 +63,34 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
             )}
           </div>
 
-          <button
-            type="button"
-            className={
-              completed ? 'btn-secondary' : unlocked ? 'btn-primary' : 'btn-secondary'
-            }
-            style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-            disabled={!unlocked || isExamRunning}
-            onClick={() => onLaunchStory(story)}
-          >
-            {completed
-              ? '다시보기'
-              : story.examBossId
-                ? '🎓 시험 도전'
-                : '📖 감상'}
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <button
+              type="button"
+              className={
+                completed ? 'btn-secondary' : unlocked ? 'btn-primary' : 'btn-secondary'
+              }
+              style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+              disabled={!unlocked || isExamRunning}
+              onClick={() => onLaunchStory(story)}
+            >
+              {completed
+                ? '다시보기'
+                : story.examBossId
+                  ? '🎓 시험 도전'
+                  : '📖 감상'}
+            </button>
+            {completed && story.examBossId && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: 10.5, padding: '4px 8px', whiteSpace: 'nowrap' }}
+                disabled={isExamRunning}
+                onClick={() => onMockBoss(story)}
+              >
+                ⚔️ 모의전
+              </button>
+            )}
+          </div>
         </div>
       );
     };

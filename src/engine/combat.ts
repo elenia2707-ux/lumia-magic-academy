@@ -294,8 +294,20 @@ function chooseAutoSpell(
       const { relation } = getElementMultiplier(sp.element, battle.enemy.element);
       if (relation !== 'advantage') continue;
     }
-    if (cond === 'no_debuff' && sp.statusEffect) {
-      if (hasStatus(battle.enemy.statuses, sp.statusEffect.id)) continue;
+    if (cond === 'no_debuff') {
+      if (sp.kind === 'buff') {
+        const buffId = sp.statusEffect?.id ?? 'haste';
+        if (hasStatus(battle.hero.statuses, buffId)) continue;
+      } else if (sp.kind === 'shield') {
+        if (battle.hero.shield > 0 || hasStatus(battle.hero.statuses, 'shield')) continue;
+      } else if (sp.statusEffect || sp.secondaryStatusEffect) {
+        const primaryMissing =
+          Boolean(sp.statusEffect) && !hasStatus(battle.enemy.statuses, sp.statusEffect!.id);
+        const secondaryMissing =
+          Boolean(sp.secondaryStatusEffect) &&
+          !hasStatus(battle.enemy.statuses, sp.secondaryStatusEffect!.id);
+        if (!primaryMissing && !secondaryMissing) continue;
+      }
     }
 
     ready.push({ spell: sp, cond });
@@ -303,24 +315,14 @@ function chooseAutoSpell(
 
   if (ready.length === 0) return null;
 
-  // 0. Explicit high-priority conditional slots in user slot order
+  // 0. Explicit low_hp_60 survival slots first
   for (const item of ready) {
     if (item.cond === 'low_hp_60' && hpRatio <= 0.6) {
       return item.spell;
     }
   }
-  for (const item of ready) {
-    if (item.cond === 'priority_cd') {
-      return item.spell;
-    }
-  }
-  for (const item of ready) {
-    if (item.cond === 'no_debuff' && item.spell.statusEffect) {
-      return item.spell;
-    }
-  }
 
-  // 1. Heal / Shield priority when low HP
+  // 1. Emergency Heal / Shield ALWAYS takes priority over priority_cd attacks when HP is low
   if (hpRatio <= healThreshold) {
     const heal = ready.find((c) => c.spell.kind === 'heal');
     if (heal) return heal.spell;
@@ -330,7 +332,25 @@ function chooseAutoSpell(
     }
   }
 
-  // 2. Haste buff when not active
+  // 2. Explicit priority_cd and no_debuff slots in user slot order
+  for (const item of ready) {
+    if (item.cond === 'priority_cd') {
+      return item.spell;
+    }
+  }
+  for (const item of ready) {
+    if (
+      item.cond === 'no_debuff' &&
+      (item.spell.kind === 'buff' ||
+        item.spell.kind === 'shield' ||
+        item.spell.statusEffect ||
+        item.spell.secondaryStatusEffect)
+    ) {
+      return item.spell;
+    }
+  }
+
+  // 3. Haste buff when not active
   if (!hasStatus(battle.hero.statuses, 'haste')) {
     const buff = ready.find((c) => c.spell.kind === 'buff');
     if (buff) return buff.spell;
@@ -688,7 +708,12 @@ export function stepBattle(
     for (const k of Object.keys(cooldowns)) {
       if (cooldowns[k] > 0) cooldowns[k] -= 1;
     }
-    hero.mp = Math.min(hero.maxMp, hero.mp + 5);
+    const mpRegen = Math.max(5, Math.round(hero.maxMp * 0.045));
+    hero.mp = Math.min(hero.maxMp, hero.mp + mpRegen);
+
+    // Snapshot offensive debuffs active for this hero turn before turn-start tick decrements durations
+    const heroAtkDown = hasStatus(hero.statuses, 'atk_down_red');
+    const heroBlinded = hasStatus(hero.statuses, 'blind_black');
 
     const { nextList, dotDamage, frozen } = tickStatusesOnTurnStart(
       hero.statuses,
@@ -706,6 +731,9 @@ export function stepBattle(
     } else {
       const chosen = chooseAutoSpell(save, { ...prev, hero, enemy, spellCooldowns: cooldowns });
       heroAnim = 'cast';
+
+      // Hero attack debuff modifiers (atk_down_red -20%, blind_black -10% & 22% glancing blow 0.55x)
+      const heroAtkMod = (heroAtkDown ? 0.8 : 1.0) * (heroBlinded ? 0.9 : 1.0);
 
       if (chosen) {
         hero.mp = Math.max(0, hero.mp - chosen.mpCost);
@@ -745,11 +773,14 @@ export function stepBattle(
           const reactionMult = reaction ? reaction.mult : 1.0;
           const hits = chosen.hits ?? 1;
           const critRate = 0.14 + (chosen.critBonus ?? 0);
+          const heroGlanced = heroBlinded && Math.random() < 0.22;
+          const glanceMult = heroGlanced ? 0.55 : 1.0;
+          const perHitDef = (enemyDef * 0.48) / hits;
 
           let totalDmg = 0;
           let anyCrit = false;
           for (let h = 0; h < hits; h += 1) {
-            const isCrit = Math.random() < critRate;
+            const isCrit = !heroGlanced && Math.random() < critRate;
             if (isCrit) anyCrit = true;
             const critMult = isCrit ? 1.42 : 1.0;
             const raw =
@@ -760,8 +791,10 @@ export function stepBattle(
               mult *
               shockMult *
               reactionMult *
+              heroAtkMod *
+              glanceMult *
               critMult;
-            totalDmg += Math.max(6, Math.round(raw - enemyDef * 0.48));
+            totalDmg += Math.max(6, Math.round(raw - perHitDef));
           }
           if (reaction?.extraDmg) {
             totalDmg += reaction.extraDmg;
@@ -778,6 +811,10 @@ export function stepBattle(
             chosen.name,
             spellTier
           );
+
+          if (heroGlanced) {
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '빗맞음!', 'disadvantage')];
+          }
 
           // Apply reaction side effects
           if (reaction) {
@@ -819,7 +856,8 @@ export function stepBattle(
                 ? ' 상성불리'
                 : '';
           const reactTag = reaction ? ` ${reaction.label}` : '';
-          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}]${hitTag} ${totalDmg} 피해!${relTag}${reactTag}`;
+          const glanceTag = heroGlanced ? ' (빗맞음!)' : '';
+          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}]${hitTag} ${totalDmg} 피해!${relTag}${reactTag}${glanceTag}`;
           floatingTexts = [
             ...floatingTexts,
             nextFloating(
@@ -870,7 +908,12 @@ export function stepBattle(
         }
       } else {
         const { mult, relation } = getElementMultiplier(hero.element, enemy.element);
-        const dmg = Math.max(5, Math.round(hero.matk * 0.95 * mult - enemy.def * 0.45));
+        const heroGlanced = heroBlinded && Math.random() < 0.22;
+        const glanceMult = heroGlanced ? 0.55 : 1.0;
+        const dmg = Math.max(
+          5,
+          Math.round(hero.matk * 0.95 * mult * heroAtkMod * glanceMult - enemy.def * 0.45)
+        );
         applyDamageToEnemy(enemy, dmg);
         enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
         activeVfx = makeVfx(
@@ -882,7 +925,12 @@ export function stepBattle(
           undefined,
           1
         );
-        lastActionText = `✨ 지팡이 마탄! ${dmg} 피해`;
+        if (heroGlanced) {
+          floatingTexts = [...floatingTexts, nextFloating('enemy', '빗맞음!', 'disadvantage')];
+        }
+        lastActionText = heroGlanced
+          ? `✨ 지팡이 마탄! ${dmg} 피해 (빗맞음!)`
+          : `✨ 지팡이 마탄! ${dmg} 피해`;
         floatingTexts = [
           ...floatingTexts,
           nextFloating(
@@ -1097,6 +1145,7 @@ export function stepBattle(
         floatingTexts = [...floatingTexts, nextFloating('hero', '회피!', 'status')];
         lastActionText = `⚫ 검은 해골의 영향으로 ${enemy.name}의 공격이 빗나갔습니다!`;
       } else {
+        const heroShockMult = hasStatus(hero.statuses, 'shock') ? 1.18 : 1.0;
         let atkMod = hasStatus(enemy.statuses, 'atk_down_red') ? 0.8 : 1.0;
         if (blinded) atkMod *= 0.9;
         let skillLabel = `${enemy.name}의 원소 공격!`;
@@ -1174,7 +1223,10 @@ export function stepBattle(
           skillLabel = `🐉 아스트라의 [${ELEMENTS[enemy.element].emoji} 성좌 마력파]!`;
         }
 
-        const rawDmg = Math.max(4, Math.round(enemy.matk * atkMod - hero.def * 0.55));
+        const rawDmg = Math.max(
+          4,
+          Math.round((enemy.matk * atkMod - hero.def * 0.55) * heroShockMult)
+        );
         let remaining = rawDmg;
 
         if (hero.shield > 0) {

@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
-import { GEAR_ITEMS, GEAR_SLOT_LABEL, getGearEnhanceCost } from '../data/gear';
+import {
+  GEAR_ITEMS,
+  GEAR_SLOT_LABEL,
+  getGearEnhanceCost,
+  getMaxGearEnhanceLevel,
+} from '../data/gear';
 import { MATERIALS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELL_MAP, SPELLS } from '../data/spells';
@@ -581,11 +586,14 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </div>
         )}
 
-        {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5 마력 세공) */}
+        {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5, 졸업생 +6..+10 신화 세공) */}
         {subTab === 'gear' && (
           <div className="section-card">
             <div className="section-heading">
-              <h2 className="section-title">🎒 루미아 장비 · 마력 세공(+5)</h2>
+              <h2 className="section-title">
+                🎒 루미아 장비 · 마력 세공(+{getMaxGearEnhanceLevel(save.grade)}
+                {save.grade >= 4 ? ' 신화' : ''})
+              </h2>
               <span className="section-sub">보유 {save.gold.toLocaleString()}G</span>
             </div>
 
@@ -656,12 +664,14 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 if (gearFilter === 'g3') return (item.grade ?? 1) === 3;
                 return true;
               }).map((item) => {
+                const maxEnhLv = getMaxGearEnhanceLevel(save.grade);
                 const owned = save.ownedGearIds.includes(item.id);
                 const equipped = save.equippedGear[item.slot] === item.id;
                 const enhLv = save.gearEnhancements[item.id] ?? 0;
                 const enhMult = 1 + enhLv * 0.1;
                 const nextEnhMult = 1 + (enhLv + 1) * 0.1;
-                const enhCost = owned && enhLv < 5 ? getGearEnhanceCost(item, enhLv) : null;
+                const enhCost =
+                  owned && enhLv < maxEnhLv ? getGearEnhanceCost(item, enhLv) : null;
                 const canEnhance =
                   Boolean(enhCost) &&
                   save.gold >= enhCost!.gold &&
@@ -686,7 +696,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 ].filter(Boolean);
 
                 const nextDeltaParts =
-                  owned && enhLv < 5
+                  owned && enhLv < maxEnhLv
                     ? [
                         item.matk > 0
                           ? `마력+${Math.round(item.matk * nextEnhMult) - Math.round(item.matk * enhMult)}`
@@ -715,7 +725,14 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         <span>
                           {item.name}
                           {enhLv > 0 && (
-                            <span style={{ color: '#b46218', marginLeft: 3 }}>+{enhLv}</span>
+                            <span
+                              style={{
+                                color: enhLv > 5 ? '#7b3fb3' : '#b46218',
+                                marginLeft: 3,
+                              }}
+                            >
+                              +{enhLv}
+                            </span>
                           )}
                         </span>
                         <span className="section-sub">
@@ -726,7 +743,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       <div className="item-stats">{statParts.join(' · ')}</div>
                       {nextDeltaParts.length > 0 && (
                         <div style={{ fontSize: 10, color: '#6b4785', fontWeight: 600 }}>
-                          다음 세공(+{enhLv + 1}): {nextDeltaParts.join(' · ')}
+                          다음 {enhLv >= 5 ? '신화 세공' : '세공'}(+{enhLv + 1}):{' '}
+                          {nextDeltaParts.join(' · ')}
                         </div>
                       )}
                       <div className="item-desc">{item.description}</div>
@@ -764,7 +782,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         )}
                       </button>
 
-                      {owned && enhLv < 5 && enhCost && (
+                      {owned && enhLv < maxEnhLv && enhCost && (
                         <button
                           type="button"
                           className="btn-secondary"
@@ -773,16 +791,17 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           title={`세공 비용: ${enhCost.gold}G + ${MATERIALS[enhCost.materialId]?.name ?? ''} ×${enhCost.materialQty}`}
                           onClick={() => onEnhanceGear(item.id)}
                         >
-                          🔨 세공 +{enhLv + 1}
+                          {enhLv >= 5 ? `✦ 신화 +${enhLv + 1}` : `🔨 세공 +${enhLv + 1}`}
                           <div style={{ fontSize: 9, color: 'var(--ink-muted)' }}>
-                            {enhCost.gold}G·{MATERIALS[enhCost.materialId]?.name.split(' ')[0]}
+                            {enhCost.gold.toLocaleString()}G·
+                            {MATERIALS[enhCost.materialId]?.name.split(' ')[0]}
                             {enhCost.materialQty}
                           </div>
                         </button>
                       )}
-                      {owned && enhLv >= 5 && (
+                      {owned && enhLv >= maxEnhLv && (
                         <span className="grade-pill" style={{ textAlign: 'center' }}>
-                          세공 MAX
+                          {maxEnhLv >= 10 ? '✦ 신화 MAX' : '세공 MAX'}
                         </span>
                       )}
                     </div>

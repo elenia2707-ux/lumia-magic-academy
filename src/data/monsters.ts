@@ -996,3 +996,4 @@ export const MONSTER_MAP: Record<string, MonsterData> = Object.fromEntries(
 );
 
 export const CODEX_TIERS = [10, 50, 150];
+export const BOSS_CODEX_TIERS = [1, 3, 7];

@@ -233,6 +233,7 @@ export interface PlayerSaveState {
   starterElement: ElementType | null;
   level: number;
   exp: number;
+  starlightMasteryLv: number; // 만렙(Lv.75) 이후 초과 경험치 무한 각성 레벨
   gold: number;
   credits: number; // 학점 (선생님 수업 보상)
   currentZoneId: string;
@@ -252,10 +253,11 @@ export interface PlayerSaveState {
   // Gear & Inventory
   ownedGearIds: string[];
   equippedGear: Partial<Record<GearSlot, string>>;
-  gearEnhancements: Record<string, number>; // gearId -> 0..5
+  gearEnhancements: Record<string, number>; // gearId -> 0..5 (졸업생 grade>=4: 0..10)
   materials: Record<string, number>;
   // Classroom idle lesson
   lessonLevels: Record<ElementType, number>; // 0..10 (G1), 0..20 (G2), 0..30 (G3)
+  lessonProgressByElement: Record<ElementType, number>; // 속성별 개별 수업 진행 초 보존
   activeLesson: {
     element: ElementType;
     progressSec: number;

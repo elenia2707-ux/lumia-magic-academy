@@ -8,6 +8,7 @@ import {
   canDecodeScroll,
   getAffinityLevel,
   getHomeroomCreditBonusPct,
+  getLessonCatchUpMultiplier,
   getLessonDurationSec,
   getMaxLessonLevel,
   getSelfStudyDurationSec,
@@ -50,14 +51,18 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     const lessonLv = elem ? save.lessonLevels[elem] ?? 0 : 0;
     const isCapped = lessonLv >= maxLessonLv;
     const isEnrolled = elem === save.activeLesson.element;
+    const catchUpMult = elem && !isCapped ? getLessonCatchUpMultiplier(save.lessonLevels, elem) : 1;
     const neededSec = elem
       ? isCapped
         ? getSelfStudyDurationSec(save.grade)
         : getLessonDurationSec(elem, lessonLv)
       : 30;
-    const progressPct = isEnrolled
-      ? Math.min(100, (save.activeLesson.progressSec / Math.max(1, neededSec)) * 100)
+    const savedProgSec = elem
+      ? isEnrolled
+        ? save.activeLesson.progressSec
+        : save.lessonProgressByElement?.[elem] ?? 0
       : 0;
+    const progressPct = Math.min(100, (savedProgSec / Math.max(1, neededSec)) * 100);
 
     const teacherSpells = elem ? SPELLS.filter((s) => s.element === elem) : [];
     const scrollSpells = SPELLS.filter((s) => Boolean(s.requiresScrollDecode));
@@ -272,6 +277,14 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
             <div className="section-heading">
               <h3 className="section-title">
                 {ELEMENTS[elem].emoji} {teacher.lessonName} (Lv.{lessonLv}/{maxLessonLv})
+                {catchUpMult > 1 && (
+                  <span
+                    className="grade-pill"
+                    style={{ marginLeft: 5, fontSize: 9.5, verticalAlign: 'middle' }}
+                  >
+                    ⚡부전공 가속 +50%
+                  </span>
+                )}
               </h3>
               <button
                 type="button"
@@ -282,11 +295,14 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   ? isCapped
                     ? '🔬 자율 연구 중'
                     : '📖 현재 수강 중'
-                  : '이 교실 수업 듣기'}
+                  : savedProgSec > 0
+                    ? '수업 이어듣기'
+                    : '이 교실 수업 듣기'}
               </button>
             </div>
             <p className="item-desc" style={{ margin: '0 0 8px' }}>
-              {teacher.passiveDesc} · 전투와 동시에 자동 진행됩니다.
+              {teacher.passiveDesc} · 전투와 동시에 자동 진행됩니다. (다른 교실로 옮겨도 진행도가
+              보존됩니다)
               {isCapped && (
                 <>
                   <br />
@@ -296,14 +312,20 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                 </>
               )}
             </p>
-            {isEnrolled && (
+            {(isEnrolled || savedProgSec > 0) && (
               <div>
                 <div className="lesson-mini-top" style={{ marginBottom: 4 }}>
                   <span>
-                    {isCapped ? '🔬 심화 자율 연구 완료까지' : '다음 수업 레벨까지'}
+                    {isEnrolled
+                      ? isCapped
+                        ? '🔬 심화 자율 연구 완료까지'
+                        : catchUpMult > 1
+                          ? '⚡ 부전공 1.5배속 진행 중'
+                          : '다음 수업 레벨까지'
+                      : '💾 보존된 수업 진행도'}
                   </span>
                   <span>
-                    {formatSec(save.activeLesson.progressSec)} / {formatSec(neededSec)}
+                    {formatSec(savedProgSec)} / {formatSec(neededSec)}
                   </span>
                 </div>
                 <div className="lesson-bar-track">

@@ -464,14 +464,31 @@ export const GEAR_SLOT_LABEL: Record<string, string> = {
   accessory: '장신구',
 };
 
+export function getMaxGearEnhanceLevel(grade: number): number {
+  return grade >= 4 ? 10 : 5;
+}
+
 export function getGearEnhanceCost(
   item: GearItemData,
   currentLevel: number
 ): { gold: number; materialId: string; materialQty: number } {
   const nextLv = currentLevel + 1;
   const baseGold = item.costGold > 0 ? item.costGold : 140;
-  const gold = Math.round(baseGold * (0.4 + nextLv * 0.35));
   const grade = item.grade ?? 1;
+
+  // Graduate Mythic Enhancement (+6 ~ +10): endgame sink for Clocktower gold & Grade 3 materials
+  if (nextLv > 5) {
+    const mythicBase = Math.max(baseGold, 450);
+    const gold = Math.round(mythicBase * (0.55 + nextLv * 0.42));
+    const materialId =
+      item.slot === 'boots' || item.slot === 'accessory'
+        ? 'mat_clock_gear'
+        : 'mat_star_crystal';
+    const materialQty = Math.max(3, (nextLv - 4) * 2 + 1);
+    return { gold, materialId, materialQty };
+  }
+
+  const gold = Math.round(baseGold * (0.4 + nextLv * 0.35));
   const materialId =
     item.costMaterialId ??
     (grade >= 3 ? 'mat_star_crystal' : grade >= 2 ? 'mat_rune_shard' : 'mat_herb');

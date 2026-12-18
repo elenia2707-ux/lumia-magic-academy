@@ -159,6 +159,7 @@ class LumiaSoundEngine {
   private prefs: SoundPrefs = loadPrefs();
   private bgmTimer: number | null = null;
   private bgmStep = 0;
+  private nextNoteTime = 0;
   private theme: BgmTheme = 'campus';
   private unlocked = false;
   private listeners = new Set<(prefs: SoundPrefs) => void>();
@@ -311,69 +312,86 @@ class LumiaSoundEngine {
     this.emit();
   }
 
+  private getStepSec(theme: BgmTheme): number {
+    if (theme === 'boss') return 0.275;
+    if (theme === 'astra') return 0.3;
+    if (theme === 'dungeon') return 0.34;
+    return 0.33;
+  }
+
+  private scheduleBgmStep(ctx: AudioContext, playAt: number, eff: BgmTheme): void {
+    const vol = this.prefs.bgmVolume;
+    const melody =
+      eff === 'astra'
+        ? ASTRA_MELODY
+        : eff === 'boss'
+          ? BOSS_MELODY
+          : eff === 'dungeon'
+            ? DUNGEON_MELODY
+            : CAMPUS_MELODY;
+    const harp =
+      eff === 'astra'
+        ? ASTRA_HARP
+        : eff === 'boss'
+          ? BOSS_HARP
+          : eff === 'dungeon'
+            ? DUNGEON_HARP
+            : CAMPUS_HARP;
+
+    const idx = this.bgmStep % melody.length;
+    this.bgmStep += 1;
+
+    const harpMidi = harp[idx];
+    if (harpMidi !== null) {
+      const harpGain = (eff === 'boss' ? 0.028 : eff === 'astra' ? 0.025 : 0.022) * vol;
+      const harpFilter = eff === 'dungeon' ? 1150 : eff === 'astra' ? 1750 : 1450;
+      this.playSoftTone(ctx, mtof(harpMidi), playAt, 0.54, harpGain, 'triangle', harpFilter);
+    }
+
+    const melMidi = melody[idx];
+    if (melMidi !== null) {
+      const oscType: OscillatorType = eff === 'boss' ? 'triangle' : 'sine';
+      const melFilter = eff === 'dungeon' ? 2300 : eff === 'astra' ? 3200 : 2800;
+      this.playSoftTone(ctx, mtof(melMidi), playAt, 0.68, 0.032 * vol, oscType, melFilter);
+      this.playSoftTone(
+        ctx,
+        mtof(melMidi + 12),
+        playAt,
+        eff === 'astra' ? 0.42 : 0.3,
+        (eff === 'astra' ? 0.011 : 0.008) * vol,
+        'sine',
+        3800
+      );
+    }
+  }
+
+  // Standard Web Audio Lookahead Scheduler (60ms poll, 120ms audio-clock lookahead)
   private startBgmLoop(): void {
     if (this.bgmTimer !== null || !this.prefs.bgmEnabled) return;
-    const activeTheme = this.getEffectiveTheme();
-    const stepMs =
-      activeTheme === 'boss'
-        ? 275
-        : activeTheme === 'astra'
-          ? 300
-          : activeTheme === 'dungeon'
-            ? 340
-            : 330;
+    const initialCtx = this.ensureContext();
+    this.nextNoteTime = initialCtx ? initialCtx.currentTime + 0.04 : 0;
 
+    const LOOKAHEAD_SEC = 0.12;
     this.bgmTimer = window.setInterval(() => {
       if (!this.prefs.bgmEnabled || document.hidden || this.prefs.bgmVolume <= 0.01) return;
       const ctx = this.ensureContext();
       if (!ctx || ctx.state !== 'running') return;
 
       const eff = this.getEffectiveTheme();
-      const vol = this.prefs.bgmVolume;
-      const melody =
-        eff === 'astra'
-          ? ASTRA_MELODY
-          : eff === 'boss'
-            ? BOSS_MELODY
-            : eff === 'dungeon'
-              ? DUNGEON_MELODY
-              : CAMPUS_MELODY;
-      const harp =
-        eff === 'astra'
-          ? ASTRA_HARP
-          : eff === 'boss'
-            ? BOSS_HARP
-            : eff === 'dungeon'
-              ? DUNGEON_HARP
-              : CAMPUS_HARP;
+      const stepSec = this.getStepSec(eff);
 
-      const idx = this.bgmStep % melody.length;
-      this.bgmStep += 1;
-      const now = ctx.currentTime;
-
-      const harpMidi = harp[idx];
-      if (harpMidi !== null) {
-        const harpGain = (eff === 'boss' ? 0.028 : eff === 'astra' ? 0.025 : 0.022) * vol;
-        const harpFilter = eff === 'dungeon' ? 1150 : eff === 'astra' ? 1750 : 1450;
-        this.playSoftTone(ctx, mtof(harpMidi), now, 0.54, harpGain, 'triangle', harpFilter);
+      // Resync cleanly if audio clock drifted (e.g. after background pause or tab sleep)
+      if (this.nextNoteTime < ctx.currentTime - 0.1) {
+        this.nextNoteTime = ctx.currentTime + 0.03;
       }
 
-      const melMidi = melody[idx];
-      if (melMidi !== null) {
-        const oscType: OscillatorType = eff === 'boss' ? 'triangle' : 'sine';
-        const melFilter = eff === 'dungeon' ? 2300 : eff === 'astra' ? 3200 : 2800;
-        this.playSoftTone(ctx, mtof(melMidi), now, 0.68, 0.032 * vol, oscType, melFilter);
-        this.playSoftTone(
-          ctx,
-          mtof(melMidi + 12),
-          now,
-          eff === 'astra' ? 0.42 : 0.3,
-          (eff === 'astra' ? 0.011 : 0.008) * vol,
-          'sine',
-          3800
-        );
+      let guard = 0;
+      while (this.nextNoteTime < ctx.currentTime + LOOKAHEAD_SEC && guard < 4) {
+        this.scheduleBgmStep(ctx, this.nextNoteTime, eff);
+        this.nextNoteTime += stepSec;
+        guard += 1;
       }
-    }, stepMs);
+    }, 60);
   }
 
   private stopBgmLoop(): void {
@@ -381,6 +399,7 @@ class LumiaSoundEngine {
       window.clearInterval(this.bgmTimer);
       this.bgmTimer = null;
     }
+    this.nextNoteTime = 0;
   }
 
   private playSoftTone(

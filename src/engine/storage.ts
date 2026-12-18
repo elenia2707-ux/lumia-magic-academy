@@ -27,6 +27,7 @@ export function createInitialSave(): PlayerSaveState {
     starterElement: null,
     level: 1,
     exp: 0,
+    starlightMasteryLv: 0,
     gold: 80,
     credits: 0,
     currentZoneId: 'hill_trail',
@@ -59,6 +60,12 @@ export function createInitialSave(): PlayerSaveState {
       item_scroll: 1,
     },
     lessonLevels: {
+      fire: 0,
+      ice: 0,
+      earth: 0,
+      lightning: 0,
+    },
+    lessonProgressByElement: {
       fire: 0,
       ice: 0,
       earth: 0,
@@ -169,12 +176,12 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     subPet = null;
   }
 
-  // Normalize gear enhancements (0..5)
+  // Normalize gear enhancements (0..10 to preserve Graduate Mythic +6..+10)
   const gearEnhancements: Record<string, number> = {};
   if (parsed.gearEnhancements && typeof parsed.gearEnhancements === 'object') {
     for (const [k, v] of Object.entries(parsed.gearEnhancements)) {
       if (typeof v === 'number' && Number.isFinite(v)) {
-        gearEnhancements[k] = Math.max(0, Math.min(5, Math.floor(v)));
+        gearEnhancements[k] = Math.max(0, Math.min(10, Math.floor(v)));
       }
     }
   }
@@ -187,6 +194,12 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     typeof parsed.infiniteTowerBestFloor === 'number' &&
     Number.isFinite(parsed.infiniteTowerBestFloor)
       ? Math.max(0, Math.floor(parsed.infiniteTowerBestFloor))
+      : 0;
+
+  const starlightMasteryLv =
+    typeof parsed.starlightMasteryLv === 'number' &&
+    Number.isFinite(parsed.starlightMasteryLv)
+      ? Math.max(0, Math.floor(parsed.starlightMasteryLv))
       : 0;
 
   const rawDaily = parsed.dailyStats;
@@ -207,12 +220,46 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         : 0,
   };
 
+  // Preserve per-element classroom progress cleanly (auto-migrate legacy activeLesson.progressSec)
+  const activeLessonElem = parsed.activeLesson?.element ?? base.activeLesson.element;
+  const activeProgSec =
+    typeof parsed.activeLesson?.progressSec === 'number' &&
+    Number.isFinite(parsed.activeLesson.progressSec)
+      ? Math.max(0, parsed.activeLesson.progressSec)
+      : 0;
+  const rawProgMap = parsed.lessonProgressByElement;
+  const lessonProgressByElement = {
+    fire:
+      rawProgMap && typeof rawProgMap.fire === 'number' && Number.isFinite(rawProgMap.fire)
+        ? Math.max(0, rawProgMap.fire)
+        : 0,
+    ice:
+      rawProgMap && typeof rawProgMap.ice === 'number' && Number.isFinite(rawProgMap.ice)
+        ? Math.max(0, rawProgMap.ice)
+        : 0,
+    earth:
+      rawProgMap && typeof rawProgMap.earth === 'number' && Number.isFinite(rawProgMap.earth)
+        ? Math.max(0, rawProgMap.earth)
+        : 0,
+    lightning:
+      rawProgMap &&
+      typeof rawProgMap.lightning === 'number' &&
+      Number.isFinite(rawProgMap.lightning)
+        ? Math.max(0, rawProgMap.lightning)
+        : 0,
+  };
+  lessonProgressByElement[activeLessonElem] = Math.max(
+    lessonProgressByElement[activeLessonElem],
+    activeProgSec
+  );
+
   return {
     ...base,
     ...parsed,
     version: 3,
     grade,
     skinGrade,
+    starlightMasteryLv,
     infiniteTowerBestFloor,
     completedStories,
     ownedGearIds,
@@ -229,6 +276,11 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     activePetIds: [mainPet, grade >= 2 ? subPet : null],
     gearEnhancements,
     lessonLevels: { ...base.lessonLevels, ...(parsed.lessonLevels ?? {}) },
+    lessonProgressByElement,
+    activeLesson: {
+      element: activeLessonElem,
+      progressSec: lessonProgressByElement[activeLessonElem],
+    },
     teacherAffinity: { ...base.teacherAffinity, ...(parsed.teacherAffinity ?? {}) },
     materials: { ...base.materials, ...(parsed.materials ?? {}) },
     spellLevels: { ...base.spellLevels, ...(parsed.spellLevels ?? {}) },

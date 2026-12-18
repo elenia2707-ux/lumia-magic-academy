@@ -19,7 +19,7 @@ import { QuestsModal } from './components/QuestsModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StoryAndExamsTab } from './components/StoryAndExamsTab';
 import { ELEMENTS } from './data/elements';
-import { GEAR_MAP, getGearEnhanceCost } from './data/gear';
+import { GEAR_MAP, getGearEnhanceCost, getMaxGearEnhanceLevel } from './data/gear';
 import { MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from './data/pets';
 import {
@@ -37,10 +37,13 @@ import {
   applyExpAndLevelUp,
   applyHomeroomCreditBonus,
   applyPetExp,
+  buildRecommendedDeck,
   calculateOfflineRewards,
   canDecodeScroll,
   computeHeroStats,
   expForNextLevel,
+  expForNextStarlightMastery,
+  getLessonCatchUpMultiplier,
   getLessonDurationSec,
   getMaxLessonLevel,
   getMaxPetLevel,
@@ -97,6 +100,12 @@ const CONDITION_TOAST: Record<SlotCondition, string> = {
   low_hp_60: '주인공 HP 60% 이하일 때 시전',
 };
 
+function formatCompactNum(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 100_000) return `${(n / 1_000).toFixed(1)}k`;
+  return n.toLocaleString();
+}
+
 export function App() {
   const [save, setSave] = useState<PlayerSaveState>(() => loadSave());
   const [activeTab, setActiveTab] = useState<MainTab>('battle');
@@ -122,7 +131,46 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [soundPrefs, setSoundPrefs] = useState(() => soundEngine.getPrefs());
 
-  const stats = useMemo(() => computeHeroStats(save), [save]);
+  const {
+    level: heroLevel,
+    starlightMasteryLv: heroMasteryLv,
+    lessonLevels: heroLessonLevels,
+    equippedGear: heroEquippedGear,
+    gearEnhancements: heroGearEnhancements,
+    ownedPets: heroOwnedPets,
+    activePetId: heroActivePetId,
+    activePetIds: heroActivePetIds,
+    monsterKills: heroMonsterKills,
+    grade: heroGrade,
+  } = save;
+
+  const stats = useMemo(
+    () =>
+      computeHeroStats({
+        level: heroLevel,
+        starlightMasteryLv: heroMasteryLv,
+        lessonLevels: heroLessonLevels,
+        equippedGear: heroEquippedGear,
+        gearEnhancements: heroGearEnhancements,
+        ownedPets: heroOwnedPets,
+        activePetId: heroActivePetId,
+        activePetIds: heroActivePetIds,
+        monsterKills: heroMonsterKills,
+        grade: heroGrade,
+      }),
+    [
+      heroLevel,
+      heroMasteryLv,
+      heroLessonLevels,
+      heroEquippedGear,
+      heroGearEnhancements,
+      heroOwnedPets,
+      heroActivePetId,
+      heroActivePetIds,
+      heroMonsterKills,
+      heroGrade,
+    ]
+  );
   const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
   const unlockedZoneIds = useMemo(
     () => ZONES.filter((z) => isZoneUnlocked(save, z.id)).map((z) => z.id),
@@ -249,6 +297,7 @@ export function App() {
     }, 4000);
 
     const handlePageHide = () => {
+      if (pendingOfflineRef.current) return;
       const now = Date.now();
       lastSavedAtRef.current = now;
       persistSave(saveRef.current, now);
@@ -257,6 +306,7 @@ export function App() {
     const handleVisibilityChange = () => {
       if (document.hidden) {
         setDocHidden(true);
+        if (pendingOfflineRef.current) return;
         const now = Date.now();
         lastSavedAtRef.current = now;
         persistSave(saveRef.current, now);
@@ -264,6 +314,9 @@ export function App() {
         setDocHidden(false);
         const now = Date.now();
         const elapsedMs = now - lastSavedAtRef.current;
+        if (elapsedMs >= 60_000) {
+          setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
+        }
         if (elapsedMs >= 60_000 && !pendingOfflineRef.current) {
           const snapshot: PlayerSaveState = {
             ...saveRef.current,
@@ -301,7 +354,7 @@ export function App() {
     const timer = window.setInterval(() => {
       const currSave = saveRef.current;
 
-      // 1) Simultaneous classroom lesson + infinite Self-Study loop (1s chunks)
+      // 1) Simultaneous classroom lesson + infinite Self-Study loop (1s chunks, 1.5x minor-element catch-up)
       lessonAccumMs += 100;
       if (lessonAccumMs >= 1000) {
         lessonAccumMs -= 1000;
@@ -312,7 +365,8 @@ export function App() {
         const needed = isCapped
           ? getSelfStudyDurationSec(currSave.grade)
           : getLessonDurationSec(elem, lv);
-        const nextProg = currSave.activeLesson.progressSec + 1;
+        const catchUp = isCapped ? 1 : getLessonCatchUpMultiplier(currSave.lessonLevels, elem);
+        const nextProg = currSave.activeLesson.progressSec + catchUp;
 
         if (nextProg >= needed) {
           if (isCapped) {
@@ -324,6 +378,7 @@ export function App() {
                 ...base,
                 credits: base.credits + creditsGain,
                 gold: base.gold + goldGain,
+                lessonProgressByElement: { ...base.lessonProgressByElement, [elem]: 0 },
                 activeLesson: { element: elem, progressSec: 0 },
                 teacherAffinity: {
                   ...base.teacherAffinity,
@@ -360,6 +415,7 @@ export function App() {
                 ...base,
                 credits: base.credits + creditsGain,
                 lessonLevels: { ...base.lessonLevels, [elem]: newLv },
+                lessonProgressByElement: { ...base.lessonProgressByElement, [elem]: 0 },
                 activeLesson: { element: elem, progressSec: 0 },
                 teacherAffinity: {
                   ...base.teacherAffinity,
@@ -383,6 +439,7 @@ export function App() {
         } else {
           setSave((prev) => ({
             ...prev,
+            lessonProgressByElement: { ...prev.lessonProgressByElement, [elem]: nextProg },
             activeLesson: { ...prev.activeLesson, progressSec: nextProg },
           }));
         }
@@ -436,26 +493,21 @@ export function App() {
       setBattle(res.battle);
 
       if (res.outcome === 'victory' && res.defeatedMonsterId) {
-        // Infinite Clocktower Floor Clear!
+        // Infinite Clocktower Floor Clear! (Excluded from pure farm telemetry strip)
         if (prevBattle.mode === 'tower' && prevBattle.towerFloor) {
           const floor = prevBattle.towerFloor;
           const cfg = getTowerFloorConfig(floor);
           const creditsGain = applyHomeroomCreditBonus(currSave, cfg.rewardCredits);
           let levelUpNotice: string | null = null;
 
-          setFarmSession((fs) => ({
-            ...fs,
-            updatedAt: Date.now(),
-            kills: fs.kills + 1,
-            gold: fs.gold + cfg.rewardGold,
-            exp: fs.exp + cfg.rewardExp,
-          }));
-
           setSave((prev) => {
             const base = ensureDailyReset(prev);
-            const { level, exp, leveledUp } = applyExpAndLevelUp(base, cfg.rewardExp);
+            const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
+              applyExpAndLevelUp(base, cfg.rewardExp);
             if (leveledUp > 0) {
               levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
+            } else if (masteryLeveledUp > 0) {
+              levelUpNotice = `✦ 별빛 마력 각성 Lv.${starlightMasteryLv} 달성! (마력 +6 · HP +28)`;
             }
             const nextMaterials = { ...base.materials };
             if (cfg.rewardMaterialId) {
@@ -486,6 +538,7 @@ export function App() {
               ...base,
               level,
               exp,
+              starlightMasteryLv,
               gold: base.gold + cfg.rewardGold,
               credits: base.credits + creditsGain,
               infiniteTowerBestFloor: Math.max(base.infiniteTowerBestFloor, floor),
@@ -529,19 +582,25 @@ export function App() {
 
           let levelUpNotice: string | null = null;
 
-          setFarmSession((fs) => ({
-            ...fs,
-            updatedAt: Date.now(),
-            kills: fs.kills + 1,
-            gold: fs.gold + mon.goldReward,
-            exp: fs.exp + mon.expReward,
-          }));
+          // Pure farm telemetry: only count regular field hunting kills (exclude boss exams)
+          if (prevBattle.mode === 'farm') {
+            setFarmSession((fs) => ({
+              ...fs,
+              updatedAt: Date.now(),
+              kills: fs.kills + 1,
+              gold: fs.gold + mon.goldReward,
+              exp: fs.exp + mon.expReward,
+            }));
+          }
 
           setSave((prev) => {
             const base = ensureDailyReset(prev);
-            const { level, exp, leveledUp } = applyExpAndLevelUp(base, mon.expReward);
+            const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
+              applyExpAndLevelUp(base, mon.expReward);
             if (leveledUp > 0) {
               levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
+            } else if (masteryLeveledUp > 0) {
+              levelUpNotice = `✦ 별빛 마력 각성 Lv.${starlightMasteryLv} 달성! (마력 +6 · HP +28)`;
             }
 
             const nextMaterials = { ...base.materials };
@@ -576,6 +635,7 @@ export function App() {
               ...base,
               level,
               exp,
+              starlightMasteryLv,
               gold: base.gold + mon.goldReward,
               ownedPets: nextOwnedPets,
               monsterKills: {
@@ -622,6 +682,7 @@ export function App() {
                 ...nextState,
                 level: afterBonus.level,
                 exp: afterBonus.exp,
+                starlightMasteryLv: afterBonus.starlightMasteryLv,
                 gold: nextState.gold + bonusGold,
                 grade: nextGrade,
                 skinGrade: nextSkinGrade,
@@ -683,7 +744,10 @@ export function App() {
     return null;
   }, [save]);
 
-  const nextExpReq = expForNextLevel(save.level);
+  const nextExpReq =
+    save.level >= 75
+      ? expForNextStarlightMastery(save.starlightMasteryLv)
+      : expForNextLevel(save.level);
   const expPct = Math.min(100, (save.exp / Math.max(1, nextExpReq)) * 100);
 
   const lessonElem = save.activeLesson.element;
@@ -829,15 +893,37 @@ export function App() {
     [notify]
   );
 
+  const handleMockBoss = useCallback(
+    (story: StoryEpisodeData) => {
+      if (!story.examBossId || battleRef.current.mode !== 'farm') return;
+      const bossBattle = createBattleState(saveRef.current, 'exam', story.id);
+      battleRef.current = bossBattle;
+      setBattle(bossBattle);
+      setActiveTab('battle');
+      notify(`⚔️ [${MONSTER_MAP[story.examBossId]?.name ?? story.title}] 모의전 즉시 돌입!`);
+    },
+    [notify]
+  );
+
   const handleSelectLesson = useCallback(
     (element: ElementType) => {
-      setSave((prev) => ({
-        ...prev,
-        activeLesson: {
-          element,
-          progressSec: prev.activeLesson.element === element ? prev.activeLesson.progressSec : 0,
-        },
-      }));
+      setSave((prev) => {
+        const prevElem = prev.activeLesson.element;
+        const nextProgMap = {
+          ...prev.lessonProgressByElement,
+          [prevElem]: prev.activeLesson.progressSec,
+        };
+        const restoredProg =
+          prevElem === element ? prev.activeLesson.progressSec : nextProgMap[element] ?? 0;
+        return {
+          ...prev,
+          lessonProgressByElement: nextProgMap,
+          activeLesson: {
+            element,
+            progressSec: restoredProg,
+          },
+        };
+      });
       notify(`${TEACHERS[element].name}의 교실 수업을 시작합니다!`);
     },
     [notify]
@@ -1077,126 +1163,56 @@ export function App() {
     [notify]
   );
 
-  const handleAutoRecommendDeck = useCallback(() => {
-    const curr = saveRef.current;
-    // Target element: next ready exam boss if available, otherwise current zone dominant element
-    const readyExam = STORIES.find((st) => {
-      if (!st.examBossId) return false;
-      const avail = getStoryAvailability(curr, st);
-      return avail.unlocked && !avail.completed;
-    });
-    const targetEl: ElementType = readyExam?.examBossId
-      ? MONSTER_MAP[readyExam.examBossId]?.element ?? 'fire'
-      : ZONE_MAP[curr.currentZoneId]?.dominantElements[0] ?? 'fire';
-    const counterEl = ELEMENTS[targetEl].weakTo;
+  const handleAutoRecommendDeck = useCallback(
+    (overrideBossId?: string) => {
+      const curr = saveRef.current;
+      const towerFloor =
+        battleRef.current.mode === 'tower' ? battleRef.current.towerFloor : undefined;
+      const rec = buildRecommendedDeck(curr, { overrideBossId, towerFloor });
+      const [bestMain, bestSub] = rec.activePetIds;
 
-    const unlocked = SPELLS.filter((s) => isSpellUnlocked(curr, s.id));
-    const attackPool = unlocked
-      .filter((s) => s.kind === 'single' || s.kind === 'aoe')
-      .sort((a, b) => {
-        const score = (sp: (typeof unlocked)[number]) => {
-          const elBonus = sp.element === counterEl ? 2.2 : sp.element === targetEl ? 1.0 : 0.7;
-          const lv = curr.spellLevels[sp.id] ?? 1;
-          return sp.basePower * (sp.hits ?? 1) * (1 + (lv - 1) * 0.25) * elBonus;
-        };
-        return score(b) - score(a);
-      });
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        equippedSpells: rec.equippedSpells,
+        slotConditions: rec.slotConditions,
+        activePetId: bestMain,
+        activePetIds: [bestMain, bestSub],
+        equippedGear: rec.staffId
+          ? { ...curr.equippedGear, staff: rec.staffId }
+          : curr.equippedGear,
+      };
 
-    const utilPool = unlocked.filter(
-      (s) => s.kind === 'heal' || s.kind === 'shield' || s.kind === 'buff'
-    );
-    const chosenIds: string[] = [];
-    for (const sp of attackPool) {
-      if (chosenIds.length < 3) chosenIds.push(sp.id);
-    }
-    const chosenConds: SlotCondition[] = ['default', 'default', 'default', 'default'];
-    if (utilPool.length > 0 && chosenIds.length < 4) {
-      const healOrShield =
-        utilPool.find((s) => s.kind === 'heal') ??
-        utilPool.find((s) => s.kind === 'shield') ??
-        utilPool[0];
-      chosenIds.push(healOrShield.id);
-      if (healOrShield.kind === 'heal' || healOrShield.kind === 'shield') {
-        chosenConds[chosenIds.length - 1] = 'low_hp_60';
-      }
-    }
-    for (const sp of attackPool) {
-      if (chosenIds.length < 4 && !chosenIds.includes(sp.id)) {
-        chosenIds.push(sp.id);
-      }
-    }
-
-    // Best owned staff matching counterEl
-    const ownedStaves = curr.ownedGearIds
-      .map((id) => GEAR_MAP[id])
-      .filter((g) => Boolean(g && g.slot === 'staff'));
-    const bestStaff = ownedStaves.sort((a, b) => {
-      const sa = a.matk + (a.elementBonus === counterEl ? 45 : 0);
-      const sb = b.matk + (b.elementBonus === counterEl ? 45 : 0);
-      return sb - sa;
-    })[0];
-
-    // Best owned main/sub pets favoring counterEl
-    const ownedPetEntries = Object.keys(curr.ownedPets)
-      .map((id) => PET_MAP[id])
-      .filter(Boolean)
-      .sort((a, b) => {
-        const sa =
-          (a.element === counterEl ? 100 : 0) +
-          a.grade * 20 +
-          (curr.ownedPets[a.id]?.level ?? 1);
-        const sb =
-          (b.element === counterEl ? 100 : 0) +
-          b.grade * 20 +
-          (curr.ownedPets[b.id]?.level ?? 1);
-        return sb - sa;
-      });
-    const bestMain = ownedPetEntries[0]?.id ?? curr.activePetIds[0];
-    const bestSub =
-      curr.grade >= 2
-        ? ownedPetEntries.find((p) => p.id !== bestMain)?.id ?? null
-        : null;
-
-    const nextSave: PlayerSaveState = {
-      ...curr,
-      equippedSpells: chosenIds,
-      slotConditions: chosenConds,
-      activePetId: bestMain,
-      activePetIds: [bestMain, bestSub],
-      equippedGear: bestStaff
-        ? { ...curr.equippedGear, staff: bestStaff.id }
-        : curr.equippedGear,
-    };
-
-    saveRef.current = nextSave;
-    setSave(nextSave);
-    setBattle((b) => ({
-      ...b,
-      pet:
-        bestMain && PET_MAP[bestMain]
-          ? {
-              id: bestMain,
-              name: PET_MAP[bestMain].name,
-              element: PET_MAP[bestMain].element,
-              sprite: PET_MAP[bestMain].sprite,
-              atb: b.pet?.id === bestMain ? b.pet.atb : 20,
-            }
-          : null,
-      subPet:
-        bestSub && PET_MAP[bestSub]
-          ? {
-              id: bestSub,
-              name: PET_MAP[bestSub].name,
-              element: PET_MAP[bestSub].element,
-              sprite: PET_MAP[bestSub].sprite,
-              atb: b.subPet?.id === bestSub ? b.subPet.atb : 12,
-            }
-          : null,
-    }));
-    notify(
-      `✨ ${ELEMENTS[counterEl].emoji}${ELEMENTS[counterEl].label} 약점 공략 덱·장비·펫 자동 세팅 완료!`
-    );
-  }, [notify]);
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      setBattle((b) => ({
+        ...b,
+        pet:
+          bestMain && PET_MAP[bestMain]
+            ? {
+                id: bestMain,
+                name: PET_MAP[bestMain].name,
+                element: PET_MAP[bestMain].element,
+                sprite: PET_MAP[bestMain].sprite,
+                atb: b.pet?.id === bestMain ? b.pet.atb : 20,
+              }
+            : null,
+        subPet:
+          bestSub && PET_MAP[bestSub]
+            ? {
+                id: bestSub,
+                name: PET_MAP[bestSub].name,
+                element: PET_MAP[bestSub].element,
+                sprite: PET_MAP[bestSub].sprite,
+                atb: b.subPet?.id === bestSub ? b.subPet.atb : 12,
+              }
+            : null,
+      }));
+      notify(
+        `✨ [${rec.targetLabel}] 맞춤 공략 덱·장비·펫 자동 세팅 완료! (${ELEMENTS[rec.counterElement].emoji}${ELEMENTS[rec.counterElement].label})`
+      );
+    },
+    [notify]
+  );
 
   const handleSelectPet = useCallback(
     (petId: string, slot: 0 | 1 = 0) => {
@@ -1366,7 +1382,8 @@ export function App() {
       const item = GEAR_MAP[gearId];
       if (!item || !curr.ownedGearIds.includes(gearId)) return;
       const enhLv = curr.gearEnhancements[gearId] ?? 0;
-      if (enhLv >= 5) return;
+      const maxEnhLv = getMaxGearEnhanceLevel(curr.grade);
+      if (enhLv >= maxEnhLv) return;
       const cost = getGearEnhanceCost(item, enhLv);
       if (curr.gold < cost.gold || (curr.materials[cost.materialId] ?? 0) < cost.materialQty) {
         return;
@@ -1388,7 +1405,11 @@ export function App() {
         };
       });
       soundEngine.playFanfare('levelup');
-      notify(`🔨 [${item.name} +${enhLv + 1}] 마력 세공 성공! 기본 스탯 +10%!`);
+      notify(
+        enhLv >= 5
+          ? `✦ [${item.name} +${enhLv + 1}] 신화 마력 세공 성공! 기본 스탯 +10%!`
+          : `🔨 [${item.name} +${enhLv + 1}] 마력 세공 성공! 기본 스탯 +10%!`
+      );
     },
     [notify]
   );
@@ -1541,7 +1562,7 @@ export function App() {
           <div className="header-title-row">
             <span className="grade-pill">
               {save.grade >= 4
-                ? '🌟 루미아 졸업생'
+                ? '🌟 졸업생'
                 : save.grade >= 3
                   ? '🎓 3학년'
                   : save.grade >= 2
@@ -1549,21 +1570,29 @@ export function App() {
                     : '1학년'}
             </span>
             <h1 className="hero-level-text" style={{ margin: 0 }}>
-              Lv.{save.level} {save.playerName}
+              Lv.{save.level}
+              {save.starlightMasteryLv > 0 ? `✦${save.starlightMasteryLv}` : ''} {save.playerName}
             </h1>
           </div>
-          <div className="header-exp-track" title={`EXP ${save.exp}/${nextExpReq}`}>
+          <div
+            className="header-exp-track"
+            title={
+              save.level >= 75
+                ? `별빛 각성 EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
+                : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
+            }
+          >
             <div className="header-exp-fill" style={{ width: `${expPct}%` }} />
           </div>
         </div>
 
         <div className="header-resources">
-          <div className="resource-chip">
+          <div className="resource-chip" title={`보유 골드 ${save.gold.toLocaleString()}G`}>
             <img src="./assets/icons/items/mat_gold.webp" alt="골드" />
-            <span>{save.gold.toLocaleString()}</span>
+            <span>{formatCompactNum(save.gold)}</span>
           </div>
-          <div className="resource-chip" title="수업 학점">
-            <span>🎓{save.credits}</span>
+          <div className="resource-chip" title={`수업 학점 ${save.credits.toLocaleString()}점`}>
+            <span>🎓{formatCompactNum(save.credits)}</span>
           </div>
           <button
             type="button"
@@ -1886,6 +1915,7 @@ export function App() {
                   story.chooseStarter && !save.completedStories.includes(story.id),
               })
             }
+            onMockBoss={handleMockBoss}
             onStartTower={handleStartTower}
           />
         )}
@@ -1975,6 +2005,7 @@ export function App() {
             setSave(claimed);
             persistSave(claimed, now);
             setPendingOffline(null);
+            setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
             notify('⭐ 오프라인 방치 보상을 모두 수령했습니다!');
           }}
         />
@@ -1992,8 +2023,9 @@ export function App() {
           }}
           onAutoSetupAndRetry={() => {
             const epId = examDefeatEpId;
+            const bossId = STORY_MAP[epId]?.examBossId;
             setExamDefeatEpId(null);
-            handleAutoRecommendDeck();
+            handleAutoRecommendDeck(bossId);
             const retryBattle = createBattleState(saveRef.current, 'exam', epId);
             battleRef.current = retryBattle;
             setBattle(retryBattle);

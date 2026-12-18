@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { ELEMENTS } from '../data/elements';
-import { CODEX_TIERS, MONSTERS } from '../data/monsters';
+import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroPortraitSrc } from '../engine/assets';
 import {
   computeHeroStats,
+  expForNextStarlightMastery,
   getAffinityLevel,
   getCodexTier,
   isSpellUnlocked,
@@ -81,14 +82,15 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           <div className="section-card">
             <div className="section-heading">
               <h2 className="section-title">📚 미리암 사서의 몬스터 도감</h2>
-              <span className="section-sub">처치 10·50·150 영구 보너스</span>
+              <span className="section-sub">일반 10·50·150 / 보스 1·3·7</span>
             </div>
             <div className="codex-grid">
               {MONSTERS.map((mon) => {
                 const kills = save.monsterKills[mon.id] ?? 0;
                 const discovered = kills > 0;
-                const tier = getCodexTier(kills);
-                const nextGoal = CODEX_TIERS[tier] ?? CODEX_TIERS[CODEX_TIERS.length - 1];
+                const tiers = mon.isBoss ? BOSS_CODEX_TIERS : CODEX_TIERS;
+                const tier = getCodexTier(kills, Boolean(mon.isBoss));
+                const nextGoal = tiers[tier] ?? tiers[tiers.length - 1];
                 const meta = ELEMENTS[mon.element];
 
                 return (
@@ -238,6 +240,14 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     </div>
                     {stats.resonance && (
                       <div className="item-stats">{stats.resonance.label}</div>
+                    )}
+                    {(save.level >= 75 || save.starlightMasteryLv > 0) && (
+                      <div className="item-stats" style={{ color: '#6b4785' }}>
+                        ✦ 별빛 마력 각성 Lv.{save.starlightMasteryLv} (마력 +
+                        {save.starlightMasteryLv * 6} · HP +{save.starlightMasteryLv * 28} · EXP{' '}
+                        {save.exp.toLocaleString()}/
+                        {expForNextStarlightMastery(save.starlightMasteryLv).toLocaleString()})
+                      </div>
                     )}
                     {save.infiniteTowerBestFloor > 0 && (
                       <div className="item-stats">

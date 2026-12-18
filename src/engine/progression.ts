@@ -1,13 +1,15 @@
 import { ELEMENT_ORDER, ELEMENTS, getElementMultiplier } from '../data/elements';
-import { GEAR_MAP } from '../data/gear';
-import { CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
+import { GEAR_MAP, getMaxGearEnhanceLevel } from '../data/gear';
+import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
 import { PET_MAP } from '../data/pets';
+import { ensureDailyReset } from '../data/quests';
 import { SPELL_MAP, SPELLS } from '../data/spells';
-import { STORY_MAP } from '../data/stories';
+import { STORIES, STORY_MAP } from '../data/stories';
 import type {
   ElementType,
   OfflineRewardSummary,
   PlayerSaveState,
+  SlotCondition,
   StoryEpisodeData,
 } from '../types/game';
 
@@ -31,19 +33,33 @@ export interface ComputedHeroStats {
   resonance: DualPetResonance | null;
 }
 
-// Exponential idle classroom duration curve (seconds):
-// Grade 1 (Lv.0..9): quick early feedback -> idle pacing up to 30m
-// Grade 2 (Lv.10..19): 35m -> 90m idle sessions
-// Grade 3 (Lv.20..29): 95m -> 140m senior graduation research
+// Idle classroom duration curve (seconds):
+// Grade 1 (Lv.0..9): 30s -> 30m (quick onboarding -> idle pacing)
+// Grade 2 (Lv.10..19): 10m -> 30m (compressed v3.2 tempo)
+// Grade 3 (Lv.20..29): 33m -> 60m (senior research tempo)
 const LESSON_DURATION_TABLE_SEC = [
   30, 50, 85, 140, 230, 380, 600, 900, 1320, 1800,
-  2100, 2400, 2700, 3000, 3360, 3720, 4080, 4500, 4920, 5400,
-  5700, 6000, 6300, 6600, 6900, 7200, 7500, 7800, 8100, 8400,
+  600, 720, 840, 960, 1100, 1240, 1380, 1520, 1660, 1800,
+  2000, 2180, 2360, 2540, 2720, 2900, 3080, 3260, 3440, 3600,
 ];
 
 export function getMaxLessonLevel(grade: number): number {
   if (grade >= 3) return 30;
   return grade >= 2 ? 20 : 10;
+}
+
+export function getLessonCatchUpMultiplier(
+  lessonLevels: Record<ElementType, number>,
+  element: ElementType
+): number {
+  const myLv = lessonLevels[element] ?? 0;
+  const maxLv = Math.max(
+    lessonLevels.fire ?? 0,
+    lessonLevels.ice ?? 0,
+    lessonLevels.earth ?? 0,
+    lessonLevels.lightning ?? 0
+  );
+  return myLv < maxLv ? 1.5 : 1.0;
 }
 
 export function getMaxPetLevel(grade: number): number {
@@ -58,6 +74,10 @@ export function getSelfStudyDurationSec(grade: number): number {
 
 export function expForNextLevel(level: number): number {
   return Math.round(55 + (level - 1) * 42 + (level - 1) * (level - 1) * 14);
+}
+
+export function expForNextStarlightMastery(masteryLv: number): number {
+  return Math.round(8500 + masteryLv * 2600);
 }
 
 export function expForNextPetLevel(level: number): number {
@@ -83,9 +103,10 @@ export function applyPetExp(
   return { level, exp, leveledUp };
 }
 
-export function getCodexTier(kills: number): number {
+export function getCodexTier(kills: number, isBoss = false): number {
+  const tiers = isBoss ? BOSS_CODEX_TIERS : CODEX_TIERS;
   let tier = 0;
-  for (const req of CODEX_TIERS) {
+  for (const req of tiers) {
     if (kills >= req) tier += 1;
   }
   return tier;
@@ -114,7 +135,23 @@ export function getLessonDurationSec(_element: ElementType, currentLv: number): 
   return LESSON_DURATION_TABLE_SEC[idx];
 }
 
-export function getDualPetResonance(save: PlayerSaveState): DualPetResonance | null {
+export type HeroStatInput = Pick<
+  PlayerSaveState,
+  | 'level'
+  | 'starlightMasteryLv'
+  | 'lessonLevels'
+  | 'equippedGear'
+  | 'gearEnhancements'
+  | 'ownedPets'
+  | 'activePetId'
+  | 'activePetIds'
+  | 'monsterKills'
+  | 'grade'
+>;
+
+export function getDualPetResonance(
+  save: Pick<PlayerSaveState, 'grade' | 'activePetId' | 'activePetIds' | 'ownedPets'>
+): DualPetResonance | null {
   if (save.grade < 2) return null;
   const mainId = save.activePetIds[0] ?? save.activePetId;
   const subId = save.activePetIds[1];
@@ -151,10 +188,11 @@ export function getDualPetResonance(save: PlayerSaveState): DualPetResonance | n
   return null;
 }
 
-export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
-  let maxHp = 120 + (save.level - 1) * 24;
+export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
+  const masteryLv = Math.max(0, save.starlightMasteryLv ?? 0);
+  let maxHp = 120 + (save.level - 1) * 24 + masteryLv * 28;
   let maxMp = 48 + (save.level - 1) * 6;
-  let matk = 18 + (save.level - 1) * 5;
+  let matk = 18 + (save.level - 1) * 5 + masteryLv * 6;
   let def = 6 + (save.level - 1) * 2;
   let spd = 20 + Math.floor((save.level - 1) * 0.8);
 
@@ -165,7 +203,7 @@ export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
     lightning: 0,
   };
 
-  // Classroom lesson passives (scales smoothly through Grade 1 Lv.10 & Grade 2 Lv.20)
+  // Classroom lesson passives (scales smoothly through Grade 1 Lv.10, Grade 2 Lv.20, Grade 3 Lv.30)
   const fireLv = save.lessonLevels.fire ?? 0;
   const iceLv = save.lessonLevels.ice ?? 0;
   const earthLv = save.lessonLevels.earth ?? 0;
@@ -184,12 +222,13 @@ export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
   elementBonusPct.lightning += lightningLv * 6;
   spd += lightningLv * 2;
 
-  // Equipped gear + enhancement (+10% base stats per +1..+5)
+  // Equipped gear + enhancement (+10% base stats per +1..+5, up to +10 for Graduates!)
+  const maxEnh = getMaxGearEnhanceLevel(save.grade);
   for (const gearId of Object.values(save.equippedGear)) {
     if (!gearId) continue;
     const item = GEAR_MAP[gearId];
     if (!item) continue;
-    const enhLv = Math.max(0, Math.min(5, save.gearEnhancements[gearId] ?? 0));
+    const enhLv = Math.max(0, Math.min(maxEnh, save.gearEnhancements[gearId] ?? 0));
     const enhMult = 1 + enhLv * 0.1;
     matk += Math.round(item.matk * enhMult);
     maxHp += Math.round(item.hp * enhMult);
@@ -228,9 +267,9 @@ export function computeHeroStats(save: PlayerSaveState): ComputedHeroStats {
     }
   }
 
-  // Codex research permanent bonuses
+  // Codex research permanent bonuses (Bosses use [1, 3, 7] tiers, regular mobs [10, 50, 150])
   for (const mon of MONSTERS) {
-    const tier = getCodexTier(save.monsterKills[mon.id] ?? 0);
+    const tier = getCodexTier(save.monsterKills[mon.id] ?? 0, Boolean(mon.isBoss));
     if (tier > 0) {
       const bonus = tier * mon.codexBonusValue;
       if (mon.codexBonusType === 'matk') matk += bonus;
@@ -306,16 +345,32 @@ export function canDecodeScroll(save: PlayerSaveState, spellId: string): {
 export function applyExpAndLevelUp(
   save: PlayerSaveState,
   gainedExp: number
-): { level: number; exp: number; leveledUp: number } {
+): {
+  level: number;
+  exp: number;
+  leveledUp: number;
+  starlightMasteryLv: number;
+  masteryLeveledUp: number;
+} {
   let level = save.level;
-  let exp = save.exp + gainedExp;
+  let exp = save.exp + Math.max(0, gainedExp);
   let leveledUp = 0;
-  while (exp >= expForNextLevel(level) && level < 75) {
+  while (level < 75 && exp >= expForNextLevel(level)) {
     exp -= expForNextLevel(level);
     level += 1;
     leveledUp += 1;
   }
-  return { level, exp, leveledUp };
+
+  let starlightMasteryLv = Math.max(0, save.starlightMasteryLv ?? 0);
+  let masteryLeveledUp = 0;
+  if (level >= 75) {
+    while (exp >= expForNextStarlightMastery(starlightMasteryLv)) {
+      exp -= expForNextStarlightMastery(starlightMasteryLv);
+      starlightMasteryLv += 1;
+      masteryLeveledUp += 1;
+    }
+  }
+  return { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp };
 }
 
 export interface TowerFloorConfig {
@@ -472,14 +527,17 @@ export function calculateOfflineRewards(
   const rawElapsedSec = Math.floor((nowMs - save.lastSavedAt) / 1000);
   if (rawElapsedSec < 60) return null;
 
+  // Apply local-date midnight reset before crediting offline kills & lessons to Daily Quests!
+  const base = ensureDailyReset(save, new Date(nowMs));
+
   const MAX_OFFLINE_SEC = 12 * 3600; // 12 hours
   const elapsedSec = Math.min(rawElapsedSec, MAX_OFFLINE_SEC);
 
-  const homeroomLv = getAffinityLevel(save.teacherAffinity.homeroom ?? 0);
+  const homeroomLv = getAffinityLevel(base.teacherAffinity.homeroom ?? 0);
   const efficiencyBonus = 1 + (homeroomLv - 1) * 0.08;
 
-  const zone = ZONE_MAP[save.currentZoneId] ?? ZONE_MAP.hill_trail;
-  const stats = computeHeroStats(save);
+  const zone = ZONE_MAP[base.currentZoneId] ?? ZONE_MAP.hill_trail;
+  const stats = computeHeroStats(base);
 
   // Average battle duration in seconds based on hero power vs zone difficulty
   const avgSecPerKill = Math.max(
@@ -495,9 +553,9 @@ export function calculateOfflineRewards(
   let goldGained = 0;
   let petTreatsGained = 0;
   const materialsGained: Record<string, number> = {};
-  const monsterKills = { ...save.monsterKills };
-  const zoneKills = { ...save.zoneKills };
-  const materials = { ...save.materials };
+  const monsterKills = { ...base.monsterKills };
+  const zoneKills = { ...base.zoneKills };
+  const materials = { ...base.materials };
 
   const pool = zone.monsterIds.map((id) => MONSTER_MAP[id]).filter(Boolean);
   for (let i = 0; i < killsGained; i += 1) {
@@ -525,11 +583,11 @@ export function calculateOfflineRewards(
   }
 
   // Companion pet offline EXP (main 25% min 2/kill, sub 15% min 1/kill)
-  const maxPetLv = getMaxPetLevel(save.grade);
-  const ownedPets = { ...save.ownedPets };
+  const maxPetLv = getMaxPetLevel(base.grade);
+  const ownedPets = { ...base.ownedPets };
   let petExpGained = 0;
-  const mainPetId = save.activePetIds[0] ?? save.activePetId;
-  const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
+  const mainPetId = base.activePetIds[0] ?? base.activePetId;
+  const subPetId = base.grade >= 2 ? base.activePetIds[1] : null;
   if (mainPetId && ownedPets[mainPetId]) {
     const mainGain = Math.max(killsGained * 2, Math.round(expGained * 0.25));
     const res = applyPetExp(ownedPets[mainPetId], mainGain, maxPetLv);
@@ -543,27 +601,38 @@ export function calculateOfflineRewards(
     petExpGained += subGain;
   }
 
-  // Simultaneous idle classroom lesson progress + infinite Self-Study loop when capped
-  const lessonElement = save.activeLesson.element;
-  const maxLessonLv = getMaxLessonLevel(save.grade);
-  let lessonLv = save.lessonLevels[lessonElement] ?? 0;
-  let progress = save.activeLesson.progressSec + elapsedSec;
+  // Simultaneous idle classroom lesson progress (with 1.5x catch-up boost) + infinite Self-Study
+  const lessonElement = base.activeLesson.element;
+  const maxLessonLv = getMaxLessonLevel(base.grade);
+  const lessonLevels = { ...base.lessonLevels };
+  let lessonLv = lessonLevels[lessonElement] ?? 0;
+  let progress = Math.max(
+    base.activeLesson.progressSec,
+    base.lessonProgressByElement?.[lessonElement] ?? 0
+  );
+  let remainingRealSec = elapsedSec;
   let lessonsCompleted = 0;
   let selfStudiesCompleted = 0;
 
-  while (lessonLv < maxLessonLv) {
+  while (lessonLv < maxLessonLv && remainingRealSec > 0) {
+    const mult = getLessonCatchUpMultiplier(lessonLevels, lessonElement);
     const needed = getLessonDurationSec(lessonElement, lessonLv);
-    if (progress >= needed) {
-      progress -= needed;
+    const secNeededReal = Math.max(0, (needed - progress) / mult);
+    if (remainingRealSec >= secNeededReal) {
+      remainingRealSec -= secNeededReal;
+      progress = 0;
       lessonLv += 1;
+      lessonLevels[lessonElement] = lessonLv;
       lessonsCompleted += 1;
     } else {
-      break;
+      progress += remainingRealSec * mult;
+      remainingRealSec = 0;
     }
   }
 
-  if (lessonLv >= maxLessonLv) {
-    const selfStudySec = getSelfStudyDurationSec(save.grade);
+  if (lessonLv >= maxLessonLv && remainingRealSec > 0) {
+    progress += remainingRealSec;
+    const selfStudySec = getSelfStudyDurationSec(base.grade);
     if (progress >= selfStudySec) {
       selfStudiesCompleted = Math.floor(progress / selfStudySec);
       progress -= selfStudiesCompleted * selfStudySec;
@@ -572,12 +641,11 @@ export function calculateOfflineRewards(
 
   const rawLessonCredits = lessonsCompleted * 15 + selfStudiesCompleted * 12;
   const creditsGained =
-    rawLessonCredits > 0 ? applyHomeroomCreditBonus(save, rawLessonCredits) : 0;
-  const selfStudyGold = selfStudiesCompleted * 80 * save.grade;
+    rawLessonCredits > 0 ? applyHomeroomCreditBonus(base, rawLessonCredits) : 0;
+  const selfStudyGold = selfStudiesCompleted * 80 * base.grade;
   goldGained += selfStudyGold;
 
-  const lessonLevels = { ...save.lessonLevels, [lessonElement]: lessonLv };
-  const teacherAffinity = { ...save.teacherAffinity };
+  const teacherAffinity = { ...base.teacherAffinity };
   const affinityGain = lessonsCompleted * 6 + selfStudiesCompleted * 3;
   if (affinityGain > 0) {
     teacherAffinity[lessonElement] = Math.min(
@@ -587,24 +655,35 @@ export function calculateOfflineRewards(
   }
   teacherAffinity.homeroom = Math.min(100, (teacherAffinity.homeroom ?? 0) + 4);
 
-  const { level, exp } = applyExpAndLevelUp(save, expGained);
+  const { level, exp, starlightMasteryLv } = applyExpAndLevelUp(base, expGained);
+  const flooredProgress = Math.floor(progress);
 
   const nextSave: PlayerSaveState = {
-    ...save,
+    ...base,
     level,
     exp,
-    gold: save.gold + goldGained,
-    credits: save.credits + creditsGained,
+    starlightMasteryLv,
+    gold: base.gold + goldGained,
+    credits: base.credits + creditsGained,
     ownedPets,
     monsterKills,
     zoneKills,
     materials,
     lessonLevels,
+    lessonProgressByElement: {
+      ...base.lessonProgressByElement,
+      [lessonElement]: flooredProgress,
+    },
     activeLesson: {
       element: lessonElement,
-      progressSec: Math.floor(progress),
+      progressSec: flooredProgress,
     },
     teacherAffinity,
+    dailyStats: {
+      ...base.dailyStats,
+      kills: base.dailyStats.kills + killsGained,
+      lessons: base.dailyStats.lessons + lessonsCompleted + selfStudiesCompleted,
+    },
     lastSavedAt: nowMs,
   };
 
@@ -623,5 +702,267 @@ export function calculateOfflineRewards(
       petTreatsGained,
     },
     nextSave,
+  };
+}
+
+export interface RecommendedDeckResult {
+  equippedSpells: string[];
+  slotConditions: SlotCondition[];
+  activePetIds: [string | null, string | null];
+  staffId?: string;
+  targetLabel: string;
+  counterElement: ElementType;
+}
+
+const FREEZE_SPELL_PRIORITY = ['ice_absolute_zero', 'ice_glacier_fang', 'ice_nova'];
+
+/**
+ * Smart boss/zone/tower deck auto-builder:
+ * - Prevents cooldown deadlock by guaranteeing at least one low-CD (<=2t) attack spell.
+ * - Counters Raven Phase 2 & Astra Dragon Starlight Breath with top unlocked Freeze spell.
+ * - Builds multi-element + adjacent-resonance pet pair for Astra's 4-element cycle.
+ */
+export function buildRecommendedDeck(
+  save: PlayerSaveState,
+  options?: { overrideBossId?: string; towerFloor?: number }
+): RecommendedDeckResult {
+  let targetBossId: string | undefined = options?.overrideBossId;
+  let targetEl: ElementType;
+  let targetLabel = '';
+
+  if (targetBossId && MONSTER_MAP[targetBossId]) {
+    targetEl = MONSTER_MAP[targetBossId].element;
+    targetLabel = MONSTER_MAP[targetBossId].name;
+  } else if (options?.towerFloor) {
+    const cfg = getTowerFloorConfig(options.towerFloor);
+    targetBossId = cfg.isMilestoneBoss ? cfg.monsterId : undefined;
+    targetEl = cfg.element;
+    targetLabel = `무한 시계탑 ${cfg.floor}층`;
+  } else {
+    const readyExam = STORIES.find((st) => {
+      if (!st.examBossId) return false;
+      const avail = getStoryAvailability(save, st);
+      return avail.unlocked && !avail.completed;
+    });
+    if (readyExam?.examBossId && MONSTER_MAP[readyExam.examBossId]) {
+      targetBossId = readyExam.examBossId;
+      targetEl = MONSTER_MAP[targetBossId].element;
+      targetLabel = MONSTER_MAP[targetBossId].name;
+    } else {
+      targetEl = ZONE_MAP[save.currentZoneId]?.dominantElements[0] ?? 'fire';
+      targetLabel = ZONE_MAP[save.currentZoneId]?.name ?? '현재 사냥터';
+    }
+  }
+
+  const counterEl = ELEMENTS[targetEl].weakTo;
+  const unlocked = SPELLS.filter((s) => isSpellUnlocked(save, s.id));
+  const attacks = unlocked.filter((s) => s.kind === 'single' || s.kind === 'aoe');
+  const utils = unlocked.filter((s) => s.kind === 'heal' || s.kind === 'shield' || s.kind === 'buff');
+
+  const scoreAttack = (sp: (typeof attacks)[number], preferredEl: ElementType) => {
+    const elBonus = sp.element === preferredEl ? 2.25 : sp.element === targetEl ? 1.0 : 0.78;
+    const lv = save.spellLevels[sp.id] ?? 1;
+    const tierMult = sp.tier === 3 ? 1.24 : sp.tier === 2 ? 1.12 : 1.0;
+    return sp.basePower * (sp.hits ?? 1) * (1 + (lv - 1) * 0.25) * elBonus * tierMult;
+  };
+
+  const sortedByCounter = [...attacks].sort(
+    (a, b) => scoreAttack(b, counterEl) - scoreAttack(a, counterEl)
+  );
+  const sortedByRawPower = [...attacks].sort((a, b) => {
+    const sa = a.basePower * (a.hits ?? 1) * (1 + ((save.spellLevels[a.id] ?? 1) - 1) * 0.25);
+    const sb = b.basePower * (b.hits ?? 1) * (1 + ((save.spellLevels[b.id] ?? 1) - 1) * 0.25);
+    return sb - sa;
+  });
+
+  const bestFreeze = FREEZE_SPELL_PRIORITY.map((id) => SPELL_MAP[id]).find(
+    (sp) => sp && isSpellUnlocked(save, sp.id)
+  );
+  const survivalSpell =
+    utils.find((s) => s.kind === 'heal') ?? utils.find((s) => s.kind === 'shield') ?? null;
+
+  const chosenIds: string[] = [];
+  const chosenConds: SlotCondition[] = ['default', 'default', 'default', 'default'];
+
+  const addSpell = (id: string | undefined, cond: SlotCondition = 'default') => {
+    if (!id || chosenIds.includes(id) || chosenIds.length >= 4) return;
+    const idx = chosenIds.length;
+    chosenIds.push(id);
+    chosenConds[idx] = cond;
+  };
+
+  const ensureLowCdAttack = (preferredEl: ElementType) => {
+    const hasLowCd = chosenIds.some((id) => {
+      const sp = SPELL_MAP[id];
+      return sp && (sp.kind === 'single' || sp.kind === 'aoe') && sp.cooldownTurns <= 2;
+    });
+    if (hasLowCd) return;
+    const lowCdPool = attacks
+      .filter((s) => s.cooldownTurns <= 2 && !chosenIds.includes(s.id))
+      .sort((a, b) => scoreAttack(b, preferredEl) - scoreAttack(a, preferredEl));
+    if (lowCdPool[0]) {
+      addSpell(lowCdPool[0].id, 'default');
+    }
+  };
+
+  if (targetBossId === 'boss_masked_raven') {
+    // Raven: Earth heavy hitter + Freeze cancel + Low-CD Earth/attacker + Survival
+    const earthHeavy = sortedByCounter.find((s) => s.element === 'earth');
+    addSpell(earthHeavy?.id ?? sortedByCounter[0]?.id, 'default');
+    addSpell(bestFreeze?.id, 'default');
+    ensureLowCdAttack('earth');
+    if (survivalSpell && chosenIds.length < 4) {
+      addSpell(survivalSpell.id, 'low_hp_60');
+    }
+    for (const sp of sortedByCounter) {
+      if (chosenIds.length < 4) addSpell(sp.id, 'default');
+    }
+  } else if (targetBossId === 'boss_astra_dragon') {
+    // Astra 4-element cycle: Top Freeze + 2 distinct-element top attacks (with >=1 low-CD) + Survival
+    addSpell(bestFreeze?.id, 'default');
+    const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
+    // Pick strongest distinct-element heavy attack
+    const heavyDistinct = sortedByRawPower.find((s) => !usedEls.has(s.element));
+    if (heavyDistinct) {
+      addSpell(heavyDistinct.id, 'default');
+      usedEls.add(heavyDistinct.element);
+    }
+    // Guarantee a low-CD (<=2t) attack of another distinct element (or any low-CD attack)
+    const lowCdDistinct = sortedByRawPower.find(
+      (s) => s.cooldownTurns <= 2 && !usedEls.has(s.element) && !chosenIds.includes(s.id)
+    );
+    if (lowCdDistinct) {
+      addSpell(lowCdDistinct.id, 'default');
+      usedEls.add(lowCdDistinct.element);
+    } else {
+      ensureLowCdAttack(counterEl);
+    }
+    if (survivalSpell && chosenIds.length < 4) {
+      addSpell(survivalSpell.id, 'low_hp_60');
+    }
+    for (const sp of sortedByRawPower) {
+      if (chosenIds.length < 4) addSpell(sp.id, 'default');
+    }
+  } else {
+    // General boss / zone / tower: Top counter hitter + guaranteed low-CD attacker + next hitter + survival
+    addSpell(sortedByCounter[0]?.id, 'default');
+    ensureLowCdAttack(counterEl);
+    for (const sp of sortedByCounter) {
+      if (chosenIds.length < (survivalSpell ? 3 : 4)) {
+        addSpell(sp.id, 'default');
+      }
+    }
+    if (survivalSpell && chosenIds.length < 4) {
+      addSpell(survivalSpell.id, 'low_hp_60');
+    }
+    for (const sp of sortedByCounter) {
+      if (chosenIds.length < 4) addSpell(sp.id, 'default');
+    }
+  }
+
+  // Fallback if deck somehow empty
+  if (chosenIds.length === 0) {
+    return {
+      equippedSpells: [...save.equippedSpells],
+      slotConditions: [...save.slotConditions],
+      activePetIds: [save.activePetIds[0], save.activePetIds[1]],
+      staffId: save.equippedGear.staff,
+      targetLabel,
+      counterElement: counterEl,
+    };
+  }
+
+  // Best owned staff
+  const ownedStaves = save.ownedGearIds
+    .map((id) => GEAR_MAP[id])
+    .filter((g) => Boolean(g && g.slot === 'staff'));
+  const bestStaff = ownedStaves.sort((a, b) => {
+    const bonusA =
+      targetBossId === 'boss_astra_dragon'
+        ? (a.elementBonus === 'ice' ? 25 : 0)
+        : a.elementBonus === counterEl
+          ? 55
+          : 0;
+    const bonusB =
+      targetBossId === 'boss_astra_dragon'
+        ? (b.elementBonus === 'ice' ? 25 : 0)
+        : b.elementBonus === counterEl
+          ? 55
+          : 0;
+    return b.matk + bonusB - (a.matk + bonusA);
+  })[0];
+
+  // Best owned pets (for Astra prefer highest-tier Adjacent Elemental Resonance pair!)
+  const ownedPetEntries = Object.keys(save.ownedPets)
+    .map((id) => PET_MAP[id])
+    .filter(Boolean);
+
+  let bestMain: string | null = save.activePetIds[0] ?? save.activePetId;
+  let bestSub: string | null = save.grade >= 2 ? save.activePetIds[1] : null;
+
+  if (ownedPetEntries.length > 0) {
+    const petRank = (p: (typeof ownedPetEntries)[number], preferCounter: boolean) =>
+      (preferCounter && p.element === counterEl ? 120 : 0) +
+      p.grade * 45 +
+      (save.ownedPets[p.id]?.level ?? 1) * 2;
+
+    if (targetBossId === 'boss_astra_dragon' && save.grade >= 2 && ownedPetEntries.length >= 2) {
+      let bestPairScore = -1;
+      for (let i = 0; i < ownedPetEntries.length; i += 1) {
+        for (let j = 0; j < ownedPetEntries.length; j += 1) {
+          if (i === j) continue;
+          const p1 = ownedPetEntries[i];
+          const p2 = ownedPetEntries[j];
+          const isAdj =
+            getElementMultiplier(p1.element, p2.element).relation === 'advantage' ||
+            getElementMultiplier(p2.element, p1.element).relation === 'advantage';
+          const score =
+            petRank(p1, false) * 1.1 + petRank(p2, false) * 0.9 + (isAdj ? 300 : 0);
+          if (score > bestPairScore) {
+            bestPairScore = score;
+            bestMain = p1.id;
+            bestSub = p2.id;
+          }
+        }
+      }
+    } else {
+      const sortedPets = [...ownedPetEntries].sort(
+        (a, b) => petRank(b, true) - petRank(a, true)
+      );
+      bestMain = sortedPets[0].id;
+      if (save.grade >= 2) {
+        const subCandidates = sortedPets.filter((p) => p.id !== bestMain);
+        bestSub =
+          subCandidates.sort((a, b) => {
+            const m = PET_MAP[bestMain!];
+            const synA =
+              a.element === m.element
+                ? 90
+                : getElementMultiplier(m.element, a.element).relation === 'advantage' ||
+                    getElementMultiplier(a.element, m.element).relation === 'advantage'
+                  ? 70
+                  : 0;
+            const synB =
+              b.element === m.element
+                ? 90
+                : getElementMultiplier(m.element, b.element).relation === 'advantage' ||
+                    getElementMultiplier(b.element, m.element).relation === 'advantage'
+                  ? 70
+                  : 0;
+            return petRank(b, false) + synB - (petRank(a, false) + synA);
+          })[0]?.id ?? null;
+      } else {
+        bestSub = null;
+      }
+    }
+  }
+
+  return {
+    equippedSpells: chosenIds,
+    slotConditions: chosenConds,
+    activePetIds: [bestMain, bestSub],
+    staffId: bestStaff?.id,
+    targetLabel,
+    counterElement: counterEl,
   };
 }

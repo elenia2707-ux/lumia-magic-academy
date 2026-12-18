@@ -271,9 +271,9 @@ async function main() {
   console.log('   -> v1->v3, v2->v3, LUMIA1/LUMIA2/LUMIA3 + Track D quests/achievements & midnight reset 100% valid.');
 
   // ---------------------------------------------------------
-  // 4. HEADLESS COMBAT SIM (G1 OWL -> G2 RAVEN -> G3 CLOCKWORK -> ASTRA 4-SHIFT -> TOWER 1..6)
+  // 4. HEADLESS COMBAT SIM (STRICT BOSS ID ASSERTIONS — NO SCARECROW FALLBACK!)
   // ---------------------------------------------------------
-  console.log('4) Running headless combat simulations (Owl, Raven, Clockwork Warden, Astra Dragon, Infinite Tower)...');
+  console.log('4) Running headless combat simulations (Owl, Raven, REAL Clockwork Warden ep_3_2, Astra Dragon, Infinite Tower)...');
 
   const assertFiniteBattle = (b, label) => {
     const vals = [b.hero.hp, b.hero.maxHp, b.hero.mp, b.hero.atb, b.enemy.hp, b.enemy.maxHp, b.enemy.atb];
@@ -297,6 +297,10 @@ async function main() {
     gearEnhancements: { staff_earth: 2, gear_robe: 2 },
   });
   let bOwl = eng.createBattleState(g1Save, 'exam', 'ep_1_5');
+  assert(
+    bOwl.enemy.monsterId === 'boss_owl_guardian',
+    `4A boss mismatch: expected boss_owl_guardian, got ${bOwl.enemy.monsterId}`
+  );
   let owlOut = 'ongoing';
   for (let t = 0; t < 2500; t += 1) {
     const r = eng.stepBattle(bOwl, g1Save, 100);
@@ -330,6 +334,10 @@ async function main() {
   let ravenWins = 0;
   for (let run = 0; run < 3; run += 1) {
     let bR = eng.createBattleState(g2Save, 'exam', 'ep_2_4');
+    assert(
+      bR.enemy.monsterId === 'boss_masked_raven',
+      `4B boss mismatch: expected boss_masked_raven, got ${bR.enemy.monsterId}`
+    );
     for (let t = 0; t < 4000; t += 1) {
       const r = eng.stepBattle(bR, g2Save, 100);
       bR = r.battle;
@@ -343,54 +351,61 @@ async function main() {
   }
   assert(ravenP2 && ravenWins >= 2, `G2 Raven check failed (P2=${ravenP2}, wins=${ravenWins}/3)`);
 
-  // 4C. Grade 3 Mid-Exam Boss (Clockwork Warden — Earth boss, Ice weakness)
+  // 4C. Grade 3 Mid-Exam Boss (REAL ep_3_2 Clockwork Warden — Earth boss, Ice weakness, at Lv.31!)
   const g3MidSave = eng.migrateSave({
     ...g2Save,
     grade: 3,
     skinGrade: 3,
-    level: 34,
-    lessonLevels: { fire: 24, ice: 26, earth: 24, lightning: 24 },
+    level: 31,
+    lessonLevels: { fire: 22, ice: 24, earth: 22, lightning: 22 },
     decodedScrollIds: [
       'fire_tempest', 'ice_glacier_fang', 'earth_briar_burst', 'lightning_twin_thunder',
       'fire_meteor_strike', 'ice_absolute_zero', 'earth_gaia_wrath', 'lightning_thunder_judgment',
     ],
-    spellLevels: { ice_absolute_zero: 3, ice_glacier_fang: 3, earth_gaia_wrath: 2, earth_heal: 3 },
-    equippedSpells: ['ice_absolute_zero', 'ice_glacier_fang', 'earth_gaia_wrath', 'earth_heal'],
+    spellLevels: { ice_absolute_zero: 3, ice_glacier_fang: 3, ice_shard: 3, earth_heal: 3 },
+    equippedSpells: ['ice_absolute_zero', 'ice_glacier_fang', 'ice_shard', 'earth_heal'],
     slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
-    ownedPets: { pet_ice_03: { level: 34, exp: 0 }, pet_earth_03: { level: 32, exp: 0 } },
+    ownedPets: { pet_ice_03: { level: 32, exp: 0 }, pet_earth_03: { level: 30, exp: 0 } },
     activePetIds: ['pet_ice_03', 'pet_earth_03'],
     ownedGearIds: ['staff_g3_ice', 'gear_g3_robe', 'gear_g3_hat', 'gear_g3_boots', 'gear_g3_crest'],
     equippedGear: { staff: 'staff_g3_ice', robe: 'gear_g3_robe', hat: 'gear_g3_hat', boots: 'gear_g3_boots', accessory: 'gear_g3_crest' },
     gearEnhancements: { staff_g3_ice: 3, gear_g3_robe: 3, gear_g3_crest: 3 },
   });
-  let bClock = eng.createBattleState(g3MidSave, 'exam', 'ep_3_3');
-  let clockOut = 'ongoing';
-  for (let t = 0; t < 4000; t += 1) {
-    const r = eng.stepBattle(bClock, g3MidSave, 100);
-    bClock = r.battle;
-    assertFiniteBattle(bClock, 'G3 Clockwork Warden');
-    if (r.outcome !== 'ongoing') {
-      clockOut = r.outcome;
-      break;
+  let clockWins = 0;
+  for (let run = 0; run < 3; run += 1) {
+    let bClock = eng.createBattleState(g3MidSave, 'exam', 'ep_3_2');
+    assert(
+      bClock.enemy.monsterId === 'boss_clockwork_warden',
+      `4C boss mismatch: expected boss_clockwork_warden, got ${bClock.enemy.monsterId}`
+    );
+    for (let t = 0; t < 5000; t += 1) {
+      const r = eng.stepBattle(bClock, g3MidSave, 100);
+      bClock = r.battle;
+      assertFiniteBattle(bClock, 'G3 Clockwork Warden');
+      if (r.outcome !== 'ongoing') {
+        if (r.outcome === 'victory') clockWins += 1;
+        break;
+      }
     }
   }
-  assert(clockOut === 'victory', `G3 Clockwork Warden expected victory, got ${clockOut}`);
+  assert(clockWins >= 2, `G3 Clockwork Warden (ep_3_2) at Lv.31 expected >=2/3 wins, got ${clockWins}/3`);
 
   // 4D. Grade 3 Final Graduation Exam (Astra Dragon — verify all 4 element shifts fire->ice->earth->lightning + Freeze Cancel + Victory!)
   const g3AstraSave = eng.migrateSave({
     ...g3MidSave,
-    level: 40,
-    lessonLevels: { fire: 28, ice: 29, earth: 28, lightning: 28 },
+    level: 38,
+    lessonLevels: { fire: 27, ice: 28, earth: 27, lightning: 27 },
     spellLevels: {
       fire_meteor_strike: 3,
       ice_absolute_zero: 3,
       earth_gaia_wrath: 3,
       lightning_thunder_judgment: 3,
+      ice_glacier_fang: 3,
       earth_heal: 3,
     },
     equippedSpells: ['ice_absolute_zero', 'fire_meteor_strike', 'earth_gaia_wrath', 'earth_heal'],
     slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
-    ownedPets: { pet_ice_03: { level: 40, exp: 0 }, pet_fire_03: { level: 38, exp: 0 } },
+    ownedPets: { pet_ice_03: { level: 38, exp: 0 }, pet_fire_03: { level: 36, exp: 0 } },
     activePetIds: ['pet_ice_03', 'pet_fire_03'],
     gearEnhancements: { staff_g3_ice: 5, gear_g3_robe: 5, gear_g3_hat: 4, gear_g3_boots: 4, gear_g3_crest: 5 },
   });
@@ -401,8 +416,12 @@ async function main() {
   let astraWins = 0;
   for (let run = 0; run < 3; run += 1) {
     let bAstra = eng.createBattleState(g3AstraSave, 'exam', 'ep_3_5');
+    assert(
+      bAstra.enemy.monsterId === 'boss_astra_dragon',
+      `4D boss mismatch: expected boss_astra_dragon, got ${bAstra.enemy.monsterId}`
+    );
     elementsSeen.add(bAstra.enemy.element);
-    for (let t = 0; t < 5000; t += 1) {
+    for (let t = 0; t < 5500; t += 1) {
       const r = eng.stepBattle(bAstra, g3AstraSave, 100, astraStats);
       bAstra = r.battle;
       assertFiniteBattle(bAstra, 'G3 Astra Dragon');
@@ -420,7 +439,7 @@ async function main() {
     `Astra Dragon must cycle through all 4 elements & 4 phases (seen=${[...elementsSeen].join(',')}, maxPhase=${astraMaxPhase})`
   );
   assert(astraCancel, 'Astra Dragon Starlight Breath Freeze Cancel never triggered across 3 runs');
-  assert(astraWins >= 2, `Expected senior Lv.40 hero to defeat Astra Dragon (wins=${astraWins}/3)`);
+  assert(astraWins >= 2, `Expected senior Lv.38 hero to defeat Astra Dragon (wins=${astraWins}/3)`);
 
   // 4E. Endgame Infinite Clocktower (Floors 1 -> 6 including 5F milestone boss!)
   const gradSave = eng.migrateSave({
@@ -434,7 +453,7 @@ async function main() {
   let clearedMilestone5 = false;
   for (let floorAttempt = 0; floorAttempt < 6; floorAttempt += 1) {
     let outcome = 'ongoing';
-    for (let t = 0; t < 4000; t += 1) {
+    for (let t = 0; t < 4500; t += 1) {
       const r = eng.stepBattle(bTower, gradSave, 100, astraStats);
       bTower = r.battle;
       assertFiniteBattle(bTower, `Tower ${towerFloor}F`);
@@ -453,14 +472,202 @@ async function main() {
   assert(towerClears >= 5 && clearedMilestone5, `Infinite Clocktower should clear 1F..5F+ (clears=${towerClears}, 5F=${clearedMilestone5})`);
 
   console.log(
-    `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork: OK | Astra: ${astraWins}/3 (4-Element Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | Infinite Tower: ${towerClears}F cleared (5F Boss: ${clearedMilestone5})`
+    `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork(ep_3_2): ${clockWins}/3 | Astra: ${astraWins}/3 (4-Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | Tower: ${towerClears}F (5F Boss: ${clearedMilestone5})`
+  );
+
+  // ---------------------------------------------------------
+  // 5. v3.2 REGRESSION SUITE (HERO DEBUFFS, EXAM TIP GHOST NAMES, SMART DECK, LESSON SAVE, BOSS CODEX, ENDGAME SINKS)
+  // ---------------------------------------------------------
+  console.log('5) Running v3.2 regression checks (Hero debuffs, ExamTipModal, Smart Deck, Lesson save, Boss Codex, Graduate Sinks)...');
+
+  // 5A. Hero Debuffs actually modify damage (atk_down_red, blind_black, shock)
+  const sampleHeroDmg = (heroStatuses, trials = 40) => {
+    let sum = 0;
+    let glanced = 0;
+    const origRand = Math.random;
+    let seed = 1337;
+    Math.random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    try {
+      for (let i = 0; i < trials; i += 1) {
+        const b = eng.createBattleState(g2Save, 'exam', 'ep_3_2');
+        b.hero.atb = 100;
+        b.hero.statuses = heroStatuses.map((s) => ({ ...s }));
+        b.enemy.atb = 0;
+        const hpBefore = b.enemy.hp;
+        const r = eng.stepBattle(b, g2Save, 100);
+        sum += hpBefore - r.battle.enemy.hp;
+        if (r.battle.floatingTexts.some((f) => f.text.includes('빗맞음'))) glanced += 1;
+      }
+    } finally {
+      Math.random = origRand;
+    }
+    return { avg: sum / trials, glanced };
+  };
+  const dmgClean = sampleHeroDmg([]);
+  const dmgAtkDown = sampleHeroDmg([{ id: 'atk_down_red', turns: 2 }]);
+  const dmgBlinded = sampleHeroDmg([{ id: 'blind_black', turns: 2 }], 80);
+  assert(
+    dmgAtkDown.avg < dmgClean.avg * 0.85,
+    `Hero atk_down_red did not reduce damage (~20%): clean=${dmgClean.avg.toFixed(1)}, down=${dmgAtkDown.avg.toFixed(1)}`
+  );
+  assert(
+    dmgBlinded.avg < dmgClean.avg * 0.92 && dmgBlinded.glanced > 0,
+    `Hero blind_black did not reduce damage or trigger glancing blow: clean=${dmgClean.avg.toFixed(1)}, blind=${dmgBlinded.avg.toFixed(1)}, glanced=${dmgBlinded.glanced}`
+  );
+
+  // Enemy damage vs hero shock (+18% incoming damage)
+  const bShockBase = eng.createBattleState(g2Save, 'exam', 'ep_2_4');
+  bShockBase.hero.atb = 0;
+  bShockBase.enemy.atb = 100;
+  bShockBase.enemy.turnCount = 1;
+  const rNoShock = eng.stepBattle(bShockBase, g2Save, 100);
+  const dmgTakenClean = bShockBase.hero.hp - rNoShock.battle.hero.hp;
+
+  const bShockOn = eng.createBattleState(g2Save, 'exam', 'ep_2_4');
+  bShockOn.hero.atb = 0;
+  bShockOn.hero.statuses = [{ id: 'shock', turns: 2 }];
+  bShockOn.enemy.atb = 100;
+  bShockOn.enemy.turnCount = 1;
+  const rWithShock = eng.stepBattle(bShockOn, g2Save, 100);
+  const dmgTakenShock = bShockOn.hero.hp - rWithShock.battle.hero.hp;
+  assert(
+    dmgTakenShock > dmgTakenClean * 1.12,
+    `Hero shock did not increase incoming enemy damage (+18%): clean=${dmgTakenClean}, shock=${dmgTakenShock}`
+  );
+
+  // 5B. ExamTipModal Ghost Names Check
+  const examTipSrc = fs.readFileSync(path.join(ROOT, 'src/components/ExamTipModal.tsx'), 'utf8');
+  const forbiddenGhosts = [
+    '이그니스',
+    '전격 화살',
+    '바위 투척',
+    '덩굴 묶기',
+    '대지의 치유',
+    '얼음 장벽',
+    '불사조의 날개',
+    '서리 파동',
+  ];
+  for (const ghost of forbiddenGhosts) {
+    assert(!examTipSrc.includes(ghost), `ExamTipModal.tsx still contains ghost name: ${ghost}`);
+  }
+
+  // 5C. Smart buildRecommendedDeck Verification (Raven & Astra)
+  const ravenRec = eng.buildRecommendedDeck(g2Save, { overrideBossId: 'boss_masked_raven' });
+  assert(
+    ravenRec.equippedSpells.some((id) => ['ice_absolute_zero', 'ice_glacier_fang', 'ice_nova'].includes(id)),
+    `Smart deck for Raven missing Freeze spell: ${ravenRec.equippedSpells.join(',')}`
+  );
+  assert(
+    ravenRec.equippedSpells.some((id) => eng.SPELL_MAP[id]?.cooldownTurns <= 2 && (eng.SPELL_MAP[id]?.kind === 'single' || eng.SPELL_MAP[id]?.kind === 'aoe')),
+    `Smart deck for Raven missing low-CD (<=2t) attack: ${ravenRec.equippedSpells.join(',')}`
+  );
+
+  const astraRec = eng.buildRecommendedDeck(g3AstraSave, { overrideBossId: 'boss_astra_dragon' });
+  const astraRecElements = new Set(
+    astraRec.equippedSpells
+      .map((id) => eng.SPELL_MAP[id])
+      .filter((s) => s && (s.kind === 'single' || s.kind === 'aoe'))
+      .map((s) => s.element)
+  );
+  assert(
+    astraRec.equippedSpells.includes('ice_absolute_zero') && astraRecElements.size >= 3,
+    `Smart deck for Astra must include Freeze + 3 distinct attack elements: ${astraRec.equippedSpells.join(',')}`
+  );
+  assert(
+    astraRec.equippedSpells.some((id) => eng.SPELL_MAP[id]?.cooldownTurns <= 2 && (eng.SPELL_MAP[id]?.kind === 'single' || eng.SPELL_MAP[id]?.kind === 'aoe')),
+    `Smart deck for Astra missing low-CD (<=2t) attack: ${astraRec.equippedSpells.join(',')}`
+  );
+  const astraPetRes = eng.getDualPetResonance({
+    ...g3AstraSave,
+    activePetIds: astraRec.activePetIds,
+  });
+  assert(
+    astraPetRes?.type === 'adjacent',
+    `Smart deck for Astra should select Adjacent Elemental Resonance pets, got ${astraPetRes?.type}`
+  );
+
+  // 5D. Lesson preservation, catch-up 1.5x, Boss Codex [1,3,7], Offline Daily Sync, Graduate +10 & Starlight Mastery
+  const migratedProg = eng.migrateSave({
+    ...g2Save,
+    activeLesson: { element: 'ice', progressSec: 320 },
+  });
+  assert(
+    migratedProg.lessonProgressByElement.ice === 320,
+    `lessonProgressByElement failed to migrate legacy progressSec: ${migratedProg.lessonProgressByElement.ice}`
+  );
+  assert(
+    eng.getLessonCatchUpMultiplier({ fire: 15, ice: 10, earth: 15, lightning: 15 }, 'ice') === 1.5 &&
+      eng.getLessonCatchUpMultiplier({ fire: 15, ice: 15, earth: 15, lightning: 15 }, 'ice') === 1.0,
+    'getLessonCatchUpMultiplier did not return 1.5x for lagging element and 1.0x for max element'
+  );
+
+  assert(
+    eng.getCodexTier(1, true) === 1 &&
+      eng.getCodexTier(3, true) === 2 &&
+      eng.getCodexTier(7, true) === 3 &&
+      eng.getCodexTier(7, false) === 0,
+    'Boss codex tiers [1, 3, 7] vs regular [10, 50, 150] mismatch'
+  );
+
+  const offNow = Date.now();
+  const offSnap = eng.migrateSave({
+    ...g2Save,
+    completedStories: ['ep_0_1', 'ep_0_2'],
+    lastSavedAt: offNow - 3600 * 1000,
+    dailyDateKey: '2020-01-01',
+    dailyStats: { kills: 999, lessons: 99, enhancesOrFeeds: 50 },
+  });
+  const offRes = eng.calculateOfflineRewards(offSnap, offNow);
+  assert(
+    offRes !== null &&
+      offRes.nextSave.dailyStats.kills === offRes.summary.killsGained &&
+      offRes.nextSave.dailyStats.lessons ===
+        offRes.summary.lessonsCompleted + offRes.summary.selfStudiesCompleted &&
+      offRes.nextSave.dailyStats.kills > 0 &&
+      offRes.nextSave.dailyStats.lessons > 0,
+    'calculateOfflineRewards failed to reset & sync kills/lessons into dailyStats'
+  );
+
+  // Graduate +10 mythic gear enhancement & Starlight Mastery overflow EXP at Lv.75
+  assert(
+    eng.getMaxGearEnhanceLevel(3) === 5 && eng.getMaxGearEnhanceLevel(4) === 10,
+    'getMaxGearEnhanceLevel must return 5 for grade<=3 and 10 for grade>=4'
+  );
+  const gradStats5 = eng.computeHeroStats({
+    ...gradSave,
+    gearEnhancements: { staff_g3_ice: 5 },
+    starlightMasteryLv: 0,
+  });
+  const gradStats10 = eng.computeHeroStats({
+    ...gradSave,
+    gearEnhancements: { staff_g3_ice: 10 },
+    starlightMasteryLv: 3,
+  });
+  assert(
+    gradStats10.matk > gradStats5.matk + 60 && gradStats10.maxHp > gradStats5.maxHp + 100,
+    `Graduate +10 enhance & starlightMasteryLv did not scale stats (5: ${gradStats5.matk}/${gradStats5.maxHp}, 10+M3: ${gradStats10.matk}/${gradStats10.maxHp})`
+  );
+  const lv75Overflow = eng.applyExpAndLevelUp(
+    { ...gradSave, level: 75, exp: 0, starlightMasteryLv: 0 },
+    25000
+  );
+  assert(
+    lv75Overflow.level === 75 && lv75Overflow.starlightMasteryLv >= 2,
+    `Lv.75 overflow EXP should increase starlightMasteryLv, got ${lv75Overflow.starlightMasteryLv}`
+  );
+
+  console.log(
+    `   -> v3.2 checks passed! Debuffs(clean=${dmgClean.avg.toFixed(0)} atkDown=${dmgAtkDown.avg.toFixed(0)} blind=${dmgBlinded.avg.toFixed(0)} shockIn=${dmgTakenClean}->${dmgTakenShock}) | GhostNames: 0 | SmartDeck: OK | OfflineDaily: +${offRes.summary.killsGained}k/+${offRes.summary.lessonsCompleted}L | Grad +10 & Mastery Lv.${lv75Overflow.starlightMasteryLv}: OK`
   );
 
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v3.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v3.2 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {
