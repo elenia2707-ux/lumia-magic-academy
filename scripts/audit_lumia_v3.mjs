@@ -744,11 +744,128 @@ async function main() {
     `   -> v3.2 checks passed! Debuffs(clean=${dmgClean.avg.toFixed(0)} atkDown=${dmgAtkDown.avg.toFixed(0)} blind=${dmgBlinded.avg.toFixed(0)} shockIn=${dmgTakenClean}->${dmgTakenShock}) | GhostNames: 0 | SmartDeck: OK | OfflineDaily: +${offRes.summary.killsGained}k/+${offRes.summary.lessonsCompleted}L | Grad +10 & Mastery Lv.${lv75Overflow.starlightMasteryLv}: OK`
   );
 
+  // 5E. v3.8 7-Teacher Bond Stories + 12-Pet Affinity Stats + 5 Ch.4 Post-Graduation Chronicles Verification
+  const bondStories = eng.STORIES.filter((s) => s.isBondStory);
+  const chronicleStories = eng.STORIES.filter((s) => s.isChronicleStory);
+  assert(
+    bondStories.length === 7 && chronicleStories.length === 5 && eng.STORIES.length === 42,
+    `Expected 7 bond + 5 chronicle stories (42 total), got bond=${bondStories.length}, chronicle=${chronicleStories.length}, total=${eng.STORIES.length}`
+  );
+  for (const tid of eng.ALL_TEACHER_IDS) {
+    const bs = eng.BOND_STORY_BY_TEACHER[tid];
+    assert(Boolean(bs && bs.lines.length >= 8), `Missing or short bond story for teacher ${tid}`);
+    if (bs && bs.storyRewardMaterials) {
+      for (const matId of Object.keys(bs.storyRewardMaterials)) {
+        assert(Boolean(eng.MATERIALS[matId]), `Unknown reward material ${matId} in ${bs.id}`);
+      }
+    }
+    // Verify affinity gating blocks low affinity and unlocks when met
+    const lowAffSave = {
+      ...gradSave,
+      completedStories: ['ep_0_1', 'ep_0_2', 'ep_1_1', 'ep_1_3', 'ep_1_4', 'ep_2_1', 'ep_3_1'],
+      teacherAffinity: { ...gradSave.teacherAffinity, [tid]: 0 },
+    };
+    const highAffSave = {
+      ...lowAffSave,
+      teacherAffinity: { ...lowAffSave.teacherAffinity, [tid]: 100 },
+    };
+    assert(
+      !eng.getStoryAvailability(lowAffSave, bs).unlocked &&
+        eng.getStoryAvailability(highAffSave, bs).unlocked,
+      `Affinity gating failed for ${bs.id} (${tid})`
+    );
+  }
+  const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
+  const allBondSave = eng.computeHeroStats({
+    ...g1Save,
+    completedStories: [...eng.BOND_STORY_IDS],
+  });
+  assert(
+    allBondSave.matk === baseNoBond.matk + 45 &&
+      allBondSave.maxHp === baseNoBond.maxHp + 260 &&
+      allBondSave.maxMp === baseNoBond.maxMp + 55 &&
+      allBondSave.def === baseNoBond.def + 18 &&
+      allBondSave.spd === baseNoBond.spd + 6 &&
+      allBondSave.elementBonusPct.fire === baseNoBond.elementBonusPct.fire + 16 &&
+      allBondSave.elementBonusPct.ice === baseNoBond.elementBonusPct.ice + 16 &&
+      allBondSave.elementBonusPct.earth === baseNoBond.elementBonusPct.earth + 16 &&
+      allBondSave.elementBonusPct.lightning === baseNoBond.elementBonusPct.lightning + 16,
+    `Teacher bond permanent blessings mismatch: before=${JSON.stringify(baseNoBond)}, after=${JSON.stringify(allBondSave)}`
+  );
+  // Verify Ch.4 Chronicle Tower Floor Gating & Permanent Chronicle Blessings
+  const floorreqs = [0, 5, 10, 15, 20];
+  for (let idx = 0; idx < chronicleStories.length; idx += 1) {
+    const cs = chronicleStories[idx];
+    const reqF = floorreqs[idx];
+    assert(cs.lines.length >= 6, `Short chronicle story ${cs.id}`);
+    if (reqF > 0) {
+      const lowFloorSave = {
+        ...gradSave,
+        completedStories: ['ep_3_5', 'ep_4_1', 'ep_4_2', 'ep_4_3', 'ep_4_4'].slice(0, idx + 1),
+        infiniteTowerBestFloor: reqF - 1,
+      };
+      const metFloorSave = { ...lowFloorSave, infiniteTowerBestFloor: reqF };
+      assert(
+        !eng.getStoryAvailability(lowFloorSave, cs).unlocked &&
+          eng.getStoryAvailability(metFloorSave, cs).unlocked,
+        `Tower floor gating (${reqF}F) failed on ${cs.id}`
+      );
+    }
+  }
+  const allChronicleStats = eng.computeHeroStats({
+    ...g1Save,
+    completedStories: [...eng.CHRONICLE_STORY_IDS],
+  });
+  assert(
+    allChronicleStats.matk === baseNoBond.matk + 34 &&
+      allChronicleStats.maxHp === baseNoBond.maxHp + 440 &&
+      allChronicleStats.maxMp === baseNoBond.maxMp + 40 &&
+      allChronicleStats.def === baseNoBond.def + 14 &&
+      allChronicleStats.spd === baseNoBond.spd + 5 &&
+      allChronicleStats.elementBonusPct.fire === baseNoBond.elementBonusPct.fire + 16,
+    `Ch.4 Chronicle permanent blessings mismatch: ${JSON.stringify(allChronicleStats)}`
+  );
+
+  // Verify 12-Pet Affinity Stats (dormitory permanent stats + active companion +20% boost & LUMIA3 round-trip)
+  const fullOwnedPets = Object.fromEntries(eng.PETS.map((p) => [p.id, { level: 10, exp: 0 }]));
+  const zeroPetAffStats = eng.computeHeroStats({
+    ...g1Save,
+    ownedPets: fullOwnedPets,
+    petAffinity: {},
+  });
+  const maxPetAffMap = Object.fromEntries(eng.PETS.map((p) => [p.id, 100]));
+  const maxPetAffStats = eng.computeHeroStats({
+    ...g1Save,
+    ownedPets: fullOwnedPets,
+    petAffinity: maxPetAffMap,
+  });
+  // Dormitory +120 MATK, +480 HP (+20% active pet_earth_01 Lv.10 passive: 22*10*1.2=264 vs 220 => +44 HP = +524 total!), +48 DEF, +144 MP, +24 SPD, +24% each element
+  assert(
+    maxPetAffStats.matk === zeroPetAffStats.matk + 120 &&
+      maxPetAffStats.maxHp === zeroPetAffStats.maxHp + 480 + 44 &&
+      maxPetAffStats.def === zeroPetAffStats.def + 48 &&
+      maxPetAffStats.maxMp === zeroPetAffStats.maxMp + 144 &&
+      maxPetAffStats.spd === zeroPetAffStats.spd + 24 &&
+      maxPetAffStats.elementBonusPct.fire === zeroPetAffStats.elementBonusPct.fire + 24,
+    `12-Pet Affinity stats mismatch: zero=${JSON.stringify(zeroPetAffStats)}, max=${JSON.stringify(maxPetAffStats)}`
+  );
+  const petAffSaveRt = eng.decodeSaveCode(
+    eng.encodeSaveCode({ ...gradSave, petAffinity: { pet_ice_03: 85 } })
+  );
+  assert(
+    petAffSaveRt !== null && petAffSaveRt.petAffinity.pet_ice_03 === 85,
+    'LUMIA3 failed to preserve petAffinity round-trip'
+  );
+
+  console.log(
+    `   -> v3.8 checks passed! 7 Teacher Bonds + 5 Ch.4 Chronicles (total 42 stories) + 12-Pet Affinity Stats (+120 MATK / +524 HP / +144 MP / +24% Elem & +20% Active Companion) 100% verified.`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v3.6 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v3.8 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

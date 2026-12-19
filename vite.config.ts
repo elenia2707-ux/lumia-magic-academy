@@ -51,4 +51,14 @@ function lumiaSwPrecachePlugin(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [react(), lumiaSwPrecachePlugin()],
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) return 'vendor';
+          return undefined;
+        },
+      },
+    },
+  },
 });

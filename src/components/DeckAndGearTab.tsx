@@ -14,6 +14,7 @@ import {
   expForNextPetLevel,
   getDualPetResonance,
   getMaxPetLevel,
+  getPetAffinityBonus,
   isSpellUnlocked,
 } from '../engine/progression';
 import type {
@@ -501,7 +502,9 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         </span>
                         {owned && (
                           <span className="section-sub">
-                            Lv.{owned.level}/{maxPetLv}
+                            Lv.{owned.level}/{maxPetLv} · 💗교감 Lv.
+                            {getPetAffinityBonus(pet, save.petAffinity?.[pet.id] ?? 0).level} (
+                            {save.petAffinity?.[pet.id] ?? 0}/100)
                           </span>
                         )}
                       </div>
@@ -509,12 +512,30 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         <strong>{pet.skillName}</strong>: {pet.skillDesc}
                       </div>
                       <div className="item-stats">
-                        패시브: {pet.passiveLabel} +{pet.passivePerLv * (owned?.level ?? 1)}
-                        {isSub ? ' (보조 50%)' : ''}
+                        패시브: {pet.passiveLabel} +
+                        {Math.round(
+                          pet.passivePerLv *
+                            (owned?.level ?? 1) *
+                            getPetAffinityBonus(pet, save.petAffinity?.[pet.id] ?? 0).companionMult *
+                            (isSub ? 0.5 : 1)
+                        )}
+                        {isSub ? ' (보조 50% 반영)' : ''}
                         {owned &&
                           owned.level < maxPetLv &&
                           ` · EXP ${owned.exp}/${expForNextPetLevel(owned.level)}`}
                       </div>
+                      {owned && (
+                        <div
+                          className="item-stats"
+                          style={{
+                            color:
+                              (save.petAffinity?.[pet.id] ?? 0) >= 20 ? '#3e7a48' : '#7c5821',
+                          }}
+                        >
+                          💗 유대:{' '}
+                          {getPetAffinityBonus(pet, save.petAffinity?.[pet.id] ?? 0).summaryLabel}
+                        </div>
+                      )}
                       {owned && (
                         <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
                           "{pet.speech}"
@@ -546,21 +567,27 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                               type="button"
                               className="btn-secondary"
                               style={{ fontSize: 11, padding: '5px 8px' }}
-                              disabled={treatsHave <= 0 || owned.level >= maxPetLv}
+                              disabled={
+                                treatsHave <= 0 ||
+                                (owned.level >= maxPetLv &&
+                                  (save.petAffinity?.[pet.id] ?? 0) >= 100)
+                              }
                               onClick={() => onFeedPet(pet.id, 1)}
                             >
                               🍪 ×1
                             </button>
-                            {treatsHave >= 2 && owned.level < maxPetLv && (
-                              <button
-                                type="button"
-                                className="btn-primary"
-                                style={{ fontSize: 11, padding: '5px 8px' }}
-                                onClick={() => onFeedPet(pet.id, bulkTreatQty)}
-                              >
-                                {treatsHave >= 10 ? '×10' : 'MAX'}
-                              </button>
-                            )}
+                            {treatsHave >= 2 &&
+                              (owned.level < maxPetLv ||
+                                (save.petAffinity?.[pet.id] ?? 0) < 100) && (
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  style={{ fontSize: 11, padding: '5px 8px' }}
+                                  onClick={() => onFeedPet(pet.id, bulkTreatQty)}
+                                >
+                                  {treatsHave >= 10 ? '×10' : 'MAX'}
+                                </button>
+                              )}
                           </>
                         ) : gradeLocked ? (
                           <span className="section-sub">🔒 {pet.unlockHint}</span>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ELEMENTS } from '../data/elements';
 import { MATERIALS } from '../data/monsters';
 import { SPELLS } from '../data/spells';
+import { BOND_STORY_BY_TEACHER } from '../data/stories';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import {
   applyHomeroomCreditBonus,
@@ -12,16 +13,19 @@ import {
   getLessonDurationSec,
   getMaxLessonLevel,
   getSelfStudyDurationSec,
+  getStoryAvailability,
   isSpellUnlocked,
 } from '../engine/progression';
-import type { ElementType, PlayerSaveState, TeacherId } from '../types/game';
+import type { ElementType, PlayerSaveState, StoryEpisodeData, TeacherId } from '../types/game';
 
 interface ClassroomsTabProps {
   save: PlayerSaveState;
+  isExamRunning?: boolean;
   onSelectLesson: (element: ElementType) => void;
   onGiftTeacher: (teacherId: TeacherId, qty?: number) => void;
   onUpgradeSpell: (spellId: string) => void;
   onDecodeScroll: (spellId: string) => void;
+  onLaunchStory?: (story: StoryEpisodeData) => void;
 }
 
 function formatSec(sec: number): string {
@@ -32,7 +36,15 @@ function formatSec(sec: number): string {
 }
 
 export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
-  ({ save, onSelectLesson, onGiftTeacher, onUpgradeSpell, onDecodeScroll }) => {
+  ({
+    save,
+    isExamRunning = false,
+    onSelectLesson,
+    onGiftTeacher,
+    onUpgradeSpell,
+    onDecodeScroll,
+    onLaunchStory,
+  }) => {
     const [selectedId, setSelectedId] = useState<TeacherId>(save.activeLesson.element);
     const [greetingIdx, setGreetingIdx] = useState(0);
 
@@ -109,6 +121,19 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   {studying && (
                     <span style={{ fontSize: 9, color: '#9c6817' }}>수강중</span>
                   )}
+                  {(() => {
+                    const bs = BOND_STORY_BY_TEACHER[id];
+                    if (!bs) return null;
+                    const st = getStoryAvailability(save, bs);
+                    if (st.unlocked && !st.completed) {
+                      return (
+                        <span style={{ fontSize: 9, color: '#b83c28', fontWeight: 800 }}>
+                          💌인연!
+                        </span>
+                      );
+                    }
+                    return null;
+                  })()}
                 </button>
               );
             })}
@@ -414,12 +439,66 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
           </div>
         )}
 
-        {/* Teacher Affinity Stories */}
+        {/* Teacher Affinity Stories & Special Bond Episode */}
         <div className="section-card">
           <div className="section-heading">
-            <h3 className="section-title">💌 선생님 호감도 기록</h3>
+            <h3 className="section-title">💌 선생님 호감도 기록 &amp; 인연 스토리</h3>
             <span className="section-sub">Lv.{affinityLv} / 5 해금</span>
           </div>
+          {(() => {
+            const bondStory = BOND_STORY_BY_TEACHER[selectedId];
+            if (!bondStory) return null;
+            const avail = getStoryAvailability(save, bondStory);
+            return (
+              <div
+                className={`item-row ${avail.unlocked && !avail.completed ? 'equipped' : ''}`}
+                style={{
+                  marginBottom: 8,
+                  borderColor: avail.completed ? '#c99b42' : undefined,
+                  opacity: avail.unlocked ? 1 : 0.72,
+                }}
+              >
+                <div className="item-info">
+                  <div className="item-name-line">
+                    <span className="grade-pill">{bondStory.code}</span>
+                    <span>{bondStory.title}</span>
+                  </div>
+                  <div className="item-desc">{bondStory.subtitle}</div>
+                  {bondStory.bondBlessingLabel && (
+                    <div
+                      className="item-stats"
+                      style={{ color: avail.completed ? '#3e7a48' : '#7c5821' }}
+                    >
+                      {avail.completed ? '✨ 적용 중 — ' : '🎁 완료 시 — '}
+                      {bondStory.bondBlessingLabel}
+                    </div>
+                  )}
+                  {!avail.unlocked && avail.reason && (
+                    <div style={{ fontSize: 11, color: '#9c4328', marginTop: 2 }}>
+                      🔒 {avail.reason}
+                    </div>
+                  )}
+                </div>
+                {onLaunchStory && (
+                  <button
+                    type="button"
+                    className={
+                      avail.completed
+                        ? 'btn-secondary'
+                        : avail.unlocked
+                          ? 'btn-primary'
+                          : 'btn-secondary'
+                    }
+                    style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+                    disabled={!avail.unlocked || isExamRunning}
+                    onClick={() => onLaunchStory(bondStory)}
+                  >
+                    {avail.completed ? '다시보기' : '💌 인연 감상'}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           <div className="item-list">
             {teacher.affinityLines.map((line, i) => {
               const unlocked = affinityLv >= i + 1;

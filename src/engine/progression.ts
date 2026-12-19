@@ -1,13 +1,15 @@
 import { ELEMENT_ORDER, ELEMENTS, getElementMultiplier } from '../data/elements';
 import { GEAR_MAP, getMaxGearEnhanceLevel } from '../data/gear';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
-import { PET_MAP } from '../data/pets';
+import { PET_MAP, PETS } from '../data/pets';
 import { ensureDailyReset } from '../data/quests';
 import { SPELL_MAP, SPELLS } from '../data/spells';
 import { STORIES, STORY_MAP } from '../data/stories';
+import { TEACHERS } from '../data/teachers';
 import type {
   ElementType,
   OfflineRewardSummary,
+  PetData,
   PlayerSaveState,
   SlotCondition,
   StoryEpisodeData,
@@ -147,7 +149,107 @@ export type HeroStatInput = Pick<
   | 'activePetIds'
   | 'monsterKills'
   | 'grade'
->;
+> & {
+  completedStories?: string[];
+  petAffinity?: Record<string, number>;
+};
+
+export interface PetAffinityBonus {
+  level: number; // 1..5
+  tier: number; // 0..4 (Lv.1 -> 0, Lv.5 -> 4)
+  companionMult: number; // 1.00 .. 1.20 (+5% per tier on active passive & combat skill)
+  matk: number;
+  hp: number;
+  def: number;
+  mp: number;
+  spd: number;
+  elementPct: number;
+  summaryLabel: string;
+}
+
+export function getPetAffinityMultiplier(points = 0): number {
+  const tier = Math.max(0, getAffinityLevel(points) - 1);
+  return 1 + tier * 0.05;
+}
+
+export function getPetAffinityBonus(pet: PetData, points = 0): PetAffinityBonus {
+  const level = getAffinityLevel(points);
+  const tier = Math.max(0, level - 1);
+  const companionMult = 1 + tier * 0.05;
+  const g = pet.grade;
+
+  let matk = 0;
+  let hp = 0;
+  let def = 0;
+  let mp = 0;
+  let spd = 0;
+  const elementPct = tier * 2;
+
+  if (tier > 0) {
+    if (pet.element === 'fire') {
+      matk = tier * 3 * g;
+    } else if (pet.element === 'ice') {
+      def = tier * 2 * g;
+      mp = tier * 6 * g;
+    } else if (pet.element === 'earth') {
+      hp = tier * 20 * g;
+    } else if (pet.element === 'lightning') {
+      spd = tier * 1 * g;
+      matk = tier * 2 * g;
+    }
+  }
+
+  const parts: string[] = [];
+  if (matk > 0) parts.push(`마력 +${matk}`);
+  if (hp > 0) parts.push(`HP +${hp}`);
+  if (def > 0) parts.push(`방어 +${def}`);
+  if (mp > 0) parts.push(`MP +${mp}`);
+  if (spd > 0) parts.push(`속도 +${spd}`);
+  if (elementPct > 0) parts.push(`${ELEMENTS[pet.element].emoji}+${elementPct}%`);
+
+  const summaryLabel =
+    tier > 0
+      ? `영구 ${parts.join(' · ')} / 동행 스킬·패시브 +${tier * 5}%`
+      : '교감 Lv.2부터 영구 유대 능력치 & 동행 스킬 증폭 개방';
+
+  return { level, tier, companionMult, matk, hp, def, mp, spd, elementPct, summaryLabel };
+}
+
+export const CHRONICLE_STORY_IDS = [
+  'ep_4_1',
+  'ep_4_2',
+  'ep_4_3',
+  'ep_4_4',
+  'ep_4_5',
+] as const;
+
+export function getCompletedChronicleCount(completedStories?: string[]): number {
+  if (!completedStories || completedStories.length === 0) return 0;
+  let count = 0;
+  for (const id of CHRONICLE_STORY_IDS) {
+    if (completedStories.includes(id)) count += 1;
+  }
+  return count;
+}
+
+export const BOND_STORY_IDS = [
+  'bond_homeroom',
+  'bond_fire',
+  'bond_ice',
+  'bond_earth',
+  'bond_lightning',
+  'bond_librarian',
+  'bond_headmaster',
+] as const;
+
+export function getCompletedBondCount(completedStories?: string[]): number {
+  if (!completedStories || completedStories.length === 0) return 0;
+  let count = 0;
+  for (const id of BOND_STORY_IDS) {
+    if (completedStories.includes(id)) count += 1;
+  }
+  return count;
+}
 
 export function getDualPetResonance(
   save: Pick<PlayerSaveState, 'grade' | 'activePetId' | 'activePetIds' | 'ownedPets'>
@@ -239,13 +341,14 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     }
   }
 
-  // Main companion pet passive (100%)
+  // Main companion pet passive (100% * Pet Affinity companionMult up to +20%)
   const mainPetId = save.activePetIds[0] ?? save.activePetId;
   if (mainPetId && save.ownedPets[mainPetId]) {
     const petData = PET_MAP[mainPetId];
     const petLv = save.ownedPets[mainPetId].level;
     if (petData) {
-      const gain = petData.passivePerLv * petLv;
+      const mult = getPetAffinityMultiplier(save.petAffinity?.[mainPetId] ?? 0);
+      const gain = Math.round(petData.passivePerLv * petLv * mult);
       if (petData.passiveStat === 'matk') matk += gain;
       if (petData.passiveStat === 'def') def += gain;
       if (petData.passiveStat === 'hp') maxHp += gain;
@@ -253,17 +356,34 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     }
   }
 
-  // Sub companion pet passive (50%, unlocked at Grade 2+)
+  // Sub companion pet passive (50% * Pet Affinity companionMult up to +20%, unlocked at Grade 2+)
   const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
   if (subPetId && subPetId !== mainPetId && save.ownedPets[subPetId]) {
     const subData = PET_MAP[subPetId];
     const subLv = save.ownedPets[subPetId].level;
     if (subData) {
-      const gain = Math.round(subData.passivePerLv * subLv * 0.5);
+      const mult = getPetAffinityMultiplier(save.petAffinity?.[subPetId] ?? 0);
+      const gain = Math.round(subData.passivePerLv * subLv * 0.5 * mult);
       if (subData.passiveStat === 'matk') matk += gain;
       if (subData.passiveStat === 'def') def += gain;
       if (subData.passiveStat === 'hp') maxHp += gain;
       if (subData.passiveStat === 'spd') spd += gain;
+    }
+  }
+
+  // Permanent All-12-Pet Dormitory Affinity Bond Stats (v3.8)
+  if (save.petAffinity) {
+    for (const pet of PETS) {
+      if (!save.ownedPets[pet.id]) continue;
+      const pts = save.petAffinity[pet.id] ?? 0;
+      if (pts < 20) continue;
+      const b = getPetAffinityBonus(pet, pts);
+      matk += b.matk;
+      maxHp += b.hp;
+      def += b.def;
+      maxMp += b.mp;
+      spd += b.spd;
+      elementBonusPct[pet.element] += b.elementPct;
     }
   }
 
@@ -276,6 +396,72 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       if (mon.codexBonusType === 'hp') maxHp += bonus;
       if (mon.codexBonusType === 'def') def += bonus;
       if (mon.codexBonusType === 'spd') spd += bonus;
+    }
+  }
+
+  // Permanent 7-Teacher Bond Story Blessings (v3.7)
+  const doneStories = save.completedStories;
+  if (doneStories && doneStories.length > 0) {
+    if (doneStories.includes('bond_homeroom')) {
+      matk += 8;
+      maxHp += 60;
+    }
+    if (doneStories.includes('bond_fire')) {
+      elementBonusPct.fire += 10;
+      matk += 12;
+    }
+    if (doneStories.includes('bond_ice')) {
+      elementBonusPct.ice += 10;
+      maxMp += 30;
+    }
+    if (doneStories.includes('bond_earth')) {
+      elementBonusPct.earth += 10;
+      maxHp += 110;
+      def += 10;
+    }
+    if (doneStories.includes('bond_lightning')) {
+      elementBonusPct.lightning += 10;
+      spd += 6;
+    }
+    if (doneStories.includes('bond_librarian')) {
+      matk += 10;
+      maxMp += 25;
+      def += 8;
+    }
+    if (doneStories.includes('bond_headmaster')) {
+      elementBonusPct.fire += 6;
+      elementBonusPct.ice += 6;
+      elementBonusPct.earth += 6;
+      elementBonusPct.lightning += 6;
+      matk += 15;
+      maxHp += 90;
+    }
+    // Permanent Ch.4 Post-Graduation & Infinite Clocktower Chronicle Blessings (v3.8)
+    if (doneStories.includes('ep_4_1')) {
+      matk += 12;
+      maxHp += 100;
+    }
+    if (doneStories.includes('ep_4_2')) {
+      spd += 5;
+      elementBonusPct.lightning += 8;
+    }
+    if (doneStories.includes('ep_4_3')) {
+      maxMp += 40;
+      elementBonusPct.fire += 8;
+      elementBonusPct.ice += 8;
+    }
+    if (doneStories.includes('ep_4_4')) {
+      maxHp += 160;
+      def += 14;
+      elementBonusPct.earth += 8;
+    }
+    if (doneStories.includes('ep_4_5')) {
+      elementBonusPct.fire += 8;
+      elementBonusPct.ice += 8;
+      elementBonusPct.earth += 8;
+      elementBonusPct.lightning += 8;
+      matk += 22;
+      maxHp += 180;
     }
   }
 
@@ -524,6 +710,25 @@ export function getStoryAvailability(
       unlocked: false,
       completed: false,
       reason: `주인공 Lv.${story.requiresHeroLv} 달성 필요 (현재 Lv.${save.level})`,
+    };
+  }
+  if (story.requiresAffinity) {
+    const pts = save.teacherAffinity[story.requiresAffinity.teacherId] ?? 0;
+    const haveLv = getAffinityLevel(pts);
+    const tName = TEACHERS[story.requiresAffinity.teacherId]?.name ?? '선생님';
+    if (haveLv < story.requiresAffinity.level) {
+      return {
+        unlocked: false,
+        completed: false,
+        reason: `${tName} 호감도 Lv.${story.requiresAffinity.level} 필요 (현재 Lv.${haveLv})`,
+      };
+    }
+  }
+  if (story.requiresTowerFloor && save.infiniteTowerBestFloor < story.requiresTowerFloor) {
+    return {
+      unlocked: false,
+      completed: false,
+      reason: `무한 시계탑 ${story.requiresTowerFloor}층 돌파 필요 (현재 최고 ${save.infiniteTowerBestFloor}층)`,
     };
   }
   return { unlocked: true, completed: false };

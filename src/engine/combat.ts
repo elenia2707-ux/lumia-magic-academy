@@ -17,6 +17,7 @@ import type {
 import { getHeroPortraitSrc } from './assets';
 import {
   computeHeroStats,
+  getPetAffinityMultiplier,
   getTowerFloorConfig,
   type ComputedHeroStats,
 } from './progression';
@@ -1008,7 +1009,8 @@ export function stepBattle(
     if (caster === 'pet') petAnim = 'cast';
     else subPetAnim = 'cast';
 
-    const petScale = (1 + (petLv - 1) * 0.14) * powerRatio;
+    const affMult = getPetAffinityMultiplier(save.petAffinity?.[unit.id] ?? 0);
+    const petScale = (1 + (petLv - 1) * 0.14) * powerRatio * affMult;
     const { mult } = getElementMultiplier(petData.element, enemy.element);
     const badge = caster === 'subPet' ? '🐾[보조]' : '🐾';
 

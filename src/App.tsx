@@ -39,7 +39,7 @@ const SettingsModal = lazy(() =>
 );
 import { ELEMENTS } from './data/elements';
 import { GEAR_MAP, getGearEnhanceCost, getMaxGearEnhanceLevel } from './data/gear';
-import { MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
+import { MATERIALS, MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from './data/pets';
 import {
   ACHIEVEMENTS,
@@ -62,6 +62,7 @@ import {
   computeHeroStats,
   expForNextLevel,
   expForNextStarlightMastery,
+  getAffinityLevel,
   getLessonCatchUpMultiplier,
   getLessonDurationSec,
   getMaxLessonLevel,
@@ -157,10 +158,12 @@ export function App() {
     equippedGear: heroEquippedGear,
     gearEnhancements: heroGearEnhancements,
     ownedPets: heroOwnedPets,
+    petAffinity: heroPetAffinity,
     activePetId: heroActivePetId,
     activePetIds: heroActivePetIds,
     monsterKills: heroMonsterKills,
     grade: heroGrade,
+    completedStories: heroCompletedStories,
   } = save;
 
   const stats = useMemo(
@@ -172,10 +175,12 @@ export function App() {
         equippedGear: heroEquippedGear,
         gearEnhancements: heroGearEnhancements,
         ownedPets: heroOwnedPets,
+        petAffinity: heroPetAffinity,
         activePetId: heroActivePetId,
         activePetIds: heroActivePetIds,
         monsterKills: heroMonsterKills,
         grade: heroGrade,
+        completedStories: heroCompletedStories,
       }),
     [
       heroLevel,
@@ -184,10 +189,12 @@ export function App() {
       heroEquippedGear,
       heroGearEnhancements,
       heroOwnedPets,
+      heroPetAffinity,
       heroActivePetId,
       heroActivePetIds,
       heroMonsterKills,
       heroGrade,
+      heroCompletedStories,
     ]
   );
   const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
@@ -553,6 +560,15 @@ export function App() {
               );
               nextOwnedPets[subId] = { level: r.level, exp: r.exp };
             }
+            const nextPetAffinity = { ...base.petAffinity };
+            const affGainMain = cfg.isMilestoneBoss ? 4 : 1;
+            const affGainSub = cfg.isMilestoneBoss ? 3 : 1;
+            if (mainId && nextOwnedPets[mainId]) {
+              nextPetAffinity[mainId] = Math.min(100, (nextPetAffinity[mainId] ?? 0) + affGainMain);
+            }
+            if (subId && subId !== mainId && nextOwnedPets[subId]) {
+              nextPetAffinity[subId] = Math.min(100, (nextPetAffinity[subId] ?? 0) + affGainSub);
+            }
             return {
               ...base,
               level,
@@ -562,6 +578,7 @@ export function App() {
               credits: base.credits + creditsGain,
               infiniteTowerBestFloor: Math.max(base.infiniteTowerBestFloor, floor),
               ownedPets: nextOwnedPets,
+              petAffinity: nextPetAffinity,
               monsterKills: {
                 ...base.monsterKills,
                 [cfg.monsterId]: (base.monsterKills[cfg.monsterId] ?? 0) + 1,
@@ -650,6 +667,20 @@ export function App() {
               nextOwnedPets[subId] = { level: r.level, exp: r.exp };
             }
 
+            const nextPetAffinity = { ...base.petAffinity };
+            if (mainId && nextOwnedPets[mainId] && (isExamWin || droppedTreat)) {
+              nextPetAffinity[mainId] = Math.min(
+                100,
+                (nextPetAffinity[mainId] ?? 0) + (isExamWin ? 4 : 1)
+              );
+            }
+            if (subId && subId !== mainId && nextOwnedPets[subId] && (isExamWin || droppedTreat)) {
+              nextPetAffinity[subId] = Math.min(
+                100,
+                (nextPetAffinity[subId] ?? 0) + (isExamWin ? 3 : 1)
+              );
+            }
+
             let nextState: PlayerSaveState = {
               ...base,
               level,
@@ -657,6 +688,7 @@ export function App() {
               starlightMasteryLv,
               gold: base.gold + mon.goldReward,
               ownedPets: nextOwnedPets,
+              petAffinity: nextPetAffinity,
               monsterKills: {
                 ...base.monsterKills,
                 [mon.id]: (base.monsterKills[mon.id] ?? 0) + 1,
@@ -819,21 +851,41 @@ export function App() {
 
     const rewardGold = story.storyRewardGold ?? 60;
     const rewardCredits = story.storyRewardCredits ?? 0;
+    const rewardMats = story.storyRewardMaterials;
     const alreadyDone = saveRef.current.completedStories.includes(story.id);
     if (!alreadyDone) {
       setSave((prev) => {
         if (prev.completedStories.includes(story.id)) return prev;
+        const nextMaterials = { ...prev.materials };
+        if (rewardMats) {
+          for (const [matId, qty] of Object.entries(rewardMats)) {
+            nextMaterials[matId] = (nextMaterials[matId] ?? 0) + qty;
+          }
+        }
         return {
           ...prev,
           gold: prev.gold + rewardGold,
           credits: prev.credits + rewardCredits,
+          materials: nextMaterials,
           completedStories: [...prev.completedStories, story.id],
           currentZoneId: story.unlocksZoneId ?? prev.currentZoneId,
         };
       });
+      const matSummary = rewardMats
+        ? Object.entries(rewardMats)
+            .map(([id, qty]) => `${MATERIALS[id]?.name.split(' ')[0] ?? id} +${qty}`)
+            .join(' · ')
+        : '';
+      const extra = [
+        rewardCredits > 0 ? `+${rewardCredits}학점` : '',
+        matSummary,
+        story.bondBlessingLabel ? '✨영구 축복 획득' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
       notify(
-        rewardCredits > 0
-          ? `📖 [${story.code}] 감상 완료! (+${rewardGold}G · +${rewardCredits}학점)`
+        extra
+          ? `💌 [${story.code}] 완료! (+${rewardGold}G · ${extra})`
           : `📖 [${story.code}] 감상 완료! (+${rewardGold}G)`
       );
     }
@@ -852,6 +904,7 @@ export function App() {
         activePetId: petId,
         activePetIds: [petId, prev.activePetIds[1] ?? null],
         ownedPets: { ...prev.ownedPets, [petId]: { level: 1, exp: 0 } },
+        petAffinity: { ...prev.petAffinity, [petId]: Math.max(10, prev.petAffinity?.[petId] ?? 0) },
         activeLesson: { element, progressSec: 0 },
         completedStories: prev.completedStories.includes('ep_0_2')
           ? prev.completedStories
@@ -1312,6 +1365,10 @@ export function App() {
           ...prev,
           gold: freeByLesson ? prev.gold : prev.gold - reqGold,
           ownedPets: { ...prev.ownedPets, [petId]: { level: 1, exp: 0 } },
+          petAffinity: {
+            ...prev.petAffinity,
+            [petId]: Math.max(10, prev.petAffinity?.[petId] ?? 0),
+          },
           activePetId: nextMain,
           activePetIds: [nextMain, nextSub],
         };
@@ -1327,10 +1384,17 @@ export function App() {
       const owned = curr.ownedPets[petId];
       const have = curr.materials.item_pet_treat ?? 0;
       const maxLv = getMaxPetLevel(curr.grade);
-      if (!owned || have <= 0 || owned.level >= maxLv) return;
+      const prevAff = curr.petAffinity?.[petId] ?? 0;
+      if (!owned || have <= 0 || (owned.level >= maxLv && prevAff >= 100)) return;
 
-      const actualQty = Math.max(1, Math.min(qty, have));
+      const needAffSnacks = prevAff < 100 ? Math.ceil((100 - prevAff) / 5) : 0;
+      const maxUsefulQty =
+        owned.level >= maxLv ? Math.max(1, needAffSnacks) : qty;
+      const actualQty = Math.max(1, Math.min(qty, have, maxUsefulQty));
       const { level, exp, leveledUp } = applyPetExp(owned, actualQty * 30, maxLv);
+      const nextAff = Math.min(100, prevAff + actualQty * 5);
+      const affLvBefore = getAffinityLevel(prevAff);
+      const affLvAfter = getAffinityLevel(nextAff);
 
       setSave((prev) => {
         const base = ensureDailyReset(prev);
@@ -1341,17 +1405,26 @@ export function App() {
             item_pet_treat: Math.max(0, (base.materials.item_pet_treat ?? 0) - actualQty),
           },
           ownedPets: { ...base.ownedPets, [petId]: { level, exp } },
+          petAffinity: { ...base.petAffinity, [petId]: nextAff },
           dailyStats: {
             ...base.dailyStats,
             enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + actualQty,
           },
         };
       });
-      notify(
-        leveledUp > 0
-          ? `🎉 ${PET_MAP[petId]?.name} Lv.${level} 성장! (비스킷 ×${actualQty})`
-          : `🍪 ${PET_MAP[petId]?.name}에게 비스킷 ×${actualQty} 지급!`
-      );
+
+      if (leveledUp > 0 || affLvAfter > affLvBefore) {
+        soundEngine.playFanfare('levelup');
+        notify(
+          affLvAfter > affLvBefore
+            ? `💗 ${PET_MAP[petId]?.name} 교감 Lv.${affLvAfter} 달성! 영구 유대 능력치 상승! (Lv.${level})`
+            : `🎉 ${PET_MAP[petId]?.name} Lv.${level} 성장! (교감 ${nextAff}/100)`
+        );
+      } else {
+        notify(
+          `🍪 ${PET_MAP[petId]?.name} 간식 ×${actualQty}! (교감 ${nextAff}/100 · Lv.${level})`
+        );
+      }
     },
     [notify]
   );
@@ -1899,10 +1972,17 @@ export function App() {
             {activeTab === 'classrooms' && (
               <ClassroomsTab
                 save={save}
+                isExamRunning={battle.mode !== 'farm'}
                 onSelectLesson={handleSelectLesson}
                 onGiftTeacher={handleGiftTeacher}
                 onUpgradeSpell={handleUpgradeSpell}
                 onDecodeScroll={handleDecodeScroll}
+                onLaunchStory={(story) =>
+                  setActiveDialogue({
+                    story,
+                    lines: story.lines,
+                  })
+                }
               />
             )}
 

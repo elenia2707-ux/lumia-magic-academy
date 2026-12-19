@@ -45,6 +45,7 @@ export function createInitialSave(): PlayerSaveState {
     decodedScrollIds: [],
     deckPresets: [null, null, null],
     ownedPets: {},
+    petAffinity: {},
     activePetId: null,
     activePetIds: [null, null],
     ownedGearIds: ['staff_apprentice', 'gear_robe'],
@@ -286,6 +287,11 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     spellLevels: { ...base.spellLevels, ...(parsed.spellLevels ?? {}) },
     equippedGear: { ...base.equippedGear, ...(parsed.equippedGear ?? {}) },
     ownedPets: { ...(parsed.ownedPets ?? {}) },
+    petAffinity: Object.fromEntries(
+      Object.entries(parsed.petAffinity ?? {})
+        .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
+        .map(([k, v]) => [k, Math.max(0, Math.min(100, Math.floor(v)))])
+    ),
     monsterKills: { ...(parsed.monsterKills ?? {}) },
     zoneKills: { ...(parsed.zoneKills ?? {}) },
     dailyDateKey: typeof parsed.dailyDateKey === 'string' ? parsed.dailyDateKey : '',

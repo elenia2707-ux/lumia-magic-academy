@@ -1,6 +1,6 @@
 import React from 'react';
 import { ELEMENTS } from '../data/elements';
-import { MONSTER_MAP, ZONES } from '../data/monsters';
+import { MATERIALS, MONSTER_MAP, ZONES } from '../data/monsters';
 import { STORIES } from '../data/stories';
 import {
   getStoryAvailability,
@@ -21,9 +21,19 @@ interface StoryAndExamsTabProps {
 export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
   ({ save, isExamRunning, onSelectZone, onLaunchStory, onMockBoss, onStartTower }) => {
     const mainStories = STORIES.filter((s) => !s.isSideStory);
-    const sideStories = STORIES.filter((s) => s.isSideStory);
+    const chronicleStories = STORIES.filter((s) => s.isSideStory && s.isChronicleStory);
+    const bondStories = STORIES.filter((s) => s.isSideStory && s.isBondStory);
+    const sideStories = STORIES.filter(
+      (s) => s.isSideStory && !s.isBondStory && !s.isChronicleStory
+    );
+
     const mainDone = mainStories.filter((s) => save.completedStories.includes(s.id)).length;
+    const chronicleDone = chronicleStories.filter((s) =>
+      save.completedStories.includes(s.id)
+    ).length;
+    const bondDone = bondStories.filter((s) => save.completedStories.includes(s.id)).length;
     const sideDone = sideStories.filter((s) => save.completedStories.includes(s.id)).length;
+
     const towerUnlocked = save.grade >= 4 || save.completedStories.includes('ep_3_5');
     const nextFloor = Math.max(1, save.infiniteTowerBestFloor + 1);
     const nextTowerCfg = getTowerFloorConfig(nextFloor);
@@ -32,6 +42,15 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       const { unlocked, completed, reason } = getStoryAvailability(save, story);
       const boss = story.examBossId ? MONSTER_MAP[story.examBossId] : null;
       const weakElem = boss ? ELEMENTS[ELEMENTS[boss.element].weakTo] : null;
+
+      const rewardParts: string[] = [];
+      if (story.storyRewardGold) rewardParts.push(`${story.storyRewardGold.toLocaleString()}G`);
+      if (story.storyRewardCredits) rewardParts.push(`학점 +${story.storyRewardCredits}`);
+      if (story.storyRewardMaterials) {
+        for (const [matId, qty] of Object.entries(story.storyRewardMaterials)) {
+          rewardParts.push(`${MATERIALS[matId]?.name.split(' ')[0] ?? matId} ×${qty}`);
+        }
+      }
 
       return (
         <div
@@ -51,11 +70,16 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 {weakElem.label})
               </div>
             )}
-            {!boss && !completed && (story.storyRewardGold || story.storyRewardCredits) && (
-              <div className="item-stats">
-                🎁 보상: {story.storyRewardGold ? `${story.storyRewardGold}G` : ''}
-                {story.storyRewardGold && story.storyRewardCredits ? ' · ' : ''}
-                {story.storyRewardCredits ? `학점 +${story.storyRewardCredits}` : ''}
+            {!boss && !completed && rewardParts.length > 0 && (
+              <div className="item-stats">🎁 보상: {rewardParts.join(' · ')}</div>
+            )}
+            {story.bondBlessingLabel && (
+              <div
+                className="item-stats"
+                style={{ color: completed ? '#3e7a48' : '#7c5821' }}
+              >
+                {completed ? '✨ 적용 중 — ' : '💌 인연 효과 — '}
+                {story.bondBlessingLabel}
               </div>
             )}
             {!unlocked && reason && (
@@ -77,7 +101,11 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 ? '다시보기'
                 : story.examBossId
                   ? '🎓 시험 도전'
-                  : '📖 감상'}
+                  : story.isBondStory
+                    ? '💌 인연 감상'
+                    : story.isChronicleStory
+                      ? '⏳ 외전 감상'
+                      : '📖 감상'}
             </button>
             {completed && story.examBossId && (
               <button
@@ -108,7 +136,8 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           {towerUnlocked ? (
             <>
               <p className="item-desc" style={{ margin: '0 0 8px' }}>
-                매 층 돌파마다 골드·학점·별빛 결정/시계탑 태엽을 획득하며, <strong>5층마다 역대 보스</strong>가 등장합니다!
+                매 층 돌파마다 골드·학점·별빛 결정/시계탑 태엽을 획득하며,{' '}
+                <strong>5층마다 역대 보스</strong>가 등장합니다!
                 <br />
                 다음 도전: <strong>{nextFloor}층</strong> — {nextTowerCfg.name} (
                 {ELEMENTS[nextTowerCfg.element].emoji}
@@ -139,10 +168,28 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
             </>
           ) : (
             <p className="item-desc" style={{ margin: 0 }}>
-              🔒 3학년 최종 졸업시험(<strong>Ch.3-5 별빛 수호룡 아스트라</strong>)에 합격하고 졸업식을 마치면 무한 시계탑과 7인 선생님의 졸업 편지함이 개방됩니다.
+              🔒 3학년 최종 졸업시험(<strong>Ch.3-5 별빛 수호룡 아스트라</strong>)에 합격하고
+              졸업식을 마치면 무한 시계탑과 7인 선생님의 졸업 편지함이 개방됩니다.
             </p>
           )}
         </div>
+
+        {/* Ch.4 Post-Graduation & Infinite Clocktower Chronicles (v3.8) */}
+        {chronicleStories.length > 0 && (
+          <div className="section-card">
+            <div className="section-heading">
+              <h2 className="section-title">⏳ Ch.4 졸업 후 외전 · 무한 시계탑 연대기</h2>
+              <span className="section-sub">
+                {chronicleDone} / {chronicleStories.length} 완료 · 시계탑 축복
+              </span>
+            </div>
+            <p className="item-desc" style={{ margin: '0 0 8px' }}>
+              3학년 졸업 후 특별 조교로 모교에 남은 주인공과 동료들이 무한 시계탑{' '}
+              <strong>5층·10층·15층·20층</strong>의 비밀을 밝히는 후일담 연대기입니다.
+            </p>
+            <div className="item-list">{chronicleStories.map(renderStoryCard)}</div>
+          </div>
+        )}
 
         {/* Exploration Zones (Grade 1 · Grade 2 · Grade 3) */}
         <div className="section-card">
@@ -211,10 +258,27 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           <div className="item-list">{mainStories.map(renderStoryCard)}</div>
         </div>
 
+        {/* 7-Teacher Affinity Bond Stories (v3.7) */}
+        {bondStories.length > 0 && (
+          <div className="section-card">
+            <div className="section-heading">
+              <h2 className="section-title">💌 7인 선생님 호감도 인연 스토리</h2>
+              <span className="section-sub">
+                {bondDone} / {bondStories.length} 완료 · 영구 축복
+              </span>
+            </div>
+            <p className="item-desc" style={{ margin: '0 0 8px' }}>
+              교실에서 수업과 선물로 선생님 호감도를 올리면 각 선생님의 숨겨진 비화와{' '}
+              <strong>영구 능력치 인연 축복</strong>이 해금됩니다.
+            </p>
+            <div className="item-list">{bondStories.map(renderStoryCard)}</div>
+          </div>
+        )}
+
         {sideStories.length > 0 && (
           <div className="section-card">
             <div className="section-heading">
-              <h2 className="section-title">☕ 캠퍼스 일상 · 비화 사이드 스토리</h2>
+              <h2 className="section-title">☕ 캠퍼스 일상 · 중간보스 &amp; EX 사이드 스토리</h2>
               <span className="section-sub">
                 {sideDone} / {sideStories.length} 완료
               </span>

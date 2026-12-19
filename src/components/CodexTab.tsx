@@ -6,10 +6,15 @@ import { SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
 import {
+  BOND_STORY_IDS,
+  CHRONICLE_STORY_IDS,
   computeHeroStats,
   expForNextStarlightMastery,
   getAffinityLevel,
   getCodexTier,
+  getCompletedBondCount,
+  getCompletedChronicleCount,
+  getPetAffinityBonus,
   isSpellUnlocked,
 } from '../engine/progression';
 import type { ElementType, PlayerSaveState } from '../types/game';
@@ -152,7 +157,9 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           lore: `"${pet.speech}" — ${pet.skillDesc}`,
           metaItems: [
             `${pet.grade}학년 파트너`,
-            owned ? `보유 Lv.${owned.level}` : '미영입',
+            owned
+              ? `Lv.${owned.level} · 💗교감 Lv.${getAffinityLevel(save.petAffinity?.[pet.id] ?? 0)}/5`
+              : '미영입',
             `${pet.passiveLabel} +${pet.passivePerLv}/Lv`,
           ],
         });
@@ -443,7 +450,9 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     </div>
                     <span className="grade-pill">{pet.grade}학년</span>
                     <div style={{ fontSize: 10, color: 'var(--ink-secondary)' }}>
-                      {owned ? `보유 중 · Lv.${owned.level}` : pet.unlockHint}
+                      {owned
+                        ? `Lv.${owned.level} · 💗교감 Lv.${getAffinityLevel(save.petAffinity?.[pet.id] ?? 0)}/5`
+                        : pet.unlockHint}
                     </div>
                   </div>
                 );
@@ -586,6 +595,30 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     {stats.resonance && (
                       <div className="item-stats">{stats.resonance.label}</div>
                     )}
+                    {(() => {
+                      const bondedPets = PETS.filter(
+                        (p) =>
+                          Boolean(save.ownedPets[p.id]) &&
+                          getPetAffinityBonus(p, save.petAffinity?.[p.id] ?? 0).tier > 0
+                      ).length;
+                      const tBonds = getCompletedBondCount(save.completedStories);
+                      const cBonds = getCompletedChronicleCount(save.completedStories);
+                      return (
+                        <>
+                          {(tBonds > 0 || bondedPets > 0) && (
+                            <div className="item-stats" style={{ color: '#3e7a48' }}>
+                              💌 스승 인연 {tBonds}/{BOND_STORY_IDS.length} · 💗 펫 유대{' '}
+                              {bondedPets}/{PETS.length} 적용 중
+                            </div>
+                          )}
+                          {cBonds > 0 && (
+                            <div className="item-stats" style={{ color: '#6b4785' }}>
+                              ⏳ 시계탑 외전 연대기 축복 {cBonds}/{CHRONICLE_STORY_IDS.length} 적용 중
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                     {(save.level >= 75 || save.starlightMasteryLv > 0) && (
                       <div className="item-stats" style={{ color: '#6b4785' }}>
                         ✦ 별빛 마력 각성 Lv.{save.starlightMasteryLv} (마력 +

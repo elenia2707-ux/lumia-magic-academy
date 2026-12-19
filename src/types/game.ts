@@ -201,6 +201,9 @@ export interface StoryEpisodeData {
   code: string;
   grade: number;
   isSideStory?: boolean;
+  isBondStory?: boolean;
+  isChronicleStory?: boolean;
+  bondTeacherId?: TeacherId;
   title: string;
   subtitle: string;
   background: string;
@@ -208,12 +211,16 @@ export interface StoryEpisodeData {
   requiresStoryId?: string;
   requiresZoneKills?: { zoneId: string; count: number };
   requiresHeroLv?: number;
+  requiresAffinity?: { teacherId: TeacherId; level: number };
+  requiresTowerFloor?: number;
   chooseStarter?: boolean;
   examBossId?: string;
   examRewardGold?: number;
   examRewardExp?: number;
   storyRewardGold?: number;
   storyRewardCredits?: number;
+  storyRewardMaterials?: Record<string, number>;
+  bondBlessingLabel?: string;
   unlocksZoneId?: string;
   unlocksPetId?: string;
   lines: DialogueLine[];
@@ -255,6 +262,7 @@ export interface PlayerSaveState {
   deckPresets: (DeckPreset | null)[]; // 3 presets
   // Pets
   ownedPets: Record<string, { level: number; exp: number }>;
+  petAffinity: Record<string, number>; // 0..100 -> 교감 Lv.1..5 (영구 유대 스탯 & 동행 증폭)
   activePetId: string | null; // Legacy mirror of activePetIds[0] for safety
   activePetIds: [string | null, string | null]; // [main, sub (Grade 2+)]
   // Gear & Inventory
