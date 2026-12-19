@@ -976,15 +976,18 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
   const floor = Math.max(1, Math.floor(rawFloor));
   const isMilestoneBoss = floor % 5 === 0;
   const scale = Math.pow(1.11, floor - 1);
+  // Floors 1..12 stay identical for fresh Lv.60 graduates; 13F+ scales smoothly for v5.0 Awakening/Origin/Abyss builds
+  const deepHpScale = floor > 12 ? Math.pow(1.032, floor - 12) : 1;
+  const deepStatScale = floor > 12 ? 1 + (floor - 12) * 0.015 : 1;
 
   if (isMilestoneBoss) {
     const bossIndex = Math.floor(floor / 5 - 1) % TOWER_BOSS_POOL.length;
     const monsterId = TOWER_BOSS_POOL[bossIndex];
     const base = MONSTER_MAP[monsterId] ?? MONSTER_MAP.boss_clockwork_warden;
     const hpBase = 36000 + floor * 5200;
-    const atkBase = 310 + floor * 20;
-    const defBase = 182 + floor * 10;
-    const spdBase = Math.min(130, 74 + Math.floor(floor * 2.5));
+    const atkBase = (310 + floor * 20) * deepStatScale;
+    const defBase = (182 + floor * 10) * deepStatScale;
+    const spdBase = Math.min(135, 74 + Math.floor(floor * 2.5));
     return {
       floor,
       isMilestoneBoss: true,
@@ -996,7 +999,7 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
       bossTitle: base.bossTitle,
       zoneId: floor % 10 === 0 ? 'ancient_altar' : 'clocktower_interior',
       bossPattern: base.bossPattern,
-      hp: Math.round(hpBase * Math.pow(1.05, Math.max(0, floor - 5))),
+      hp: Math.round(hpBase * Math.pow(1.05, Math.max(0, floor - 5)) * deepHpScale),
       atk: Math.round(atkBase),
       def: Math.round(defBase),
       spd: spdBase,
@@ -1017,9 +1020,9 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
     element: base.element,
     sprite: base.sprite,
     zoneId: floor % 3 === 0 ? 'ancient_altar' : floor % 2 === 0 ? 'clocktower_interior' : 'starlight_observatory',
-    hp: Math.round((17800 + floor * 2300) * Math.pow(1.045, Math.max(0, floor - 1))),
-    atk: Math.round(260 + floor * 16),
-    def: Math.round(145 + floor * 7.5),
+    hp: Math.round((17800 + floor * 2300) * Math.pow(1.045, Math.max(0, floor - 1)) * deepHpScale),
+    atk: Math.round((260 + floor * 16) * deepStatScale),
+    def: Math.round((145 + floor * 7.5) * deepStatScale),
     spd: Math.min(115, 62 + Math.floor(floor * 2)),
     rewardGold: Math.round(620 * scale),
     rewardCredits: 4 + Math.floor(floor / 5),

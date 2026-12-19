@@ -235,6 +235,13 @@ export function App() {
   const pendingOfflineRef = useRef(pendingOffline);
   const lastSavedAtRef = useRef(save.lastSavedAt);
   const toastTimerRef = useRef<number | null>(null);
+  const [originQueued, setOriginQueued] = useState(false);
+  const originQueuedRef = useRef(false);
+
+  const setManualOriginQueue = useCallback((queued: boolean) => {
+    originQueuedRef.current = queued;
+    setOriginQueued(queued);
+  }, []);
 
   useEffect(() => {
     saveRef.current = save;
@@ -755,7 +762,7 @@ export function App() {
       // 2) Pure Auto-ATB Combat Tick (NEVER auto-casts 6th-Job Origin!)
       const prevBattle = battleRef.current;
 
-      // Respawn wave (preserving charged originGauge!) once transition timer finishes
+      // Respawn wave (preserving charged originGauge & lockout!) once transition timer finishes
       if (prevBattle.enemy.hp <= 0 && prevBattle.waveTransitionMs <= 0) {
         const carryOver =
           prevBattle.mode === 'farm' || prevBattle.mode === 'tower'
@@ -764,9 +771,10 @@ export function App() {
                 mp: prevBattle.hero.mp,
                 spellCooldowns: prevBattle.spellCooldowns,
                 originGauge: prevBattle.originGauge,
+                originLockoutMs: prevBattle.originLockoutMs,
               }
             : undefined;
-        const nextWave =
+        let nextWave =
           prevBattle.mode === 'tower'
             ? createBattleState(
                 currSave,
@@ -783,12 +791,32 @@ export function App() {
                 prevBattle.enemy.monsterId,
                 carryOver
               );
+
+        // Execute a user-tapped manual reservation made during the 0.3s respawn transition
+        if (originQueuedRef.current) {
+          setManualOriginQueue(false);
+          if ((nextWave.originGauge ?? 0) >= 100) {
+            const queuedRes = castManualOriginSpell(nextWave, currSave, statsRef.current);
+            if (queuedRes.battle !== nextWave) {
+              nextWave = queuedRes.battle;
+              soundEngine.playFanfare('origin');
+              battleRef.current = nextWave;
+              setBattle(nextWave);
+              if (queuedRes.outcome === 'victory' && queuedRes.defeatedMonsterId) {
+                settleBattleVictory(nextWave, currSave, queuedRes.defeatedMonsterId);
+              }
+              return;
+            }
+          }
+        }
+
         battleRef.current = nextWave;
         setBattle(nextWave);
         return;
       }
 
       if (prevBattle.hero.hp <= 0 && prevBattle.waveTransitionMs <= 0) {
+        setManualOriginQueue(false);
         const freshWave = createBattleState(currSave, 'farm');
         battleRef.current = freshWave;
         setBattle(freshWave);
@@ -817,16 +845,25 @@ export function App() {
     }, 100);
 
     return () => window.clearInterval(timer);
-  }, [paused, notify, settleBattleVictory]);
+  }, [paused, notify, settleBattleVictory, setManualOriginQueue]);
 
   // Manual-Only 6th-Job Origin Activation Handler (triggered strictly by user tap!)
+  // - If an enemy is alive right now: casts immediately.
+  // - If tapped during the split-second wave respawn transition at 2x speed: buffers that human tap for the incoming monster (or cancels if tapped again).
   const handleTriggerOrigin = useCallback(() => {
     if (paused) return;
     const prevBattle = battleRef.current;
     const currSave = saveRef.current;
-    if ((prevBattle.originGauge ?? 0) < 100 || prevBattle.enemy.hp <= 0 || prevBattle.waveTransitionMs > 0) {
+    if ((prevBattle.originGauge ?? 0) < 100 || prevBattle.hero.hp <= 0) {
       return;
     }
+
+    if (prevBattle.enemy.hp <= 0 || prevBattle.waveTransitionMs > 0) {
+      setManualOriginQueue(!originQueuedRef.current);
+      return;
+    }
+
+    setManualOriginQueue(false);
     const res = castManualOriginSpell(prevBattle, currSave, statsRef.current);
     if (res.battle === prevBattle) return;
 
@@ -837,7 +874,7 @@ export function App() {
     if (res.outcome === 'victory' && res.defeatedMonsterId) {
       settleBattleVictory(prevBattle, currSave, res.defeatedMonsterId);
     }
-  }, [paused, settleBattleVictory]);
+  }, [paused, settleBattleVictory, setManualOriginQueue]);
 
   // Derived next available story/exam CTA
   const nextReadyStory = useMemo(() => {
@@ -873,6 +910,7 @@ export function App() {
     setActiveDialogue(null);
 
     if (isClearCutscene) {
+      setManualOriginQueue(false);
       const fresh = createBattleState(saveRef.current, 'farm');
       battleRef.current = fresh;
       setBattle(fresh);
@@ -894,6 +932,7 @@ export function App() {
     }
 
     if (story.examBossId) {
+      setManualOriginQueue(false);
       const bossBattle = createBattleState(saveRef.current, 'exam', story.id);
       battleRef.current = bossBattle;
       setBattle(bossBattle);
@@ -942,7 +981,7 @@ export function App() {
           : `📖 [${story.code}] 감상 완료! (+${rewardGold}G)`
       );
     }
-  }, [activeDialogue, notify]);
+  }, [activeDialogue, notify, setManualOriginQueue]);
 
   const handleChooseStarter = useCallback(
     (element: ElementType) => {
@@ -983,11 +1022,13 @@ export function App() {
       const next: PlayerSaveState = { ...prev, currentZoneId: zoneId };
       saveRef.current = next;
       setSave(next);
+      setManualOriginQueue(false);
       const fresh = createBattleState(next, 'farm', undefined, undefined, {
         hp: battleRef.current.hero.hp,
         mp: battleRef.current.hero.mp,
         spellCooldowns: battleRef.current.spellCooldowns,
         originGauge: battleRef.current.originGauge,
+        originLockoutMs: battleRef.current.originLockoutMs,
       });
       battleRef.current = fresh;
       setBattle(fresh);
@@ -995,7 +1036,7 @@ export function App() {
       setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
       notify(`🗺️ ${ZONE_MAP[zoneId]?.name ?? '탐험 필드'}로 이동했습니다!`);
     },
-    [notify]
+    [notify, setManualOriginQueue]
   );
 
   const handleStartTower = useCallback(
@@ -1015,24 +1056,26 @@ export function App() {
         undefined,
         floor
       );
+      setManualOriginQueue(false);
       battleRef.current = towerBattle;
       setBattle(towerBattle);
       setActiveTab('battle');
       notify(`⏳ 무한 시계탑 ${floor}층 도전 시작!`);
     },
-    [notify]
+    [notify, setManualOriginQueue]
   );
 
   const handleMockBoss = useCallback(
     (story: StoryEpisodeData) => {
       if (!story.examBossId || battleRef.current.mode !== 'farm') return;
+      setManualOriginQueue(false);
       const bossBattle = createBattleState(saveRef.current, 'exam', story.id);
       battleRef.current = bossBattle;
       setBattle(bossBattle);
       setActiveTab('battle');
       notify(`⚔️ [${MONSTER_MAP[story.examBossId]?.name ?? story.title}] 모의전 즉시 돌입!`);
     },
-    [notify]
+    [notify, setManualOriginQueue]
   );
 
   const handleSelectLesson = useCallback(
@@ -2012,11 +2055,13 @@ export function App() {
         originUnlocked={originUnlocked}
         originSpell={activeOriginSpell}
         originSpellLv={activeOriginLv}
+        originQueued={originQueued}
         onTriggerOrigin={handleTriggerOrigin}
         onToggleSound={() => soundEngine.toggleAll()}
         onCycleSpeed={handleCycleSpeed}
         onSelectZone={handleSelectZone}
         onRetreatExam={() => {
+          setManualOriginQueue(false);
           const wasTower = battleRef.current.mode === 'tower';
           const fresh = createBattleState(saveRef.current, 'farm');
           battleRef.current = fresh;

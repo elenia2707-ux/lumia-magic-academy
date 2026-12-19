@@ -431,13 +431,13 @@ export const SPELLS: SpellData[] = [
     tier: 4,
     requiresHeroLv: 52,
     hits: 3,
-    critBonus: 0.16,
-    burnBonusBurst: 0.85,
+    critBonus: 0.15,
+    burnBonusBurst: 0.75,
     icon: './assets/icons/spells/fire_crimson_supernova.webp',
     kind: 'aoe',
-    basePower: 2.05, // 3 hits => 6.15 (615%) total!
-    mpCost: 42,
-    cooldownTurns: 5,
+    basePower: 1.86, // 3 hits => 5.58 (558%) total!
+    mpCost: 46,
+    cooldownTurns: 6,
     statusEffect: { id: 'burn', chance: 1.0, turns: 4 },
     secondaryStatusEffect: { id: 'atk_down_red', chance: 0.9, turns: 3 },
     unlockLessonLv: 28,
@@ -458,13 +458,13 @@ export const SPELLS: SpellData[] = [
     requiresHeroLv: 52,
     hits: 4,
     critBonus: 0.14,
-    bonusShieldRatio: 1.6,
-    mpRefund: 14,
+    bonusShieldRatio: 1.45,
+    mpRefund: 12,
     icon: './assets/icons/spells/ice_eternal_blizzard_core.webp',
     kind: 'aoe',
-    basePower: 1.55, // 4 hits => 6.20 (620%) total!
-    mpCost: 42,
-    cooldownTurns: 5,
+    basePower: 1.4, // 4 hits => 5.60 (560%) total!
+    mpCost: 46,
+    cooldownTurns: 6,
     statusEffect: { id: 'freeze', chance: 0.82, turns: 1 },
     secondaryStatusEffect: { id: 'slow_yellow', chance: 0.95, turns: 3 },
     unlockLessonLv: 28,
@@ -484,13 +484,13 @@ export const SPELLS: SpellData[] = [
     tier: 4,
     requiresHeroLv: 52,
     hits: 3,
-    lifestealRatio: 0.34,
+    lifestealRatio: 0.3,
     cleanseDebuff: true,
     icon: './assets/icons/spells/earth_avalon_sanctuary.webp',
     kind: 'aoe',
-    basePower: 2.0, // 3 hits => 6.00 (600%) total!
-    mpCost: 40,
-    cooldownTurns: 5,
+    basePower: 1.82, // 3 hits => 5.46 (546%) total!
+    mpCost: 45,
+    cooldownTurns: 6,
     statusEffect: { id: 'poison', chance: 0.98, turns: 4 },
     secondaryStatusEffect: { id: 'def_down_blue', chance: 0.95, turns: 3 },
     unlockLessonLv: 28,
@@ -501,7 +501,7 @@ export const SPELLS: SpellData[] = [
       costMaterialQty: 8,
     },
     description:
-      '5차 각성 대마법! 세계수의 뿌리가 3연속 솟아올라 자신에게 걸린 약화 해골을 정화하고 피해의 34%를 흡수합니다.',
+      '5차 각성 대마법! 세계수의 뿌리가 3연속 솟아올라 자신에게 걸린 약화 해골을 정화하고 피해의 30%를 흡수합니다.',
   },
   {
     id: 'lightning_astral_thunder_god',
@@ -510,13 +510,13 @@ export const SPELLS: SpellData[] = [
     tier: 4,
     requiresHeroLv: 52,
     hits: 5,
-    critBonus: 0.22,
-    atbRefund: 24,
+    critBonus: 0.2,
+    atbRefund: 18,
     icon: './assets/icons/spells/lightning_astral_thunder_god.webp',
     kind: 'aoe',
-    basePower: 1.32, // 5 hits => 6.60 (660%) total!
-    mpCost: 44,
-    cooldownTurns: 5,
+    basePower: 1.16, // 5 hits => 5.80 (580%) total!
+    mpCost: 48,
+    cooldownTurns: 6,
     statusEffect: { id: 'shock', chance: 0.98, turns: 4 },
     secondaryStatusEffect: { id: 'blind_black', chance: 0.9, turns: 3 },
     unlockLessonLv: 28,
@@ -527,7 +527,7 @@ export const SPELLS: SpellData[] = [
       costMaterialQty: 8,
     },
     description:
-      '5차 각성 대마법! 성좌의 뇌신이 강림해 5연속 초고속 뇌격을 퍼붓고 주인공의 행동 게이지(ATB +24)를 즉시 당깁니다.',
+      '5차 각성 대마법! 성좌의 뇌신이 강림해 5연속 초고속 뇌격을 퍼붓고 주인공의 행동 게이지(ATB +18)를 즉시 당깁니다.',
   },
 
   // ===== 🌟 6차 오리진 신화 스킬 4종 (Tier-5, 졸업생 전용 제5슬롯 · 100% 수동 버튼 발동!) =====
@@ -539,10 +539,10 @@ export const SPELLS: SpellData[] = [
     isOrigin: true,
     hits: 5,
     critBonus: 0.24,
-    burnBonusBurst: 1.2,
+    burnBonusBurst: 1.35,
     icon: './assets/icons/spells/origin_fire_prominence_genesis.webp',
     kind: 'aoe',
-    basePower: 1.95, // 5 hits => 9.75 (975%) total!
+    basePower: 2.2, // 5 hits => 11.00 (1100%) total!
     mpCost: 0,
     cooldownTurns: 0,
     statusEffect: { id: 'burn', chance: 1.0, turns: 5 },
@@ -559,11 +559,11 @@ export const SPELLS: SpellData[] = [
     isOrigin: true,
     hits: 5,
     critBonus: 0.22,
-    bonusShieldRatio: 2.2,
-    mpRefund: 25,
+    bonusShieldRatio: 2.3,
+    mpRefund: 30,
     icon: './assets/icons/spells/origin_ice_eternal_palace.webp',
     kind: 'aoe',
-    basePower: 1.92, // 5 hits => 9.60 (960%) total!
+    basePower: 2.16, // 5 hits => 10.80 (1080%) total!
     mpCost: 0,
     cooldownTurns: 0,
     statusEffect: { id: 'freeze', chance: 1.0, turns: 1 },
@@ -584,7 +584,7 @@ export const SPELLS: SpellData[] = [
     cleanseDebuff: true,
     icon: './assets/icons/spells/origin_earth_eden_tree.webp',
     kind: 'aoe',
-    basePower: 1.9, // 5 hits => 9.50 (950%) total!
+    basePower: 2.12, // 5 hits => 10.60 (1060%) total!
     mpCost: 0,
     cooldownTurns: 0,
     statusEffect: { id: 'poison', chance: 1.0, turns: 5 },
@@ -604,7 +604,7 @@ export const SPELLS: SpellData[] = [
     atbRefund: 35,
     icon: './assets/icons/spells/origin_lightning_chronos_spear.webp',
     kind: 'aoe',
-    basePower: 1.75, // 6 hits => 10.50 (1050%) total!
+    basePower: 1.95, // 6 hits => 11.70 (1170%) total!
     mpCost: 0,
     cooldownTurns: 0,
     statusEffect: { id: 'shock', chance: 1.0, turns: 5 },

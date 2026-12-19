@@ -20,6 +20,7 @@ interface BattleStageProps {
   originUnlocked?: boolean;
   originSpell?: SpellData | null;
   originSpellLv?: number;
+  originQueued?: boolean;
   onTriggerOrigin?: () => void;
   onToggleSound: () => void;
   onCycleSpeed: () => void;
@@ -540,6 +541,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   originUnlocked = false,
   originSpell = null,
   originSpellLv = 1,
+  originQueued = false,
   onTriggerOrigin,
   onToggleSound,
   onCycleSpeed,
@@ -614,14 +616,17 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const isSpecialRun = battle.mode === 'exam' || battle.mode === 'tower';
 
   const originGaugePct = Math.max(0, Math.min(100, Math.floor(battle.originGauge ?? 0)));
-  const originReady =
+  // Decoupled from enemy.hp / waveTransitionMs so the button NEVER strobes ON/OFF between 2x-speed mob kills!
+  const originCharged =
     originUnlocked &&
     Boolean(originSpell) &&
     originGaugePct >= 100 &&
-    battle.enemy.hp > 0 &&
-    battle.hero.hp > 0 &&
-    battle.waveTransitionMs <= 0 &&
-    !paused;
+    battle.hero.hp > 0;
+  const originCanTap = originCharged && !paused;
+  const originStabilizing =
+    originUnlocked &&
+    originGaugePct === 0 &&
+    (battle.originLockoutMs ?? 0) > 0;
 
   const showOriginCutin = Boolean(
     !paused && battle.originCutinUntil && battle.originCutinSpellName
@@ -945,14 +950,18 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         <div className="origin-manual-dock">
           <button
             type="button"
-            className={`origin-trigger-btn ${originReady ? 'ready' : 'charging'}`}
-            disabled={!originReady}
+            className={`origin-trigger-btn ${
+              originCharged ? (originQueued ? 'ready queued' : 'ready') : 'charging'
+            }`}
+            disabled={!originCanTap}
             onClick={() => {
-              if (originReady) onTriggerOrigin?.();
+              if (originCanTap) onTriggerOrigin?.();
             }}
             aria-label={
-              originReady
-                ? `6차 오리진 ${originSpell.name} 수동 발동`
+              originCharged
+                ? originQueued
+                  ? `6차 오리진 ${originSpell.name} 다음 마물 등장 시 발동 예약됨`
+                  : `6차 오리진 ${originSpell.name} 수동 발동`
                 : `6차 오리진 게이지 충전 중 ${originGaugePct}%`
             }
           >
@@ -967,9 +976,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               className="origin-btn-icon"
             />
             <span className="origin-btn-label">
-              {originReady
-                ? `🌟 오리진 발동! · ${originSpell.name.replace('오리진 : ', '')} Lv.${originSpellLv}`
-                : `🌟 ${originSpell.name.replace('오리진 : ', '')} · ${originGaugePct}% (수동)`}
+              {originCharged
+                ? originQueued
+                  ? `🌟 발동 예약됨! · 다음 마물 조우 즉시 시전 (터치 취소)`
+                  : `🌟 오리진 발동! · ${originSpell.name.replace('오리진 : ', '')} Lv.${originSpellLv}`
+                : originStabilizing
+                  ? `🌟 ${originSpell.name.replace('오리진 : ', '')} · 성좌 잔향 안정화 중…`
+                  : `🌟 ${originSpell.name.replace('오리진 : ', '')} · ${originGaugePct}% (수동)`}
             </span>
           </button>
         </div>

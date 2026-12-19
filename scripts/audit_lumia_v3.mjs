@@ -905,14 +905,14 @@ async function main() {
     ],
     equippedSpells: ['lightning_astral_thunder_god', 'earth_avalon_sanctuary', 'ice_eternal_blizzard_core', 'fire_crimson_supernova'],
   };
-  // Test Tier-4 lightning_astral_thunder_god ATB refund (+24) and earth_avalon_sanctuary debuff cleanse
+  // Test Tier-4 lightning_astral_thunder_god ATB refund (+18) and earth_avalon_sanctuary debuff cleanse
   let bT4 = eng.createBattleState(t4DecodedSave, 'exam', 'ep_3_2');
   bT4.hero.atb = 100;
   bT4.enemy.atb = 0;
   const rT4 = eng.stepBattle(bT4, t4DecodedSave, 100);
   assert(
-    rT4.battle.hero.atb === 24 && rT4.battle.activeVfx?.spellTier === 4,
-    `Tier-4 lightning_astral_thunder_god should refund 24 ATB & spawn tier 4 VFX: got atb=${rT4.battle.hero.atb}, tier=${rT4.battle.activeVfx?.spellTier}`
+    rT4.battle.hero.atb === 18 && rT4.battle.activeVfx?.spellTier === 4,
+    `Tier-4 lightning_astral_thunder_god should refund 18 ATB & spawn tier 4 VFX: got atb=${rT4.battle.hero.atb}, tier=${rT4.battle.activeVfx?.spellTier}`
   );
 
   // 2) CRITICAL USER CONSTRAINT: 6th-Job Origin MUST NEVER AUTO-CAST during stepBattle!
@@ -984,12 +984,41 @@ async function main() {
   }
   assert(bNonGrad.originGauge === 0, `Non-graduated save should keep originGauge=0, got ${bNonGrad.originGauge}`);
 
-  let bGradCharge = eng.createBattleState(gradSave, 'exam', 'ep_3_2');
-  for (let t = 0; t < 1200; t += 1) {
-    bGradCharge = eng.stepBattle(bGradCharge, gradSave, 100).battle;
+  // Verify paced Origin charge: NEVER hyper-charges to 100% in <=6 hero casts, and reaches 100% over ~14-24 turns across continuous combat!
+  let bGradCharge = eng.createBattleState(gradSave, 'tower', undefined, undefined, undefined, 25);
+  let heroCastsToFull = 0;
+  for (let t = 0; t < 6000; t += 1) {
+    const step = eng.stepBattle(bGradCharge, gradSave, 100);
+    bGradCharge = step.battle;
+    if (bGradCharge.heroAnim === 'cast') heroCastsToFull += 1;
+    if (heroCastsToFull === 6) {
+      assert(
+        bGradCharge.originGauge < 35,
+        `Origin gauge charged way too fast after 6 hero turns: ${bGradCharge.originGauge}%`
+      );
+    }
     if (bGradCharge.originGauge >= 100) break;
+    if (step.outcome !== 'ongoing') {
+      bGradCharge = eng.createBattleState(
+        gradSave,
+        'tower',
+        undefined,
+        bGradCharge.enemy.monsterId,
+        {
+          hp: astraStats.maxHp,
+          mp: astraStats.maxMp,
+          spellCooldowns: bGradCharge.spellCooldowns,
+          originGauge: bGradCharge.originGauge,
+          originLockoutMs: bGradCharge.originLockoutMs,
+        },
+        25
+      );
+    }
   }
-  assert(bGradCharge.originGauge === 100, `Graduated hero failed to charge originGauge to 100% (got ${bGradCharge.originGauge})`);
+  assert(
+    bGradCharge.originGauge === 100 && heroCastsToFull >= 22,
+    `Graduated hero failed paced Origin charge check (gauge=${bGradCharge.originGauge}, casts=${heroCastsToFull})`
+  );
 
   // 4) Verify Manual Activation (castManualOriginSpell):
   //    - No-op below 100% gauge
@@ -1018,7 +1047,10 @@ async function main() {
 
     const manRes = eng.castManualOriginSpell(bOrig, testGradSave);
     const afterB = manRes.battle;
-    assert(afterB.originGauge === 0, `Origin ${originSp.id} did not consume originGauge -> 0`);
+    assert(
+      afterB.originGauge === 0 && (afterB.originLockoutMs ?? 0) === 16000,
+      `Origin ${originSp.id} did not consume originGauge -> 0 & set 16000ms stabilization lockout`
+    );
     assert(afterB.hero.mp >= 17, `Origin ${originSp.id} must consume 0 MP (before=17, after=${afterB.hero.mp})`);
     assert(afterB.enemy.chargeTurns === 0 && afterB.enemy.shield === 0, `Origin ${originSp.id} failed to collapse boss charge & shield`);
     assert(

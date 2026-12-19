@@ -396,6 +396,7 @@ export interface BattleState {
   };
   spellCooldowns: Record<string, number>;
   originGauge: number; // 0..100 (charges in combat; waits at 100% until MANUAL tap!)
+  originLockoutMs?: number; // Post-cast astral stabilization timer before gauge starts recharging
   originCutinUntil?: number; // Timestamp until which the 1.5s Hero Archmage Origin cut-in shows
   originCutinSpellName?: string;
   originCutinElement?: ElementType;

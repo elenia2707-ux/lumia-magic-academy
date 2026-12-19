@@ -111,6 +111,18 @@ export interface WaveCarryOver {
   mp: number;
   spellCooldowns: Record<string, number>;
   originGauge?: number;
+  originLockoutMs?: number;
+}
+
+/**
+ * Smooth hyperbolic diminishing returns above SPD 115:
+ * - Grade 1..3 progression (SPD <= 115) is 100% untouched.
+ * - Endgame Mythic builds (SPD 150..400+) remain faster than bosses without hitting 100ms tick machine-gunning at 2x speed.
+ */
+function computeEffectiveCombatSpd(rawSpd: number): number {
+  const s = Math.max(1, rawSpd);
+  if (s <= 115) return s;
+  return 115 + Math.sqrt(s - 115) * 4.8;
 }
 
 export function createBattleState(
@@ -204,6 +216,7 @@ export function createBattleState(
   let heroMp = stats.maxMp;
   let spellCooldowns: Record<string, number> = {};
   let originGauge = 0;
+  let originLockoutMs = 0;
   if ((mode === 'farm' || mode === 'tower') && carryOver) {
     const hpBreather = mode === 'tower' ? 0.15 : 0.08;
     const mpBreather = mode === 'tower' ? 0.22 : 0.14;
@@ -218,6 +231,9 @@ export function createBattleState(
     spellCooldowns = { ...carryOver.spellCooldowns };
     if (isOriginSystemUnlocked(save) && typeof carryOver.originGauge === 'number') {
       originGauge = Math.max(0, Math.min(100, carryOver.originGauge));
+    }
+    if (typeof carryOver.originLockoutMs === 'number' && carryOver.originLockoutMs > 0) {
+      originLockoutMs = carryOver.originLockoutMs;
     }
   }
 
@@ -286,6 +302,7 @@ export function createBattleState(
     },
     spellCooldowns,
     originGauge,
+    originLockoutMs,
     lastActionText: enemyConfig.introText,
     activeVfx: null,
     heroAnim: 'idle',
@@ -879,6 +896,7 @@ export function castManualOriginSpell(
     hero,
     enemy,
     originGauge: 0,
+    originLockoutMs: 16000, // 16s game-time (8s at 2x) astral stabilization before recharging
     originCutinUntil: now + 1550,
     originCutinSpellName: chosen.name,
     originCutinElement: chosen.element,
@@ -919,12 +937,15 @@ export function stepBattle(
   const originCutinUntil =
     prev.originCutinUntil && now < prev.originCutinUntil ? prev.originCutinUntil : undefined;
 
+  const originLockoutMs = Math.max(0, (prev.originLockoutMs ?? 0) - speedDt);
+
   // Brief wave transition pause after enemy defeat
   if (prev.waveTransitionMs > 0) {
     const left = Math.max(0, prev.waveTransitionMs - speedDt);
     return {
       battle: {
         ...prev,
+        originLockoutMs,
         originCutinUntil,
         floatingTexts,
         activeVfx,
@@ -963,7 +984,16 @@ export function stepBattle(
   let petAnim: BattleState['petAnim'] = 'idle';
   let subPetAnim: BattleState['subPetAnim'] = 'idle';
 
-  // Advance ATB gauges
+  const gainOriginGauge = (baseGain: number) => {
+    if (!originUnlocked || originLockoutMs > 0 || originGauge >= 100) return;
+    const bossResonance = enemy.isBoss ? 1.35 : 1.0;
+    originGauge = Math.min(
+      100,
+      Math.round((originGauge + baseGain * bossResonance) * 100) / 100
+    );
+  };
+
+  // Advance ATB gauges (with smooth >115 SPD soft-cap & per-tick cadence guard for crisp 2x playback)
   const heroSpdMod =
     (hasStatus(hero.statuses, 'haste') ? 1.25 : 1) *
     (hasStatus(hero.statuses, 'slow_yellow') ? 0.75 : 1);
@@ -971,16 +1001,18 @@ export function stepBattle(
     (hasStatus(enemy.statuses, 'haste') ? 1.2 : 1) *
     (hasStatus(enemy.statuses, 'slow_yellow') ? 0.72 : 1);
 
-  hero.atb = Math.min(100, hero.atb + (hero.spd * heroSpdMod * speedDt) / 520);
+  const effHeroSpd = computeEffectiveCombatSpd(hero.spd);
+  const effEnemySpd = computeEffectiveCombatSpd(enemy.spd);
+  hero.atb = Math.min(100, hero.atb + Math.min(45, (effHeroSpd * heroSpdMod * speedDt) / 520));
   if (pet) {
-    const petSpd = Math.max(17, hero.spd * 0.44);
-    pet.atb = Math.min(100, pet.atb + (petSpd * speedDt) / 520);
+    const petSpd = Math.max(17, effHeroSpd * 0.44);
+    pet.atb = Math.min(100, pet.atb + Math.min(34, (petSpd * speedDt) / 520));
   }
   if (subPet) {
-    const subPetSpd = Math.max(13.5, hero.spd * 0.35);
-    subPet.atb = Math.min(100, subPet.atb + (subPetSpd * speedDt) / 520);
+    const subPetSpd = Math.max(13.5, effHeroSpd * 0.35);
+    subPet.atb = Math.min(100, subPet.atb + Math.min(28, (subPetSpd * speedDt) / 520));
   }
-  enemy.atb = Math.min(100, enemy.atb + (enemy.spd * enemySpdMod * speedDt) / 560);
+  enemy.atb = Math.min(100, enemy.atb + Math.min(42, (effEnemySpd * enemySpdMod * speedDt) / 560));
 
   // 1) HERO TURN
   if (hero.atb >= 100) {
@@ -1029,9 +1061,9 @@ export function stepBattle(
         const mastery = getSpellMasteryBonuses(spellLv);
         const elemPct = 1 + (stats.elementBonusPct[chosen.element] ?? 0) / 100;
 
-        if (originUnlocked) {
-          originGauge = Math.min(100, originGauge + (spellTier >= 3 ? 20 : 15));
-        }
+        gainOriginGauge(
+          spellTier >= 4 ? 2.2 : spellTier === 3 ? 1.85 : spellTier === 2 ? 1.5 : 1.2
+        );
 
         if (chosen.cleanseDebuff) {
           const beforeLen = hero.statuses.length;
@@ -1137,9 +1169,7 @@ export function stepBattle(
 
           // Apply reaction side effects (+ bonus Origin gauge charge!)
           if (reaction) {
-            if (originUnlocked) {
-              originGauge = Math.min(100, originGauge + 12);
-            }
+            gainOriginGauge(1.0);
             floatingTexts = [...floatingTexts, nextFloating('enemy', reaction.label, 'reaction')];
             if (reaction.consumeStatus) {
               enemy.statuses = removeStatus(enemy.statuses, reaction.consumeStatus);
@@ -1233,9 +1263,7 @@ export function stepBattle(
           }
         }
       } else {
-        if (originUnlocked) {
-          originGauge = Math.min(100, originGauge + 8);
-        }
+        gainOriginGauge(0.8);
         const { mult, relation } = getElementMultiplier(hero.element, enemy.element);
         const astralBindMult = hasStatus(enemy.statuses, 'astral_bind') ? 1.2 : 1.0;
         const heroGlanced = heroBlinded && Math.random() < 0.22;
@@ -1284,6 +1312,7 @@ export function stepBattle(
           enemy,
           spellCooldowns: cooldowns,
           originGauge,
+          originLockoutMs,
           originCutinUntil,
           lastActionText: `🎉 ${enemy.name} 처치 완료!`,
           activeVfx,
@@ -1311,9 +1340,7 @@ export function stepBattle(
     const petLv = save.ownedPets[unit.id]?.level ?? 1;
     if (!petData) return null;
 
-    if (originUnlocked) {
-      originGauge = Math.min(100, originGauge + (caster === 'pet' ? 6 : 4));
-    }
+    gainOriginGauge(caster === 'pet' ? 0.4 : 0.25);
 
     if (caster === 'pet') petAnim = 'cast';
     else subPetAnim = 'cast';
@@ -1378,6 +1405,7 @@ export function stepBattle(
           enemy,
           spellCooldowns: cooldowns,
           originGauge,
+          originLockoutMs,
           originCutinUntil,
           lastActionText: `🎉 ${petData.name}의 마무리! ${enemy.name} 처치!`,
           activeVfx,
@@ -1431,6 +1459,7 @@ export function stepBattle(
             enemy,
             spellCooldowns: cooldowns,
             originGauge,
+            originLockoutMs,
             originCutinUntil,
             lastActionText: `🔥 지속 피해로 ${enemy.name} 처치!`,
             activeVfx,
@@ -1765,6 +1794,7 @@ export function stepBattle(
               enemy,
               spellCooldowns: cooldowns,
               originGauge,
+              originLockoutMs,
               originCutinUntil,
               lastActionText:
                 prev.mode === 'exam'
@@ -1796,6 +1826,7 @@ export function stepBattle(
       enemy,
       spellCooldowns: cooldowns,
       originGauge,
+      originLockoutMs,
       originCutinUntil,
       lastActionText,
       activeVfx,

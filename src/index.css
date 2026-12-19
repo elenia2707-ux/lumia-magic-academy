@@ -2447,9 +2447,15 @@ body,
 
 .origin-trigger-btn.ready {
   border-color: #fff0a6;
-  background: linear-gradient(90deg, rgba(58, 28, 110, 0.95), rgba(154, 102, 22, 0.95), rgba(58, 28, 110, 0.95));
+  background: linear-gradient(90deg, rgba(58, 28, 110, 0.96), rgba(154, 102, 22, 0.96), rgba(58, 28, 110, 0.96));
   color: #fffdf2;
-  animation: softPulse 1.5s ease-in-out infinite;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), 0 0 10px rgba(246, 206, 108, 0.45);
+}
+
+.origin-trigger-btn.ready.queued {
+  border-color: #ffe27a;
+  background: linear-gradient(90deg, rgba(124, 78, 16, 0.97), rgba(176, 116, 24, 0.97), rgba(124, 78, 16, 0.97));
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.48), 0 0 12px rgba(255, 220, 116, 0.62);
 }
 
 .origin-trigger-btn.ready:active {
