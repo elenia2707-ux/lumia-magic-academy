@@ -1,7 +1,7 @@
 # 《마법학교 루미아 (Lumia Magic Academy)》 프로젝트 인수인계서 (HANDOFF)
 
 - **작성일**: 2026-12-19 (KST)
-- **최신 버전**: **`v4.1-skill-core-and-passives`** (메이플식 액티브 스킬 코어 `Lv.1~50` `%` 강화 + 2005 수채화 패시브 마법 6종 + 재화 소모처 & 사계절 학사 53편·화보 75종 완성본)
+- **최신 버전**: **`v4.2-world-and-pacing`** (신규 사냥터 4곳·총 13구역 + 2005 수채화 신규 마물 12종·총 65종/화보 87종 + `Lv.18/38/60 졸업 · 만렙 Lv.100` 학사 진도 리밸런싱) / 이전 `v4.1` (`62bb2e4`) (메이플식 액티브 스킬 코어 `Lv.1~50` `%` 강화 + 2005 수채화 패시브 마법 6종 + 재화 소모처 & 사계절 학사 53편·화보 75종 완성본)
 - **라이브 플레이 URL (iPhone PWA)**: https://elenia2707-ux.github.io/lumia-magic-academy/
 - **GitHub 리포지토리**: https://github.com/elenia2707-ux/lumia-magic-academy
 - **Google Drive 루트 (`MagicSchool_Assets`)**: https://drive.google.com/drive/folders/1p1z7r8uMcvMgXyo3YhfadVKuW4V5yRiw
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. 지금까지 작업한 내역 (v1.0 → v4.1)
+## 1. 지금까지 작업한 내역 (v1.0 → v4.2)
 
 ### 핵심 컨셉 & 불변 아트/UX 원칙
 - **장르**: 2000년대 마법학교 아스티넬·아르피아 감성의 **완전 세팅형 방치 RPG (방치 90% · 전략 세팅 10%)**
@@ -36,18 +36,20 @@
 | **`v3.8-bonds-and-chronicles`** | `3539b05` | 7인 선생님 호감도 인연 스토리 7편 & 영구 축복, 파트너 펫 12종 교감(`petAffinity` Lv.1~5) 영구 유대 능력치 & 동행 `+20%` 증폭, Ch.4 졸업 후 무한 시계탑 연대기 5편 (`42`편) |
 | **`v3.9-semester-calendar`** | `fe55790` | 1~3학년 사계절 학사 일정 본편 11편 추가(총 `53`편), 신규 보스 4종(산호초 제왕 거북·금서고의 마도서 군주·만드라고라 여왕 플로라·태양로 성수 레오니스, 총 15종 보스·화보 `75`종), 계절 수채화 배경 3종 |
 | **`v4.0-economy-and-sinks`** | `9102673` | 고대 도서관 4원소 마도 학위 연구·시계탑 성물 연성·파트너 펫 별빛 만찬 무한 소모처 3종 + 캠퍼스 채집 재료 잡화점(`×1/×5`) + 초반 스토리 보상 밸런스 정돈 |
-| **`v4.1-skill-core-and-passives`** | `v4.1` | **메이플식 액티브 스킬 코어(`Lv.1~50`, 레벨당 `+5%` 위력 & 10단위 돌파 보너스, 구세이브 `Lv.2→8`/`Lv.3→16` 무손실 환산, `+1/+5` 연속 강화)** + **2005 수채화 패시브 마법 스킬 6종(`마력 증폭`·`생명력 단련`·`예리한 마안`·`마력 순환 호흡`·`거수 토벌학`·`초월 영창 가속`, 신규 수채화 아이콘 6종 포함 총 `326` WebP)** |
+| **`v4.1-skill-core-and-passives`** | `62bb2e4` | **메이플식 액티브 스킬 코어(`Lv.1~50`, 레벨당 `+5%` 위력 & 10단위 돌파 보너스, 구세이브 `Lv.2→8`/`Lv.3→16` 무손실 환산, `+1/+5` 연속 강화)** + **2005 수채화 패시브 마법 스킬 6종(`마력 증폭`·`생명력 단련`·`예리한 마안`·`마력 순환 호흡`·`거수 토벌학`·`초월 영창 가속`, 신규 수채화 아이콘 6종 포함 총 `326` WebP)** |
 
-### 현재 구현된 전체 콘텐츠 규모 (`v4.1` 기준)
-- **탐험 구역**: 9곳 (1학년 3 · 2학년 3 · 3학년 3) + **무한 시계탑**(졸업 후 해금)
-- **몬스터 도감**: 총 **53종** (일반 몬스터 38종 + 보스/중간보스 15종, **전종 100% 원화 화보 & 보스 15/15 컷인 완비**)
-- **수채화 원화 화보 (`artbook`)**: 총 **75종 100% 완성** (보스/중간보스 15종 + 일반 마물 38종 + 파트너 펫 12종 + 주인공 1~3학년 성장 3종 + 7인 선생님 7종 — Google Drive `1500×2000` 원본 백업 & 인게임 `720×960` WebP 탑재 완료)
+| **`v4.2-world-and-pacing`** | `v4.2` | **월드 대확장(사냥터 `9→13곳` · 몬스터 `53→65종` · 화보 `75→87종` · WebP `326→366종`) & 학사 진도 리밸런싱**: ① 신맵 4곳(`1-4 산호초 해변 동굴` · `2-4 별빛 학원제 야경 거리` · `3-4 눈보라 시계탑 외벽` · 졸업생 전용 `4-1 별빛 심연의 서고`) 및 전용 2005 수채화 마물 12종(원화·화보·투명 정지·24f 시트 40개 WebP) 추가, ② 학년 수료/졸업 목표 레벨을 `Lv.18 / Lv.38 / Lv.60`(만렙 `Lv.100`)으로 확장하고 경험치 곡선 상향, 필수 사냥 수 현실화(`1,200+마리`), 전공 교실 수업 최소 이수 레벨(`Lv.7 / 16 / 26`) 시험 게이트 신설, 기존 진급/졸업 세이브 학년 하한 레벨 자동 보정(`pacingV42Migrated`) |
+
+### 현재 구현된 전체 콘텐츠 규모 (`v4.2` 기준)
+- **탐험 구역**: 총 **13곳** (1학년 4 · 2학년 4 · 3학년 4 · **졸업생 심연 1**)  + **무한 시계탑**(졸업 후 해금)
+- **몬스터 도감**: 총 **65종** (일반 몬스터 50종 + 보스/중간보스 15종, **전종 100% 원화 화보 & 보스 15/15 컷인 완비**)
+- **수채화 원화 화보 (`artbook`)**: 총 **87종 100% 완성** (보스/중간보스 15종 + 일반 마물 50종 + 파트너 펫 12종 + 주인공 1~3학년 성장 3종 + 7인 선생님 7종 — Google Drive `1500×2000` 원본 백업 & 인게임 `720×960` WebP 탑재 완료)
 - **액티브 마법 & 패시브 마법학**: 액티브 **24종**(`Lv.1~50` 스킬 코어, `+5%/Lv` & 10·20·30·50 돌파 보너스) + 상시 발동 **패시브 마법 6종**(`마력 증폭`·`생명력 단련`·`예리한 마안`·`마력 순환 호흡`·`거수 토벌학`·`초월 영창 가속`)
 - **파트너 펫**: **12종** (4속성 × 1·2·3학년, 메인+서브 2마리 동행·원소 공명·전종 수채화 화보 + **펫 교감 유대 Lv.1~5 영구 도감 능력치 & 동행 스킬/패시브 최대 +20% 증폭**)
 - **장비**: **26종** (마력 세공 `+1~+5`, 졸업생 신화 세공 `+6~+10`)
 - **스토리 & 보스전**: **53편** (메인 사계절 학사 캘린더 **28편** + **Ch.4 졸업 후 외전·무한 시계탑 연대기 5편** + **7인 선생님 호감도 인연 스토리 7편** + 일상 사이드/중간보스 토벌/EX 보스전 13편)
 - **일일 과제 / 업적**: 일일 과제 4종 + 영구 업적 11종
-- **검증된 WebP 에셋**: 총 **326종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
+- **검증된 WebP 에셋**: 총 **366종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
 
 ---
 
@@ -63,13 +65,13 @@ lumia-magic-academy/
 ├── package.json / vite.config.ts   # Vite 8 + SW 프리캐시(지연 로딩 청크 포함) 자동 주입 플러그인
 ├── public/
 │   ├── manifest.webmanifest        # iOS/PWA 매니페스트
-│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v4.1-static)
-│   └── assets/                     # 총 326개 검증 WebP 에셋
-│       ├── artbook/       (75개)   # 전 캐릭터·펫·마물·보스 수채화 화보 플레이트 (720×960)
-│       ├── backgrounds/   (14개)   # 캠퍼스/교실 + 1~3학년 던전 배경 9종
+│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v4.2-static)
+│   └── assets/                     # 총 366개 검증 WebP 에셋
+│       ├── artbook/       (87개)   # 전 캐릭터·펫·마물·보스 수채화 화보 플레이트 (720×960)
+│       ├── backgrounds/   (18개)   # 캠퍼스/교실 + 1~3학년 던전 배경 9종
 │       ├── hero/          (25개)   # 1~3학년 4속성 정지 일러스트 + 24f 시전 시트(1920×1120)
 │       ├── icons/         (67개)   # 액티브 마법(24) + 패시브 수채화 아이콘(6) + 장비/재료(37)
-│       ├── monsters/      (106개)   # 49종 몬스터·보스 정지(.webp) + 24f 시트(1320×880 / 1680×1120)
+│       ├── monsters/      (130개)   # 49종 몬스터·보스 정지(.webp) + 24f 시트(1320×880 / 1680×1120)
 │       ├── pets/          (24개)   # 12종 펫 정지 + 24f 시트(1080×720)
 │       ├── teachers/       (7개)   # 7인 선생님 스탠딩 일러스트
 │       └── vfx/           (12개)   # 4속성 × Tier 1~3 24f 마법 이펙트 시트(1440×960)
@@ -123,17 +125,17 @@ lumia-magic-academy/
 
 ---
 
-## 3. `v4.1-skill-core-and-passives` 반영 내역 & 검증 결과
+## 3. `v4.2-world-and-pacing` 반영 내역 & 검증 결과
 
-- **수정·추가된 파일 목록 (`lumia_v4.1_skill_core_passives_patch.zip` 수록 — 총 21개 파일)**:
-  - **신규 2005 수채화 패시브 아이콘 (6개, `160×160` WebP)**: `public/assets/icons/spells/passive_{spell_amp,vitality,crit_insight,mana_flow,boss_slayer,arcane_overdrive}.webp` (원본 코튼 수채화지 `1024×1024` JPEG 및 `sheet_passives_6_watercolor_v2.jpg` Google Drive `06_icon_sheets` 백업 완료)
-  - **패시브 스킬 데이터 & 코어 엔진**: `src/data/passives.ts` (패시브 6종 정의·학년 상한·비용), `src/types/game.ts` (`spellCoreMigrated`, `passiveLevels`), `src/engine/storage.ts` (구버전 `Lv.2→8`/`Lv.3→16` 1회 무손실 환산 및 재로드 멱등성 보장), `src/engine/progression.ts` (`Lv.1~50` `+5%/Lv` 배율, `10/20/30/50` 돌파 보너스, `+1/+5` 연속 강화 플래너, 패시브 곱연산 스탯), `src/engine/combat.ts` (치명타율/치명타피해/보스피해%/턴당MP회복/해골연쇄딜%/가속버프 보조장벽 및 AI 수식 일원화)
-  - **연출·사운드·UI·PWA**: `src/components/BattleCanvasFx.tsx`, `src/components/BattleStage.tsx`, `src/engine/sound.ts` (`Lv.1~9 / 10~19 / 20+` 3단계 임팩트 안전 매핑), `src/components/DeckAndGearTab.tsx` (4서브탭 `✨ 액티브 덱 / 📖 패시브 / 🐾 펫 / 🎒 장비·세공`, 실시간 `%` 계수 표기 & `+1/+5` 버튼), `src/components/ClassroomsTab.tsx`, `src/components/CodexTab.tsx`, `src/App.tsx`, `public/sw.js` (`lumia-academy-v4.1-static`), `scripts/audit_lumia_v3.mjs` (Section `5G` 검증 추가)
+- **수정·추가된 파일 목록 (`lumia_v4.2_world_and_pacing_patch.zip` 수록 — 총 52개 파일: 신규 WebP 40개 + 코드·문서 12개)**:
+  - **신규 수채화 사냥터 배경 4종 (`1280×720` WebP)**: `public/assets/backgrounds/bg_{coral_beach_cove,festival_lantern_street,blizzard_spire_wall,astral_abyss_archive}.webp`
+  - **신규 2005 수채화 마물 12종 (`720×960` 화보 12개 + `440×440` 투명 정지 12개 + `1320×880` 24f 시트 12개 = 36개 WebP)**: `mon_{shell_hermit,coral_jelly,sun_starfish,lantern_kitsune,clockwork_jester,candy_pumpkin,rime_gargoyle,snow_gryphon,permafrost_colossus,abyssal_grimoire,void_prism_golem,eternal_gear_sentinel}` (Google Drive `04_monsters` `1500×2000` 원본 12종 & `05_backgrounds` 원본 4종 백업 완료)
+  - **진도·경험치·학사 게이트 리밸런싱**: `src/data/monsters.ts` (13구역 & 65마물 스탯 리스케일링), `src/data/stories.ts` (본편 28편 사계절 필수 동선 연결, 구역 토벌 수 현실화 및 `requiresMaxLessonLv` 학사 게이트), `src/engine/progression.ts` (`MAX_HERO_LEVEL = 100`, 경험치 곡선 개편, 시계탑 18종 일반 풀 확장), `src/engine/storage.ts` (`pacingV42Migrated` 기존 진급/졸업 세이브 안전 레벨 보정), `src/components/{BattleCanvasFx,CodexTab,StoryAndExamsTab}.tsx`, `src/App.tsx`, `src/types/game.ts`, `public/sw.js` (`lumia-academy-v4.2-static`), `scripts/audit_lumia_v3.mjs` (Section `5H` 추가)
 - **검증 게이트 현황 (3종 모두 PASS)**:
   ```bash
-  node scripts/audit_lumia_v3.mjs   # 326개 WebP(화보 75종, 패시브 아이콘 6종) + 53편 스토리 + 15보스 시뮬 + Section 5G 0 errors
+  node scripts/audit_lumia_v3.mjs   # 366개 WebP(화보 87종) + 13구역 + 65마물 + 15보스 시뮬 + Section 5H 0 errors
   npm run lint                      # oxlint: 0 warnings, 0 errors (32 files)
-  npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v4.1-static 프리캐시 자동 주입)
+  npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v4.2-static 확인)
   ```
 
 ---
@@ -142,10 +144,10 @@ lumia-magic-academy/
 
 ```bash
 cd /home/antigravity/elenia2707-ux/lumia-magic-academy
-unzip -o /path/to/lumia_v4.1_skill_core_passives_patch.zip -d .
+unzip -o /path/to/lumia_v4.2_world_and_pacing_patch.zip -d .
 node scripts/audit_lumia_v3.mjs && npm run lint && npm run build
 git add -A
-git commit -m "feat(v4.1): Maple-style Lv.50 skill core mastery, 6 watercolor passive skills & +5 bulk upgrade"
-git tag v4.1-skill-core-and-passives
+git commit -m "feat(v4.2): add 4 new zones & 12 watercolor monsters, rebalance Lv.60 graduation & Lv.100 cap"
+git tag v4.2-world-and-pacing
 git push origin main --tags
 ```

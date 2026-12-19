@@ -49,6 +49,7 @@ export function createInitialSave(): PlayerSaveState {
       lightning_bolt: 1,
     },
     spellCoreMigrated: true,
+    pacingV42Migrated: true,
     passiveLevels: {},
     equippedSpells: ['fire_ball', 'ice_shard', 'earth_boulder', 'lightning_bolt'],
     slotConditions: ['default', 'default', 'default', 'default'],
@@ -294,10 +295,29 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     activeProgSec
   );
 
+  // v4.2 Pacing Rebalance safe uplift: ensure already-promoted/graduated legacy saves
+  // meet their achieved grade entry baseline (G2 >= Lv.18, G3 >= Lv.38, Grad >= Lv.60)
+  const rawHeroLv =
+    typeof parsed.level === 'number' && Number.isFinite(parsed.level)
+      ? Math.max(1, Math.min(100, Math.floor(parsed.level)))
+      : 1;
+  const migratedHeroLv =
+    parsed.pacingV42Migrated === true
+      ? rawHeroLv
+      : grade >= 4
+        ? Math.max(rawHeroLv, 60)
+        : grade === 3
+          ? Math.max(rawHeroLv, 38)
+          : grade === 2
+            ? Math.max(rawHeroLv, 18)
+            : rawHeroLv;
+
   return {
     ...base,
     ...parsed,
     version: 3,
+    level: migratedHeroLv,
+    pacingV42Migrated: true,
     grade,
     skinGrade,
     starlightMasteryLv,

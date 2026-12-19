@@ -215,6 +215,7 @@ export interface StoryEpisodeData {
   requiresStoryId?: string;
   requiresZoneKills?: { zoneId: string; count: number };
   requiresHeroLv?: number;
+  requiresMaxLessonLv?: number;
   requiresAffinity?: { teacherId: TeacherId; level: number };
   requiresTowerFloor?: number;
   chooseStarter?: boolean;
@@ -264,6 +265,7 @@ export interface PlayerSaveState {
   // Spells & Passive Mastery (v4.1 Maple-style Skill Core)
   spellLevels: Record<string, number>; // 1..50 (G1:10, G2:20, G3:30, Grad:50)
   spellCoreMigrated?: boolean; // One-time legacy Lv.2->8 / Lv.3->16 lossless migration flag
+  pacingV42Migrated?: boolean; // v4.2 grade-floor level uplift (G2->18, G3->38, Grad->60)
   passiveLevels: Record<string, number>; // 6 passive magic skills (0..30)
   equippedSpells: string[]; // up to 4
   slotConditions: SlotCondition[]; // 4 slots

@@ -83,13 +83,24 @@ const ELEMENT_PALETTE: Record<ElementType, { main: string; core: string; sparks:
 function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[] {
   const count =
     zoneId === 'frozen_lake' ||
+    zoneId === 'blizzard_spire_wall' ||
+    zoneId === 'astral_abyss_archive' ||
+    zoneId === 'festival_lantern_street' ||
     zoneId === 'misty_forest' ||
     zoneId === 'starlight_observatory' ||
     zoneId === 'ancient_altar'
       ? 24
       : 18;
   const colors =
-    zoneId === 'starlight_observatory'
+    zoneId === 'coral_beach_cove'
+      ? ['rgba(185,245,255,0.82)', 'rgba(255,205,225,0.75)', 'rgba(255,248,215,0.78)']
+      : zoneId === 'festival_lantern_street'
+        ? ['rgba(255,214,125,0.86)', 'rgba(255,168,120,0.76)', 'rgba(255,242,195,0.8)']
+        : zoneId === 'blizzard_spire_wall'
+          ? ['rgba(235,248,255,0.88)', 'rgba(185,225,255,0.78)', 'rgba(255,255,255,0.9)']
+          : zoneId === 'astral_abyss_archive'
+            ? ['rgba(255,235,165,0.85)', 'rgba(195,175,255,0.8)', 'rgba(165,228,255,0.78)']
+            : zoneId === 'starlight_observatory'
       ? ['rgba(255,244,190,0.85)', 'rgba(186,214,255,0.8)', 'rgba(220,190,255,0.75)']
       : zoneId === 'clocktower_interior'
         ? ['rgba(255,220,130,0.78)', 'rgba(235,188,110,0.68)', 'rgba(255,245,215,0.65)']

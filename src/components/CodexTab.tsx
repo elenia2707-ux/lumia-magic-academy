@@ -5,6 +5,7 @@ import { PETS } from '../data/pets';
 import { SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
+import { MAX_HERO_LEVEL } from '../engine/progression';
 import {
   BOND_STORY_IDS,
   CHRONICLE_STORY_IDS,
@@ -619,7 +620,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         </>
                       );
                     })()}
-                    {(save.level >= 75 || save.starlightMasteryLv > 0) && (
+                    {(save.level >= MAX_HERO_LEVEL || save.starlightMasteryLv > 0) && (
                       <div className="item-stats" style={{ color: '#6b4785' }}>
                         ✦ 별빛 마력 각성 Lv.{save.starlightMasteryLv} (마력 +
                         {save.starlightMasteryLv * 6} · HP +{save.starlightMasteryLv * 28} · EXP{' '}

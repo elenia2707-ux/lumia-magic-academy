@@ -159,7 +159,7 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount === 75, `Expected all 75 artbook plates, got ${artbookCount}`);
+  assert(artbookCount === 87, `Expected all 87 artbook plates, got ${artbookCount}`);
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
     bossList.length === 15 && bossList.every((b) => Boolean(b.artbook)),
@@ -180,7 +180,8 @@ async function main() {
   console.log('2) Checking Grade 1~3 economy softlock prevention, materials & 7-teacher letters...');
   assert(eng.SPELLS.length === 24, `Expected 24 spells (G1+G2+G3), got ${eng.SPELLS.length}`);
   assert(eng.PETS.length === 12, `Expected 12 pets (G1+G2+G3), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 9, `Expected 9 zones (G1+G2+G3), got ${eng.ZONES.length}`);
+  assert(eng.ZONES.length === 13, `Expected 13 zones (G1:4+G2:4+G3:4+Grad:1), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 65, `Expected 65 monsters (50 regular + 15 bosses), got ${eng.MONSTERS.length}`);
 
   const totalCreditsNeededAllSpells = eng.SPELLS.length * (20 + 40); // 24 * 60 = 1440
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800
@@ -315,7 +316,7 @@ async function main() {
   const g1Save = eng.migrateSave({
     ...eng.createInitialSave(),
     starterElement: 'earth',
-    level: 12,
+    level: 18,
     lessonLevels: { fire: 8, ice: 8, earth: 9, lightning: 8 },
     spellLevels: { earth_boulder: 9, earth_vine: 9, earth_heal: 7, lightning_haste: 7 },
     equippedSpells: ['earth_boulder', 'earth_vine', 'earth_heal', 'lightning_haste'],
@@ -347,7 +348,7 @@ async function main() {
     ...g1Save,
     grade: 2,
     skinGrade: 2,
-    level: 25,
+    level: 38,
     lessonLevels: { fire: 16, ice: 18, earth: 19, lightning: 16 },
     decodedScrollIds: ['fire_tempest', 'ice_glacier_fang', 'earth_briar_burst', 'lightning_twin_thunder'],
     spellLevels: { earth_briar_burst: 16, ice_glacier_fang: 16, earth_vine: 15, earth_heal: 15 },
@@ -385,7 +386,7 @@ async function main() {
     ...g2Save,
     grade: 3,
     skinGrade: 3,
-    level: 31,
+    level: 51,
     lessonLevels: { fire: 22, ice: 24, earth: 22, lightning: 22 },
     decodedScrollIds: [
       'fire_tempest', 'ice_glacier_fang', 'earth_briar_burst', 'lightning_twin_thunder',
@@ -422,7 +423,7 @@ async function main() {
   // 4D. Grade 3 Final Graduation Exam (Astra Dragon — verify all 4 element shifts fire->ice->earth->lightning + Freeze Cancel + Victory!)
   const g3AstraSave = eng.migrateSave({
     ...g3MidSave,
-    level: 38,
+    level: 60,
     lessonLevels: { fire: 27, ice: 28, earth: 27, lightning: 27 },
     spellLevels: {
       fire_meteor_strike: 18,
@@ -783,12 +784,12 @@ async function main() {
     `Graduate +10 enhance & starlightMasteryLv did not scale stats (5: ${gradStats5.matk}/${gradStats5.maxHp}, 10+M3: ${gradStats10.matk}/${gradStats10.maxHp})`
   );
   const lv75Overflow = eng.applyExpAndLevelUp(
-    { ...gradSave, level: 75, exp: 0, starlightMasteryLv: 0 },
-    25000
+    { ...gradSave, level: 100, exp: 0, starlightMasteryLv: 0 },
+    90000
   );
   assert(
-    lv75Overflow.level === 75 && lv75Overflow.starlightMasteryLv >= 2,
-    `Lv.75 overflow EXP should increase starlightMasteryLv, got ${lv75Overflow.starlightMasteryLv}`
+    lv75Overflow.level === 100 && lv75Overflow.starlightMasteryLv >= 2,
+    `Lv.100 overflow EXP should increase starlightMasteryLv, got ${lv75Overflow.starlightMasteryLv}`
   );
 
   console.log(
@@ -1116,11 +1117,66 @@ async function main() {
     '   -> v4.1 Maple-style Skill Core (Lv.1~50) & 6 Passive Skills (326 WebPs, legacy migration, +5 bulk, Boss Slayer/Crit/ManaFlow) 100% verified.'
   );
 
+  // 5H. v4.2 World Expansion (4 New Zones + 12 New Monsters) & Academic Pacing Gates (Lv.18/38/60 & MAX_HERO_LEVEL 100)
+  assert(eng.MAX_HERO_LEVEL === 100, `Expected MAX_HERO_LEVEL=100, got ${eng.MAX_HERO_LEVEL}`);
+  const newZoneIds = [
+    'coral_beach_cove',
+    'festival_lantern_street',
+    'blizzard_spire_wall',
+    'astral_abyss_archive',
+  ];
+  for (const zid of newZoneIds) {
+    const z = eng.ZONE_MAP[zid];
+    assert(Boolean(z && z.monsterIds.length === 3), `Missing or malformed v4.2 zone ${zid}`);
+    for (const mid of z.monsterIds) {
+      assert(Boolean(eng.MONSTER_MAP[mid]?.artbook), `Missing monster or artbook ${mid} in ${zid}`);
+    }
+    const bFarm = eng.createBattleState({ ...gradSave, currentZoneId: zid }, 'farm');
+    assert(z.monsterIds.includes(bFarm.enemy.monsterId), `Farm battle failed in new zone ${zid}`);
+  }
+
+  // Verify requiresMaxLessonLv academic exam gate blocks under-studied hero & unlocks when studied
+  const underStudiedG1 = {
+    ...g1Save,
+    level: 19,
+    completedStories: ['ep_0_1', 'ep_0_2', 'ep_0_3', 'ep_1_1', 'ep_1_2', 'ep_1_3', 'ep_1_summer', 'ep_1_4', 'ep_1_autumn', 'ep_1_winter'],
+    lessonLevels: { fire: 5, ice: 4, earth: 6, lightning: 3 },
+  };
+  const availBlocked = eng.getStoryAvailability(underStudiedG1, eng.STORY_MAP.ep_1_5);
+  const availPassed = eng.getStoryAvailability(
+    { ...underStudiedG1, lessonLevels: { ...underStudiedG1.lessonLevels, earth: 7 } },
+    eng.STORY_MAP.ep_1_5
+  );
+  assert(
+    !availBlocked.unlocked && availBlocked.reason?.includes('Lv.7') && availPassed.unlocked,
+    `ep_1_5 requiresMaxLessonLv=7 gate failed: blocked=${JSON.stringify(availBlocked)}, passed=${JSON.stringify(availPassed)}`
+  );
+
+  // Verify legacy v4.1 graduate at Lv.39 uplifts safely to Lv.60 once via pacingV42Migrated
+  const legacyGrad39 = eng.migrateSave({
+    version: 3,
+    level: 39,
+    gold: 5000,
+    completedStories: ['ep_0_1', 'ep_0_2', 'ep_1_5', 'ep_2_4', 'ep_3_5'],
+  });
+  assert(
+    legacyGrad39.level === 60 &&
+      legacyGrad39.pacingV42Migrated === true &&
+      eng.isZoneUnlocked(legacyGrad39, 'coral_beach_cove') &&
+      eng.isZoneUnlocked(legacyGrad39, 'festival_lantern_street') &&
+      eng.isZoneUnlocked(legacyGrad39, 'blizzard_spire_wall') &&
+      eng.isZoneUnlocked(legacyGrad39, 'astral_abyss_archive'),
+    `Legacy graduate v4.2 uplift or new zone fallback unlock failed: lv=${legacyGrad39.level}`
+  );
+  console.log(
+    '   -> v4.2 World Expansion (13 Zones, 65 Monsters, 87 Artbooks, 366 WebPs) & Academic Pacing (Lv.18/38/60 Grad, Lv.100 Cap, Lesson Gates) 100% verified.'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v4.1 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v4.2 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

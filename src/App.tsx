@@ -80,6 +80,7 @@ import {
   getTowerFloorConfig,
   isSpellUnlocked,
   isZoneUnlocked,
+  MAX_HERO_LEVEL,
 } from './engine/progression';
 import { soundEngine } from './engine/sound';
 import {
@@ -813,7 +814,7 @@ export function App() {
   }, [save]);
 
   const nextExpReq =
-    save.level >= 75
+    save.level >= MAX_HERO_LEVEL
       ? expForNextStarlightMastery(save.starlightMasteryLv)
       : expForNextLevel(save.level);
   const expPct = Math.min(100, (save.exp / Math.max(1, nextExpReq)) * 100);
@@ -1871,7 +1872,7 @@ export function App() {
           <div
             className="header-exp-track"
             title={
-              save.level >= 75
+              save.level >= MAX_HERO_LEVEL
                 ? `별빛 각성 EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
                 : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
             }

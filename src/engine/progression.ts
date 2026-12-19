@@ -246,12 +246,15 @@ export function getSelfStudyDurationSec(grade: number): number {
   return grade >= 2 ? 240 : 180;
 }
 
+export const MAX_HERO_LEVEL = 100;
+
 export function expForNextLevel(level: number): number {
-  return Math.round(55 + (level - 1) * 42 + (level - 1) * (level - 1) * 14);
+  const lv = Math.max(1, level);
+  return Math.round(70 + (lv - 1) * 62 + Math.pow(lv - 1, 2.12) * 18);
 }
 
 export function expForNextStarlightMastery(masteryLv: number): number {
-  return Math.round(8500 + masteryLv * 2600);
+  return Math.round(32000 + masteryLv * 8500);
 }
 
 export function expForNextPetLevel(level: number): number {
@@ -861,7 +864,7 @@ export function applyExpAndLevelUp(
   let level = save.level;
   let exp = save.exp + Math.max(0, gainedExp);
   let leveledUp = 0;
-  while (level < 75 && exp >= expForNextLevel(level)) {
+  while (level < MAX_HERO_LEVEL && exp >= expForNextLevel(level)) {
     exp -= expForNextLevel(level);
     level += 1;
     leveledUp += 1;
@@ -927,6 +930,12 @@ const TOWER_MOB_POOL = [
   'mon_obsidian_sentinel',
   'mon_eclipse_serpent',
   'mon_astral_chimera',
+  'mon_rime_gargoyle',
+  'mon_snow_gryphon',
+  'mon_permafrost_colossus',
+  'mon_abyssal_grimoire',
+  'mon_void_prism_golem',
+  'mon_eternal_gear_sentinel',
 ];
 
 const TOWER_BOSS_POOL = [
@@ -953,9 +962,9 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
     const bossIndex = Math.floor(floor / 5 - 1) % TOWER_BOSS_POOL.length;
     const monsterId = TOWER_BOSS_POOL[bossIndex];
     const base = MONSTER_MAP[monsterId] ?? MONSTER_MAP.boss_clockwork_warden;
-    const hpBase = 26000 + floor * 4500;
-    const atkBase = 265 + floor * 18;
-    const defBase = 155 + floor * 9;
+    const hpBase = 36000 + floor * 5200;
+    const atkBase = 310 + floor * 20;
+    const defBase = 182 + floor * 10;
     const spdBase = Math.min(130, 74 + Math.floor(floor * 2.5));
     return {
       floor,
@@ -989,9 +998,9 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
     element: base.element,
     sprite: base.sprite,
     zoneId: floor % 3 === 0 ? 'ancient_altar' : floor % 2 === 0 ? 'clocktower_interior' : 'starlight_observatory',
-    hp: Math.round((12500 + floor * 1800) * Math.pow(1.045, Math.max(0, floor - 1))),
-    atk: Math.round(220 + floor * 14),
-    def: Math.round(120 + floor * 6.5),
+    hp: Math.round((17800 + floor * 2300) * Math.pow(1.045, Math.max(0, floor - 1))),
+    atk: Math.round(260 + floor * 16),
+    def: Math.round(145 + floor * 7.5),
     spd: Math.min(115, 62 + Math.floor(floor * 2)),
     rewardGold: Math.round(620 * scale),
     rewardCredits: 4 + Math.floor(floor / 5),
@@ -1004,7 +1013,13 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   const zone = ZONE_MAP[zoneId];
   if (!zone) return false;
   if (!zone.unlockStoryId) return true;
-  return save.completedStories.includes(zone.unlockStoryId);
+  if (save.completedStories.includes(zone.unlockStoryId)) return true;
+  // Safe fallback for legacy saves that promoted before v3.9/v4.2 added mid-semester zones
+  if (zoneId === 'coral_beach_cove' && save.grade >= 2) return true;
+  if (zoneId === 'festival_lantern_street' && save.grade >= 3) return true;
+  if (zoneId === 'blizzard_spire_wall' && save.grade >= 4) return true;
+  if (zoneId === 'astral_abyss_archive' && save.grade >= 4) return true;
+  return false;
 }
 
 export function getStoryAvailability(
@@ -1039,6 +1054,21 @@ export function getStoryAvailability(
       completed: false,
       reason: `주인공 Lv.${story.requiresHeroLv} 달성 필요 (현재 Lv.${save.level})`,
     };
+  }
+  if (story.requiresMaxLessonLv) {
+    const bestLesson = Math.max(
+      save.lessonLevels.fire ?? 0,
+      save.lessonLevels.ice ?? 0,
+      save.lessonLevels.earth ?? 0,
+      save.lessonLevels.lightning ?? 0
+    );
+    if (bestLesson < story.requiresMaxLessonLv) {
+      return {
+        unlocked: false,
+        completed: false,
+        reason: `전공 교실 수업 최소 1과목 Lv.${story.requiresMaxLessonLv} 이수 필요 (현재 최고 Lv.${bestLesson})`,
+      };
+    }
   }
   if (story.requiresAffinity) {
     const pts = save.teacherAffinity[story.requiresAffinity.teacherId] ?? 0;
