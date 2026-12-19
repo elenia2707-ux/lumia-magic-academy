@@ -579,7 +579,11 @@ export interface TowerFloorConfig {
     | 'night_crow'
     | 'crystal_king'
     | 'comet_drake'
-    | 'chrono_hound';
+    | 'chrono_hound'
+    | 'coral_turtle'
+    | 'grimoire_archon'
+    | 'mandragora_queen'
+    | 'solar_lion';
   hp: number;
   atk: number;
   def: number;
@@ -614,6 +618,10 @@ const TOWER_BOSS_POOL = [
   'boss_masked_raven',
   'boss_clockwork_warden',
   'boss_astra_dragon',
+  'boss_coral_archturtle',
+  'boss_grimoire_archon',
+  'boss_mandragora_queen',
+  'boss_solar_chimera_sage',
 ];
 
 export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {

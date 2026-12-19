@@ -1259,6 +1259,14 @@ export function stepBattle(
           enemy.bossPattern === 'comet_drake' && (enemy.turnCount ?? 0) % 3 === 0;
         const isChronoHoundRush =
           enemy.bossPattern === 'chrono_hound' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isCoralTurtleTide =
+          enemy.bossPattern === 'coral_turtle' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isGrimoireStorm =
+          enemy.bossPattern === 'grimoire_archon' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isMandragoraSpore =
+          enemy.bossPattern === 'mandragora_queen' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isSolarLionRoar =
+          enemy.bossPattern === 'solar_lion' && (enemy.turnCount ?? 0) % 3 === 0;
 
         if (isNightCrowScythe) {
           atkMod *= 1.28;
@@ -1302,6 +1310,51 @@ export function stepBattle(
             nextFloating('hero', '⚡감전', 'status'),
           ];
           skillLabel = '⚙️ 시간 사냥개의 [시침 가속 돌진]!';
+        } else if (isCoralTurtleTide) {
+          const barrier = Math.round(enemy.maxHp * 0.12);
+          enemy.shield = Math.max(enemy.shield, barrier);
+          enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('enemy', `산호 방벽 +${barrier}`, 'status'),
+            nextFloating('hero', '🟡둔화', 'status'),
+          ];
+          atkMod *= 0.94;
+          skillLabel = '🐚 산호초 제왕 거북의 [산호 해류 방벽]!';
+        } else if (isGrimoireStorm) {
+          atkMod *= 1.2;
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('hero', '⚫실명', 'status'),
+            nextFloating('hero', '⚡감전', 'status'),
+          ];
+          skillLabel = '📖 금서고 마도서 군주의 [금서 룬 폭뢰]!';
+        } else if (isMandragoraSpore) {
+          const barrier = Math.round(enemy.maxHp * 0.1);
+          enemy.shield = Math.max(enemy.shield, barrier);
+          enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'poison', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('enemy', `가시 방벽 +${barrier}`, 'status'),
+            nextFloating('hero', '☠️중독', 'status'),
+          ];
+          atkMod *= 1.08;
+          skillLabel = '🌹 만드라고라 여왕의 [달빛 가시 포자진]!';
+        } else if (isSolarLionRoar) {
+          atkMod *= 1.24;
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('hero', '🔥화상', 'status'),
+            nextFloating('hero', '🔵방어 약화', 'status'),
+          ];
+          skillLabel = '☀️ 태양로 성수 레오니스의 [백양의 성염 포효]!';
         }
 
         const rawDmg = Math.max(
@@ -1323,7 +1376,14 @@ export function stepBattle(
         heroAnim = 'hit';
         enemyAnim = 'cast';
         const isMidBossSpecial =
-          isNightCrowScythe || isCrystalKingWall || isCometDrakeBreath || isChronoHoundRush;
+          isNightCrowScythe ||
+          isCrystalKingWall ||
+          isCometDrakeBreath ||
+          isChronoHoundRush ||
+          isCoralTurtleTide ||
+          isGrimoireStorm ||
+          isMandragoraSpore ||
+          isSolarLionRoar;
         const enemyVfxTier = isAstraUnleash ? 3 : isRavenUnleash || isMidBossSpecial ? 2 : 1;
         const enemyCalloutName = isAstraUnleash
           ? '별빛 성좌 브레스'
@@ -1337,7 +1397,15 @@ export function stepBattle(
                   ? '성좌 혜성 브레스'
                   : isChronoHoundRush
                     ? '시침 가속 돌진'
-                    : undefined;
+                    : isCoralTurtleTide
+                      ? '산호 해류 방벽'
+                      : isGrimoireStorm
+                        ? '금서 룬 폭뢰'
+                        : isMandragoraSpore
+                          ? '달빛 가시 포자진'
+                          : isSolarLionRoar
+                            ? '백양의 성염 포효'
+                            : undefined;
         activeVfx = makeVfx(
           enemy.element,
           'enemy',

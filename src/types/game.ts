@@ -134,7 +134,11 @@ export interface MonsterData {
     | 'night_crow'
     | 'crystal_king'
     | 'comet_drake'
-    | 'chrono_hound';
+    | 'chrono_hound'
+    | 'coral_turtle'
+    | 'grimoire_archon'
+    | 'mandragora_queen'
+    | 'solar_lion';
   baseHp: number;
   baseAtk: number;
   baseDef: number;

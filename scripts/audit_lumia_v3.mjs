@@ -158,11 +158,11 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount === 71, `Expected all 71 artbook plates, got ${artbookCount}`);
+  assert(artbookCount === 75, `Expected all 75 artbook plates, got ${artbookCount}`);
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 11 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 11/11 bosses (including boss_scarecrow_golem) to have artbook wired`
+    bossList.length === 15 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 15/15 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) checkFile(sp.icon);
   for (const g of eng.GEAR_ITEMS) checkFile(g.icon);
@@ -552,6 +552,54 @@ async function main() {
     assert(out === 'victory', `Mid-boss ${mc.id} (${mc.ep}) expected victory, got ${out}`);
   }
 
+  // 4H. 4 New v3.9 Semester & Grade-2 Boss Duels (Coral Archturtle, Grimoire Archon, Mandragora Queen, Solar Chimera Leonis)
+  const g1FireSave = eng.migrateSave({
+    ...g1Save,
+    starterElement: 'fire',
+    spellLevels: { fire_phoenix: 3, fire_ball: 3, fire_arrow: 3, earth_heal: 2 },
+    equippedSpells: ['fire_phoenix', 'fire_ball', 'fire_arrow', 'earth_heal'],
+    ownedGearIds: ['staff_fire', 'gear_robe', 'gear_hat', 'gear_boots', 'gear_brooch'],
+    equippedGear: { staff: 'staff_fire', robe: 'gear_robe', hat: 'gear_hat', boots: 'gear_boots', accessory: 'gear_brooch' },
+  });
+  const g2IceSave = eng.migrateSave({
+    ...g2Save,
+    spellLevels: { ice_glacier_fang: 3, ice_blizzard: 3, ice_nova: 3, earth_heal: 3 },
+    equippedSpells: ['ice_glacier_fang', 'ice_blizzard', 'ice_nova', 'earth_heal'],
+    ownedGearIds: ['staff_g2_ice', 'gear_g2_robe', 'gear_g2_hat', 'gear_g2_boots', 'gear_g2_crest'],
+    equippedGear: { staff: 'staff_g2_ice', robe: 'gear_g2_robe', hat: 'gear_g2_hat', boots: 'gear_g2_boots', accessory: 'gear_g2_crest' },
+  });
+  const g3LightningSave = eng.migrateSave({
+    ...g3MidSave,
+    spellLevels: { lightning_thunder_judgment: 3, lightning_twin_thunder: 3, lightning_chain: 3, earth_heal: 3 },
+    equippedSpells: ['lightning_thunder_judgment', 'lightning_twin_thunder', 'lightning_chain', 'earth_heal'],
+    ownedGearIds: ['staff_g3_lightning', 'gear_g3_robe', 'gear_g3_hat', 'gear_g3_boots', 'gear_g3_crest'],
+    equippedGear: { staff: 'staff_g3_lightning', robe: 'gear_g3_robe', hat: 'gear_g3_hat', boots: 'gear_g3_boots', accessory: 'gear_g3_crest' },
+  });
+  const semesterBossChecks = [
+    { ep: 'ep_1_summer', id: 'boss_coral_archturtle', save: g1FireSave },
+    { ep: 'ep_2_mid', id: 'boss_grimoire_archon', save: g2Save },
+    { ep: 'ep_2_autumn', id: 'boss_mandragora_queen', save: g2IceSave },
+    { ep: 'ep_3_mid1', id: 'boss_solar_chimera_sage', save: g3LightningSave },
+  ];
+  for (const sc of semesterBossChecks) {
+    let bs = eng.createBattleState(sc.save, 'exam', sc.ep);
+    assert(
+      bs.enemy.monsterId === sc.id && Boolean(bs.enemy.artbook),
+      `4H semester boss mismatch or missing artbook: ep=${sc.ep}, got=${bs.enemy.monsterId}`
+    );
+    let out = 'ongoing';
+    for (let t = 0; t < 4500; t += 1) {
+      const r = eng.stepBattle(bs, sc.save, 100);
+      bs = r.battle;
+      assertFiniteBattle(bs, `SemesterBoss ${sc.id}`);
+      if (r.outcome !== 'ongoing') {
+        out = r.outcome;
+        break;
+      }
+    }
+    assert(out === 'victory', `Semester boss ${sc.id} (${sc.ep}) expected victory, got ${out}`);
+  }
+
   console.log(
     `   -> Combat sim passed! Owl: OK | Raven: ${ravenWins}/3 (P2) | Clockwork(ep_3_2): ${clockWins}/3 | Astra: ${astraWins}/3 (4-Shifts: ${[...elementsSeen].join('->')}, FreezeCancel: ${astraCancel}) | NightCrow(ep_ex_crow): ${crowWins}/3 (P2) | MidBosses(3): OK | Tower: ${towerClears}F (5F Boss: ${clearedMilestone5})`
   );
@@ -747,9 +795,13 @@ async function main() {
   // 5E. v3.8 7-Teacher Bond Stories + 12-Pet Affinity Stats + 5 Ch.4 Post-Graduation Chronicles Verification
   const bondStories = eng.STORIES.filter((s) => s.isBondStory);
   const chronicleStories = eng.STORIES.filter((s) => s.isChronicleStory);
+  const mainStoryCount = eng.STORIES.filter((s) => !s.isSideStory).length;
   assert(
-    bondStories.length === 7 && chronicleStories.length === 5 && eng.STORIES.length === 42,
-    `Expected 7 bond + 5 chronicle stories (42 total), got bond=${bondStories.length}, chronicle=${chronicleStories.length}, total=${eng.STORIES.length}`
+    mainStoryCount === 28 &&
+      bondStories.length === 7 &&
+      chronicleStories.length === 5 &&
+      eng.STORIES.length === 53,
+    `Expected 28 main + 7 bond + 5 chronicle + 13 side = 53 stories, got main=${mainStoryCount}, bond=${bondStories.length}, chronicle=${chronicleStories.length}, total=${eng.STORIES.length}`
   );
   for (const tid of eng.ALL_TEACHER_IDS) {
     const bs = eng.BOND_STORY_BY_TEACHER[tid];
@@ -865,7 +917,7 @@ async function main() {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v3.8 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v3.9 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {
