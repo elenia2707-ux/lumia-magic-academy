@@ -350,7 +350,8 @@ const SpellVfx24f: React.FC<{
                   : 'vfx-canvas-hero'
                 : 'vfx-canvas-enemy';
 
-  const spellLv = Math.max(1, Math.min(3, vfx?.spellLevel ?? 1));
+  const rawSpellLv = vfx?.spellLevel ?? 1;
+  const spellLv = rawSpellLv >= 20 ? 3 : rawSpellLv >= 10 ? 2 : 1;
   const spellTier = vfx?.spellTier ?? 1;
   const lvClass =
     vfx?.caster === 'hero'

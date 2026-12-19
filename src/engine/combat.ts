@@ -18,6 +18,8 @@ import { getHeroPortraitSrc } from './assets';
 import {
   computeHeroStats,
   getPetAffinityMultiplier,
+  getSpellLevelMultiplier,
+  getSpellMasteryBonuses,
   getTowerFloorConfig,
   type ComputedHeroStats,
 } from './progression';
@@ -374,7 +376,7 @@ function chooseAutoSpell(
 
     for (const { spell: sp, cond } of attacks) {
       const { mult } = getElementMultiplier(sp.element, battle.enemy.element);
-      const lvMult = 1 + ((save.spellLevels[sp.id] ?? 1) - 1) * 0.25;
+      const lvMult = getSpellLevelMultiplier(save.spellLevels[sp.id] ?? 1);
       const hits = sp.hits ?? 1;
       let bonus = 1.0;
 
@@ -735,7 +737,7 @@ export function stepBattle(
     for (const k of Object.keys(cooldowns)) {
       if (cooldowns[k] > 0) cooldowns[k] -= 1;
     }
-    const mpRegen = Math.max(5, Math.round(hero.maxMp * 0.045));
+    const mpRegen = Math.max(5, Math.round(hero.maxMp * 0.045)) + (stats.mpRegenPerTurn ?? 0);
     hero.mp = Math.min(hero.maxMp, hero.mp + mpRegen);
 
     // Snapshot offensive debuffs active for this hero turn before turn-start tick decrements durations
@@ -769,26 +771,37 @@ export function stepBattle(
         }
         const spellLv = save.spellLevels[chosen.id] ?? 1;
         const spellTier = chosen.tier ?? 1;
-        const lvMult = spellLv >= 3 ? 1.72 : spellLv === 2 ? 1.32 : 1.0;
+        const lvMult = getSpellLevelMultiplier(spellLv);
+        const mastery = getSpellMasteryBonuses(spellLv);
         const elemPct = 1 + (stats.elementBonusPct[chosen.element] ?? 0) / 100;
 
         if (chosen.kind === 'heal') {
-          const healAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
+          const healAmt = Math.round(
+            hero.matk * chosen.basePower * lvMult * mastery.healShieldMult * elemPct
+          );
           hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
           activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name, spellTier);
           lastActionText = `🌿 [${chosen.name} Lv.${spellLv}] HP +${healAmt} 회복!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `+${healAmt}`, 'heal')];
         } else if (chosen.kind === 'shield') {
-          const shieldAmt = Math.round(hero.matk * chosen.basePower * lvMult * elemPct);
+          const shieldAmt = Math.round(
+            hero.matk * chosen.basePower * lvMult * mastery.healShieldMult * elemPct
+          );
           hero.shield = Math.max(hero.shield, shieldAmt);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
           activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name, spellTier);
           lastActionText = `🛡️ [${chosen.name} Lv.${spellLv}] 보호막 ${shieldAmt} 전개!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${shieldAmt}`, 'heal')];
         } else if (chosen.kind === 'buff') {
-          hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', 4);
+          const buffTurns = 4 + mastery.buffBonusTurns;
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', buffTurns);
+          if (spellLv >= 2) {
+            const windShield = Math.round(hero.matk * 0.35 * lvMult * elemPct);
+            hero.shield = Math.max(hero.shield, windShield);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
+          }
           activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura', spellLv, chosen.name, spellTier);
-          lastActionText = `⚡ [${chosen.name} Lv.${spellLv}] 행동 속도 25% 가속!`;
+          lastActionText = `⚡ [${chosen.name} Lv.${spellLv}] 행동 속도 25% 가속 (${buffTurns}턴)!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', '신속 UP!', 'status')];
         } else {
           const { mult, relation } = getElementMultiplier(chosen.element, enemy.element);
@@ -797,19 +810,26 @@ export function stepBattle(
             ? enemy.def * 0.75
             : enemy.def;
           const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
-          const reactionMult = reaction ? reaction.mult : 1.0;
+          const reactionScale = 1 + (stats.reactionBonusPct ?? 0) / 100;
+          const reactionMult = reaction ? 1 + (reaction.mult - 1) * reactionScale : 1.0;
+          const bossMult = enemy.isBoss ? 1 + (stats.bossDamagePct ?? 0) / 100 : 1.0;
           const hits = chosen.hits ?? 1;
-          const critRate = 0.14 + (chosen.critBonus ?? 0);
+          const critRate = Math.min(
+            0.85,
+            0.14 + (chosen.critBonus ?? 0) + (stats.critRateBonus ?? 0) + mastery.critRateBonus
+          );
+          const baseCritMult = 1.42 + (stats.critDmgBonus ?? 0) + mastery.critDmgBonus;
           const heroGlanced = heroBlinded && Math.random() < 0.22;
           const glanceMult = heroGlanced ? 0.55 : 1.0;
-          const perHitDef = (enemyDef * 0.48) / hits;
+          const effectiveDef = enemyDef * (1 - mastery.defPen);
+          const perHitDef = (effectiveDef * 0.48) / hits;
 
           let totalDmg = 0;
           let anyCrit = false;
           for (let h = 0; h < hits; h += 1) {
             const isCrit = !heroGlanced && Math.random() < critRate;
             if (isCrit) anyCrit = true;
-            const critMult = isCrit ? 1.42 : 1.0;
+            const critMult = isCrit ? baseCritMult : 1.0;
             const raw =
               hero.matk *
               chosen.basePower *
@@ -818,13 +838,14 @@ export function stepBattle(
               mult *
               shockMult *
               reactionMult *
+              bossMult *
               heroAtkMod *
               glanceMult *
               critMult;
             totalDmg += Math.max(6, Math.round(raw - perHitDef));
           }
           if (reaction?.extraDmg) {
-            totalDmg += reaction.extraDmg;
+            totalDmg += Math.round(reaction.extraDmg * reactionScale);
           }
 
           applyDamageToEnemy(enemy, totalDmg);
@@ -900,9 +921,9 @@ export function stepBattle(
             ),
           ];
 
-          const chanceBonus = relation === 'advantage' ? 0.15 : 0;
+          const chanceBonus = (relation === 'advantage' ? 0.15 : 0) + mastery.statusChanceBonus;
           if (chosen.statusEffect && enemy.hp > 0) {
-            if (Math.random() < chosen.statusEffect.chance + chanceBonus) {
+            if (Math.random() < Math.min(1, chosen.statusEffect.chance + chanceBonus)) {
               const { cancelledCharge } = tryApplyEnemyStatus(
                 enemy,
                 chosen.statusEffect.id,
@@ -915,7 +936,7 @@ export function stepBattle(
             }
           }
           if (chosen.secondaryStatusEffect && enemy.hp > 0) {
-            if (Math.random() < chosen.secondaryStatusEffect.chance + chanceBonus * 0.5) {
+            if (Math.random() < Math.min(1, chosen.secondaryStatusEffect.chance + chanceBonus * 0.5)) {
               const { cancelledCharge } = tryApplyEnemyStatus(
                 enemy,
                 chosen.secondaryStatusEffect.id,

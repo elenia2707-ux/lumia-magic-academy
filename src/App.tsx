@@ -60,7 +60,11 @@ import {
   calculateOfflineRewards,
   canDecodeScroll,
   CAMPUS_SHOP_ITEMS,
+  computeBulkPassiveUpgrade,
+  computeBulkSpellUpgrade,
   computeHeroStats,
+  getSpellLevelMultiplier,
+  PASSIVE_MAP,
   expForNextLevel,
   expForNextStarlightMastery,
   getAffinityLevel,
@@ -1042,28 +1046,65 @@ export function App() {
   );
 
   const handleUpgradeSpell = useCallback(
-    (spellId: string) => {
+    (spellId: string, maxSteps = 1) => {
       const prev = saveRef.current;
-      const lv = prev.spellLevels[spellId] ?? 1;
-      if (lv >= 3) return;
-      const creditCost = lv * 20;
-      const scrollCost = lv >= 2 ? 2 : 1;
-      if (prev.credits < creditCost || (prev.materials.item_scroll ?? 0) < scrollCost) return;
-      setSave((s) => ({
-        ...s,
-        credits: s.credits - creditCost,
+      if (!isSpellUnlocked(prev, spellId)) return;
+      const plan = computeBulkSpellUpgrade(prev, spellId, maxSteps);
+      if (plan.steps <= 0) return;
+      const nextSave: PlayerSaveState = {
+        ...prev,
+        credits: prev.credits - plan.totalCredits,
+        gold: prev.gold - plan.totalGold,
         materials: {
-          ...s.materials,
-          item_scroll: (s.materials.item_scroll ?? 0) - scrollCost,
+          ...prev.materials,
+          item_scroll: (prev.materials.item_scroll ?? 0) - plan.totalScrolls,
         },
-        spellLevels: { ...s.spellLevels, [spellId]: lv + 1 },
-      }));
+        spellLevels: { ...prev.spellLevels, [spellId]: plan.nextLv },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
       soundEngine.playFanfare('levelup');
-      notify(
-        lv + 1 >= 3
-          ? `🌟 [${SPELL_MAP[spellId]?.name}] Lv.3 마스터 승급! 위력·임팩트·컷인 강화!`
-          : `✨ [${SPELL_MAP[spellId]?.name}] Lv.${lv + 1} 승급! 위력·임팩트 상승!`
-      );
+      const spName = SPELL_MAP[spellId]?.name ?? '마법';
+      const bonusPct = Math.round((getSpellLevelMultiplier(plan.nextLv) - 1) * 100);
+      if (plan.breakthroughs.length > 0) {
+        const topBreak = plan.breakthroughs[plan.breakthroughs.length - 1];
+        const breakDesc =
+          topBreak >= 50
+            ? '방어 관통 +15% 마스터 개방!'
+            : topBreak >= 30
+              ? '치명타 피해 +15%p 개방!'
+              : topBreak >= 20
+                ? '상태이상 확률 +8%p · 마스터 연출 개방!'
+                : '치명타 확률 +4%p · 중급 연출 개방!';
+        notify(`🌟 [${spName}] Lv.${plan.nextLv} 코어 돌파! (+${bonusPct}% · ${breakDesc})`);
+      } else {
+        notify(`✨ [${spName}] Lv.${plan.nextLv} 강화 완료! (누적 위력 +${bonusPct}%)`);
+      }
+    },
+    [notify]
+  );
+
+  const handleUpgradePassive = useCallback(
+    (passiveId: string, maxSteps = 1) => {
+      const prev = saveRef.current;
+      const skill = PASSIVE_MAP[passiveId];
+      if (!skill || prev.grade < skill.unlockGrade) return;
+      const plan = computeBulkPassiveUpgrade(prev, passiveId, maxSteps);
+      if (plan.steps <= 0) return;
+      const nextSave: PlayerSaveState = {
+        ...prev,
+        credits: prev.credits - plan.totalCredits,
+        gold: prev.gold - plan.totalGold,
+        materials: {
+          ...prev.materials,
+          item_scroll: (prev.materials.item_scroll ?? 0) - plan.totalScrolls,
+        },
+        passiveLevels: { ...(prev.passiveLevels ?? {}), [passiveId]: plan.nextLv },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare('levelup');
+      notify(`📖 [패시브 · ${skill.name}] Lv.${plan.nextLv} 달성! (${skill.formatEffect(plan.nextLv)})`);
     },
     [notify]
   );
@@ -2169,6 +2210,7 @@ export function App() {
                 onBuyCampusMaterial={handleBuyCampusMaterial}
                 onUpgradeRelic={handleUpgradeRelic}
                 onUpgradePetFeast={handleUpgradePetFeast}
+                onUpgradePassive={handleUpgradePassive}
               />
             )}
 

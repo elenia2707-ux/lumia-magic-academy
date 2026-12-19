@@ -1,7 +1,7 @@
 # 《마법학교 루미아 (Lumia Magic Academy)》 프로젝트 인수인계서 (HANDOFF)
 
 - **작성일**: 2026-12-19 (KST)
-- **최신 버전**: **`v4.0-economy-and-sinks`** (7인 선생님 호감도 인연 스토리 7편 & 영구 인연 축복 + 수채화 화보 71종 완성본)
+- **최신 버전**: **`v4.1-skill-core-and-passives`** (메이플식 액티브 스킬 코어 `Lv.1~50` `%` 강화 + 2005 수채화 패시브 마법 6종 + 재화 소모처 & 사계절 학사 53편·화보 75종 완성본)
 - **라이브 플레이 URL (iPhone PWA)**: https://elenia2707-ux.github.io/lumia-magic-academy/
 - **GitHub 리포지토리**: https://github.com/elenia2707-ux/lumia-magic-academy
 - **Google Drive 루트 (`MagicSchool_Assets`)**: https://drive.google.com/drive/folders/1p1z7r8uMcvMgXyo3YhfadVKuW4V5yRiw
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. 지금까지 작업한 내역 (v1.0 → v4.0)
+## 1. 지금까지 작업한 내역 (v1.0 → v4.1)
 
 ### 핵심 컨셉 & 불변 아트/UX 원칙
 - **장르**: 2000년대 마법학교 아스티넬·아르피아 감성의 **완전 세팅형 방치 RPG (방치 90% · 전략 세팅 10%)**
@@ -32,18 +32,22 @@
 | **`v3.3-artbook-final`** | `320b32e` | 제미나이 공앱 원화 5종 통합: **아스트라**·**황금 태엽 수호기사** 리마스터, 신규 히든 보스 **밤의 사신 크로우**(`EX-1` & 무한 시계탑 5층), 신규 1학년 몬스터 2종(**꼬마 짚허수아비**·**도토리 등불 버섯**), **도감 원화 화보 뷰어** & **보스 등장 2.3초 원화 컷인** 신설 |
 | **`v3.4-boss-artbook-complete`** | `93755e8` | 시험 보스 4종 리마스터 & 화보/컷인 연동: **복면의 마도사 레이븐**, **과부하 허수아비 골렘**(전용 스프라이트 완전 분리), **고대 올빼미 수호상**, **얼음 호수 결계 거수** |
 | **`v3.5-midboss-artbook`** | `fd45383` · `2dd12f5` | 신규 수채화 중간보스 3종 추가: **수정 슬라임 킹**(`Mid 1-B`), **성좌 혜성 비룡**(`Mid 3-A` & 시계탑), **시계탑의 시간 사냥개**(`Mid 3-B` & 시계탑) — 전용 3턴 패턴·특별 토벌 스토리·공략 팁·24f 시트·보스 컷인·도감 화보 완비 |
-| **`v3.6-artbook-100pct`** | `a30e906` · `d3b7922` | **전 캐릭터·펫·마물·보스 71종 수채화 설정집 100% 완성 & 코드 통합**: 신규 원화 59종 생성·Google Drive 원본(`1500×2000` JPEG) 백업 및 인게임 WebP(`720×960`) 변환, 입학 실기 보스 **`boss_scarecrow_golem` 포함 보스 11/11 전종 2.3초 컷인 완성**, 주인공(1~3학년)·7인 교직원·펫 12종·마물 49종 화보 연동, 도감 **`🎨 화보` 액자 갤러리 서브탭 & 이전/다음 한 손 넘기기 라이트박스** 신설, `React.lazy` 코드 스플리팅 적용(초기 JS 번들 `535.67 kB → 479.26 kB`, 500 kB 이하 달성), Drive 리뷰 문서(`01`·`02`·`HANDOFF.md`) 최신화 |
+| **`v3.6-artbook-100pct`** | `a30e906` · `d3b7922` | 전 캐릭터·펫·마물·보스 71종 수채화 설정집 100% 완성, 도감 `🎨 화보` 갤러리 & `React.lazy` 코드 스플리팅 |
+| **`v3.8-bonds-and-chronicles`** | `3539b05` | 7인 선생님 호감도 인연 스토리 7편 & 영구 축복, 파트너 펫 12종 교감(`petAffinity` Lv.1~5) 영구 유대 능력치 & 동행 `+20%` 증폭, Ch.4 졸업 후 무한 시계탑 연대기 5편 (`42`편) |
+| **`v3.9-semester-calendar`** | `fe55790` | 1~3학년 사계절 학사 일정 본편 11편 추가(총 `53`편), 신규 보스 4종(산호초 제왕 거북·금서고의 마도서 군주·만드라고라 여왕 플로라·태양로 성수 레오니스, 총 15종 보스·화보 `75`종), 계절 수채화 배경 3종 |
+| **`v4.0-economy-and-sinks`** | `9102673` | 고대 도서관 4원소 마도 학위 연구·시계탑 성물 연성·파트너 펫 별빛 만찬 무한 소모처 3종 + 캠퍼스 채집 재료 잡화점(`×1/×5`) + 초반 스토리 보상 밸런스 정돈 |
+| **`v4.1-skill-core-and-passives`** | `v4.1` | **메이플식 액티브 스킬 코어(`Lv.1~50`, 레벨당 `+5%` 위력 & 10단위 돌파 보너스, 구세이브 `Lv.2→8`/`Lv.3→16` 무손실 환산, `+1/+5` 연속 강화)** + **2005 수채화 패시브 마법 스킬 6종(`마력 증폭`·`생명력 단련`·`예리한 마안`·`마력 순환 호흡`·`거수 토벌학`·`초월 영창 가속`, 신규 수채화 아이콘 6종 포함 총 `326` WebP)** |
 
-### 현재 구현된 전체 콘텐츠 규모 (`v4.0` 기준)
+### 현재 구현된 전체 콘텐츠 규모 (`v4.1` 기준)
 - **탐험 구역**: 9곳 (1학년 3 · 2학년 3 · 3학년 3) + **무한 시계탑**(졸업 후 해금)
 - **몬스터 도감**: 총 **53종** (일반 몬스터 38종 + 보스/중간보스 15종, **전종 100% 원화 화보 & 보스 15/15 컷인 완비**)
 - **수채화 원화 화보 (`artbook`)**: 총 **75종 100% 완성** (보스/중간보스 15종 + 일반 마물 38종 + 파트너 펫 12종 + 주인공 1~3학년 성장 3종 + 7인 선생님 7종 — Google Drive `1500×2000` 원본 백업 & 인게임 `720×960` WebP 탑재 완료)
-- **마법**: **24종** (4속성 × Tier-1 4종 / Tier-2 1종 / Tier-3 궁극 1종, Lv.1~3 승급)
+- **액티브 마법 & 패시브 마법학**: 액티브 **24종**(`Lv.1~50` 스킬 코어, `+5%/Lv` & 10·20·30·50 돌파 보너스) + 상시 발동 **패시브 마법 6종**(`마력 증폭`·`생명력 단련`·`예리한 마안`·`마력 순환 호흡`·`거수 토벌학`·`초월 영창 가속`)
 - **파트너 펫**: **12종** (4속성 × 1·2·3학년, 메인+서브 2마리 동행·원소 공명·전종 수채화 화보 + **펫 교감 유대 Lv.1~5 영구 도감 능력치 & 동행 스킬/패시브 최대 +20% 증폭**)
 - **장비**: **26종** (마력 세공 `+1~+5`, 졸업생 신화 세공 `+6~+10`)
 - **스토리 & 보스전**: **53편** (메인 사계절 학사 캘린더 **28편** + **Ch.4 졸업 후 외전·무한 시계탑 연대기 5편** + **7인 선생님 호감도 인연 스토리 7편** + 일상 사이드/중간보스 토벌/EX 보스전 13편)
 - **일일 과제 / 업적**: 일일 과제 4종 + 영구 업적 11종
-- **검증된 WebP 에셋**: 총 **320종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
+- **검증된 WebP 에셋**: 총 **326종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
 
 ---
 
@@ -59,12 +63,12 @@ lumia-magic-academy/
 ├── package.json / vite.config.ts   # Vite 8 + SW 프리캐시(지연 로딩 청크 포함) 자동 주입 플러그인
 ├── public/
 │   ├── manifest.webmanifest        # iOS/PWA 매니페스트
-│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v4.0-static)
-│   └── assets/                     # 총 320개 검증 WebP 에셋
+│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v4.1-static)
+│   └── assets/                     # 총 326개 검증 WebP 에셋
 │       ├── artbook/       (75개)   # 전 캐릭터·펫·마물·보스 수채화 화보 플레이트 (720×960)
 │       ├── backgrounds/   (14개)   # 캠퍼스/교실 + 1~3학년 던전 배경 9종
 │       ├── hero/          (25개)   # 1~3학년 4속성 정지 일러스트 + 24f 시전 시트(1920×1120)
-│       ├── icons/         (61개)   # 마법 아이콘(24) + 장비/재료 아이콘(37)
+│       ├── icons/         (67개)   # 액티브 마법(24) + 패시브 수채화 아이콘(6) + 장비/재료(37)
 │       ├── monsters/      (106개)   # 49종 몬스터·보스 정지(.webp) + 24f 시트(1320×880 / 1680×1120)
 │       ├── pets/          (24개)   # 12종 펫 정지 + 24f 시트(1080×720)
 │       ├── teachers/       (7개)   # 7인 선생님 스탠딩 일러스트
@@ -119,37 +123,29 @@ lumia-magic-academy/
 
 ---
 
-## 3. `v3.6-artbook-100pct` 반영 내역 & 검증 결과
+## 3. `v4.1-skill-core-and-passives` 반영 내역 & 검증 결과
 
-- **수정·추가된 파일 목록 (`lumia_v3.6_artbook_100pct_patch.zip` 수록)**:
-  - **신규 에셋**: `public/assets/artbook/*.webp` (신규 59종 추가, 기존 12종 포함 총 **71종** `720×960` WebP)
-  - **데이터·타입·엔진**: `src/types/game.ts` (`PetData`/`TeacherData` `artbook` 추가), `src/engine/assets.ts` (`getHeroArtbookSrc`), `src/data/monsters.ts` (49/49 전종 `artbook`), `src/data/pets.ts` (12/12 전종 `artbook`), `src/data/teachers.ts` (7/7 전종 `artbook`)
-  - **도감 갤러리 & 코드 스플리팅**: `src/components/CodexTab.tsx` (4서브탭 `마물 / 마법·펫 / 🎨 화보 / 내 기록·졸업기록`, 분류 필터 `전체·보스·마물·펫·인물`, 미해금 스포일러 방지 힌트, 라이트박스 `◀ 이전 화보 / 다음 화보 ▶`), `src/App.tsx` (하단 4개 서브탭 + 5개 모달 `React.lazy` 분리), `src/index.css` (390px 모바일 최적화 갤러리·서브탭 스타일)
-  - **PWA·감사**: `public/sw.js` (`lumia-academy-v4.0-static`), `scripts/audit_lumia_v3.mjs` (305개 WebP + 71개 화보 + 보스 11/11 화보 검증)
-- **검증 게이트 현황 (모두 PASS)**:
+- **수정·추가된 파일 목록 (`lumia_v4.1_skill_core_passives_patch.zip` 수록 — 총 21개 파일)**:
+  - **신규 2005 수채화 패시브 아이콘 (6개, `160×160` WebP)**: `public/assets/icons/spells/passive_{spell_amp,vitality,crit_insight,mana_flow,boss_slayer,arcane_overdrive}.webp` (원본 코튼 수채화지 `1024×1024` JPEG 및 `sheet_passives_6_watercolor_v2.jpg` Google Drive `06_icon_sheets` 백업 완료)
+  - **패시브 스킬 데이터 & 코어 엔진**: `src/data/passives.ts` (패시브 6종 정의·학년 상한·비용), `src/types/game.ts` (`spellCoreMigrated`, `passiveLevels`), `src/engine/storage.ts` (구버전 `Lv.2→8`/`Lv.3→16` 1회 무손실 환산 및 재로드 멱등성 보장), `src/engine/progression.ts` (`Lv.1~50` `+5%/Lv` 배율, `10/20/30/50` 돌파 보너스, `+1/+5` 연속 강화 플래너, 패시브 곱연산 스탯), `src/engine/combat.ts` (치명타율/치명타피해/보스피해%/턴당MP회복/해골연쇄딜%/가속버프 보조장벽 및 AI 수식 일원화)
+  - **연출·사운드·UI·PWA**: `src/components/BattleCanvasFx.tsx`, `src/components/BattleStage.tsx`, `src/engine/sound.ts` (`Lv.1~9 / 10~19 / 20+` 3단계 임팩트 안전 매핑), `src/components/DeckAndGearTab.tsx` (4서브탭 `✨ 액티브 덱 / 📖 패시브 / 🐾 펫 / 🎒 장비·세공`, 실시간 `%` 계수 표기 & `+1/+5` 버튼), `src/components/ClassroomsTab.tsx`, `src/components/CodexTab.tsx`, `src/App.tsx`, `public/sw.js` (`lumia-academy-v4.1-static`), `scripts/audit_lumia_v3.mjs` (Section `5G` 검증 추가)
+- **검증 게이트 현황 (3종 모두 PASS)**:
   ```bash
-  node scripts/audit_lumia_v3.mjs   # 305개 WebP(화보 71종 720×960, 보스 11/11) + 경제 + 세이브 + 전 보스 시뮬 0 errors
-  npm run lint                      # oxlint: 0 warnings, 0 errors (31 files)
-  npm run build                     # tsc -b && vite build 성공 (초기 엔트리 479.26 kB < 500 kB, 경고 0건, dist/sw.js 지연 청크 자동 주입)
+  node scripts/audit_lumia_v3.mjs   # 326개 WebP(화보 75종, 패시브 아이콘 6종) + 53편 스토리 + 15보스 시뮬 + Section 5G 0 errors
+  npm run lint                      # oxlint: 0 warnings, 0 errors (32 files)
+  npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v4.1-static 프리캐시 자동 주입)
   ```
 
 ---
 
-## 4. 로컬 반영 방법 & 다음에 해야 할 태스크 (Next Steps)
+## 4. 로컬 GitHub 저장소 배포 (`git push`)
 
-### 1) 로컬 GitHub 저장소 배포 (`git push`)
-로컬 작업 폴더(`/home/antigravity/elenia2707-ux/lumia-magic-academy`)에서 패치 ZIP 압축 해제 후 바로 푸시하면 GitHub Pages PWA에 `v3.6`이 자동 배포됩니다:
 ```bash
 cd /home/antigravity/elenia2707-ux/lumia-magic-academy
-unzip -o /path/to/lumia_v3.6_artbook_100pct_patch.zip -d .
+unzip -o /path/to/lumia_v4.1_skill_core_passives_patch.zip -d .
 node scripts/audit_lumia_v3.mjs && npm run lint && npm run build
 git add -A
-git commit -m "feat(v3.6): complete 71-plate watercolor artbook gallery & lazy bundle split"
-git tag v3.6-artbook-100pct
+git commit -m "feat(v4.1): Maple-style Lv.50 skill core mastery, 6 watercolor passive skills & +5 bulk upgrade"
+git tag v4.1-skill-core-and-passives
 git push origin main --tags
 ```
-
-### 2) iPhone 실기기 QA & 체감 튜닝
-1. **실기기 화면/연출 확인**: iPhone Safari 및 홈 화면 PWA에서 `v3.6` 업데이트 배너 수락 후 입학 실기 보스(`boss_scarecrow_golem`)를 포함한 보스 11종 2.3초 등장 컷인, 도감 `🎨 화보` 액자 갤러리 스크롤 및 `◀ 이전 화보 / 다음 화보 ▶` 한 손 넘기기 조작감 점검.
-2. **전투 스프라이트 선택적 리마스터 (선택)**: 현재 모든 일반 마물(38종)과 펫(12종)은 원화 화보가 100% 탑재되어 있으며, 추후 특정 인기 일반 몬스터의 인게임 전투 24프레임 시트까지 신규 원화 기반으로 교체하고 싶을 경우 `scripts/process_assets.py` 파이프라인으로 개별 리마스터 가능.
-3. **무한 시계탑 고층(15F+) & 졸업 후 콘텐츠 확장 (선택)**: 실기기 플레이 데이터를 바탕으로 무한 시계탑 마일스톤 밸런스 미세 조정 또는 졸업생 전용 코스튬/칭호 추가 검토.

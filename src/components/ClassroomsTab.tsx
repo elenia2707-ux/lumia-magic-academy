@@ -11,9 +11,13 @@ import {
   getArcaneResearchCost,
   getHomeroomCreditBonusPct,
   getLessonCatchUpMultiplier,
+  computeBulkSpellUpgrade,
   getLessonDurationSec,
   getMaxLessonLevel,
+  getMaxSpellLevel,
   getSelfStudyDurationSec,
+  getSpellLevelMultiplier,
+  getSpellUpgradeCost,
   getStoryAvailability,
   isSpellUnlocked,
 } from '../engine/progression';
@@ -24,7 +28,7 @@ interface ClassroomsTabProps {
   isExamRunning?: boolean;
   onSelectLesson: (element: ElementType) => void;
   onGiftTeacher: (teacherId: TeacherId, qty?: number) => void;
-  onUpgradeSpell: (spellId: string) => void;
+  onUpgradeSpell: (spellId: string, maxSteps?: number) => void;
   onDecodeScroll: (spellId: string) => void;
   onResearchArcane?: (element: ElementType) => void;
   onLaunchStory?: (story: StoryEpisodeData) => void;
@@ -434,18 +438,22 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               </div>
             )}
 
-            {/* Spells taught in this classroom */}
+            {/* Spells taught in this classroom (v4.1 Maple-style Skill Core Lv.1~50) */}
             <div className="item-list" style={{ marginTop: 10 }}>
               {teacherSpells.map((sp) => {
                 const unlocked = isSpellUnlocked(save, sp.id);
                 const lv = save.spellLevels[sp.id] ?? 1;
-                const creditCost = lv * 20;
-                const scrollCost = lv >= 2 ? 2 : 1;
+                const maxSpellLv = getMaxSpellLevel(save.grade);
+                const cost = getSpellUpgradeCost(sp, lv);
+                const bulk5 = unlocked ? computeBulkSpellUpgrade(save, sp.id, 5) : null;
                 const canUpgrade =
                   unlocked &&
-                  lv < 3 &&
-                  save.credits >= creditCost &&
-                  (save.materials.item_scroll ?? 0) >= scrollCost;
+                  lv < maxSpellLv &&
+                  save.credits >= cost.credits &&
+                  save.gold >= cost.gold &&
+                  (save.materials.item_scroll ?? 0) >= cost.scrolls;
+                const lvMult = getSpellLevelMultiplier(lv);
+                const totalPct = Math.round(sp.basePower * (sp.hits ?? 1) * lvMult * 100);
                 const decodeCheck = sp.requiresScrollDecode
                   ? canDecodeScroll(save, sp.id)
                   : null;
@@ -463,7 +471,9 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         {sp.tier === 3 && <span className="tier-pill t3">✦ T3</span>}
                         {sp.tier === 2 && <span className="tier-pill">T2</span>}
                         {unlocked ? (
-                          <span className="grade-pill">Lv.{lv}</span>
+                          <span className="grade-pill">
+                            Lv.{lv}/{maxSpellLv}
+                          </span>
                         ) : (
                           <span className="section-sub">
                             {sp.requiresScrollDecode
@@ -472,7 +482,10 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                           </span>
                         )}
                       </div>
-                      <div className="item-desc">{sp.description}</div>
+                      <div className="item-desc">
+                        {unlocked && sp.kind !== 'buff' ? `[계수 ${totalPct}%] ` : ''}
+                        {sp.description}
+                      </div>
                     </div>
                     {!unlocked && sp.requiresScrollDecode && decodeCheck && (
                       <button
@@ -486,21 +499,38 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         주문서 해독
                       </button>
                     )}
-                    {unlocked && lv < 3 && (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ fontSize: 11, padding: '6px 8px', whiteSpace: 'nowrap' }}
-                        disabled={!canUpgrade}
-                        onClick={() => onUpgradeSpell(sp.id)}
-                      >
-                        승급
-                        <div style={{ fontSize: 9, fontWeight: 600 }}>
-                          학점{creditCost}·주문서{scrollCost}
-                        </div>
-                      </button>
+                    {unlocked && lv < maxSpellLv && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ fontSize: 10.5, padding: '5px 7px', whiteSpace: 'nowrap' }}
+                          disabled={!canUpgrade}
+                          onClick={() => onUpgradeSpell(sp.id, 1)}
+                        >
+                          {cost.isBreakthrough ? `🌟 Lv.${lv + 1} 돌파` : '강화 +1'}
+                          <div style={{ fontSize: 9, fontWeight: 600 }}>
+                            학점{cost.credits}·{cost.gold}G
+                            {cost.scrolls > 0 ? `·📜${cost.scrolls}` : ''}
+                          </div>
+                        </button>
+                        {bulk5 && bulk5.steps >= 2 && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: 9.5, padding: '3px 6px', whiteSpace: 'nowrap' }}
+                            onClick={() => onUpgradeSpell(sp.id, 5)}
+                          >
+                            연속 +{bulk5.steps}
+                          </button>
+                        )}
+                      </div>
                     )}
-                    {unlocked && lv >= 3 && <span className="grade-pill">MAX</span>}
+                    {unlocked && lv >= maxSpellLv && (
+                      <span className="grade-pill">
+                        {save.grade >= 4 ? 'MASTER' : `${save.grade}학년 상한`}
+                      </span>
+                    )}
                   </div>
                 );
               })}

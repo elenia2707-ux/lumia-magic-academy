@@ -635,10 +635,14 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         (save.arcaneResearchLevels?.lightning ?? 0);
                       const rLv = save.relicLevel ?? 0;
                       const fLv = save.petFeastLevel ?? 0;
-                      if (arcTotal === 0 && rLv === 0 && fLv === 0) return null;
+                      const pTotal = Object.values(save.passiveLevels ?? {}).reduce(
+                        (acc, v) => acc + (typeof v === 'number' ? v : 0),
+                        0
+                      );
+                      if (arcTotal === 0 && rLv === 0 && fLv === 0 && pTotal === 0) return null;
                       return (
                         <div className="item-stats" style={{ color: '#7c5821' }}>
-                          🎓 마도 학위 총 Lv.{arcTotal} · 🍰 펫 만찬 Lv.{fLv}
+                          📖 패시브 총 Lv.{pTotal} · 🎓 마도 학위 총 Lv.{arcTotal} · 🍰 펫 만찬 Lv.{fLv}
                           {rLv > 0 ? ` · ⏳ 시계탑 성물 Lv.${rLv}` : ''}
                         </div>
                       );

@@ -48,6 +48,8 @@ export function createInitialSave(): PlayerSaveState {
       earth_boulder: 1,
       lightning_bolt: 1,
     },
+    spellCoreMigrated: true,
+    passiveLevels: {},
     equippedSpells: ['fire_ball', 'ice_shard', 'earth_boulder', 'lightning_bolt'],
     slotConditions: ['default', 'default', 'default', 'default'],
     decodedScrollIds: [],
@@ -325,7 +327,25 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     },
     teacherAffinity: { ...base.teacherAffinity, ...(parsed.teacherAffinity ?? {}) },
     materials: { ...base.materials, ...(parsed.materials ?? {}) },
-    spellLevels: { ...base.spellLevels, ...(parsed.spellLevels ?? {}) },
+    spellCoreMigrated: true,
+    spellLevels: (() => {
+      const alreadyMigrated = parsed.spellCoreMigrated === true;
+      const out: Record<string, number> = { ...base.spellLevels };
+      if (parsed.spellLevels && typeof parsed.spellLevels === 'object') {
+        for (const [k, rawVal] of Object.entries(parsed.spellLevels)) {
+          if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+            const v = Math.max(1, Math.min(50, Math.floor(rawVal)));
+            out[k] = !alreadyMigrated ? (v === 3 ? 16 : v === 2 ? 8 : v) : v;
+          }
+        }
+      }
+      return out;
+    })(),
+    passiveLevels: Object.fromEntries(
+      Object.entries(parsed.passiveLevels ?? {})
+        .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
+        .map(([k, v]) => [k, Math.max(0, Math.min(30, Math.floor(v)))])
+    ),
     equippedGear: { ...base.equippedGear, ...(parsed.equippedGear ?? {}) },
     ownedPets: { ...(parsed.ownedPets ?? {}) },
     petAffinity: Object.fromEntries(

@@ -1,6 +1,14 @@
 import { ELEMENT_ORDER, ELEMENTS, getElementMultiplier } from '../data/elements';
 import { GEAR_MAP, getMaxGearEnhanceLevel } from '../data/gear';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
+import {
+  getPassiveGradeCap,
+  getPassiveUpgradeCost,
+  PASSIVE_MAP,
+  PASSIVE_SKILLS,
+  type PassiveSkillData,
+  type PassiveSkillId,
+} from '../data/passives';
 import { PET_MAP, PETS } from '../data/pets';
 import { ensureDailyReset } from '../data/quests';
 import { SPELL_MAP, SPELLS } from '../data/spells';
@@ -12,8 +20,18 @@ import type {
   PetData,
   PlayerSaveState,
   SlotCondition,
+  SpellData,
   StoryEpisodeData,
 } from '../types/game';
+
+export {
+  getPassiveGradeCap,
+  getPassiveUpgradeCost,
+  PASSIVE_MAP,
+  PASSIVE_SKILLS,
+  type PassiveSkillData,
+  type PassiveSkillId,
+};
 
 export interface DualPetResonance {
   type: 'same' | 'adjacent';
@@ -31,8 +49,162 @@ export interface ComputedHeroStats {
   def: number;
   spd: number;
   elementBonusPct: Record<ElementType, number>;
+  critRateBonus: number;
+  critDmgBonus: number;
+  mpRegenPerTurn: number;
+  bossDamagePct: number;
+  reactionBonusPct: number;
   powerScore: number;
   resonance: DualPetResonance | null;
+}
+
+export interface SpellMasteryBonuses {
+  critRateBonus: number;
+  critDmgBonus: number;
+  statusChanceBonus: number;
+  healShieldMult: number;
+  buffBonusTurns: number;
+  defPen: number;
+}
+
+export function getMaxSpellLevel(grade: number): number {
+  if (grade >= 4) return 50;
+  if (grade === 3) return 30;
+  if (grade === 2) return 20;
+  return 10;
+}
+
+export function getSpellLevelMultiplier(spellLv = 1): number {
+  const lv = Math.max(1, Math.floor(spellLv || 1));
+  return Number((1 + (lv - 1) * 0.05).toFixed(4));
+}
+
+export function getSpellVisualTier(spellLv = 1): 1 | 2 | 3 {
+  if (spellLv >= 20) return 3;
+  if (spellLv >= 10) return 2;
+  return 1;
+}
+
+export function getSpellMasteryBonuses(spellLv = 1): SpellMasteryBonuses {
+  const lv = Math.max(1, Math.floor(spellLv || 1));
+  return {
+    critRateBonus: lv >= 10 ? 0.04 : 0,
+    healShieldMult: lv >= 20 ? 1.12 : lv >= 10 ? 1.05 : 1.0,
+    statusChanceBonus: lv >= 20 ? 0.08 : 0,
+    buffBonusTurns: lv >= 20 ? 1 : 0,
+    critDmgBonus: lv >= 30 ? 0.15 : 0,
+    defPen: lv >= 50 ? 0.15 : 0,
+  };
+}
+
+export function getSpellUpgradeCost(
+  spell: Pick<SpellData, 'tier'>,
+  currentLv: number
+): {
+  credits: number;
+  gold: number;
+  scrolls: number;
+  isBreakthrough: boolean;
+} {
+  const lv = Math.max(1, Math.floor(currentLv || 1));
+  const nextLv = lv + 1;
+  const tier = spell.tier ?? 1;
+  const tierMult = tier >= 3 ? 1.45 : tier === 2 ? 1.2 : 1.0;
+  const isBreakthrough = nextLv % 10 === 0;
+  return {
+    credits: Math.round((6 + lv * 3) * tierMult),
+    gold: Math.round((70 + lv * 50 + lv * lv * 6) * tierMult),
+    scrolls: isBreakthrough ? Math.floor(nextLv / 10) : 0,
+    isBreakthrough,
+  };
+}
+
+export interface BulkUpgradePlan {
+  steps: number;
+  nextLv: number;
+  totalCredits: number;
+  totalGold: number;
+  totalScrolls: number;
+  breakthroughs: number[];
+}
+
+export function computeBulkSpellUpgrade(
+  save: Pick<PlayerSaveState, 'grade' | 'credits' | 'gold' | 'materials' | 'spellLevels'>,
+  spellId: string,
+  maxSteps = 5
+): BulkUpgradePlan {
+  const sp = SPELL_MAP[spellId];
+  const curLv = Math.max(1, save.spellLevels[spellId] ?? 1);
+  const cap = getMaxSpellLevel(save.grade);
+  if (!sp || curLv >= cap || maxSteps <= 0) {
+    return { steps: 0, nextLv: curLv, totalCredits: 0, totalGold: 0, totalScrolls: 0, breakthroughs: [] };
+  }
+  let lv = curLv;
+  let creditsLeft = save.credits;
+  let goldLeft = save.gold;
+  let scrollsLeft = save.materials.item_scroll ?? 0;
+  let totalCredits = 0;
+  let totalGold = 0;
+  let totalScrolls = 0;
+  const breakthroughs: number[] = [];
+  let steps = 0;
+
+  while (steps < maxSteps && lv < cap) {
+    const c = getSpellUpgradeCost(sp, lv);
+    if (creditsLeft < c.credits || goldLeft < c.gold || scrollsLeft < c.scrolls) break;
+    creditsLeft -= c.credits;
+    goldLeft -= c.gold;
+    scrollsLeft -= c.scrolls;
+    totalCredits += c.credits;
+    totalGold += c.gold;
+    totalScrolls += c.scrolls;
+    lv += 1;
+    steps += 1;
+    if (c.isBreakthrough) breakthroughs.push(lv);
+  }
+  return { steps, nextLv: lv, totalCredits, totalGold, totalScrolls, breakthroughs };
+}
+
+export function computeBulkPassiveUpgrade(
+  save: Pick<PlayerSaveState, 'grade' | 'credits' | 'gold' | 'materials'> & {
+    passiveLevels?: Record<string, number>;
+  },
+  passiveId: string,
+  maxSteps = 5
+): BulkUpgradePlan {
+  const skill = PASSIVE_MAP[passiveId];
+  const curLv = Math.max(0, save.passiveLevels?.[passiveId] ?? 0);
+  if (!skill) {
+    return { steps: 0, nextLv: curLv, totalCredits: 0, totalGold: 0, totalScrolls: 0, breakthroughs: [] };
+  }
+  const cap = getPassiveGradeCap(skill, save.grade);
+  if (curLv >= cap || maxSteps <= 0) {
+    return { steps: 0, nextLv: curLv, totalCredits: 0, totalGold: 0, totalScrolls: 0, breakthroughs: [] };
+  }
+  let lv = curLv;
+  let creditsLeft = save.credits;
+  let goldLeft = save.gold;
+  let scrollsLeft = save.materials.item_scroll ?? 0;
+  let totalCredits = 0;
+  let totalGold = 0;
+  let totalScrolls = 0;
+  const breakthroughs: number[] = [];
+  let steps = 0;
+
+  while (steps < maxSteps && lv < cap) {
+    const c = getPassiveUpgradeCost(skill, lv);
+    if (creditsLeft < c.credits || goldLeft < c.gold || scrollsLeft < c.scrolls) break;
+    creditsLeft -= c.credits;
+    goldLeft -= c.gold;
+    scrollsLeft -= c.scrolls;
+    totalCredits += c.credits;
+    totalGold += c.gold;
+    totalScrolls += c.scrolls;
+    lv += 1;
+    steps += 1;
+    if (c.isBreakthrough) breakthroughs.push(lv);
+  }
+  return { steps, nextLv: lv, totalCredits, totalGold, totalScrolls, breakthroughs };
 }
 
 // Idle classroom duration curve (seconds):
@@ -155,6 +327,7 @@ export type HeroStatInput = Pick<
   arcaneResearchLevels?: Record<ElementType, number>;
   relicLevel?: number;
   petFeastLevel?: number;
+  passiveLevels?: Record<string, number>;
 };
 
 export interface CampusShopItem {
@@ -579,13 +752,57 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     }
   }
 
+  // v4.1 Maple-style Passive Magic Skills (6 Passives)
+  const pMap = save.passiveLevels ?? {};
+  const ampLv = Math.max(0, Math.min(30, Math.floor(pMap.passive_spell_amp ?? 0)));
+  const vitLv = Math.max(0, Math.min(30, Math.floor(pMap.passive_vitality ?? 0)));
+  const critLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_crit_insight ?? 0)));
+  const manaLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_mana_flow ?? 0)));
+  const bossLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_boss_slayer ?? 0)));
+  const overLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_arcane_overdrive ?? 0)));
+
+  if (ampLv > 0) {
+    matk = Math.round((matk + ampLv * 3) * (1 + ampLv * 0.02));
+  }
+  if (vitLv > 0) {
+    def += vitLv * 2;
+    maxHp = Math.round(maxHp * (1 + vitLv * 0.03));
+  }
+  if (manaLv > 0) {
+    maxMp = Math.round(maxMp * (1 + manaLv * 0.04));
+  }
+  if (overLv > 0) {
+    spd = Math.round(spd * (1 + overLv * 0.015));
+  }
+
+  const critRateBonus = Number((critLv * 0.012).toFixed(4));
+  const critDmgBonus = Number((critLv * 0.03).toFixed(4));
+  const mpRegenPerTurn = manaLv;
+  const bossDamagePct = Number((bossLv * 2.5).toFixed(2));
+  const reactionBonusPct = overLv * 3;
+
   const avgElem =
     ELEMENT_ORDER.reduce((acc, el) => acc + elementBonusPct[el], 0) / 4;
+  const passivePowerBonus = critLv * 18 + manaLv * 8 + bossLv * 16 + overLv * 16;
   const powerScore = Math.round(
-    matk * 4.2 + maxHp * 0.45 + def * 3.2 + spd * 2.8 + avgElem * 2.2
+    matk * 4.2 + maxHp * 0.45 + def * 3.2 + spd * 2.8 + avgElem * 2.2 + passivePowerBonus
   );
 
-  return { maxHp, maxMp, matk, def, spd, elementBonusPct, powerScore, resonance };
+  return {
+    maxHp,
+    maxMp,
+    matk,
+    def,
+    spd,
+    elementBonusPct,
+    critRateBonus,
+    critDmgBonus,
+    mpRegenPerTurn,
+    bossDamagePct,
+    reactionBonusPct,
+    powerScore,
+    resonance,
+  };
 }
 
 export function isSpellUnlocked(save: PlayerSaveState, spellId: string): boolean {
@@ -1090,15 +1307,15 @@ export function buildRecommendedDeck(
     const elBonus = sp.element === preferredEl ? 2.25 : sp.element === targetEl ? 1.0 : 0.78;
     const lv = save.spellLevels[sp.id] ?? 1;
     const tierMult = sp.tier === 3 ? 1.24 : sp.tier === 2 ? 1.12 : 1.0;
-    return sp.basePower * (sp.hits ?? 1) * (1 + (lv - 1) * 0.25) * elBonus * tierMult;
+    return sp.basePower * (sp.hits ?? 1) * getSpellLevelMultiplier(lv) * elBonus * tierMult;
   };
 
   const sortedByCounter = [...attacks].sort(
     (a, b) => scoreAttack(b, counterEl) - scoreAttack(a, counterEl)
   );
   const sortedByRawPower = [...attacks].sort((a, b) => {
-    const sa = a.basePower * (a.hits ?? 1) * (1 + ((save.spellLevels[a.id] ?? 1) - 1) * 0.25);
-    const sb = b.basePower * (b.hits ?? 1) * (1 + ((save.spellLevels[b.id] ?? 1) - 1) * 0.25);
+    const sa = a.basePower * (a.hits ?? 1) * getSpellLevelMultiplier(save.spellLevels[a.id] ?? 1);
+    const sb = b.basePower * (b.hits ?? 1) * getSpellLevelMultiplier(save.spellLevels[b.id] ?? 1);
     return sb - sa;
   });
 

@@ -58,6 +58,7 @@ function loadCompiledEngine() {
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/elements.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/gear.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/monsters.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/passives.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/pets.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/quests.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/spells.ts'))};
@@ -165,6 +166,8 @@ async function main() {
     `Expected all 15/15 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) checkFile(sp.icon);
+  assert(eng.PASSIVE_SKILLS.length === 6, `Expected 6 passive skills, got ${eng.PASSIVE_SKILLS.length}`);
+  for (const ps of eng.PASSIVE_SKILLS) checkFile(ps.icon, { w: 160, h: 160 });
   for (const g of eng.GEAR_ITEMS) checkFile(g.icon);
   for (const m of Object.values(eng.MATERIALS)) checkFile(m.icon);
   for (const st of eng.STORIES) checkFile(st.background);
@@ -314,7 +317,7 @@ async function main() {
     starterElement: 'earth',
     level: 12,
     lessonLevels: { fire: 8, ice: 8, earth: 9, lightning: 8 },
-    spellLevels: { earth_boulder: 3, earth_vine: 3, earth_heal: 2, lightning_haste: 2 },
+    spellLevels: { earth_boulder: 9, earth_vine: 9, earth_heal: 7, lightning_haste: 7 },
     equippedSpells: ['earth_boulder', 'earth_vine', 'earth_heal', 'lightning_haste'],
     ownedPets: { pet_earth_01: { level: 12, exp: 0 } },
     activePetIds: ['pet_earth_01', null],
@@ -347,7 +350,7 @@ async function main() {
     level: 25,
     lessonLevels: { fire: 16, ice: 18, earth: 19, lightning: 16 },
     decodedScrollIds: ['fire_tempest', 'ice_glacier_fang', 'earth_briar_burst', 'lightning_twin_thunder'],
-    spellLevels: { earth_briar_burst: 3, ice_glacier_fang: 3, earth_vine: 3, earth_heal: 3 },
+    spellLevels: { earth_briar_burst: 16, ice_glacier_fang: 16, earth_vine: 15, earth_heal: 15 },
     equippedSpells: ['earth_briar_burst', 'ice_glacier_fang', 'earth_vine', 'earth_heal'],
     slotConditions: ['priority_cd', 'default', 'no_debuff', 'low_hp_60'],
     ownedPets: { pet_earth_02: { level: 24, exp: 0 }, pet_ice_02: { level: 22, exp: 0 } },
@@ -388,7 +391,7 @@ async function main() {
       'fire_tempest', 'ice_glacier_fang', 'earth_briar_burst', 'lightning_twin_thunder',
       'fire_meteor_strike', 'ice_absolute_zero', 'earth_gaia_wrath', 'lightning_thunder_judgment',
     ],
-    spellLevels: { ice_absolute_zero: 3, ice_glacier_fang: 3, ice_shard: 3, earth_heal: 3 },
+    spellLevels: { ice_absolute_zero: 16, ice_glacier_fang: 16, ice_shard: 16, earth_heal: 16 },
     equippedSpells: ['ice_absolute_zero', 'ice_glacier_fang', 'ice_shard', 'earth_heal'],
     slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
     ownedPets: { pet_ice_03: { level: 32, exp: 0 }, pet_earth_03: { level: 30, exp: 0 } },
@@ -422,12 +425,12 @@ async function main() {
     level: 38,
     lessonLevels: { fire: 27, ice: 28, earth: 27, lightning: 27 },
     spellLevels: {
-      fire_meteor_strike: 3,
-      ice_absolute_zero: 3,
-      earth_gaia_wrath: 3,
-      lightning_thunder_judgment: 3,
-      ice_glacier_fang: 3,
-      earth_heal: 3,
+      fire_meteor_strike: 18,
+      ice_absolute_zero: 18,
+      earth_gaia_wrath: 18,
+      lightning_thunder_judgment: 18,
+      ice_glacier_fang: 18,
+      earth_heal: 18,
     },
     equippedSpells: ['ice_absolute_zero', 'fire_meteor_strike', 'earth_gaia_wrath', 'earth_heal'],
     slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
@@ -556,21 +559,21 @@ async function main() {
   const g1FireSave = eng.migrateSave({
     ...g1Save,
     starterElement: 'fire',
-    spellLevels: { fire_phoenix: 3, fire_ball: 3, fire_arrow: 3, earth_heal: 2 },
+    spellLevels: { fire_phoenix: 9, fire_ball: 9, fire_arrow: 9, earth_heal: 7 },
     equippedSpells: ['fire_phoenix', 'fire_ball', 'fire_arrow', 'earth_heal'],
     ownedGearIds: ['staff_fire', 'gear_robe', 'gear_hat', 'gear_boots', 'gear_brooch'],
     equippedGear: { staff: 'staff_fire', robe: 'gear_robe', hat: 'gear_hat', boots: 'gear_boots', accessory: 'gear_brooch' },
   });
   const g2IceSave = eng.migrateSave({
     ...g2Save,
-    spellLevels: { ice_glacier_fang: 3, ice_blizzard: 3, ice_nova: 3, earth_heal: 3 },
+    spellLevels: { ice_glacier_fang: 16, ice_blizzard: 16, ice_nova: 16, earth_heal: 15 },
     equippedSpells: ['ice_glacier_fang', 'ice_blizzard', 'ice_nova', 'earth_heal'],
     ownedGearIds: ['staff_g2_ice', 'gear_g2_robe', 'gear_g2_hat', 'gear_g2_boots', 'gear_g2_crest'],
     equippedGear: { staff: 'staff_g2_ice', robe: 'gear_g2_robe', hat: 'gear_g2_hat', boots: 'gear_g2_boots', accessory: 'gear_g2_crest' },
   });
   const g3LightningSave = eng.migrateSave({
     ...g3MidSave,
-    spellLevels: { lightning_thunder_judgment: 3, lightning_twin_thunder: 3, lightning_chain: 3, earth_heal: 3 },
+    spellLevels: { lightning_thunder_judgment: 18, lightning_twin_thunder: 18, lightning_chain: 18, earth_heal: 16 },
     equippedSpells: ['lightning_thunder_judgment', 'lightning_twin_thunder', 'lightning_chain', 'earth_heal'],
     ownedGearIds: ['staff_g3_lightning', 'gear_g3_robe', 'gear_g3_hat', 'gear_g3_boots', 'gear_g3_crest'],
     equippedGear: { staff: 'staff_g3_lightning', robe: 'gear_g3_robe', hat: 'gear_g3_hat', boots: 'gear_g3_boots', accessory: 'gear_g3_crest' },
@@ -965,11 +968,159 @@ async function main() {
     '   -> v4.0 Economy Sinks & Campus Material Shop passed! Arcane Research + Clocktower Relic + Pet Feast + 7-item Material Shop & LUMIA3 round-trip 100% verified.'
   );
 
+  // 5G. v4.1 Maple-style Skill Core (Lv.1~50) & 6 Passive Magic Skills Audit
+  assert(
+    eng.getMaxSpellLevel(1) === 10 &&
+      eng.getMaxSpellLevel(2) === 20 &&
+      eng.getMaxSpellLevel(3) === 30 &&
+      eng.getMaxSpellLevel(4) === 50,
+    'getMaxSpellLevel grade caps mismatch'
+  );
+  assert(
+    eng.getSpellLevelMultiplier(1) === 1 &&
+      eng.getSpellLevelMultiplier(10) === 1.45 &&
+      eng.getSpellLevelMultiplier(20) === 1.95 &&
+      eng.getSpellLevelMultiplier(30) === 2.45 &&
+      eng.getSpellLevelMultiplier(50) === 3.45,
+    'getSpellLevelMultiplier +5%/Lv curve mismatch'
+  );
+  const m50 = eng.getSpellMasteryBonuses(50);
+  assert(
+    m50.critRateBonus === 0.04 &&
+      m50.statusChanceBonus === 0.08 &&
+      m50.critDmgBonus === 0.15 &&
+      m50.defPen === 0.15 &&
+      m50.buffBonusTurns === 1,
+    `Lv.50 spell mastery milestone bonuses mismatch: ${JSON.stringify(m50)}`
+  );
+
+  // One-time legacy Lv.1~3 -> Lv.1/8/16 lossless migration & idempotent re-load guard
+  const legacyRaw = {
+    version: 3,
+    level: 15,
+    gold: 1000,
+    credits: 300,
+    spellLevels: { fire_ball: 3, ice_shard: 2, earth_boulder: 1 },
+  };
+  const migOnce = eng.migrateSave(legacyRaw);
+  assert(
+    migOnce.spellCoreMigrated === true &&
+      migOnce.spellLevels.fire_ball === 16 &&
+      migOnce.spellLevels.ice_shard === 8 &&
+      migOnce.spellLevels.earth_boulder === 1,
+    `Legacy spell migration mismatch: ${JSON.stringify(migOnce.spellLevels)}`
+  );
+  const migTwice = eng.migrateSave({
+    ...migOnce,
+    spellLevels: { ...migOnce.spellLevels, lightning_bolt: 2, earth_boulder: 3 },
+  });
+  assert(
+    migTwice.spellLevels.fire_ball === 16 &&
+      migTwice.spellLevels.lightning_bolt === 2 &&
+      migTwice.spellLevels.earth_boulder === 3,
+    `Idempotent v4.1 spell reload falsely re-multiplied levels: ${JSON.stringify(migTwice.spellLevels)}`
+  );
+
+  // Bulk +5 spell & passive upgrade plans (including Lv.10 scroll breakthrough)
+  const richG1 = {
+    ...eng.createInitialSave(),
+    grade: 1,
+    credits: 1000,
+    gold: 50000,
+    materials: { item_scroll: 5 },
+  };
+  const bulkSp = eng.computeBulkSpellUpgrade({ ...richG1, spellLevels: { fire_ball: 7 } }, 'fire_ball', 5);
+  assert(
+    bulkSp.steps === 3 && bulkSp.nextLv === 10 && bulkSp.totalScrolls === 1 && bulkSp.breakthroughs.includes(10),
+    `Bulk spell upgrade to G1 cap Lv.10 failed: ${JSON.stringify(bulkSp)}`
+  );
+  const bulkPsNoScroll = eng.computeBulkPassiveUpgrade(
+    { ...richG1, materials: { item_scroll: 0 }, passiveLevels: { passive_spell_amp: 7 } },
+    'passive_spell_amp',
+    5
+  );
+  assert(
+    bulkPsNoScroll.steps === 2 && bulkPsNoScroll.nextLv === 9,
+    `Bulk passive upgrade without scroll should stop cleanly at Lv.9 before Lv.10 breakthrough: ${JSON.stringify(bulkPsNoScroll)}`
+  );
+
+  // Passive stat multipliers & combat verification (Boss Slayer +2.5%/Lv & Mana Flow MP regen)
+  const pFullStats = eng.computeHeroStats({
+    ...g1Save,
+    passiveLevels: {
+      passive_spell_amp: 10, // +30 flat matk, then * 1.20
+      passive_vitality: 10, // +20 def, maxHp * 1.30
+      passive_crit_insight: 10, // +12%p critRate, +30%p critDmg
+      passive_mana_flow: 10, // maxMp * 1.40, +10 MP/turn
+      passive_boss_slayer: 10, // +25% boss dmg
+      passive_arcane_overdrive: 10, // spd * 1.15, +30% reaction
+    },
+  });
+  assert(
+    pFullStats.matk === Math.round((baseNoBond.matk + 30) * 1.2) &&
+      pFullStats.maxHp === Math.round(baseNoBond.maxHp * 1.3) &&
+      pFullStats.def === baseNoBond.def + 20 &&
+      pFullStats.maxMp === Math.round(baseNoBond.maxMp * 1.4) &&
+      pFullStats.spd === Math.round(baseNoBond.spd * 1.15) &&
+      pFullStats.critRateBonus === 0.12 &&
+      pFullStats.critDmgBonus === 0.3 &&
+      pFullStats.mpRegenPerTurn === 10 &&
+      pFullStats.bossDamagePct === 25 &&
+      pFullStats.reactionBonusPct === 30,
+    `v4.1 Passive skill stat calculation mismatch: ${JSON.stringify(pFullStats)}`
+  );
+
+  // Verify Boss Slayer (+50% at Lv.20) increases real boss battle damage
+  const sampleBossHit = (bossLv) => {
+    const origRand = Math.random;
+    Math.random = () => 0.99; // deterministic non-crit
+    try {
+      const sv = {
+        ...g2Save,
+        equippedSpells: ['earth_briar_burst'],
+        passiveLevels: { passive_boss_slayer: bossLv },
+      };
+      const b = eng.createBattleState(sv, 'exam', 'ep_3_2');
+      b.hero.atb = 100;
+      b.enemy.atb = 0;
+      const hp0 = b.enemy.hp;
+      const res = eng.stepBattle(b, sv, 100);
+      return hp0 - res.battle.enemy.hp;
+    } finally {
+      Math.random = origRand;
+    }
+  };
+  const bossHit0 = sampleBossHit(0);
+  const bossHit20 = sampleBossHit(20);
+  assert(
+    bossHit20 > bossHit0 * 1.45,
+    `Boss Slayer Lv.20 (+50%) failed to scale boss damage: lv0=${bossHit0}, lv20=${bossHit20}`
+  );
+
+  const v41Rt = eng.decodeSaveCode(
+    eng.encodeSaveCode({
+      ...gradSave,
+      spellLevels: { ...gradSave.spellLevels, fire_meteor_strike: 42 },
+      passiveLevels: { passive_spell_amp: 25, passive_crit_insight: 20, passive_boss_slayer: 18 },
+    })
+  );
+  assert(
+    v41Rt !== null &&
+      v41Rt.spellCoreMigrated === true &&
+      v41Rt.spellLevels.fire_meteor_strike === 42 &&
+      v41Rt.passiveLevels.passive_spell_amp === 25 &&
+      v41Rt.passiveLevels.passive_crit_insight === 20,
+    'LUMIA3 failed to preserve v4.1 spellLevels (Lv.42) & passiveLevels round-trip'
+  );
+  console.log(
+    '   -> v4.1 Maple-style Skill Core (Lv.1~50) & 6 Passive Skills (326 WebPs, legacy migration, +5 bulk, Boss Slayer/Crit/ManaFlow) 100% verified.'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v4.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v4.1 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

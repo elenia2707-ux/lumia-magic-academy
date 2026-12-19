@@ -163,7 +163,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     const w = canvas?.clientWidth || 390;
     const h = canvas?.clientHeight || 278;
     const pal = ELEMENT_PALETTE[activeVfx.element];
-    const lv = Math.max(1, Math.min(3, activeVfx.spellLevel ?? 1));
+    const rawSpellLv = activeVfx.spellLevel ?? 1;
+    const lv = rawSpellLv >= 20 ? 3 : rawSpellLv >= 10 ? 2 : 1;
     const tier = activeVfx.spellTier ?? 1;
     const lvMult =
       (lv === 3 ? 2.1 : lv === 2 ? 1.5 : 1.0) *

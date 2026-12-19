@@ -261,8 +261,10 @@ export interface PlayerSaveState {
   infiniteTowerBestFloor: number; // 졸업 후 해금되는 무한 시계탑 최고 돌파 층수
   autoDeckMode: AutoDeckMode;
   battleSpeed: 1 | 1.5 | 2;
-  // Spells
-  spellLevels: Record<string, number>; // 1..3
+  // Spells & Passive Mastery (v4.1 Maple-style Skill Core)
+  spellLevels: Record<string, number>; // 1..50 (G1:10, G2:20, G3:30, Grad:50)
+  spellCoreMigrated?: boolean; // One-time legacy Lv.2->8 / Lv.3->16 lossless migration flag
+  passiveLevels: Record<string, number>; // 6 passive magic skills (0..30)
   equippedSpells: string[]; // up to 4
   slotConditions: SlotCondition[]; // 4 slots
   decodedScrollIds: string[]; // Grade 2 & Grade 3 decoded arcane/ultimate scrolls
@@ -353,7 +355,7 @@ export interface BattleVfx {
   caster: 'hero' | 'pet' | 'subPet' | 'enemy';
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
-  spellLevel?: number; // 1..3 (scales visual impact & particle density)
+  spellLevel?: number; // 1..50 (mapped to 1..3 visual/audio impact tiers)
   spellTier?: number; // 1=Grade1, 2=Grade2, 3=Grade3 Ultimate
   spellName?: string;
   createdAt: number;

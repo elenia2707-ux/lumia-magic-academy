@@ -486,8 +486,9 @@ class LumiaSoundEngine {
     if (!ctx || ctx.state !== 'running') return;
     const now = ctx.currentTime;
     const sfxVol = this.prefs.sfxVolume;
+    const impactLv = spellLevel >= 20 ? 3 : spellLevel >= 10 ? 2 : 1;
     const lvBoost =
-      (1 + (Math.max(1, Math.min(3, spellLevel)) - 1) * 0.22) *
+      (1 + (impactLv - 1) * 0.22) *
       (spellTier >= 3 ? 1.28 : spellTier >= 2 ? 1.18 : 1.0) *
       sfxVol;
 
@@ -556,16 +557,16 @@ class LumiaSoundEngine {
       g.connect(ctx.destination);
       osc.start(now + 0.03);
       osc.stop(now + 0.34);
-      if (spellLevel >= 2 || spellTier >= 2) {
+      if (impactLv >= 2 || spellTier >= 2) {
         this.playFilteredNoise(ctx, now + 0.08, 0.3, 0.055 * lvBoost, 'highpass', 1800, 560, 0.9);
       }
     } else if (element === 'ice') {
       const notes =
         spellTier >= 2
           ? [76, 79, 83, 86, 91, 95]
-          : spellLevel >= 3
+          : impactLv >= 3
             ? [79, 83, 86, 91, 95]
-            : spellLevel === 2
+            : impactLv === 2
               ? [79, 83, 86, 91]
               : [79, 83, 86];
       notes.forEach((m, i) => {
@@ -585,7 +586,7 @@ class LumiaSoundEngine {
       osc.start(now);
       osc.stop(now + 0.34);
 
-      const chord = spellTier >= 2 ? [57, 62, 66, 69, 74] : spellLevel >= 2 ? [62, 66, 69, 74] : [62, 66, 69];
+      const chord = spellTier >= 2 ? [57, 62, 66, 69, 74] : impactLv >= 2 ? [62, 66, 69, 74] : [62, 66, 69];
       chord.forEach((m, i) => {
         this.playSoftTone(ctx, mtof(m), now + 0.03 + i * 0.038, 0.3, 0.038 * lvBoost, 'triangle', 2000);
       });
@@ -607,7 +608,7 @@ class LumiaSoundEngine {
       osc.start(now);
       osc.stop(now + 0.22);
 
-      if (spellLevel >= 2 || spellTier >= 2) {
+      if (impactLv >= 2 || spellTier >= 2) {
         this.playSoftTone(ctx, mtof(86), now + 0.05, 0.26, 0.042 * lvBoost, 'triangle', 3400);
       }
       if (spellTier >= 2) {
