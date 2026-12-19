@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ELEMENTS } from '../data/elements';
+import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { MATERIALS } from '../data/monsters';
 import { SPELLS } from '../data/spells';
 import { BOND_STORY_BY_TEACHER } from '../data/stories';
@@ -8,6 +8,7 @@ import {
   applyHomeroomCreditBonus,
   canDecodeScroll,
   getAffinityLevel,
+  getArcaneResearchCost,
   getHomeroomCreditBonusPct,
   getLessonCatchUpMultiplier,
   getLessonDurationSec,
@@ -25,6 +26,7 @@ interface ClassroomsTabProps {
   onGiftTeacher: (teacherId: TeacherId, qty?: number) => void;
   onUpgradeSpell: (spellId: string) => void;
   onDecodeScroll: (spellId: string) => void;
+  onResearchArcane?: (element: ElementType) => void;
   onLaunchStory?: (story: StoryEpisodeData) => void;
 }
 
@@ -43,6 +45,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     onGiftTeacher,
     onUpgradeSpell,
     onDecodeScroll,
+    onResearchArcane,
     onLaunchStory,
   }) => {
     const [selectedId, setSelectedId] = useState<TeacherId>(save.activeLesson.element);
@@ -293,6 +296,72 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                 );
               })}
             </div>
+
+            {onResearchArcane && (
+              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed var(--parchment-border)' }}>
+                <div className="section-heading" style={{ marginBottom: 6 }}>
+                  <h3 className="section-title">🎓 4원소 마도 학위 연구 (남는 학점·주문서 투자)</h3>
+                  <span className="section-sub">
+                    학점 {save.credits.toLocaleString()} · 주문서 {save.materials.item_scroll ?? 0}
+                  </span>
+                </div>
+                <p className="item-desc" style={{ margin: '0 0 8px' }}>
+                  마법 승급 이후 남는 <strong>학점·고대 주문서·골드</strong>로 4원소 마도 학위를 끝없이 심화 연구해 영구 속성 화력과 기초 능력치를 높입니다.
+                </p>
+                <div className="item-list">
+                  {ELEMENT_ORDER.map((elKey) => {
+                    const meta = ELEMENTS[elKey];
+                    const curLv = save.arcaneResearchLevels?.[elKey] ?? 0;
+                    const cost = getArcaneResearchCost(curLv);
+                    const canPay =
+                      save.credits >= cost.credits &&
+                      save.gold >= cost.gold &&
+                      (save.materials.item_scroll ?? 0) >= cost.scrolls;
+                    const bonusNote =
+                      elKey === 'fire'
+                        ? '🔥불꽃 +3% · 마력 +4'
+                        : elKey === 'ice'
+                          ? '❄️얼음 +3% · MP +10'
+                          : elKey === 'earth'
+                            ? '🌿대지 +3% · HP +28'
+                            : '⚡번개 +3% · 속도 +1 · 마력 +2';
+                    return (
+                      <div key={elKey} className="item-row">
+                        <div className="item-info">
+                          <div className="item-name-line">
+                            <span
+                              className="elem-pill"
+                              style={{
+                                background: meta.softBg,
+                                color: meta.color,
+                                borderColor: meta.borderColor,
+                              }}
+                            >
+                              {meta.emoji} {meta.label} 학위
+                            </span>
+                            <span className="grade-pill">연구 Lv.{curLv}</span>
+                          </div>
+                          <div className="item-stats">레벨당 영구 효과: {bonusNote}</div>
+                          <div className="item-desc">
+                            비용: 학점 {cost.credits} · 주문서 {cost.scrolls} ·{' '}
+                            {cost.gold.toLocaleString()}G
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+                          disabled={!canPay}
+                          onClick={() => onResearchArcane(elKey)}
+                        >
+                          연구 +1
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

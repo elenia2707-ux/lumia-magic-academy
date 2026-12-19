@@ -1010,7 +1010,8 @@ export function stepBattle(
     else subPetAnim = 'cast';
 
     const affMult = getPetAffinityMultiplier(save.petAffinity?.[unit.id] ?? 0);
-    const petScale = (1 + (petLv - 1) * 0.14) * powerRatio * affMult;
+    const feastMult = 1 + Math.max(0, save.petFeastLevel ?? 0) * 0.02;
+    const petScale = (1 + (petLv - 1) * 0.14) * powerRatio * affMult * feastMult;
     const { mult } = getElementMultiplier(petData.element, enemy.element);
     const badge = caster === 'subPet' ? '🐾[보조]' : '🐾';
 

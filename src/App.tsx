@@ -59,10 +59,14 @@ import {
   buildRecommendedDeck,
   calculateOfflineRewards,
   canDecodeScroll,
+  CAMPUS_SHOP_ITEMS,
   computeHeroStats,
   expForNextLevel,
   expForNextStarlightMastery,
   getAffinityLevel,
+  getArcaneResearchCost,
+  getPetFeastCost,
+  getRelicUpgradeCost,
   getLessonCatchUpMultiplier,
   getLessonDurationSec,
   getMaxLessonLevel,
@@ -164,6 +168,9 @@ export function App() {
     monsterKills: heroMonsterKills,
     grade: heroGrade,
     completedStories: heroCompletedStories,
+    arcaneResearchLevels: heroArcaneLevels,
+    relicLevel: heroRelicLv,
+    petFeastLevel: heroPetFeastLv,
   } = save;
 
   const stats = useMemo(
@@ -181,6 +188,9 @@ export function App() {
         monsterKills: heroMonsterKills,
         grade: heroGrade,
         completedStories: heroCompletedStories,
+        arcaneResearchLevels: heroArcaneLevels,
+        relicLevel: heroRelicLv,
+        petFeastLevel: heroPetFeastLv,
       }),
     [
       heroLevel,
@@ -195,6 +205,9 @@ export function App() {
       heroMonsterKills,
       heroGrade,
       heroCompletedStories,
+      heroArcaneLevels,
+      heroRelicLv,
+      heroPetFeastLv,
     ]
   );
   const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
@@ -1575,16 +1588,164 @@ export function App() {
 
   const handleBuyBiscuit = useCallback(() => {
     if (saveRef.current.gold < 60) return;
-    setSave((prev) => ({
-      ...prev,
-      gold: prev.gold - 60,
-      materials: {
-        ...prev.materials,
-        item_pet_treat: (prev.materials.item_pet_treat ?? 0) + 1,
-      },
-    }));
-    notify('⭐ 별빛 펫 비스킷 구매 완료!');
+    setSave((prev) => {
+      if (prev.gold < 60) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - 60,
+        materials: {
+          ...prev.materials,
+          item_pet_treat: (prev.materials.item_pet_treat ?? 0) + 1,
+        },
+      };
+    });
+    notify('⭐ 마법 비스킷 1개 구매! (60G)');
   }, [notify]);
+
+  const handleResearchArcane = useCallback(
+    (element: ElementType) => {
+      const curr = saveRef.current;
+      const curLv = curr.arcaneResearchLevels?.[element] ?? 0;
+      const cost = getArcaneResearchCost(curLv);
+      if (
+        curr.credits < cost.credits ||
+        curr.gold < cost.gold ||
+        (curr.materials.item_scroll ?? 0) < cost.scrolls
+      ) {
+        return;
+      }
+      setSave((prev) => {
+        const lv = prev.arcaneResearchLevels?.[element] ?? 0;
+        const c = getArcaneResearchCost(lv);
+        if (
+          prev.credits < c.credits ||
+          prev.gold < c.gold ||
+          (prev.materials.item_scroll ?? 0) < c.scrolls
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          credits: prev.credits - c.credits,
+          gold: prev.gold - c.gold,
+          materials: {
+            ...prev.materials,
+            item_scroll: (prev.materials.item_scroll ?? 0) - c.scrolls,
+          },
+          arcaneResearchLevels: {
+            ...prev.arcaneResearchLevels,
+            [element]: lv + 1,
+          },
+        };
+      });
+      soundEngine.playFanfare('lesson');
+      notify(
+        `🎓 ${ELEMENTS[element].emoji} ${ELEMENTS[element].label} 마도 학위 연구 Lv.${curLv + 1} 달성! (${ELEMENTS[element].label} +3%)`
+      );
+    },
+    [notify]
+  );
+
+  const handleUpgradeRelic = useCallback(() => {
+    const curr = saveRef.current;
+    if (curr.grade < 4 && !curr.completedStories.includes('ep_3_5')) return;
+    const curLv = curr.relicLevel ?? 0;
+    const cost = getRelicUpgradeCost(curLv);
+    if (
+      curr.gold < cost.gold ||
+      (curr.materials.mat_star_crystal ?? 0) < cost.starCrystals ||
+      (curr.materials.mat_clock_gear ?? 0) < cost.clockGears
+    ) {
+      return;
+    }
+    setSave((prev) => {
+      const lv = prev.relicLevel ?? 0;
+      const c = getRelicUpgradeCost(lv);
+      if (
+        prev.gold < c.gold ||
+        (prev.materials.mat_star_crystal ?? 0) < c.starCrystals ||
+        (prev.materials.mat_clock_gear ?? 0) < c.clockGears
+      ) {
+        return prev;
+      }
+      const base = ensureDailyReset(prev);
+      return {
+        ...base,
+        gold: base.gold - c.gold,
+        materials: {
+          ...base.materials,
+          mat_star_crystal: (base.materials.mat_star_crystal ?? 0) - c.starCrystals,
+          mat_clock_gear: (base.materials.mat_clock_gear ?? 0) - c.clockGears,
+        },
+        relicLevel: lv + 1,
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+        },
+      };
+    });
+    soundEngine.playFanfare('levelup');
+    notify(`⏳ 아스트라의 시계탑 성물 Lv.${curLv + 1} 연성 성공! (마력+9 · HP+65 · 전속성+2%)`);
+  }, [notify]);
+
+  const handleUpgradePetFeast = useCallback(() => {
+    const curr = saveRef.current;
+    const curLv = curr.petFeastLevel ?? 0;
+    const cost = getPetFeastCost(curLv);
+    if (curr.gold < cost.gold || (curr.materials.item_pet_treat ?? 0) < cost.treats) {
+      return;
+    }
+    setSave((prev) => {
+      const lv = prev.petFeastLevel ?? 0;
+      const c = getPetFeastCost(lv);
+      if (prev.gold < c.gold || (prev.materials.item_pet_treat ?? 0) < c.treats) {
+        return prev;
+      }
+      const base = ensureDailyReset(prev);
+      return {
+        ...base,
+        gold: base.gold - c.gold,
+        materials: {
+          ...base.materials,
+          item_pet_treat: (base.materials.item_pet_treat ?? 0) - c.treats,
+        },
+        petFeastLevel: lv + 1,
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+        },
+      };
+    });
+    soundEngine.playFanfare('levelup');
+    notify(`🍰 파트너 펫 별빛 만찬 Lv.${curLv + 1}! (마력+5 · HP+40 · 펫 스킬 위력 +2%)`);
+  }, [notify]);
+
+  const handleBuyCampusMaterial = useCallback(
+    (materialId: string, qty = 1) => {
+      const shopEntry = CAMPUS_SHOP_ITEMS.find((s) => s.materialId === materialId);
+      const curr = saveRef.current;
+      if (!shopEntry || curr.grade < shopEntry.minGrade) return;
+      const cleanQty = Math.max(1, Math.floor(qty));
+      const totalGold = shopEntry.unitGold * cleanQty;
+      if (curr.gold < totalGold) return;
+
+      setSave((prev) => {
+        if (prev.gold < totalGold || prev.grade < shopEntry.minGrade) return prev;
+        return {
+          ...prev,
+          gold: prev.gold - totalGold,
+          materials: {
+            ...prev.materials,
+            [materialId]: (prev.materials[materialId] ?? 0) + cleanQty,
+          },
+        };
+      });
+      notify(
+        `🏪 ${MATERIALS[materialId]?.name ?? materialId} ×${cleanQty} 구매 완료! (-${totalGold.toLocaleString()}G)`
+      );
+    },
+    [notify]
+  );
 
   const handleCycleSpeed = useCallback(() => {
     setSave((prev) => ({
@@ -1977,6 +2138,7 @@ export function App() {
                 onGiftTeacher={handleGiftTeacher}
                 onUpgradeSpell={handleUpgradeSpell}
                 onDecodeScroll={handleDecodeScroll}
+                onResearchArcane={handleResearchArcane}
                 onLaunchStory={(story) =>
                   setActiveDialogue({
                     story,
@@ -2004,6 +2166,9 @@ export function App() {
                 onBuyOrEquipGear={handleBuyOrEquipGear}
                 onEnhanceGear={handleEnhanceGear}
                 onBuyBiscuit={handleBuyBiscuit}
+                onBuyCampusMaterial={handleBuyCampusMaterial}
+                onUpgradeRelic={handleUpgradeRelic}
+                onUpgradePetFeast={handleUpgradePetFeast}
               />
             )}
 

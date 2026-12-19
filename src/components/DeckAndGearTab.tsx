@@ -10,11 +10,14 @@ import { MATERIALS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELL_MAP, SPELLS } from '../data/spells';
 import {
+  CAMPUS_SHOP_ITEMS,
   canDecodeScroll,
   expForNextPetLevel,
   getDualPetResonance,
   getMaxPetLevel,
   getPetAffinityBonus,
+  getPetFeastCost,
+  getRelicUpgradeCost,
   isSpellUnlocked,
 } from '../engine/progression';
 import type {
@@ -41,6 +44,9 @@ interface DeckAndGearTabProps {
   onBuyOrEquipGear: (gearId: string) => void;
   onEnhanceGear: (gearId: string) => void;
   onBuyBiscuit: () => void;
+  onBuyCampusMaterial?: (materialId: string, qty?: number) => void;
+  onUpgradeRelic?: () => void;
+  onUpgradePetFeast?: () => void;
 }
 
 const CONDITION_LABEL: Record<SlotCondition, string> = {
@@ -69,6 +75,9 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onBuyOrEquipGear,
     onEnhanceGear,
     onBuyBiscuit,
+    onBuyCampusMaterial,
+    onUpgradeRelic,
+    onUpgradePetFeast,
   }) => {
     const [subTab, setSubTab] = useState<'deck' | 'pets' | 'gear'>('deck');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
@@ -453,6 +462,40 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               </div>
             )}
 
+            {onUpgradePetFeast && (() => {
+              const feastLv = save.petFeastLevel ?? 0;
+              const fCost = getPetFeastCost(feastLv);
+              const canFeast = treatsHave >= fCost.treats && save.gold >= fCost.gold;
+              return (
+                <div
+                  className="item-row"
+                  style={{ marginBottom: 10, borderColor: '#c99b42', background: '#fdf8ec' }}
+                >
+                  <div className="item-info">
+                    <div className="item-name-line">
+                      <span>🍰 파트너 펫 별빛 특제 만찬</span>
+                      <span className="grade-pill">만찬 Lv.{feastLv}</span>
+                    </div>
+                    <div className="item-stats">
+                      영구 효과: 마력 +{feastLv * 5} · 최대 HP +{feastLv * 40} · 속도 +{feastLv} · 펫 스킬 위력 +{feastLv * 2}%
+                    </div>
+                    <div className="item-desc">
+                      다음 만찬 비용: 비스킷 {fCost.treats}개 + {fCost.gold.toLocaleString()}G (만렙·교감 이후 남는 비스킷 활용!)
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+                    disabled={!canFeast}
+                    onClick={onUpgradePetFeast}
+                  >
+                    만찬 열기
+                  </button>
+                </div>
+              );
+            })()}
+
             <div className="item-list">
               {PETS.map((pet) => {
                 const owned = save.ownedPets[pet.id];
@@ -659,6 +702,134 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 </div>
               ))}
             </div>
+
+            {/* Campus Material Shop (absorbs surplus Gold & solves early material bottlenecks) */}
+            {onBuyCampusMaterial && (
+              <div
+                style={{
+                  marginBottom: 12,
+                  padding: '9px 10px',
+                  borderRadius: 10,
+                  background: 'var(--parchment-deep)',
+                  border: '1px solid var(--parchment-border)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-primary)' }}>
+                    🏪 캠퍼스 채집 재료 잡화점
+                  </span>
+                  <span style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                    선물·장비·연구 재료 즉시 보충
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {CAMPUS_SHOP_ITEMS.map((entry) => {
+                    const mat = MATERIALS[entry.materialId];
+                    if (!mat) return null;
+                    const unlocked = save.grade >= entry.minGrade;
+                    const can1 = unlocked && save.gold >= entry.unitGold;
+                    const can5 = unlocked && save.gold >= entry.unitGold * 5;
+                    return (
+                      <div
+                        key={entry.materialId}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          opacity: unlocked ? 1 : 0.5,
+                          fontSize: 11,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <img
+                            src={mat.icon}
+                            alt={mat.name}
+                            style={{ width: 20, height: 20, borderRadius: 4 }}
+                          />
+                          <span>
+                            <strong>{mat.name}</strong> ({entry.unitGold}G · 보유{' '}
+                            {save.materials[entry.materialId] ?? 0})
+                          </span>
+                        </div>
+                        {unlocked ? (
+                          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: '3px 7px', fontSize: 10.5 }}
+                              disabled={!can1}
+                              onClick={() => onBuyCampusMaterial(entry.materialId, 1)}
+                            >
+                              ×1
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ padding: '3px 7px', fontSize: 10.5 }}
+                              disabled={!can5}
+                              onClick={() => onBuyCampusMaterial(entry.materialId, 5)}
+                            >
+                              ×5
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                            🔒 {entry.minGrade}학년
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Graduate Clocktower Starlight Relic (Endgame Infinite Gold + Star Crystal + Clock Gear Sink) */}
+            {onUpgradeRelic && (save.grade >= 4 || save.completedStories.includes('ep_3_5')) && (() => {
+              const rLv = save.relicLevel ?? 0;
+              const rCost = getRelicUpgradeCost(rLv);
+              const canRelic =
+                save.gold >= rCost.gold &&
+                (save.materials.mat_star_crystal ?? 0) >= rCost.starCrystals &&
+                (save.materials.mat_clock_gear ?? 0) >= rCost.clockGears;
+              return (
+                <div
+                  className="item-row"
+                  style={{ marginBottom: 12, borderColor: '#8b5cc4', background: '#f8f3ff' }}
+                >
+                  <div className="item-info">
+                    <div className="item-name-line">
+                      <span>⏳ 아스트라의 시계탑 성물 연성</span>
+                      <span className="grade-pill">성물 Lv.{rLv}</span>
+                    </div>
+                    <div className="item-stats" style={{ color: '#5d3791' }}>
+                      영구 효과: 마력 +{rLv * 9} · 최대 HP +{rLv * 65} · 방어 +{rLv * 5} · 전 속성 피해 +{rLv * 2}%
+                    </div>
+                    <div className="item-desc">
+                      연성 비용: {rCost.gold.toLocaleString()}G · 별결정 {rCost.starCrystals} · 태엽{' '}
+                      {rCost.clockGears}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+                    disabled={!canRelic}
+                    onClick={onUpgradeRelic}
+                  >
+                    성물 연성
+                  </button>
+                </div>
+              );
+            })()}
 
             {/* Gear filter chips */}
             <div className="gear-filter-row">

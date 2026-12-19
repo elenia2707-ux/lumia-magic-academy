@@ -28,6 +28,14 @@ export function createInitialSave(): PlayerSaveState {
     level: 1,
     exp: 0,
     starlightMasteryLv: 0,
+    arcaneResearchLevels: {
+      fire: 0,
+      ice: 0,
+      earth: 0,
+      lightning: 0,
+    },
+    relicLevel: 0,
+    petFeastLevel: 0,
     gold: 80,
     credits: 0,
     currentZoneId: 'hill_trail',
@@ -203,6 +211,36 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       ? Math.max(0, Math.floor(parsed.starlightMasteryLv))
       : 0;
 
+  const rawArcane = parsed.arcaneResearchLevels;
+  const arcaneResearchLevels = {
+    fire:
+      rawArcane && typeof rawArcane.fire === 'number' && Number.isFinite(rawArcane.fire)
+        ? Math.max(0, Math.floor(rawArcane.fire))
+        : 0,
+    ice:
+      rawArcane && typeof rawArcane.ice === 'number' && Number.isFinite(rawArcane.ice)
+        ? Math.max(0, Math.floor(rawArcane.ice))
+        : 0,
+    earth:
+      rawArcane && typeof rawArcane.earth === 'number' && Number.isFinite(rawArcane.earth)
+        ? Math.max(0, Math.floor(rawArcane.earth))
+        : 0,
+    lightning:
+      rawArcane && typeof rawArcane.lightning === 'number' && Number.isFinite(rawArcane.lightning)
+        ? Math.max(0, Math.floor(rawArcane.lightning))
+        : 0,
+  };
+
+  const relicLevel =
+    typeof parsed.relicLevel === 'number' && Number.isFinite(parsed.relicLevel)
+      ? Math.max(0, Math.floor(parsed.relicLevel))
+      : 0;
+
+  const petFeastLevel =
+    typeof parsed.petFeastLevel === 'number' && Number.isFinite(parsed.petFeastLevel)
+      ? Math.max(0, Math.floor(parsed.petFeastLevel))
+      : 0;
+
   const rawDaily = parsed.dailyStats;
   const dailyStats = {
     kills:
@@ -261,6 +299,9 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     grade,
     skinGrade,
     starlightMasteryLv,
+    arcaneResearchLevels,
+    relicLevel,
+    petFeastLevel,
     infiniteTowerBestFloor,
     completedStories,
     ownedGearIds,

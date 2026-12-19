@@ -206,7 +206,7 @@ export const STORIES: StoryEpisodeData[] = [
     requiresStoryId: 'ep_0_3',
     requiresZoneKills: { zoneId: 'hill_trail', count: 15 },
     storyRewardGold: 90,
-    storyRewardCredits: 15,
+    storyRewardCredits: 10,
     lines: [
       {
         speakerId: 'librarian',
@@ -261,7 +261,7 @@ export const STORIES: StoryEpisodeData[] = [
     requiresStoryId: 'ep_1_1',
     requiresZoneKills: { zoneId: 'crystal_cave', count: 15 },
     storyRewardGold: 120,
-    storyRewardCredits: 20,
+    storyRewardCredits: 15,
     lines: [
       {
         speakerId: 'narrator',
@@ -447,8 +447,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_3',
     requiresZoneKills: { zoneId: 'misty_forest', count: 15 },
-    storyRewardGold: 160,
-    storyRewardCredits: 25,
+    storyRewardGold: 120,
+    storyRewardCredits: 20,
     lines: [
       {
         speakerId: 'narrator',
@@ -506,8 +506,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_autumn_festival.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_1_4',
-    storyRewardGold: 360,
-    storyRewardCredits: 25,
+    storyRewardGold: 260,
+    storyRewardCredits: 20,
     storyRewardMaterials: { item_pet_treat: 3 },
     lines: [
       {
@@ -551,8 +551,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_winter_hearth.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_1_autumn',
-    storyRewardGold: 420,
-    storyRewardCredits: 30,
+    storyRewardGold: 300,
+    storyRewardCredits: 20,
     storyRewardMaterials: { item_scroll: 1 },
     lines: [
       {
@@ -668,8 +668,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_5',
     requiresZoneKills: { zoneId: 'library_depths', count: 12 },
-    storyRewardGold: 320,
-    storyRewardCredits: 40,
+    storyRewardGold: 230,
+    storyRewardCredits: 30,
     unlocksZoneId: 'frozen_lake',
     lines: [
       {
@@ -846,8 +846,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_summer_cove.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_2_2',
-    storyRewardGold: 920,
-    storyRewardCredits: 45,
+    storyRewardGold: 660,
+    storyRewardCredits: 30,
     storyRewardMaterials: { item_pet_treat: 4 },
     lines: [
       {
@@ -892,8 +892,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_2_2',
     requiresZoneKills: { zoneId: 'abandoned_greenhouse', count: 15 },
-    storyRewardGold: 480,
-    storyRewardCredits: 55,
+    storyRewardGold: 350,
+    storyRewardCredits: 40,
     lines: [
       {
         speakerId: 'narrator',
@@ -989,8 +989,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_winter_hearth.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_2_autumn',
-    storyRewardGold: 1100,
-    storyRewardCredits: 50,
+    storyRewardGold: 790,
+    storyRewardCredits: 35,
     storyRewardMaterials: { item_scroll: 2 },
     lines: [
       {
@@ -1112,7 +1112,7 @@ export const STORIES: StoryEpisodeData[] = [
     requiresStoryId: 'ep_2_4',
     requiresZoneKills: { zoneId: 'starlight_observatory', count: 15 },
     storyRewardGold: 950,
-    storyRewardCredits: 80,
+    storyRewardCredits: 55,
     unlocksZoneId: 'clocktower_interior',
     lines: [
       {
@@ -1205,7 +1205,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_3_mid1',
     storyRewardGold: 1850,
-    storyRewardCredits: 75,
+    storyRewardCredits: 50,
     storyRewardMaterials: { item_pet_treat: 5 },
     lines: [
       {
@@ -1245,7 +1245,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_3_summer',
     storyRewardGold: 2100,
-    storyRewardCredits: 85,
+    storyRewardCredits: 60,
     storyRewardMaterials: { mat_star_crystal: 3 },
     lines: [
       {
@@ -1341,7 +1341,7 @@ export const STORIES: StoryEpisodeData[] = [
     requiresStoryId: 'ep_3_2',
     requiresZoneKills: { zoneId: 'ancient_altar', count: 18 },
     storyRewardGold: 1350,
-    storyRewardCredits: 100,
+    storyRewardCredits: 70,
     lines: [
       {
         speakerId: 'narrator',
@@ -1390,7 +1390,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_3_3',
     storyRewardGold: 2400,
-    storyRewardCredits: 95,
+    storyRewardCredits: 65,
     storyRewardMaterials: { item_scroll: 2, mat_star_crystal: 2 },
     lines: [
       {
@@ -1430,7 +1430,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_3_3',
     storyRewardGold: 1600,
-    storyRewardCredits: 120,
+    storyRewardCredits: 85,
     lines: [
       {
         speakerId: 'narrator',
@@ -1550,7 +1550,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_0_3',
     storyRewardGold: 80,
-    storyRewardCredits: 15,
+    storyRewardCredits: 10,
     lines: [
       {
         speakerId: 'narrator',
@@ -1610,7 +1610,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_1',
     storyRewardGold: 100,
-    storyRewardCredits: 20,
+    storyRewardCredits: 15,
     lines: [
       {
         speakerId: 'narrator',
@@ -1664,8 +1664,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_classroom.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_1_3',
-    storyRewardGold: 140,
-    storyRewardCredits: 25,
+    storyRewardGold: 100,
+    storyRewardCredits: 20,
     lines: [
       {
         speakerId: 'narrator',
@@ -1721,8 +1721,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_library_depths.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_2_1',
-    storyRewardGold: 260,
-    storyRewardCredits: 35,
+    storyRewardGold: 190,
+    storyRewardCredits: 25,
     lines: [
       {
         speakerId: 'narrator',
@@ -1766,8 +1766,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_courtyard.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_1_5',
-    storyRewardGold: 240,
-    storyRewardCredits: 30,
+    storyRewardGold: 170,
+    storyRewardCredits: 20,
     lines: [
       {
         speakerId: 'narrator',
@@ -1811,8 +1811,8 @@ export const STORIES: StoryEpisodeData[] = [
     background: './assets/backgrounds/bg_library_depths.webp',
     triggerType: 'manual',
     requiresStoryId: 'ep_2_2',
-    storyRewardGold: 300,
-    storyRewardCredits: 40,
+    storyRewardGold: 220,
+    storyRewardCredits: 30,
     lines: [
       {
         speakerId: 'narrator',
@@ -1854,7 +1854,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_3_1',
     storyRewardGold: 650,
-    storyRewardCredits: 60,
+    storyRewardCredits: 40,
     lines: [
       {
         speakerId: 'narrator',
@@ -1894,7 +1894,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_3_2',
     storyRewardGold: 780,
-    storyRewardCredits: 70,
+    storyRewardCredits: 50,
     lines: [
       {
         speakerId: 'narrator',
@@ -1934,7 +1934,7 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_3_4',
     storyRewardGold: 900,
-    storyRewardCredits: 90,
+    storyRewardCredits: 65,
     lines: [
       {
         speakerId: 'narrator',
@@ -2163,8 +2163,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_1',
     requiresAffinity: { teacherId: 'homeroom', level: 3 },
-    storyRewardGold: 600,
-    storyRewardCredits: 25,
+    storyRewardGold: 430,
+    storyRewardCredits: 20,
     storyRewardMaterials: { item_pet_treat: 3 },
     bondBlessingLabel: '영구 축복: 마력 +8 · 최대 HP +60',
     lines: [
@@ -2228,8 +2228,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_3',
     requiresAffinity: { teacherId: 'fire', level: 4 },
-    storyRewardGold: 900,
-    storyRewardCredits: 35,
+    storyRewardGold: 650,
+    storyRewardCredits: 25,
     storyRewardMaterials: { item_scroll: 1 },
     bondBlessingLabel: '영구 축복: 🔥불꽃 피해 +10% · 마력 +12',
     lines: [
@@ -2293,8 +2293,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_3',
     requiresAffinity: { teacherId: 'ice', level: 4 },
-    storyRewardGold: 900,
-    storyRewardCredits: 35,
+    storyRewardGold: 650,
+    storyRewardCredits: 25,
     storyRewardMaterials: { item_scroll: 1 },
     bondBlessingLabel: '영구 축복: ❄️얼음 피해 +10% · 최대 MP +30',
     lines: [
@@ -2358,8 +2358,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_1_4',
     requiresAffinity: { teacherId: 'earth', level: 4 },
-    storyRewardGold: 950,
-    storyRewardCredits: 35,
+    storyRewardGold: 680,
+    storyRewardCredits: 25,
     storyRewardMaterials: { item_pet_treat: 4 },
     bondBlessingLabel: '영구 축복: 🌿대지 피해 +10% · 최대 HP +110 · 방어 +10',
     lines: [
@@ -2423,8 +2423,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_2_1',
     requiresAffinity: { teacherId: 'lightning', level: 4 },
-    storyRewardGold: 1400,
-    storyRewardCredits: 45,
+    storyRewardGold: 1010,
+    storyRewardCredits: 30,
     storyRewardMaterials: { item_scroll: 2 },
     bondBlessingLabel: '영구 축복: ⚡번개 피해 +10% · 행동속도 +6',
     lines: [
@@ -2488,8 +2488,8 @@ export const STORIES: StoryEpisodeData[] = [
     triggerType: 'manual',
     requiresStoryId: 'ep_2_1',
     requiresAffinity: { teacherId: 'librarian', level: 4 },
-    storyRewardGold: 1500,
-    storyRewardCredits: 45,
+    storyRewardGold: 1080,
+    storyRewardCredits: 30,
     storyRewardMaterials: { item_scroll: 2 },
     bondBlessingLabel: '영구 축복: 마력 +10 · 최대 MP +25 · 방어 +8',
     lines: [
@@ -2554,7 +2554,7 @@ export const STORIES: StoryEpisodeData[] = [
     requiresStoryId: 'ep_3_1',
     requiresAffinity: { teacherId: 'headmaster', level: 5 },
     storyRewardGold: 2600,
-    storyRewardCredits: 60,
+    storyRewardCredits: 40,
     storyRewardMaterials: { item_scroll: 2, mat_star_crystal: 3 },
     bondBlessingLabel: '영구 축복: 전 속성 피해 +6% · 마력 +15 · 최대 HP +90',
     lines: [

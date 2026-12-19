@@ -252,6 +252,9 @@ export interface PlayerSaveState {
   level: number;
   exp: number;
   starlightMasteryLv: number; // 만렙(Lv.75) 이후 초과 경험치 무한 각성 레벨
+  arcaneResearchLevels: Record<ElementType, number>; // 고대 도서관 4원소 마도 학위 연구 (무한 학점·주문서·골드 싱크)
+  relicLevel: number; // 졸업생 시계탑 별빛 성물 연성 (무한 골드·별결정·태엽 싱크)
+  petFeastLevel: number; // 파트너 펫 별빛 특제 만찬 (무한 비스킷·골드 싱크)
   gold: number;
   credits: number; // 학점 (선생님 수업 보상)
   currentZoneId: string;

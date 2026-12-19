@@ -152,7 +152,63 @@ export type HeroStatInput = Pick<
 > & {
   completedStories?: string[];
   petAffinity?: Record<string, number>;
+  arcaneResearchLevels?: Record<ElementType, number>;
+  relicLevel?: number;
+  petFeastLevel?: number;
 };
+
+export interface CampusShopItem {
+  materialId: string;
+  minGrade: 1 | 2 | 3;
+  unitGold: number;
+}
+
+export const CAMPUS_SHOP_ITEMS: CampusShopItem[] = [
+  { materialId: 'mat_herb', minGrade: 1, unitGold: 75 },
+  { materialId: 'mat_crystal', minGrade: 1, unitGold: 95 },
+  { materialId: 'mat_rune_shard', minGrade: 2, unitGold: 240 },
+  { materialId: 'mat_moon_dew', minGrade: 2, unitGold: 310 },
+  { materialId: 'item_scroll', minGrade: 2, unitGold: 420 },
+  { materialId: 'mat_star_crystal', minGrade: 3, unitGold: 780 },
+  { materialId: 'mat_clock_gear', minGrade: 3, unitGold: 860 },
+];
+
+export function getArcaneResearchCost(currentLv: number): {
+  credits: number;
+  scrolls: number;
+  gold: number;
+} {
+  const lv = Math.max(0, Math.floor(currentLv));
+  return {
+    credits: 35 + lv * 18,
+    scrolls: 1 + Math.floor(lv / 3),
+    gold: 350 + lv * 320 + lv * lv * 45,
+  };
+}
+
+export function getRelicUpgradeCost(currentLv: number): {
+  gold: number;
+  starCrystals: number;
+  clockGears: number;
+} {
+  const lv = Math.max(0, Math.floor(currentLv));
+  return {
+    gold: 6500 + lv * 4200 + lv * lv * 650,
+    starCrystals: 3 + Math.floor(lv * 1.5),
+    clockGears: 3 + Math.floor(lv * 1.5),
+  };
+}
+
+export function getPetFeastCost(currentLv: number): {
+  treats: number;
+  gold: number;
+} {
+  const lv = Math.max(0, Math.floor(currentLv));
+  return {
+    treats: 6 + lv * 3,
+    gold: 900 + lv * 850 + lv * lv * 120,
+  };
+}
 
 export interface PetAffinityBonus {
   level: number; // 1..5
@@ -463,6 +519,53 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       matk += 22;
       maxHp += 180;
     }
+  }
+
+  // v4.0 Infinite Economy Sinks:
+  // 1) Ancient Library 4-Element Arcane Degree Research (Credits + Scrolls + Gold)
+  if (save.arcaneResearchLevels) {
+    const rFire = Math.max(0, save.arcaneResearchLevels.fire ?? 0);
+    const rIce = Math.max(0, save.arcaneResearchLevels.ice ?? 0);
+    const rEarth = Math.max(0, save.arcaneResearchLevels.earth ?? 0);
+    const rLight = Math.max(0, save.arcaneResearchLevels.lightning ?? 0);
+
+    if (rFire > 0) {
+      elementBonusPct.fire += rFire * 3;
+      matk += rFire * 4;
+    }
+    if (rIce > 0) {
+      elementBonusPct.ice += rIce * 3;
+      maxMp += rIce * 10;
+    }
+    if (rEarth > 0) {
+      elementBonusPct.earth += rEarth * 3;
+      maxHp += rEarth * 28;
+    }
+    if (rLight > 0) {
+      elementBonusPct.lightning += rLight * 3;
+      spd += rLight * 1;
+      matk += rLight * 2;
+    }
+  }
+
+  // 2) Graduate Clocktower Starlight Relic (Gold + Star Crystals + Clock Gears)
+  const relicLv = Math.max(0, save.relicLevel ?? 0);
+  if (relicLv > 0) {
+    matk += relicLv * 9;
+    maxHp += relicLv * 65;
+    def += relicLv * 5;
+    elementBonusPct.fire += relicLv * 2;
+    elementBonusPct.ice += relicLv * 2;
+    elementBonusPct.earth += relicLv * 2;
+    elementBonusPct.lightning += relicLv * 2;
+  }
+
+  // 3) Partner Pet Starlight Feast (Pet Biscuits + Gold)
+  const feastLv = Math.max(0, save.petFeastLevel ?? 0);
+  if (feastLv > 0) {
+    matk += feastLv * 5;
+    maxHp += feastLv * 40;
+    spd += feastLv * 1;
   }
 
   // Dual-Pet Resonance synergy (Grade 2+)

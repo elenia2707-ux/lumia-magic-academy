@@ -627,6 +627,22 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         {expForNextStarlightMastery(save.starlightMasteryLv).toLocaleString()})
                       </div>
                     )}
+                    {(() => {
+                      const arcTotal =
+                        (save.arcaneResearchLevels?.fire ?? 0) +
+                        (save.arcaneResearchLevels?.ice ?? 0) +
+                        (save.arcaneResearchLevels?.earth ?? 0) +
+                        (save.arcaneResearchLevels?.lightning ?? 0);
+                      const rLv = save.relicLevel ?? 0;
+                      const fLv = save.petFeastLevel ?? 0;
+                      if (arcTotal === 0 && rLv === 0 && fLv === 0) return null;
+                      return (
+                        <div className="item-stats" style={{ color: '#7c5821' }}>
+                          🎓 마도 학위 총 Lv.{arcTotal} · 🍰 펫 만찬 Lv.{fLv}
+                          {rLv > 0 ? ` · ⏳ 시계탑 성물 Lv.${rLv}` : ''}
+                        </div>
+                      );
+                    })()}
                     {save.infiniteTowerBestFloor > 0 && (
                       <div className="item-stats">
                         ⏳ 무한 시계탑 최고 기록: {save.infiniteTowerBestFloor}층

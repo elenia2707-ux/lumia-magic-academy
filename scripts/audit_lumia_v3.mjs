@@ -913,11 +913,63 @@ async function main() {
     `   -> v3.8 checks passed! 7 Teacher Bonds + 5 Ch.4 Chronicles (total 42 stories) + 12-Pet Affinity Stats (+120 MATK / +524 HP / +144 MP / +24% Elem & +20% Active Companion) 100% verified.`
   );
 
+  // 5F. v4.0 Economy Sinks (Arcane Research, Clocktower Relic, Pet Feast, Campus Shop & LUMIA3 round-trip)
+  assert(eng.CAMPUS_SHOP_ITEMS.length === 7, `Expected 7 campus shop materials, got ${eng.CAMPUS_SHOP_ITEMS.length}`);
+  for (const item of eng.CAMPUS_SHOP_ITEMS) {
+    assert(Boolean(eng.MATERIALS[item.materialId]) && item.unitGold >= 50, `Invalid shop item ${item.materialId}`);
+  }
+  const cArc0 = eng.getArcaneResearchCost(0);
+  const cArc10 = eng.getArcaneResearchCost(10);
+  assert(cArc0.credits === 35 && cArc10.credits > 200 && cArc10.scrolls >= 4, 'Arcane research cost curve invalid');
+  const cRel0 = eng.getRelicUpgradeCost(0);
+  const cRel10 = eng.getRelicUpgradeCost(10);
+  assert(cRel0.gold === 6500 && cRel10.gold > 100000 && cRel10.starCrystals >= 18, 'Relic upgrade cost curve invalid');
+  const cFeast0 = eng.getPetFeastCost(0);
+  assert(cFeast0.treats === 6 && cFeast0.gold === 900, 'Pet feast cost curve invalid');
+
+  const sinkStats = eng.computeHeroStats({
+    ...g1Save,
+    arcaneResearchLevels: { fire: 5, ice: 5, earth: 5, lightning: 5 },
+    relicLevel: 4,
+    petFeastLevel: 3,
+  });
+  // Arcane(5 each): matk +20+10=30, hp +140, mp +50, spd +5, elem +15% each
+  // Relic(4): matk +36, hp +260, def +20, elem +8% each
+  // Feast(3): matk +15, hp +120, spd +3
+  assert(
+    sinkStats.matk === baseNoBond.matk + 30 + 36 + 15 &&
+      sinkStats.maxHp === baseNoBond.maxHp + 140 + 260 + 120 &&
+      sinkStats.maxMp === baseNoBond.maxMp + 50 &&
+      sinkStats.def === baseNoBond.def + 20 &&
+      sinkStats.spd === baseNoBond.spd + 8 &&
+      sinkStats.elementBonusPct.fire === baseNoBond.elementBonusPct.fire + 23,
+    `v4.0 economy sink stat scaling mismatch: ${JSON.stringify(sinkStats)}`
+  );
+
+  const v4Rt = eng.decodeSaveCode(
+    eng.encodeSaveCode({
+      ...gradSave,
+      arcaneResearchLevels: { fire: 7, ice: 4, earth: 3, lightning: 6 },
+      relicLevel: 5,
+      petFeastLevel: 4,
+    })
+  );
+  assert(
+    v4Rt !== null &&
+      v4Rt.arcaneResearchLevels.fire === 7 &&
+      v4Rt.relicLevel === 5 &&
+      v4Rt.petFeastLevel === 4,
+    'LUMIA3 failed to preserve v4.0 arcaneResearchLevels/relicLevel/petFeastLevel'
+  );
+  console.log(
+    '   -> v4.0 Economy Sinks & Campus Material Shop passed! Arcane Research + Clocktower Relic + Pet Feast + 7-item Material Shop & LUMIA3 round-trip 100% verified.'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v3.9 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v4.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {
