@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ELEMENTS } from '../data/elements';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
-import { getHeroPortraitSrc } from '../engine/assets';
+import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
 import {
   computeHeroStats,
   expForNextStarlightMastery,
@@ -20,6 +20,22 @@ interface CodexTabProps {
   onChangeSkinGrade?: (skinGrade: 1 | 2 | 3) => void;
 }
 
+type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character';
+
+interface ArtbookGalleryItem {
+  key: string;
+  category: Exclude<GalleryFilter, 'all'>;
+  eyebrow: string;
+  title: string;
+  subtitle?: string;
+  badge: string;
+  artbookSrc: string;
+  unlocked: boolean;
+  unlockHint: string;
+  lore: string;
+  metaItems: string[];
+}
+
 const BONUS_LABEL = {
   matk: '마력',
   hp: '최대 HP',
@@ -27,12 +43,38 @@ const BONUS_LABEL = {
   spd: '행동속도',
 };
 
+const HERO_ARTBOOK_META: Array<{
+  grade: 1 | 2 | 3;
+  title: string;
+  subtitle: string;
+  lore: string;
+}> = [
+  {
+    grade: 1,
+    title: '1학년 견습 마법사',
+    subtitle: '15~16세 신입생 후드 교복 · 수정 나무 지팡이',
+    lore: '설렘과 긴장을 품고 루미아 정문을 처음 들어서던 신입생 시절의 기록. 캠퍼스 오솔길의 따스한 봄 햇살 속에서 기초 4원소 마법을 익히기 시작했습니다.',
+  },
+  {
+    grade: 2,
+    title: '2학년 중급 마법사',
+    subtitle: '17~18세 실전 테일러드 코트 · 세공 룬 지팡이',
+    lore: '고대 도서관 지하 서고와 얼어붙은 호수의 결계 이상을 조사하며 한층 또렷하고 침착하게 성장한 2학년 시절. 두 마리 파트너 펫과의 원소 공명과 대마법 해독을 터득했습니다.',
+  },
+  {
+    grade: 3,
+    title: '3학년 졸업반 대마도사',
+    subtitle: '19~20세 성좌 금장 졸업 정복 · 별빛 마스터 지팡이',
+    lore: '별빛 천문대와 시계탑 심장부를 넘어 수호룡 아스트라의 시련 앞에 선 졸업반 대마도사의 품격. 네 원소를 조화롭게 아우르는 루미아의 자랑스러운 선배로 성장했습니다.',
+  },
+];
+
 export const CodexTab: React.FC<CodexTabProps> = React.memo(
   ({ save, onChangeUniformElement, onChangeSkinGrade }) => {
-    const [sub, setSub] = useState<'monsters' | 'spells' | 'stats'>('monsters');
-    const [artbookMonId, setArtbookMonId] = useState<string | null>(null);
+    const [sub, setSub] = useState<'monsters' | 'spells' | 'gallery' | 'stats'>('monsters');
+    const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all');
+    const [selectedArtbookKey, setSelectedArtbookKey] = useState<string | null>(null);
     const stats = computeHeroStats(save);
-    const artbookMon = artbookMonId ? MONSTERS.find((m) => m.id === artbookMonId) ?? null : null;
 
     const discoveredMonsters = MONSTERS.filter(
       (m) => (save.monsterKills[m.id] ?? 0) > 0
@@ -54,15 +96,185 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
     const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
+    // Unified 71-plate watercolor artbook collection (11 Bosses + 38 Monsters + 12 Pets + 3 Hero Grades + 7 Teachers)
+    const allArtbooks = useMemo<ArtbookGalleryItem[]>(() => {
+      const items: ArtbookGalleryItem[] = [];
+
+      // 1. Bosses (11) & Regular Monsters (38)
+      const bosses = MONSTERS.filter((m) => m.isBoss);
+      const regulars = MONSTERS.filter((m) => !m.isBoss);
+
+      for (const mon of [...bosses, ...regulars]) {
+        if (!mon.artbook) continue;
+        const kills = save.monsterKills[mon.id] ?? 0;
+        const discovered = kills > 0;
+        const elemMeta = ELEMENTS[mon.element];
+        const tier = getCodexTier(kills, Boolean(mon.isBoss));
+        items.push({
+          key: `mon:${mon.id}`,
+          category: mon.isBoss ? 'boss' : 'monster',
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label}${
+            mon.isBoss ? ' · BOSS' : ' · MONSTER'
+          }`,
+          title: mon.name,
+          subtitle: mon.bossTitle,
+          badge: mon.isBoss ? `👑 보스 · ${elemMeta.emoji}` : `👾 마물 · ${elemMeta.emoji}`,
+          artbookSrc: mon.artbook,
+          unlocked: discovered,
+          unlockHint: mon.isBoss
+            ? '시험·토벌 보스 조우 및 처치 시 해금'
+            : '탐험 구역에서 1회 이상 처치 시 해금',
+          lore: mon.lore,
+          metaItems: [
+            `HP ${mon.baseHp.toLocaleString()}`,
+            `공격 ${mon.baseAtk}`,
+            `방어 ${mon.baseDef}`,
+            `처치 ${kills.toLocaleString()}회 (연구 Lv.${tier}/3)`,
+          ],
+        });
+      }
+
+      // 2. Partner Pets (12)
+      for (const pet of PETS) {
+        if (!pet.artbook) continue;
+        const owned = save.ownedPets[pet.id];
+        const elemMeta = ELEMENTS[pet.element];
+        items.push({
+          key: `pet:${pet.id}`,
+          category: 'pet',
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label} · ${pet.grade}학년 파트너`,
+          title: `${pet.name} (${pet.species})`,
+          subtitle: `고유 기술: ${pet.skillName}`,
+          badge: `🐾 ${pet.grade}학년 펫 · ${elemMeta.emoji}`,
+          artbookSrc: pet.artbook,
+          unlocked: Boolean(owned),
+          unlockHint: pet.unlockHint,
+          lore: `"${pet.speech}" — ${pet.skillDesc}`,
+          metaItems: [
+            `${pet.grade}학년 파트너`,
+            owned ? `보유 Lv.${owned.level}` : '미영입',
+            `${pet.passiveLabel} +${pet.passivePerLv}/Lv`,
+          ],
+        });
+      }
+
+      // 3. Hero Growth Grades 1~3 (3)
+      for (const h of HERO_ARTBOOK_META) {
+        const unlocked = save.grade >= h.grade;
+        items.push({
+          key: `hero:${h.grade}`,
+          category: 'character',
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · 🎓 주인공 성장 연대기`,
+          title: `${save.playerName} — ${h.title}`,
+          subtitle: h.subtitle,
+          badge: `🎓 주인공 · ${h.grade}학년`,
+          artbookSrc: getHeroArtbookSrc(h.grade),
+          unlocked,
+          unlockHint: `${h.grade}학년 진급 달성 시 성장 원화 해금`,
+          lore: h.lore,
+          metaItems: [
+            `${h.grade}학년 외형`,
+            `현재 Lv.${save.level}`,
+            isGraduated ? '🌟 루미아 졸업생' : `현재 ${Math.min(3, save.grade)}학년 재학`,
+          ],
+        });
+      }
+
+      // 4. 7 Academy Teachers (7)
+      const enrolled =
+        save.completedStories.includes('ep_0_1') || save.completedStories.length > 0;
+      for (const tid of ALL_TEACHER_IDS) {
+        const t = TEACHERS[tid];
+        if (!t.artbook) continue;
+        const affPts = save.teacherAffinity[tid] ?? 0;
+        const affLv = getAffinityLevel(affPts);
+        const lessonLv = t.element ? save.lessonLevels[t.element] ?? 0 : 0;
+        const unlocked = tid === 'homeroom' || enrolled || affPts > 0 || lessonLv > 0;
+        const elemBadge = t.element ? ELEMENTS[t.element].emoji : '🏫';
+        items.push({
+          key: `teacher:${tid}`,
+          category: 'character',
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemBadge} 루미아 교직원`,
+          title: t.name,
+          subtitle: t.title,
+          badge: `🏫 교직원 · ${elemBadge}`,
+          artbookSrc: t.artbook,
+          unlocked,
+          unlockHint: '입학식 완료 또는 교실 수업·선물 시 해금',
+          lore:
+            isGraduated && t.graduationLetter
+              ? `"${t.graduationLetter}"`
+              : `${t.passiveDesc} — "${t.greetings[0]}"`,
+          metaItems: [
+            `호감도 Lv.${affLv}/5`,
+            t.element ? `${t.lessonName} Lv.${lessonLv}` : '학사·도감 멘토',
+            isGraduated ? '💌 졸업 편지 수록' : '교실 상주',
+          ],
+        });
+      }
+
+      return items;
+    }, [save, isGraduated]);
+
+    const artbookMap = useMemo(
+      () => Object.fromEntries(allArtbooks.map((item) => [item.key, item])),
+      [allArtbooks]
+    );
+
+    const unlockedArtbooks = useMemo(
+      () => allArtbooks.filter((item) => item.unlocked),
+      [allArtbooks]
+    );
+
+    const filteredGalleryItems = useMemo(
+      () =>
+        galleryFilter === 'all'
+          ? allArtbooks
+          : allArtbooks.filter((item) => item.category === galleryFilter),
+      [allArtbooks, galleryFilter]
+    );
+
+    const categoryCounts = useMemo(() => {
+      const countFor = (cat: GalleryFilter) => {
+        const subset =
+          cat === 'all' ? allArtbooks : allArtbooks.filter((i) => i.category === cat);
+        const u = subset.filter((i) => i.unlocked).length;
+        return { unlocked: u, total: subset.length };
+      };
+      return {
+        all: countFor('all'),
+        boss: countFor('boss'),
+        monster: countFor('monster'),
+        pet: countFor('pet'),
+        character: countFor('character'),
+      };
+    }, [allArtbooks]);
+
+    const activeArtbook =
+      selectedArtbookKey && artbookMap[selectedArtbookKey]?.unlocked
+        ? artbookMap[selectedArtbookKey]
+        : null;
+
+    const activeUnlockedIdx = activeArtbook
+      ? unlockedArtbooks.findIndex((i) => i.key === activeArtbook.key)
+      : -1;
+
+    const stepArtbook = (delta: -1 | 1) => {
+      if (unlockedArtbooks.length <= 1 || activeUnlockedIdx < 0) return;
+      const nextIdx =
+        (activeUnlockedIdx + delta + unlockedArtbooks.length) % unlockedArtbooks.length;
+      setSelectedArtbookKey(unlockedArtbooks[nextIdx].key);
+    };
+
     return (
       <>
-        <div className="subtab-row">
+        <div className="subtab-row four-cols">
           <button
             type="button"
             className={`subtab-btn ${sub === 'monsters' ? 'active' : ''}`}
             onClick={() => setSub('monsters')}
           >
-            👾 몬스터 ({discoveredMonsters}/{MONSTERS.length})
+            👾 마물 ({discoveredMonsters}/{MONSTERS.length})
           </button>
           <button
             type="button"
@@ -73,10 +285,17 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           </button>
           <button
             type="button"
+            className={`subtab-btn ${sub === 'gallery' ? 'active' : ''}`}
+            onClick={() => setSub('gallery')}
+          >
+            🎨 화보 ({unlockedArtbooks.length}/{allArtbooks.length})
+          </button>
+          <button
+            type="button"
             className={`subtab-btn ${sub === 'stats' ? 'active' : ''}`}
             onClick={() => setSub('stats')}
           >
-            {isGraduated ? '🎓 졸업 기록' : '📊 내 능력치'}
+            {isGraduated ? '🎓 졸업기록' : '📊 내 기록'}
           </button>
         </div>
 
@@ -103,7 +322,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                       hasArtbook ? 'has-artbook' : ''
                     }`}
                     onClick={() => {
-                      if (hasArtbook) setArtbookMonId(mon.id);
+                      if (hasArtbook) setSelectedArtbookKey(`mon:${mon.id}`);
                     }}
                   >
                     {hasArtbook && (
@@ -112,13 +331,13 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         className="artbook-pill-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setArtbookMonId(mon.id);
+                          setSelectedArtbookKey(`mon:${mon.id}`);
                         }}
                       >
                         🎨 원화 화보
                       </button>
                     )}
-                    <img src={mon.sprite} alt={mon.name} />
+                    <img src={mon.sprite} alt={mon.name} loading="lazy" />
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
                       {discovered ? mon.name : '???'}
                     </div>
@@ -157,57 +376,11 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           </div>
         )}
 
-        {artbookMon && artbookMon.artbook && (
-          <div
-            className="modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setArtbookMonId(null)}
-          >
-            <div className="artbook-modal-card" onClick={(e) => e.stopPropagation()}>
-              <div className="artbook-modal-header">
-                <div>
-                  <div className="artbook-modal-eyebrow">
-                    🎨 LUMIA WATERCOLOR ARTBOOK ·{' '}
-                    {ELEMENTS[artbookMon.element].emoji} {ELEMENTS[artbookMon.element].label}
-                    {artbookMon.isBoss ? ' · BOSS' : ''}
-                  </div>
-                  <h3 className="artbook-modal-title">{artbookMon.name}</h3>
-                  {artbookMon.bossTitle && (
-                    <div className="artbook-modal-subtitle">{artbookMon.bossTitle}</div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  style={{ padding: '5px 10px', fontSize: 12 }}
-                  onClick={() => setArtbookMonId(null)}
-                >
-                  닫기
-                </button>
-              </div>
-              <div className="artbook-plate-frame">
-                <img
-                  src={artbookMon.artbook}
-                  alt={`${artbookMon.name} 수채화 원화`}
-                  className="artbook-plate-img"
-                />
-              </div>
-              <p className="artbook-modal-lore">{artbookMon.lore}</p>
-              <div className="artbook-modal-meta">
-                <span>HP {artbookMon.baseHp.toLocaleString()}</span>
-                <span>공격 {artbookMon.baseAtk}</span>
-                <span>방어 {artbookMon.baseDef}</span>
-                <span>처치 {(save.monsterKills[artbookMon.id] ?? 0).toLocaleString()}회</span>
-              </div>
-            </div>
-          </div>
-        )}
-
         {sub === 'spells' && (
           <div className="section-card">
             <div className="section-heading">
               <h2 className="section-title">✨ 4속성 마법서 &amp; 파트너 펫 도감</h2>
+              <span className="section-sub">영입 펫 원화 감상 가능</span>
             </div>
             <div
               style={{
@@ -226,7 +399,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     className="deck-slot"
                     style={{ opacity: unlocked ? 1 : 0.38, cursor: 'default' }}
                   >
-                    <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
+                    <img src={sp.icon} alt={sp.name} className="rpg-icon sm" loading="lazy" />
                     {unlocked && (
                       <span className="deck-slot-lv">
                         {sp.tier === 3 ? `T3·${lv}` : sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
@@ -241,12 +414,30 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             <div className="codex-grid">
               {PETS.map((pet) => {
                 const owned = save.ownedPets[pet.id];
+                const hasArtbook = Boolean(pet.artbook && owned);
                 return (
                   <div
                     key={pet.id}
-                    className={`codex-card ${owned ? '' : 'undiscovered'}`}
+                    className={`codex-card ${owned ? '' : 'undiscovered'} ${
+                      hasArtbook ? 'has-artbook' : ''
+                    }`}
+                    onClick={() => {
+                      if (hasArtbook) setSelectedArtbookKey(`pet:${pet.id}`);
+                    }}
                   >
-                    <img src={pet.sprite} alt={pet.name} />
+                    {hasArtbook && (
+                      <button
+                        type="button"
+                        className="artbook-pill-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedArtbookKey(`pet:${pet.id}`);
+                        }}
+                      >
+                        🎨 원화 화보
+                      </button>
+                    )}
+                    <img src={pet.sprite} alt={pet.name} loading="lazy" />
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
                       {pet.name} ({pet.species})
                     </div>
@@ -257,6 +448,84 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {sub === 'gallery' && (
+          <div className="section-card">
+            <div className="section-heading">
+              <h2 className="section-title">🎨 루미아 수채화 설정집 갤러리</h2>
+              <span className="section-sub">
+                수집 {unlockedArtbooks.length}/{allArtbooks.length}장 (
+                {Math.round((unlockedArtbooks.length / Math.max(1, allArtbooks.length)) * 100)}%)
+              </span>
+            </div>
+
+            <div className="artbook-filter-row" role="tablist" aria-label="원화 화보 분류">
+              {(
+                [
+                  { id: 'all', label: `전체 ${categoryCounts.all.unlocked}/${categoryCounts.all.total}` },
+                  { id: 'boss', label: `👑 보스 ${categoryCounts.boss.unlocked}/${categoryCounts.boss.total}` },
+                  {
+                    id: 'monster',
+                    label: `👾 마물 ${categoryCounts.monster.unlocked}/${categoryCounts.monster.total}`,
+                  },
+                  { id: 'pet', label: `🐾 펫 ${categoryCounts.pet.unlocked}/${categoryCounts.pet.total}` },
+                  {
+                    id: 'character',
+                    label: `🏫 인물 ${categoryCounts.character.unlocked}/${categoryCounts.character.total}`,
+                  },
+                ] as Array<{ id: GalleryFilter; label: string }>
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`artbook-filter-pill ${galleryFilter === tab.id ? 'active' : ''}`}
+                  onClick={() => setGalleryFilter(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="artbook-gallery-grid">
+              {filteredGalleryItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`artbook-frame-card ${item.unlocked ? 'unlocked' : 'locked'}`}
+                  disabled={!item.unlocked}
+                  onClick={() => {
+                    if (item.unlocked) setSelectedArtbookKey(item.key);
+                  }}
+                >
+                  <div className="artbook-frame-thumb-wrap">
+                    {item.unlocked ? (
+                      <img
+                        src={item.artbookSrc}
+                        alt={`${item.title} 수채화 화보`}
+                        className="artbook-frame-thumb"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="artbook-frame-locked">
+                        <span className="artbook-frame-lock-icon">🔒</span>
+                        <span className="artbook-frame-lock-hint">{item.unlockHint}</span>
+                      </div>
+                    )}
+                    <span className="artbook-frame-badge">{item.badge}</span>
+                  </div>
+                  <div className="artbook-frame-caption">
+                    <div className="artbook-frame-title">
+                      {item.unlocked ? item.title : '미해금 수채화 원화'}
+                    </div>
+                    {item.unlocked && item.subtitle && (
+                      <div className="artbook-frame-sub">{item.subtitle}</div>
+                    )}
+                  </div>
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -279,11 +548,20 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
               <div className="item-list">
                 <div className="item-row">
-                  <img
-                    src={getHeroPortraitSrc(save.skinGrade, save.starterElement)}
-                    alt="주인공"
-                    style={{ width: 66, height: 100, objectFit: 'contain' }}
-                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                    <img
+                      src={getHeroPortraitSrc(save.skinGrade, save.starterElement)}
+                      alt="주인공"
+                      style={{ width: 66, height: 100, objectFit: 'contain' }}
+                    />
+                    <button
+                      type="button"
+                      className="artbook-inline-btn"
+                      onClick={() => setSelectedArtbookKey(`hero:${save.skinGrade}`)}
+                    >
+                      🎨 성장 화보
+                    </button>
+                  </div>
                   <div className="item-info">
                     <div className="item-name-line">
                       {save.grade >= 4
@@ -324,14 +602,14 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   </div>
                 </div>
 
-                {/* Wardrobe: Grade 1 / Grade 2 / Grade 3 Mature Senior Coat */}
+                {/* Wardrobe: Grade 1 / Grade 2 / Grade 3 Mature Senior Coat + Growth Artbook */}
                 {onChangeSkinGrade && (
                   <div
                     className="item-row"
                     style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
                   >
                     <div className="item-name-line" style={{ justifyContent: 'space-between' }}>
-                      <span>🎩 학생 옷장 (학년 외형 선택)</span>
+                      <span>🎩 학생 옷장 (학년 외형 &amp; 성장 화보)</span>
                       <span className="section-sub">
                         {save.grade >= 3
                           ? '1~3학년 외형 자유 전환'
@@ -367,6 +645,19 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                       >
                         {save.grade >= 3 ? '🌟 3학년 정복' : '🔒 3학년'}
                       </button>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+                      {([1, 2, 3] as Array<1 | 2 | 3>).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          className="artbook-inline-btn"
+                          disabled={save.grade < g}
+                          onClick={() => setSelectedArtbookKey(`hero:${g}`)}
+                        >
+                          {save.grade >= g ? `🎨 ${g}학년 화보` : `🔒 ${g}학년 화보`}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -420,22 +711,33 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
               </div>
             </div>
 
-            {/* 7-Teacher Graduation Letters Box (Unlocked on Grade 3 Graduation!) */}
+            {/* 7-Teacher Faculty Artbook & Graduation Letters Box */}
             <div className="section-card">
               <div className="section-heading">
-                <h2 className="section-title">💌 7인 선생님의 졸업 편지함</h2>
+                <h2 className="section-title">
+                  {isGraduated ? '💌 7인 선생님의 졸업 편지함' : '🏫 루미아 7인 교직원 기록 & 편지함'}
+                </h2>
                 <span className="section-sub">
-                  {isGraduated ? '졸업 기념 열람 가능' : '🔒 졸업 시 개봉'}
+                  {isGraduated ? '졸업 편지 & 원화 화보' : '원화 감상 · 편지는 졸업 시 개봉'}
                 </span>
               </div>
-              {isGraduated ? (
-                <div className="item-list">
-                  {ALL_TEACHER_IDS.map((id) => {
-                    const t = TEACHERS[id];
-                    const affLv = getAffinityLevel(save.teacherAffinity[id] ?? 0);
-                    return (
-                      <div key={id} className="grad-letter-card">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 5 }}>
+              <div className="item-list">
+                {ALL_TEACHER_IDS.map((id) => {
+                  const t = TEACHERS[id];
+                  const affLv = getAffinityLevel(save.teacherAffinity[id] ?? 0);
+                  const teacherArtUnlocked = Boolean(artbookMap[`teacher:${id}`]?.unlocked);
+                  return (
+                    <div key={id} className="grad-letter-card">
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          marginBottom: 5,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <img
                             src={t.sprite}
                             alt={t.name}
@@ -455,29 +757,109 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                             </div>
                           </div>
                         </div>
-                        <div className="grad-letter-body">
-                          "{t.graduationLetter ?? t.affinityLines[t.affinityLines.length - 1]}"
-                        </div>
-                        {t.graduationPs && (
-                          <div
-                            className={`grad-letter-ps ${affLv >= 5 ? 'unlocked' : ''}`}
+                        {teacherArtUnlocked && (
+                          <button
+                            type="button"
+                            className="artbook-inline-btn"
+                            onClick={() => setSelectedArtbookKey(`teacher:${id}`)}
                           >
-                            {affLv >= 5
-                              ? `✨ ${t.graduationPs}`
-                              : `🔒 호감도 Lv.5 달성 시 선생님의 특별한 추신(P.S.)이 열립니다.`}
-                          </div>
+                            🎨 원화 화보
+                          </button>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="item-desc" style={{ margin: 0 }}>
-                  🔒 3학년 최종 졸업시험(Ch.3-5)을 마치고 루미아를 졸업하면 7인 선생님 모두가 직접 써 준 졸업 편지와 호감도 Lv.5 특별 추신이 개봉됩니다.
-                </p>
-              )}
+                      {isGraduated ? (
+                        <>
+                          <div className="grad-letter-body">
+                            &ldquo;{t.graduationLetter ?? t.affinityLines[t.affinityLines.length - 1]}&rdquo;
+                          </div>
+                          {t.graduationPs && (
+                            <div className={`grad-letter-ps ${affLv >= 5 ? 'unlocked' : ''}`}>
+                              {affLv >= 5
+                                ? `✨ ${t.graduationPs}`
+                                : `🔒 호감도 Lv.5 달성 시 선생님의 특별한 추신(P.S.)이 열립니다.`}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="item-desc" style={{ margin: 0 }}>
+                          {t.passiveDesc}
+                          <div style={{ marginTop: 3, fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                            🔒 3학년 최종 졸업시험(Ch.3-5) 통과 시 선생님의 친필 졸업 편지가 개봉됩니다.
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </>
+        )}
+
+        {/* Unified Watercolor Artbook Lightbox Modal (with One-Handed Prev/Next Flip!) */}
+        {activeArtbook && (
+          <div
+            className="modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setSelectedArtbookKey(null)}
+          >
+            <div className="artbook-modal-card" onClick={(e) => e.stopPropagation()}>
+              <div className="artbook-modal-header">
+                <div>
+                  <div className="artbook-modal-eyebrow">{activeArtbook.eyebrow}</div>
+                  <h3 className="artbook-modal-title">{activeArtbook.title}</h3>
+                  {activeArtbook.subtitle && (
+                    <div className="artbook-modal-subtitle">{activeArtbook.subtitle}</div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: 12, flexShrink: 0 }}
+                  onClick={() => setSelectedArtbookKey(null)}
+                >
+                  닫기
+                </button>
+              </div>
+              <div className="artbook-plate-frame">
+                <img
+                  src={activeArtbook.artbookSrc}
+                  alt={`${activeArtbook.title} 수채화 원화`}
+                  className="artbook-plate-img"
+                />
+              </div>
+              <p className="artbook-modal-lore">{activeArtbook.lore}</p>
+              <div className="artbook-modal-meta">
+                {activeArtbook.metaItems.map((mItem) => (
+                  <span key={mItem}>{mItem}</span>
+                ))}
+              </div>
+              {unlockedArtbooks.length > 1 && (
+                <div className="artbook-nav-bar">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ padding: '6px 10px', fontSize: 11.5 }}
+                    onClick={() => stepArtbook(-1)}
+                  >
+                    ◀ 이전 화보
+                  </button>
+                  <span className="artbook-nav-count">
+                    {activeUnlockedIdx + 1} / {unlockedArtbooks.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ padding: '6px 10px', fontSize: 11.5 }}
+                    onClick={() => stepArtbook(1)}
+                  >
+                    다음 화보 ▶
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </>
     );

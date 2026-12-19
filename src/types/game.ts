@@ -33,6 +33,7 @@ export interface TeacherData {
   title: string;
   element?: ElementType;
   sprite: string;
+  artbook?: string;
   accentColor: string;
   lessonName?: string;
   lessonSeconds?: number;
@@ -95,6 +96,7 @@ export interface PetData {
   element: ElementType;
   grade: number;
   sprite: string;
+  artbook?: string;
   speech: string;
   passiveLabel: string;
   passiveStat: 'matk' | 'def' | 'hp' | 'spd';

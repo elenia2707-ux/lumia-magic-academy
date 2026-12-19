@@ -48,3 +48,13 @@ export function getSpellVfxSheetSrc(
 export function getActorSheetSrc(spritePath: string): string {
   return spritePath.replace('.webp', '_24f_sheet.webp');
 }
+
+export function getHeroArtbookSrc(skinGrade: 1 | 2 | 3): string {
+  if (skinGrade >= 3) {
+    return './assets/artbook/hero_grade3.webp';
+  }
+  if (skinGrade === 2) {
+    return './assets/artbook/hero_grade2.webp';
+  }
+  return './assets/artbook/hero_grade1.webp';
+}

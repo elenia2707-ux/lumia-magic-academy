@@ -2156,3 +2156,205 @@ body,
   font-weight: 700;
   color: #6b491c;
 }
+
+/* === v3.6 Full Artbook Gallery & Lightbox Controls === */
+.subtab-row.four-cols {
+  gap: 4px;
+}
+
+.subtab-row.four-cols .subtab-btn {
+  padding: 7px 2px;
+  font-size: 10.5px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artbook-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.artbook-filter-pill {
+  padding: 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--parchment-border);
+  background: var(--parchment-deep);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.artbook-filter-pill.active {
+  background: linear-gradient(135deg, #6d4820, #4b2f13);
+  border-color: #d6a94e;
+  color: #fff5db;
+  box-shadow: 0 2px 6px rgba(85, 53, 18, 0.22);
+}
+
+.artbook-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.artbook-frame-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1.5px solid #cbb182;
+  background: linear-gradient(180deg, #fffaf0 0%, #f4ead4 100%);
+  box-shadow: 0 3px 8px rgba(72, 48, 20, 0.12);
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink-primary);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.artbook-frame-card.unlocked:hover,
+.artbook-frame-card.unlocked:active {
+  border-color: #c9963b;
+  box-shadow: 0 5px 12px rgba(150, 102, 26, 0.24);
+  transform: translateY(-1px);
+}
+
+.artbook-frame-card.locked {
+  cursor: default;
+  opacity: 0.82;
+  border-style: dashed;
+  background: #efe5cf;
+}
+
+.artbook-frame-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e7dbc1;
+  border: 1px solid rgba(138, 102, 50, 0.32);
+}
+
+.artbook-frame-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.artbook-frame-locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 38%, #f4ebd8 0%, #dfd0b1 100%);
+}
+
+.artbook-frame-lock-icon {
+  font-size: 20px;
+  opacity: 0.75;
+}
+
+.artbook-frame-lock-hint {
+  font-size: 10px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.artbook-frame-badge {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(38, 24, 12, 0.78);
+  border: 1px solid rgba(236, 196, 118, 0.65);
+  color: #fdf2d6;
+  font-size: 9.5px;
+  font-weight: 700;
+  backdrop-filter: blur(3px);
+}
+
+.artbook-frame-caption {
+  padding: 6px 2px 2px;
+}
+
+.artbook-frame-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artbook-frame-sub {
+  margin-top: 2px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artbook-inline-btn {
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid #c99b42;
+  background: linear-gradient(180deg, #fff8e4 0%, #f1dfb6 100%);
+  color: #5e3b10;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(102, 68, 18, 0.14);
+}
+
+.artbook-inline-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  border-color: var(--parchment-border);
+  background: var(--parchment-deep);
+  color: var(--ink-muted);
+  box-shadow: none;
+}
+
+.artbook-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(182, 146, 92, 0.35);
+}
+
+.artbook-nav-count {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #6b491c;
+}
+
+.tab-loading-card {
+  padding: 22px 14px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}

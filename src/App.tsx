@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   ClipboardList,
@@ -9,15 +9,34 @@ import {
   Swords,
 } from 'lucide-react';
 import { BattleStage } from './components/BattleStage';
-import { ClassroomsTab } from './components/ClassroomsTab';
-import { CodexTab } from './components/CodexTab';
-import { DeckAndGearTab } from './components/DeckAndGearTab';
-import { DialogueModal } from './components/DialogueModal';
-import { ExamTipModal } from './components/ExamTipModal';
-import { OfflineRewardModal } from './components/OfflineRewardModal';
-import { QuestsModal } from './components/QuestsModal';
-import { SettingsModal } from './components/SettingsModal';
-import { StoryAndExamsTab } from './components/StoryAndExamsTab';
+
+const ClassroomsTab = lazy(() =>
+  import('./components/ClassroomsTab').then((m) => ({ default: m.ClassroomsTab }))
+);
+const CodexTab = lazy(() =>
+  import('./components/CodexTab').then((m) => ({ default: m.CodexTab }))
+);
+const DeckAndGearTab = lazy(() =>
+  import('./components/DeckAndGearTab').then((m) => ({ default: m.DeckAndGearTab }))
+);
+const StoryAndExamsTab = lazy(() =>
+  import('./components/StoryAndExamsTab').then((m) => ({ default: m.StoryAndExamsTab }))
+);
+const DialogueModal = lazy(() =>
+  import('./components/DialogueModal').then((m) => ({ default: m.DialogueModal }))
+);
+const ExamTipModal = lazy(() =>
+  import('./components/ExamTipModal').then((m) => ({ default: m.ExamTipModal }))
+);
+const OfflineRewardModal = lazy(() =>
+  import('./components/OfflineRewardModal').then((m) => ({ default: m.OfflineRewardModal }))
+);
+const QuestsModal = lazy(() =>
+  import('./components/QuestsModal').then((m) => ({ default: m.QuestsModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
 import { ELEMENTS } from './data/elements';
 import { GEAR_MAP, getGearEnhanceCost, getMaxGearEnhanceLevel } from './data/gear';
 import { MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
@@ -1871,61 +1890,69 @@ export function App() {
           </>
         )}
 
-        {activeTab === 'classrooms' && (
-          <ClassroomsTab
-            save={save}
-            onSelectLesson={handleSelectLesson}
-            onGiftTeacher={handleGiftTeacher}
-            onUpgradeSpell={handleUpgradeSpell}
-            onDecodeScroll={handleDecodeScroll}
-          />
-        )}
-
-        {activeTab === 'deck' && (
-          <DeckAndGearTab
-            save={save}
-            onEquipSpellSlot={handleEquipSpellSlot}
-            onCycleSlotCondition={handleCycleSlotCondition}
-            onChangeAutoMode={handleChangeAutoMode}
-            onSavePreset={handleSavePreset}
-            onLoadPreset={handleLoadPreset}
-            onRenamePreset={handleRenamePreset}
-            onAutoRecommendDeck={handleAutoRecommendDeck}
-            onUpgradeSpell={handleUpgradeSpell}
-            onDecodeScroll={handleDecodeScroll}
-            onSelectPet={handleSelectPet}
-            onRecruitPet={handleRecruitPet}
-            onFeedPet={handleFeedPet}
-            onBuyOrEquipGear={handleBuyOrEquipGear}
-            onEnhanceGear={handleEnhanceGear}
-            onBuyBiscuit={handleBuyBiscuit}
-          />
-        )}
-
-        {activeTab === 'story' && (
-          <StoryAndExamsTab
-            save={save}
-            isExamRunning={battle.mode !== 'farm'}
-            onSelectZone={handleSelectZone}
-            onLaunchStory={(story) =>
-              setActiveDialogue({
-                story,
-                lines: story.lines,
-                showStarterPicker:
-                  story.chooseStarter && !save.completedStories.includes(story.id),
-              })
+        {activeTab !== 'battle' && (
+          <Suspense
+            fallback={
+              <div className="section-card tab-loading-card">📖 마법서를 펼치는 중...</div>
             }
-            onMockBoss={handleMockBoss}
-            onStartTower={handleStartTower}
-          />
-        )}
+          >
+            {activeTab === 'classrooms' && (
+              <ClassroomsTab
+                save={save}
+                onSelectLesson={handleSelectLesson}
+                onGiftTeacher={handleGiftTeacher}
+                onUpgradeSpell={handleUpgradeSpell}
+                onDecodeScroll={handleDecodeScroll}
+              />
+            )}
 
-        {activeTab === 'codex' && (
-          <CodexTab
-            save={save}
-            onChangeUniformElement={handleChangeUniformElement}
-            onChangeSkinGrade={handleChangeSkinGrade}
-          />
+            {activeTab === 'deck' && (
+              <DeckAndGearTab
+                save={save}
+                onEquipSpellSlot={handleEquipSpellSlot}
+                onCycleSlotCondition={handleCycleSlotCondition}
+                onChangeAutoMode={handleChangeAutoMode}
+                onSavePreset={handleSavePreset}
+                onLoadPreset={handleLoadPreset}
+                onRenamePreset={handleRenamePreset}
+                onAutoRecommendDeck={handleAutoRecommendDeck}
+                onUpgradeSpell={handleUpgradeSpell}
+                onDecodeScroll={handleDecodeScroll}
+                onSelectPet={handleSelectPet}
+                onRecruitPet={handleRecruitPet}
+                onFeedPet={handleFeedPet}
+                onBuyOrEquipGear={handleBuyOrEquipGear}
+                onEnhanceGear={handleEnhanceGear}
+                onBuyBiscuit={handleBuyBiscuit}
+              />
+            )}
+
+            {activeTab === 'story' && (
+              <StoryAndExamsTab
+                save={save}
+                isExamRunning={battle.mode !== 'farm'}
+                onSelectZone={handleSelectZone}
+                onLaunchStory={(story) =>
+                  setActiveDialogue({
+                    story,
+                    lines: story.lines,
+                    showStarterPicker:
+                      story.chooseStarter && !save.completedStories.includes(story.id),
+                  })
+                }
+                onMockBoss={handleMockBoss}
+                onStartTower={handleStartTower}
+              />
+            )}
+
+            {activeTab === 'codex' && (
+              <CodexTab
+                save={save}
+                onChangeUniformElement={handleChangeUniformElement}
+                onChangeSkinGrade={handleChangeSkinGrade}
+              />
+            )}
+          </Suspense>
         )}
       </main>
 
@@ -1974,6 +2001,7 @@ export function App() {
         </button>
       </nav>
 
+      <Suspense fallback={null}>
       {/* Visual Novel Story / Aptitude Test Modal */}
       {activeDialogue && (
         <DialogueModal
@@ -2083,6 +2111,7 @@ export function App() {
           onClaimAchievement={handleClaimAchievement}
         />
       )}
+      </Suspense>
 
       {/* Toast Banner */}
       {toast && <div className="toast-banner">{toast}</div>}

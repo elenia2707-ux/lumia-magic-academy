@@ -116,7 +116,10 @@ async function main() {
     }
   };
 
+  let artbookCount = 0;
   for (const skinGrade of [1, 2, 3]) {
+    checkFile(eng.getHeroArtbookSrc(skinGrade), { w: 720, h: 960 });
+    artbookCount += 1;
     for (const el of eng.ELEMENT_ORDER) {
       checkFile(eng.getHeroPortraitSrc(skinGrade, el));
       checkFile(eng.getHeroCastSheetSrc(skinGrade, el), { w: 1920, h: 1120 });
@@ -130,20 +133,37 @@ async function main() {
   for (const pet of eng.PETS) {
     checkFile(pet.sprite);
     checkFile(eng.getActorSheetSrc(pet.sprite), { w: 1080, h: 720 });
+    assert(Boolean(pet.artbook), `Missing artbook on pet ${pet.id}`);
+    if (pet.artbook) {
+      checkFile(pet.artbook, { w: 720, h: 960 });
+      artbookCount += 1;
+    }
   }
-  let artbookCount = 0;
   for (const mon of eng.MONSTERS) {
     checkFile(mon.sprite);
     const dim = mon.isBoss ? { w: 1680, h: 1120 } : { w: 1320, h: 880 };
     checkFile(eng.getActorSheetSrc(mon.sprite), dim);
+    assert(Boolean(mon.artbook), `Missing artbook on monster ${mon.id}`);
     if (mon.artbook) {
-      checkFile(mon.artbook);
+      checkFile(mon.artbook, { w: 720, h: 960 });
       artbookCount += 1;
     }
   }
-  assert(artbookCount >= 12, `Expected >=12 artbook plates, got ${artbookCount}`);
   for (const z of eng.ZONES) checkFile(z.background);
-  for (const t of Object.values(eng.TEACHERS)) checkFile(t.sprite);
+  for (const t of Object.values(eng.TEACHERS)) {
+    checkFile(t.sprite);
+    assert(Boolean(t.artbook), `Missing artbook on teacher ${t.id}`);
+    if (t.artbook) {
+      checkFile(t.artbook, { w: 720, h: 960 });
+      artbookCount += 1;
+    }
+  }
+  assert(artbookCount === 71, `Expected all 71 artbook plates, got ${artbookCount}`);
+  const bossList = eng.MONSTERS.filter((m) => m.isBoss);
+  assert(
+    bossList.length === 11 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 11/11 bosses (including boss_scarecrow_golem) to have artbook wired`
+  );
   for (const sp of eng.SPELLS) checkFile(sp.icon);
   for (const g of eng.GEAR_ITEMS) checkFile(g.icon);
   for (const m of Object.values(eng.MATERIALS)) checkFile(m.icon);
@@ -728,7 +748,7 @@ async function main() {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v3.2 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v3.6 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {
