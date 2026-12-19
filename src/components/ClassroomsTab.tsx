@@ -226,18 +226,19 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
           </div>
         </div>
 
-        {/* Librarian Miriam's Ancient Scroll Decoding Desk (Grade 2 Tier-2 & Grade 3 Tier-3) */}
+        {/* Librarian Miriam's Ancient Scroll Decoding Desk (Tier-2, Tier-3 & Tier-4 5th-Job Awakening) */}
         {selectedId === 'librarian' && (
           <div className="section-card">
             <div className="section-heading">
-              <h3 className="section-title">📜 고대 도서관 · 비기 &amp; 궁극 주문서 해독</h3>
+              <h3 className="section-title">📜 고대 도서관 · 비기 · 궁극 · 5차 각성 해독</h3>
               <span className="section-sub">
                 주문서 {save.materials.item_scroll ?? 0}개 보유
               </span>
             </div>
             <p className="item-desc" style={{ margin: '0 0 8px' }}>
-              2학년 수업 Lv.11에서 <strong>Tier-2 비기</strong>를, 3학년 수업 Lv.21에서{' '}
-              <strong>Tier-3 대마법 궁극기</strong>를 미리암 사서와 함께 해독할 수 있습니다.
+              2학년 수업 Lv.11에서 <strong>Tier-2 비기</strong>, 3학년 수업 Lv.21에서{' '}
+              <strong>Tier-3 궁극기</strong>, Lv.52 &amp; 수업 Lv.28에서{' '}
+              <strong>5차 각성 대마법(Tier-4)</strong>을 미리암 사서와 함께 해독합니다.
             </p>
             <div className="item-list">
               {scrollSpells.map((sp) => {
@@ -246,7 +247,8 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                 const req = sp.requiresScrollDecode!;
                 const mat = MATERIALS[req.costMaterialId];
                 const meta = ELEMENTS[sp.element];
-                const reqGrade = sp.tier ?? 2;
+                const tierNum = sp.tier ?? 2;
+                const reqGrade = tierNum >= 4 ? 3 : tierNum;
                 return (
                   <div
                     key={sp.id}
@@ -258,9 +260,11 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                       <div className="item-name-line">
                         <span>{sp.name}</span>
                         <span
-                          className={`tier-pill ${reqGrade >= 3 ? 't3' : ''}`}
+                          className={`tier-pill ${
+                            tierNum >= 4 ? 't4' : tierNum >= 3 ? 't3' : ''
+                          }`}
                         >
-                          {reqGrade >= 3 ? '✦ T3 궁극' : 'T2 비기'}
+                          {tierNum >= 4 ? '✦ 5차 각성' : tierNum >= 3 ? '✦ T3 궁극' : 'T2 비기'}
                         </span>
                         <span
                           className="elem-pill"
@@ -271,12 +275,15 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                           }}
                         >
                           {meta.emoji} {reqGrade}학년
+                          {sp.requiresHeroLv ? `·Lv.${sp.requiresHeroLv}` : ''}
                         </span>
                       </div>
                       <div className="item-desc">{sp.description}</div>
                       {!decoded && (
                         <div className="item-stats">
-                          조건: {meta.label} 수업 Lv.{sp.unlockLessonLv} · {req.costGold}G · 주문서{' '}
+                          조건:{' '}
+                          {sp.requiresHeroLv ? `주인공 Lv.${sp.requiresHeroLv} · ` : ''}
+                          {meta.label} 수업 Lv.{sp.unlockLessonLv} · {req.costGold.toLocaleString()}G · 주문서{' '}
                           {req.costScrolls} · {mat?.name.split(' ')[0] ?? req.costMaterialId}{' '}
                           {req.costMaterialQty}
                         </div>
@@ -438,7 +445,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               </div>
             )}
 
-            {/* Spells taught in this classroom (v4.1 Maple-style Skill Core Lv.1~50) */}
+            {/* Spells taught in this classroom (Skill Core Lv.1~50 including Tier-4 & Tier-5 Origin) */}
             <div className="item-list" style={{ marginTop: 10 }}>
               {teacherSpells.map((sp) => {
                 const unlocked = isSpellUnlocked(save, sp.id);
@@ -468,6 +475,8 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     <div className="item-info">
                       <div className="item-name-line">
                         <span>{sp.name}</span>
+                        {sp.tier === 5 && <span className="tier-pill t5">🌟 6차오리진</span>}
+                        {sp.tier === 4 && <span className="tier-pill t4">✦ 5차각성</span>}
                         {sp.tier === 3 && <span className="tier-pill t3">✦ T3</span>}
                         {sp.tier === 2 && <span className="tier-pill">T2</span>}
                         {unlocked ? (
@@ -476,9 +485,11 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                           </span>
                         ) : (
                           <span className="section-sub">
-                            {sp.requiresScrollDecode
-                              ? `수업 Lv.${sp.unlockLessonLv} + 주문서 해독`
-                              : `수업 Lv.${sp.unlockLessonLv} 해금`}
+                            {sp.isOrigin
+                              ? '졸업시험(Lv.60) 합격 시 해금'
+                              : sp.requiresScrollDecode
+                                ? `${sp.requiresHeroLv ? `Lv.${sp.requiresHeroLv}·` : ''}수업 Lv.${sp.unlockLessonLv} + 해독`
+                                : `수업 Lv.${sp.unlockLessonLv} 해금`}
                           </span>
                         )}
                       </div>

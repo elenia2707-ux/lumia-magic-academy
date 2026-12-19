@@ -1,4 +1,4 @@
-import type { SpellData } from '../types/game';
+import type { ElementType, SpellData } from '../types/game';
 
 export const SPELLS: SpellData[] = [
   // 🔥 Fire (Grade 1 Tier 1)
@@ -422,7 +422,207 @@ export const SPELLS: SpellData[] = [
     description:
       '3학년 Tier-3 궁극기! 치명타 보정 +20%의 심판 낙뢰 3연타로 적을 관통하며 감전과 검은 해골을 새깁니다.',
   },
+
+  // ===== ✦ 5차 각성 대마법 4종 (Tier-4, 주인공 Lv.52 + 수업 Lv.28 + 고대 도서관 각성 서판 해독) =====
+  {
+    id: 'fire_crimson_supernova',
+    name: '크림슨 슈퍼노바',
+    element: 'fire',
+    tier: 4,
+    requiresHeroLv: 52,
+    hits: 3,
+    critBonus: 0.16,
+    burnBonusBurst: 0.85,
+    icon: './assets/icons/spells/fire_crimson_supernova.webp',
+    kind: 'aoe',
+    basePower: 2.05, // 3 hits => 6.15 (615%) total!
+    mpCost: 42,
+    cooldownTurns: 5,
+    statusEffect: { id: 'burn', chance: 1.0, turns: 4 },
+    secondaryStatusEffect: { id: 'atk_down_red', chance: 0.9, turns: 3 },
+    unlockLessonLv: 28,
+    requiresScrollDecode: {
+      costGold: 5200,
+      costScrolls: 8,
+      costMaterialId: 'mat_star_crystal',
+      costMaterialQty: 8,
+    },
+    description:
+      '5차 각성 대마법! 진홍빛 초신성을 3연속 붕괴시켜 불태우며, 화상 중인 적에게 추가 태양핵 폭발을 일으킵니다.',
+  },
+  {
+    id: 'ice_eternal_blizzard_core',
+    name: '이터널 블리자드 코어',
+    element: 'ice',
+    tier: 4,
+    requiresHeroLv: 52,
+    hits: 4,
+    critBonus: 0.14,
+    bonusShieldRatio: 1.6,
+    mpRefund: 14,
+    icon: './assets/icons/spells/ice_eternal_blizzard_core.webp',
+    kind: 'aoe',
+    basePower: 1.55, // 4 hits => 6.20 (620%) total!
+    mpCost: 42,
+    cooldownTurns: 5,
+    statusEffect: { id: 'freeze', chance: 0.82, turns: 1 },
+    secondaryStatusEffect: { id: 'slow_yellow', chance: 0.95, turns: 3 },
+    unlockLessonLv: 28,
+    requiresScrollDecode: {
+      costGold: 5200,
+      costScrolls: 8,
+      costMaterialId: 'mat_star_crystal',
+      costMaterialQty: 8,
+    },
+    description:
+      '5차 각성 대마법! 만년 눈보라의 빙핵 4연타로 적을 얼려버리며 강력한 빙결 방벽과 마나 환류를 동시에 얻습니다.',
+  },
+  {
+    id: 'earth_avalon_sanctuary',
+    name: '세계수 아발론의 성역',
+    element: 'earth',
+    tier: 4,
+    requiresHeroLv: 52,
+    hits: 3,
+    lifestealRatio: 0.34,
+    cleanseDebuff: true,
+    icon: './assets/icons/spells/earth_avalon_sanctuary.webp',
+    kind: 'aoe',
+    basePower: 2.0, // 3 hits => 6.00 (600%) total!
+    mpCost: 40,
+    cooldownTurns: 5,
+    statusEffect: { id: 'poison', chance: 0.98, turns: 4 },
+    secondaryStatusEffect: { id: 'def_down_blue', chance: 0.95, turns: 3 },
+    unlockLessonLv: 28,
+    requiresScrollDecode: {
+      costGold: 5200,
+      costScrolls: 8,
+      costMaterialId: 'mat_clock_gear',
+      costMaterialQty: 8,
+    },
+    description:
+      '5차 각성 대마법! 세계수의 뿌리가 3연속 솟아올라 자신에게 걸린 약화 해골을 정화하고 피해의 34%를 흡수합니다.',
+  },
+  {
+    id: 'lightning_astral_thunder_god',
+    name: '아스트랄 뇌신강림',
+    element: 'lightning',
+    tier: 4,
+    requiresHeroLv: 52,
+    hits: 5,
+    critBonus: 0.22,
+    atbRefund: 24,
+    icon: './assets/icons/spells/lightning_astral_thunder_god.webp',
+    kind: 'aoe',
+    basePower: 1.32, // 5 hits => 6.60 (660%) total!
+    mpCost: 44,
+    cooldownTurns: 5,
+    statusEffect: { id: 'shock', chance: 0.98, turns: 4 },
+    secondaryStatusEffect: { id: 'blind_black', chance: 0.9, turns: 3 },
+    unlockLessonLv: 28,
+    requiresScrollDecode: {
+      costGold: 5200,
+      costScrolls: 8,
+      costMaterialId: 'mat_clock_gear',
+      costMaterialQty: 8,
+    },
+    description:
+      '5차 각성 대마법! 성좌의 뇌신이 강림해 5연속 초고속 뇌격을 퍼붓고 주인공의 행동 게이지(ATB +24)를 즉시 당깁니다.',
+  },
+
+  // ===== 🌟 6차 오리진 신화 스킬 4종 (Tier-5, 졸업생 전용 제5슬롯 · 100% 수동 버튼 발동!) =====
+  {
+    id: 'origin_fire_prominence_genesis',
+    name: '오리진 : 프로미넌스 제네시스',
+    element: 'fire',
+    tier: 5,
+    isOrigin: true,
+    hits: 5,
+    critBonus: 0.24,
+    burnBonusBurst: 1.2,
+    icon: './assets/icons/spells/origin_fire_prominence_genesis.webp',
+    kind: 'aoe',
+    basePower: 1.95, // 5 hits => 9.75 (975%) total!
+    mpCost: 0,
+    cooldownTurns: 0,
+    statusEffect: { id: 'burn', chance: 1.0, turns: 5 },
+    secondaryStatusEffect: { id: 'atk_down_red', chance: 1.0, turns: 4 },
+    unlockLessonLv: 0,
+    description:
+      '6차 오리진(수동 필살기)! 창세의 태양을 소환해 적의 차징을 강제 붕괴·성좌 결박(받는 피해 +20%)시키고 5연속 신화 홍염으로 소멸시킵니다.',
+  },
+  {
+    id: 'origin_ice_eternal_palace',
+    name: '오리진 : 영겁의 빙하궁',
+    element: 'ice',
+    tier: 5,
+    isOrigin: true,
+    hits: 5,
+    critBonus: 0.22,
+    bonusShieldRatio: 2.2,
+    mpRefund: 25,
+    icon: './assets/icons/spells/origin_ice_eternal_palace.webp',
+    kind: 'aoe',
+    basePower: 1.92, // 5 hits => 9.60 (960%) total!
+    mpCost: 0,
+    cooldownTurns: 0,
+    statusEffect: { id: 'freeze', chance: 1.0, turns: 1 },
+    secondaryStatusEffect: { id: 'slow_yellow', chance: 1.0, turns: 4 },
+    unlockLessonLv: 0,
+    description:
+      '6차 오리진(수동 필살기)! 시공간을 얼리는 영겁의 수정 빙하궁을 펼쳐 성좌 결박·확정 빙결과 절대 빙결 장벽을 동시에 전개합니다.',
+  },
+  {
+    id: 'origin_earth_eden_tree',
+    name: '오리진 : 에덴의 창세수',
+    element: 'earth',
+    tier: 5,
+    isOrigin: true,
+    hits: 5,
+    critBonus: 0.2,
+    originHealPct: 0.5,
+    cleanseDebuff: true,
+    icon: './assets/icons/spells/origin_earth_eden_tree.webp',
+    kind: 'aoe',
+    basePower: 1.9, // 5 hits => 9.50 (950%) total!
+    mpCost: 0,
+    cooldownTurns: 0,
+    statusEffect: { id: 'poison', chance: 1.0, turns: 5 },
+    secondaryStatusEffect: { id: 'def_down_blue', chance: 1.0, turns: 4 },
+    unlockLessonLv: 0,
+    description:
+      '6차 오리진(수동 필살기)! 별빛 창세수가 개화해 적을 성좌 결박으로 묶고 5연속 심판하며, 모든 디버프 정화 및 최대 HP 50%를 즉시 회복합니다.',
+  },
+  {
+    id: 'origin_lightning_chronos_spear',
+    name: '오리진 : 크로노스 천벌의 창',
+    element: 'lightning',
+    tier: 5,
+    isOrigin: true,
+    hits: 6,
+    critBonus: 0.35,
+    atbRefund: 35,
+    icon: './assets/icons/spells/origin_lightning_chronos_spear.webp',
+    kind: 'aoe',
+    basePower: 1.75, // 6 hits => 10.50 (1050%) total!
+    mpCost: 0,
+    cooldownTurns: 0,
+    statusEffect: { id: 'shock', chance: 1.0, turns: 5 },
+    secondaryStatusEffect: { id: 'blind_black', chance: 1.0, turns: 4 },
+    unlockLessonLv: 0,
+    description:
+      '6차 오리진(수동 필살기)! 시계탑 시침의 신화 뇌창이 성좌 결박과 함께 치명타 보정 +35%의 6연속 천벌을 꽂고 행동 게이지(ATB +35)를 가속합니다.',
+  },
 ];
+
+export const ORIGIN_SPELL_BY_ELEMENT: Record<ElementType, string> = {
+  fire: 'origin_fire_prominence_genesis',
+  ice: 'origin_ice_eternal_palace',
+  earth: 'origin_earth_eden_tree',
+  lightning: 'origin_lightning_chronos_spear',
+};
+
+export const ORIGIN_SPELLS: SpellData[] = SPELLS.filter((s) => Boolean(s.isOrigin));
 
 export const SPELL_MAP: Record<string, SpellData> = Object.fromEntries(
   SPELLS.map((s) => [s.id, s])

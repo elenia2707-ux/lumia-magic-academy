@@ -1,7 +1,7 @@
 import { ELEMENTS, getElementMultiplier, STATUS_META } from '../data/elements';
 import { MONSTER_MAP, ZONE_MAP } from '../data/monsters';
 import { PET_MAP } from '../data/pets';
-import { SPELL_MAP } from '../data/spells';
+import { ORIGIN_SPELL_BY_ELEMENT, SPELL_MAP } from '../data/spells';
 import { STORY_MAP } from '../data/stories';
 import type {
   ActiveStatus,
@@ -21,11 +21,23 @@ import {
   getSpellLevelMultiplier,
   getSpellMasteryBonuses,
   getTowerFloorConfig,
+  isSpellUnlocked,
   type ComputedHeroStats,
 } from './progression';
 
 let floatingIdCounter = 1;
 let vfxIdCounter = 1;
+
+const NEGATIVE_HERO_DEBUFFS = new Set<StatusEffectId>([
+  'burn',
+  'freeze',
+  'slow_yellow',
+  'atk_down_red',
+  'def_down_blue',
+  'blind_black',
+  'poison',
+  'shock',
+]);
 
 function nextFloating(
   target: FloatingText['target'],
@@ -63,20 +75,26 @@ function removeStatus(list: ActiveStatus[], id: StatusEffectId): ActiveStatus[] 
 function tickStatusesOnTurnStart(
   list: ActiveStatus[],
   maxHp: number
-): { nextList: ActiveStatus[]; dotDamage: number; frozen: boolean } {
+): { nextList: ActiveStatus[]; dotDamage: number; frozen: boolean; bound: boolean } {
   let dotDamage = 0;
   let frozen = false;
+  let bound = false;
   const nextList: ActiveStatus[] = [];
 
   for (const st of list) {
     if (st.id === 'burn') dotDamage += Math.max(4, Math.round(maxHp * 0.06));
     if (st.id === 'poison') dotDamage += Math.max(5, Math.round(maxHp * 0.07));
     if (st.id === 'freeze') frozen = true;
+    if (st.id === 'astral_bind') bound = true;
     if (st.turns - 1 > 0) {
       nextList.push({ ...st, turns: st.turns - 1 });
     }
   }
-  return { nextList, dotDamage, frozen };
+  return { nextList, dotDamage, frozen, bound };
+}
+
+export function isOriginSystemUnlocked(save: Pick<PlayerSaveState, 'grade' | 'completedStories'>): boolean {
+  return save.grade >= 4 || save.completedStories.includes('ep_3_5');
 }
 
 export function pickRandomZoneMonsterId(zoneId: string, prevId?: string): string {
@@ -92,6 +110,7 @@ export interface WaveCarryOver {
   hp: number;
   mp: number;
   spellCooldowns: Record<string, number>;
+  originGauge?: number;
 }
 
 export function createBattleState(
@@ -180,10 +199,11 @@ export function createBattleState(
   const heroEl: ElementType = save.starterElement ?? 'fire';
   const skinGrade: 1 | 2 | 3 = save.skinGrade ?? (save.grade >= 3 ? 3 : save.grade >= 2 ? 2 : 1);
 
-  // Wave HP/MP continuity in farm & tower modes
+  // Wave HP/MP & Origin Gauge continuity in farm & tower modes
   let heroHp = stats.maxHp;
   let heroMp = stats.maxMp;
   let spellCooldowns: Record<string, number> = {};
+  let originGauge = 0;
   if ((mode === 'farm' || mode === 'tower') && carryOver) {
     const hpBreather = mode === 'tower' ? 0.15 : 0.08;
     const mpBreather = mode === 'tower' ? 0.22 : 0.14;
@@ -196,6 +216,9 @@ export function createBattleState(
       Math.max(0, Math.round(carryOver.mp + stats.maxMp * mpBreather))
     );
     spellCooldowns = { ...carryOver.spellCooldowns };
+    if (isOriginSystemUnlocked(save) && typeof carryOver.originGauge === 'number') {
+      originGauge = Math.max(0, Math.min(100, carryOver.originGauge));
+    }
   }
 
   return {
@@ -262,6 +285,7 @@ export function createBattleState(
       statuses: [],
     },
     spellCooldowns,
+    originGauge,
     lastActionText: enemyConfig.introText,
     activeVfx: null,
     heroAnim: 'idle',
@@ -294,7 +318,8 @@ function chooseAutoSpell(
   for (let i = 0; i < save.equippedSpells.length; i += 1) {
     const id = save.equippedSpells[i];
     const sp = SPELL_MAP[id];
-    if (!sp) continue;
+    // CRITICAL INVARIANT: 6th-Job Origin skills MUST NEVER auto-cast!
+    if (!sp || sp.isOrigin) continue;
     if ((battle.spellCooldowns[sp.id] ?? 0) > 0) continue;
     if (battle.hero.mp < sp.mpCost) continue;
     const cond: SlotCondition = save.slotConditions[i] ?? 'default';
@@ -367,7 +392,7 @@ function chooseAutoSpell(
     if (buff) return buff.spell;
   }
 
-  // 3. Attack spells scored by elemental advantage + reaction + Raven freeze cancel + power
+  // 4. Attack spells scored by elemental advantage + reaction + Raven freeze cancel + power
   const attacks = ready.filter((c) => c.spell.kind === 'single' || c.spell.kind === 'aoe');
   if (attacks.length > 0) {
     let best = attacks[0].spell;
@@ -656,6 +681,225 @@ export interface BattleStepResult {
   defeatedMonsterId?: string;
 }
 
+/**
+ * MANUAL-ONLY 6th-Job Origin Mythic Skill Activation!
+ * - NEVER called inside stepBattle; triggered strictly when the player taps the Origin button.
+ * - Requires graduation (isOriginSystemUnlocked), originGauge >= 100, and live enemy.
+ * - Consumes originGauge -> 0 (0 MP cost!), triggers 1.55s Hero Grade-3 Archmage Watercolor Cut-in
+ *   (ZERO screen shake!), forces boss charge collapse, applies 2-turn Constellation Bind (+20% dmg taken & action stun),
+ *   and unleashes 5~6 hits of Mythic Origin damage!
+ */
+export function castManualOriginSpell(
+  prev: BattleState,
+  save: PlayerSaveState,
+  precomputedStats?: ComputedHeroStats
+): BattleStepResult {
+  if (
+    !isOriginSystemUnlocked(save) ||
+    (prev.originGauge ?? 0) < 100 ||
+    prev.enemy.hp <= 0 ||
+    prev.hero.hp <= 0 ||
+    prev.waveTransitionMs > 0
+  ) {
+    return { battle: prev, outcome: 'ongoing' };
+  }
+
+  const fallbackOriginId = ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'];
+  const originId = save.equippedOriginSpell ?? fallbackOriginId;
+  const chosen = originId ? SPELL_MAP[originId] : null;
+  if (!chosen || !chosen.isOrigin || !isSpellUnlocked(save, chosen.id)) {
+    return { battle: prev, outcome: 'ongoing' };
+  }
+
+  const now = Date.now();
+  const stats = precomputedStats ?? computeHeroStats(save);
+  const hero = {
+    ...prev.hero,
+    maxHp: stats.maxHp,
+    maxMp: stats.maxMp,
+    matk: stats.matk,
+    def: stats.def,
+    spd: stats.spd,
+    hp: Math.min(prev.hero.hp, stats.maxHp),
+    mp: Math.min(prev.hero.mp, stats.maxMp),
+    statuses: [...prev.hero.statuses],
+  };
+  const enemy = { ...prev.enemy, statuses: [...prev.enemy.statuses] };
+  let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1150);
+
+  const spellLv = save.spellLevels[chosen.id] ?? 1;
+  const lvMult = getSpellLevelMultiplier(spellLv);
+  const mastery = getSpellMasteryBonuses(spellLv);
+  const elemPct = 1 + (stats.elementBonusPct[chosen.element] ?? 0) / 100;
+
+  // 1) Cleanse hero debuffs & apply Origin self-restoration / barrier / ATB acceleration
+  if (chosen.cleanseDebuff) {
+    const beforeLen = hero.statuses.length;
+    hero.statuses = hero.statuses.filter((s) => !NEGATIVE_HERO_DEBUFFS.has(s.id));
+    if (hero.statuses.length < beforeLen) {
+      floatingTexts = [...floatingTexts, nextFloating('hero', '✨약화 정화!', 'status')];
+    }
+  }
+  if (chosen.originHealPct && chosen.originHealPct > 0) {
+    const healAmt = Math.max(20, Math.round(hero.maxHp * chosen.originHealPct));
+    hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
+    floatingTexts = [...floatingTexts, nextFloating('hero', `+${healAmt}`, 'heal')];
+  }
+  if (chosen.mpRefund && chosen.mpRefund > 0) {
+    hero.mp = Math.min(hero.maxMp, hero.mp + chosen.mpRefund);
+  }
+  if (chosen.bonusShieldRatio) {
+    const shAmt = Math.round(hero.matk * chosen.bonusShieldRatio * lvMult * elemPct);
+    hero.shield = Math.max(hero.shield, shAmt);
+    hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
+    floatingTexts = [...floatingTexts, nextFloating('hero', `절대장벽 +${shAmt}`, 'heal')];
+  }
+  if (chosen.atbRefund) {
+    hero.atb = Math.min(95, hero.atb + chosen.atbRefund);
+    floatingTexts = [...floatingTexts, nextFloating('hero', `ATB +${chosen.atbRefund}!`, 'status')];
+  }
+
+  // 2) Forced Boss Charge Collapse + 2-Turn Constellation Bind (astral_bind: stun + +20% dmg taken)
+  let brokeCharge = false;
+  if ((enemy.chargeTurns ?? 0) > 0) {
+    enemy.chargeTurns = 0;
+    enemy.shield = 0;
+    enemy.statuses = removeStatus(enemy.statuses, 'shield');
+    floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟 차징 강제 붕괴!', 'reaction')];
+    brokeCharge = true;
+  }
+  enemy.statuses = addOrRefreshStatus(enemy.statuses, 'astral_bind', 2);
+  enemy.statuses = addOrRefreshStatus(enemy.statuses, 'def_down_blue', 3);
+  floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟성좌 결박!', 'reaction')];
+
+  // 3) Mythic 5~6 Hit Origin Burst Calculation
+  const { mult, relation } = getElementMultiplier(chosen.element, enemy.element);
+  const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
+  const enemyDef = enemy.def * 0.75; // def_down_blue guaranteed active
+  const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
+  const astralBindMult = 1.2; // astral_bind +20% vulnerability immediately active!
+  const reactionScale = 1 + (stats.reactionBonusPct ?? 0) / 100;
+  const reactionMult = reaction ? 1 + (reaction.mult - 1) * reactionScale : 1.0;
+  const bossMult = enemy.isBoss ? 1 + (stats.bossDamagePct ?? 0) / 100 : 1.0;
+  const hits = chosen.hits ?? 5;
+  const critRate = Math.min(
+    0.95,
+    0.18 + (chosen.critBonus ?? 0) + (stats.critRateBonus ?? 0) + mastery.critRateBonus
+  );
+  const baseCritMult = 1.48 + (stats.critDmgBonus ?? 0) + mastery.critDmgBonus;
+  const originDefPen = Math.min(0.65, mastery.defPen + 0.2);
+  const effectiveDef = enemyDef * (1 - originDefPen);
+  const perHitDef = (effectiveDef * 0.42) / hits;
+
+  let totalDmg = 0;
+  let anyCrit = false;
+  for (let h = 0; h < hits; h += 1) {
+    const isCrit = Math.random() < critRate;
+    if (isCrit) anyCrit = true;
+    const critMult = isCrit ? baseCritMult : 1.0;
+    const raw =
+      hero.matk *
+      chosen.basePower *
+      lvMult *
+      elemPct *
+      mult *
+      shockMult *
+      astralBindMult *
+      reactionMult *
+      bossMult *
+      critMult;
+    totalDmg += Math.max(12, Math.round(raw - perHitDef));
+  }
+  if (chosen.burnBonusBurst && hasStatus(enemy.statuses, 'burn')) {
+    totalDmg += Math.round(hero.matk * chosen.burnBonusBurst * lvMult * elemPct);
+  }
+  if (reaction?.extraDmg) {
+    totalDmg += Math.round(reaction.extraDmg * reactionScale);
+  }
+
+  applyDamageToEnemy(enemy, totalDmg);
+
+  if (reaction) {
+    floatingTexts = [...floatingTexts, nextFloating('enemy', reaction.label, 'reaction')];
+    if (reaction.consumeStatus) {
+      enemy.statuses = removeStatus(enemy.statuses, reaction.consumeStatus);
+    }
+    if (reaction.appliedStatus && enemy.hp > 0) {
+      enemy.statuses = addOrRefreshStatus(
+        enemy.statuses,
+        reaction.appliedStatus.id,
+        reaction.appliedStatus.turns
+      );
+    }
+  }
+
+  if (chosen.statusEffect && enemy.hp > 0) {
+    tryApplyEnemyStatus(enemy, chosen.statusEffect.id, chosen.statusEffect.turns, floatingTexts);
+  }
+  if (chosen.secondaryStatusEffect && enemy.hp > 0) {
+    tryApplyEnemyStatus(
+      enemy,
+      chosen.secondaryStatusEffect.id,
+      chosen.secondaryStatusEffect.turns,
+      floatingTexts
+    );
+  }
+
+  floatingTexts = [
+    ...floatingTexts,
+    nextFloating(
+      'enemy',
+      anyCrit ? `🌟오리진 ${totalDmg}!` : `🌟${totalDmg}!`,
+      anyCrit ? 'crit' : relation === 'advantage' ? 'advantage' : 'reaction'
+    ),
+  ];
+
+  const activeVfx = makeVfx(
+    chosen.element,
+    'hero',
+    'enemy',
+    elementAttackVfxStyle(chosen.element),
+    spellLv,
+    chosen.name,
+    5
+  );
+
+  const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+  const lastActionText =
+    enemy.hp <= 0
+      ? `🌟 [${chosen.name} Lv.${spellLv}] ${hits}연타 ${totalDmg} 신화 피해! ${enemy.name} 완벽 격파!`
+      : phaseMsg
+        ? phaseMsg
+        : brokeCharge
+          ? `🌟 [${chosen.name} Lv.${spellLv}] 차징 강제 붕괴 & 성좌 결박! ${hits}연타 ${totalDmg} 피해!`
+          : `🌟 [${chosen.name} Lv.${spellLv}] 성좌 결박 & ${hits}연타 ${totalDmg} 신화 피해!`;
+
+  const nextBattle: BattleState = {
+    ...prev,
+    hero,
+    enemy,
+    originGauge: 0,
+    originCutinUntil: now + 1550,
+    originCutinSpellName: chosen.name,
+    originCutinElement: chosen.element,
+    lastActionText,
+    activeVfx,
+    heroAnim: 'cast',
+    enemyAnim: enemy.hp <= 0 ? 'defeated' : 'hit',
+    floatingTexts,
+    waveTransitionMs: enemy.hp <= 0 ? 750 : prev.waveTransitionMs,
+  };
+
+  if (enemy.hp <= 0) {
+    return {
+      battle: nextBattle,
+      outcome: 'victory',
+      defeatedMonsterId: enemy.monsterId,
+    };
+  }
+  return { battle: nextBattle, outcome: 'ongoing' };
+}
+
 export function stepBattle(
   prev: BattleState,
   save: PlayerSaveState,
@@ -665,12 +909,15 @@ export function stepBattle(
   const now = Date.now();
   const speedDt = dtMs * save.battleSpeed;
 
-  // Keep recent floating texts (1.15s) and painted VFX + cast pose (0.96s T3, 0.86s T2, 0.78s T1)
+  // Keep recent floating texts (1.15s) and painted VFX + cast pose (1.28s T5 Origin, 1.05s T4, 0.96s T3, 0.86s T2, 0.78s T1)
   const tier = prev.activeVfx?.spellTier ?? 1;
-  const vfxLifetime = tier >= 3 ? 960 : tier >= 2 ? 860 : 780;
+  const vfxLifetime =
+    tier >= 5 ? 1280 : tier >= 4 ? 1050 : tier >= 3 ? 960 : tier >= 2 ? 860 : 780;
   let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1150);
   let activeVfx =
     prev.activeVfx && now - prev.activeVfx.createdAt < vfxLifetime ? prev.activeVfx : null;
+  const originCutinUntil =
+    prev.originCutinUntil && now < prev.originCutinUntil ? prev.originCutinUntil : undefined;
 
   // Brief wave transition pause after enemy defeat
   if (prev.waveTransitionMs > 0) {
@@ -678,6 +925,7 @@ export function stepBattle(
     return {
       battle: {
         ...prev,
+        originCutinUntil,
         floatingTexts,
         activeVfx,
         waveTransitionMs: left,
@@ -688,6 +936,9 @@ export function stepBattle(
       outcome: 'ongoing',
     };
   }
+
+  const originUnlocked = isOriginSystemUnlocked(save);
+  let originGauge = originUnlocked ? Math.max(0, Math.min(100, prev.originGauge ?? 0)) : 0;
 
   const stats = precomputedStats ?? computeHeroStats(save);
   const hero = {
@@ -766,6 +1017,9 @@ export function stepBattle(
 
       if (chosen) {
         hero.mp = Math.max(0, hero.mp - chosen.mpCost);
+        if (chosen.mpRefund && chosen.mpRefund > 0) {
+          hero.mp = Math.min(hero.maxMp, hero.mp + chosen.mpRefund);
+        }
         if (chosen.cooldownTurns > 0) {
           cooldowns[chosen.id] = chosen.cooldownTurns;
         }
@@ -774,6 +1028,18 @@ export function stepBattle(
         const lvMult = getSpellLevelMultiplier(spellLv);
         const mastery = getSpellMasteryBonuses(spellLv);
         const elemPct = 1 + (stats.elementBonusPct[chosen.element] ?? 0) / 100;
+
+        if (originUnlocked) {
+          originGauge = Math.min(100, originGauge + (spellTier >= 3 ? 20 : 15));
+        }
+
+        if (chosen.cleanseDebuff) {
+          const beforeLen = hero.statuses.length;
+          hero.statuses = hero.statuses.filter((s) => !NEGATIVE_HERO_DEBUFFS.has(s.id));
+          if (hero.statuses.length < beforeLen) {
+            floatingTexts = [...floatingTexts, nextFloating('hero', '✨정화!', 'status')];
+          }
+        }
 
         if (chosen.kind === 'heal') {
           const healAmt = Math.round(
@@ -810,6 +1076,7 @@ export function stepBattle(
             ? enemy.def * 0.75
             : enemy.def;
           const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
+          const astralBindMult = hasStatus(enemy.statuses, 'astral_bind') ? 1.2 : 1.0;
           const reactionScale = 1 + (stats.reactionBonusPct ?? 0) / 100;
           const reactionMult = reaction ? 1 + (reaction.mult - 1) * reactionScale : 1.0;
           const bossMult = enemy.isBoss ? 1 + (stats.bossDamagePct ?? 0) / 100 : 1.0;
@@ -837,12 +1104,16 @@ export function stepBattle(
               elemPct *
               mult *
               shockMult *
+              astralBindMult *
               reactionMult *
               bossMult *
               heroAtkMod *
               glanceMult *
               critMult;
             totalDmg += Math.max(6, Math.round(raw - perHitDef));
+          }
+          if (chosen.burnBonusBurst && hasStatus(enemy.statuses, 'burn')) {
+            totalDmg += Math.round(hero.matk * chosen.burnBonusBurst * lvMult * elemPct);
           }
           if (reaction?.extraDmg) {
             totalDmg += Math.round(reaction.extraDmg * reactionScale);
@@ -864,8 +1135,11 @@ export function stepBattle(
             floatingTexts = [...floatingTexts, nextFloating('enemy', '빗맞음!', 'disadvantage')];
           }
 
-          // Apply reaction side effects
+          // Apply reaction side effects (+ bonus Origin gauge charge!)
           if (reaction) {
+            if (originUnlocked) {
+              originGauge = Math.min(100, originGauge + 12);
+            }
             floatingTexts = [...floatingTexts, nextFloating('enemy', reaction.label, 'reaction')];
             if (reaction.consumeStatus) {
               enemy.statuses = removeStatus(enemy.statuses, reaction.consumeStatus);
@@ -883,7 +1157,7 @@ export function stepBattle(
             }
           }
 
-          // Tier-2 lifesteal / bonus shield effects
+          // Tier-2/Tier-4 lifesteal, bonus shield & ATB refund effects
           if (chosen.lifestealRatio && totalDmg > 0) {
             const drained = Math.max(6, Math.round(totalDmg * chosen.lifestealRatio));
             hero.hp = Math.min(hero.maxHp, hero.hp + drained);
@@ -894,6 +1168,10 @@ export function stepBattle(
             hero.shield = Math.max(hero.shield, bonusShield);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
             floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${bonusShield}`, 'heal')];
+          }
+          if (chosen.atbRefund) {
+            hero.atb = Math.min(95, hero.atb + chosen.atbRefund);
+            floatingTexts = [...floatingTexts, nextFloating('hero', `ATB +${chosen.atbRefund}!`, 'status')];
           }
 
           const hitTag = hits > 1 ? ` ${hits}연타` : '';
@@ -955,12 +1233,16 @@ export function stepBattle(
           }
         }
       } else {
+        if (originUnlocked) {
+          originGauge = Math.min(100, originGauge + 8);
+        }
         const { mult, relation } = getElementMultiplier(hero.element, enemy.element);
+        const astralBindMult = hasStatus(enemy.statuses, 'astral_bind') ? 1.2 : 1.0;
         const heroGlanced = heroBlinded && Math.random() < 0.22;
         const glanceMult = heroGlanced ? 0.55 : 1.0;
         const dmg = Math.max(
           5,
-          Math.round(hero.matk * 0.95 * mult * heroAtkMod * glanceMult - enemy.def * 0.45)
+          Math.round(hero.matk * 0.95 * mult * astralBindMult * heroAtkMod * glanceMult - enemy.def * 0.45)
         );
         applyDamageToEnemy(enemy, dmg);
         enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
@@ -1001,6 +1283,8 @@ export function stepBattle(
           subPet,
           enemy,
           spellCooldowns: cooldowns,
+          originGauge,
+          originCutinUntil,
           lastActionText: `🎉 ${enemy.name} 처치 완료!`,
           activeVfx,
           heroAnim,
@@ -1027,6 +1311,10 @@ export function stepBattle(
     const petLv = save.ownedPets[unit.id]?.level ?? 1;
     if (!petData) return null;
 
+    if (originUnlocked) {
+      originGauge = Math.min(100, originGauge + (caster === 'pet' ? 6 : 4));
+    }
+
     if (caster === 'pet') petAnim = 'cast';
     else subPetAnim = 'cast';
 
@@ -1034,6 +1322,7 @@ export function stepBattle(
     const feastMult = 1 + Math.max(0, save.petFeastLevel ?? 0) * 0.02;
     const petScale = (1 + (petLv - 1) * 0.14) * powerRatio * affMult * feastMult;
     const { mult } = getElementMultiplier(petData.element, enemy.element);
+    const astralBindMult = hasStatus(enemy.statuses, 'astral_bind') ? 1.2 : 1.0;
     const badge = caster === 'subPet' ? '🐾[보조]' : '🐾';
 
     if (petData.skillKind === 'heal') {
@@ -1052,7 +1341,7 @@ export function stepBattle(
     } else {
       const dmg = Math.max(
         5,
-        Math.round(hero.matk * petData.skillPower * petScale * mult - enemy.def * 0.35)
+        Math.round(hero.matk * petData.skillPower * petScale * mult * astralBindMult - enemy.def * 0.35)
       );
       applyDamageToEnemy(enemy, dmg);
       enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
@@ -1088,6 +1377,8 @@ export function stepBattle(
           subPet,
           enemy,
           spellCooldowns: cooldowns,
+          originGauge,
+          originCutinUntil,
           lastActionText: `🎉 ${petData.name}의 마무리! ${enemy.name} 처치!`,
           activeVfx,
           heroAnim,
@@ -1121,7 +1412,7 @@ export function stepBattle(
     enemy.atb = 0;
     enemy.turnCount = (enemy.turnCount ?? 0) + 1;
 
-    const { nextList, dotDamage, frozen } = tickStatusesOnTurnStart(
+    const { nextList, dotDamage, frozen, bound } = tickStatusesOnTurnStart(
       enemy.statuses,
       enemy.maxHp
     );
@@ -1139,6 +1430,8 @@ export function stepBattle(
             subPet,
             enemy,
             spellCooldowns: cooldowns,
+            originGauge,
+            originCutinUntil,
             lastActionText: `🔥 지속 피해로 ${enemy.name} 처치!`,
             activeVfx,
             heroAnim,
@@ -1156,7 +1449,10 @@ export function stepBattle(
       if (phaseMsg) lastActionText = phaseMsg;
     }
 
-    if (frozen) {
+    if (bound) {
+      lastActionText = `🌟 ${enemy.name}은(는) 성좌 결박에 묶여 행동할 수 없습니다!`;
+      floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟성좌 결박!', 'status')];
+    } else if (frozen) {
       lastActionText = `❄️ ${enemy.name}은(는) 빙결되어 움직이지 못했습니다!`;
       floatingTexts = [...floatingTexts, nextFloating('enemy', '빙결!', 'status')];
     } else if (
@@ -1181,7 +1477,7 @@ export function stepBattle(
         nextFloating('enemy', isAstra ? '✦브레스 1턴 전!' : '⚡방출 1턴 전!', 'status'),
       ];
       lastActionText = isAstra
-        ? `🐉 아스트라가 [${ELEMENTS[enemy.element].label}] 별빛 브레스를 응축합니다! (❄️빙결로 차징 캔슬 가능!)`
+        ? `🐉 아스트라가 [${ELEMENTS[enemy.element].label}] 별빛 브레스를 응축합니다! (❄️빙결·🌟오리진 캔슬 가능!)`
         : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
     } else {
       // Blind (검은 해골): -22% accuracy & -10% ATK
@@ -1468,6 +1764,8 @@ export function stepBattle(
               subPet,
               enemy,
               spellCooldowns: cooldowns,
+              originGauge,
+              originCutinUntil,
               lastActionText:
                 prev.mode === 'exam'
                   ? '시험에 아쉽게 실패했습니다. 속성 세팅과 수업을 보강해 다시 도전해 보세요!'
@@ -1497,6 +1795,8 @@ export function stepBattle(
       subPet,
       enemy,
       spellCooldowns: cooldowns,
+      originGauge,
+      originCutinUntil,
       lastActionText,
       activeVfx,
       heroAnim,

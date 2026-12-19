@@ -10,7 +10,8 @@ export type StatusEffectId =
   | 'poison'
   | 'shock'
   | 'shield'
-  | 'haste';
+  | 'haste'
+  | 'astral_bind';
 
 export interface ActiveStatus {
   id: StatusEffectId;
@@ -61,11 +62,18 @@ export interface SpellData {
   element: ElementType;
   icon: string;
   kind: 'single' | 'aoe' | 'heal' | 'shield' | 'buff';
-  tier?: 1 | 2 | 3; // 1 = Grade 1, 2 = Grade 2 Tier-2 Arcane, 3 = Grade 3 Tier-3 Ultimate
-  hits?: number; // Multi-hit count (e.g. 2 or 3)
+  tier?: 1 | 2 | 3 | 4 | 5; // 1=G1, 2=G2 Arcane, 3=G3 Ultimate, 4=5th-Job Awakening, 5=6th-Job Origin
+  isOrigin?: boolean; // Dedicated 5th manual slot ONLY — NEVER auto-cast!
+  requiresHeroLv?: number; // Optional hero level requirement (e.g. Lv.52 for Tier-4 Awakening)
+  hits?: number; // Multi-hit count (e.g. 2..6)
   critBonus?: number; // Extra crit rate
   lifestealRatio?: number; // Heal ratio of damage dealt
   bonusShieldRatio?: number; // Bonus self shield ratio of MATK
+  atbRefund?: number; // Instant hero ATB gauge refund after cast
+  mpRefund?: number; // Instant MP refund on cast
+  cleanseDebuff?: boolean; // Cleanses negative status debuffs on hero
+  burnBonusBurst?: number; // Bonus MATK ratio detonation when enemy is burning
+  originHealPct?: number; // Instant % Max HP heal on Origin cast
   secondaryStatusEffect?: {
     id: StatusEffectId;
     chance: number;
@@ -85,7 +93,7 @@ export interface SpellData {
     chance: number;
     turns: number;
   };
-  unlockLessonLv: number; // Required lesson level in that element (0 = starter)
+  unlockLessonLv: number; // Required lesson level in that element (0 = starter / grad origin)
   description: string;
 }
 
@@ -171,11 +179,12 @@ export interface GearItemData {
   id: string;
   name: string;
   slot: GearSlot;
-  grade?: 1 | 2 | 3;
+  grade?: 1 | 2 | 3 | 4;
   icon: string;
-  rarity: 'common' | 'rare' | 'epic';
+  rarity: 'common' | 'rare' | 'epic' | 'mythic';
   elementBonus?: ElementType;
   elementPct?: number;
+  allElementPct?: number; // Omni-element damage % bonus (Grade 4 Abyss Mythic set)
   matk: number;
   hp: number;
   def: number;
@@ -237,6 +246,7 @@ export type AutoDeckMode = 'balanced' | 'aggressive' | 'defensive';
 export interface DeckPreset {
   name: string;
   equippedSpells: string[];
+  equippedOriginSpell?: string | null;
   slotConditions: SlotCondition[];
   autoDeckMode: AutoDeckMode;
   activePetIds: [string | null, string | null];
@@ -245,35 +255,36 @@ export interface DeckPreset {
 }
 
 export interface PlayerSaveState {
-  version: number; // 3 in v3.0
+  version: number; // 3 in v3.0+
   playerName: string;
   grade: number; // 1 = 1학년, 2 = 2학년, 3 = 3학년, 4 = 루미아 졸업생!
   skinGrade: 1 | 2 | 3;
   starterElement: ElementType | null;
   level: number;
   exp: number;
-  starlightMasteryLv: number; // 만렙(Lv.75) 이후 초과 경험치 무한 각성 레벨
-  arcaneResearchLevels: Record<ElementType, number>; // 고대 도서관 4원소 마도 학위 연구 (무한 학점·주문서·골드 싱크)
-  relicLevel: number; // 졸업생 시계탑 별빛 성물 연성 (무한 골드·별결정·태엽 싱크)
-  petFeastLevel: number; // 파트너 펫 별빛 특제 만찬 (무한 비스킷·골드 싱크)
+  starlightMasteryLv: number; // 만렙 이후 초과 경험치 무한 각성 레벨
+  arcaneResearchLevels: Record<ElementType, number>; // 고대 도서관 4원소 마도 학위 연구
+  relicLevel: number; // 졸업생 시계탑 별빛 성물 연성
+  petFeastLevel: number; // 파트너 펫 별빛 특제 만찬
   gold: number;
   credits: number; // 학점 (선생님 수업 보상)
   currentZoneId: string;
   infiniteTowerBestFloor: number; // 졸업 후 해금되는 무한 시계탑 최고 돌파 층수
   autoDeckMode: AutoDeckMode;
   battleSpeed: 1 | 1.5 | 2;
-  // Spells & Passive Mastery (v4.1 Maple-style Skill Core)
+  // Spells & Passive Mastery (v4.1 Skill Core + v5.0 5th Awakening & 6th Manual Origin)
   spellLevels: Record<string, number>; // 1..50 (G1:10, G2:20, G3:30, Grad:50)
   spellCoreMigrated?: boolean; // One-time legacy Lv.2->8 / Lv.3->16 lossless migration flag
   pacingV42Migrated?: boolean; // v4.2 grade-floor level uplift (G2->18, G3->38, Grad->60)
   passiveLevels: Record<string, number>; // 6 passive magic skills (0..30)
-  equippedSpells: string[]; // up to 4
+  equippedSpells: string[]; // up to 4 auto slots (NEVER contains Origin spells)
+  equippedOriginSpell: string | null; // Dedicated 5th slot: 6th-Job Origin Skill (Manual button ONLY!)
   slotConditions: SlotCondition[]; // 4 slots
-  decodedScrollIds: string[]; // Grade 2 & Grade 3 decoded arcane/ultimate scrolls
+  decodedScrollIds: string[]; // Grade 2 Tier-2, Grade 3 Tier-3 & Tier-4 Awakening decoded scrolls
   deckPresets: (DeckPreset | null)[]; // 3 presets
   // Pets
   ownedPets: Record<string, { level: number; exp: number }>;
-  petAffinity: Record<string, number>; // 0..100 -> 교감 Lv.1..5 (영구 유대 스탯 & 동행 증폭)
+  petAffinity: Record<string, number>; // 0..100 -> 교감 Lv.1..5
   activePetId: string | null; // Legacy mirror of activePetIds[0] for safety
   activePetIds: [string | null, string | null]; // [main, sub (Grade 2+)]
   // Gear & Inventory
@@ -358,7 +369,7 @@ export interface BattleVfx {
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
   spellLevel?: number; // 1..50 (mapped to 1..3 visual/audio impact tiers)
-  spellTier?: number; // 1=Grade1, 2=Grade2, 3=Grade3 Ultimate
+  spellTier?: number; // 1..5 (5 = 6th-Job Origin Mythic 24f VFX)
   spellName?: string;
   createdAt: number;
 }
@@ -384,6 +395,10 @@ export interface BattleState {
     elementShiftCount?: number; // Astra Dragon 4-element cycle shift counter
   };
   spellCooldowns: Record<string, number>;
+  originGauge: number; // 0..100 (charges in combat; waits at 100% until MANUAL tap!)
+  originCutinUntil?: number; // Timestamp until which the 1.5s Hero Archmage Origin cut-in shows
+  originCutinSpellName?: string;
+  originCutinElement?: ElementType;
   lastActionText: string;
   activeVfx: BattleVfx | null;
   heroAnim: 'idle' | 'cast' | 'hit';

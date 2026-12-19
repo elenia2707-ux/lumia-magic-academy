@@ -97,13 +97,13 @@ const DUNGEON_MELODY: (number | null)[] = [
 ];
 
 const DUNGEON_HARP: (number | null)[] = [
-  52, 59, 64, 67, 52, 59, 64, 67, // Em
-  48, 55, 60, 64, 48, 55, 60, 64, // C
-  45, 52, 57, 60, 45, 52, 57, 60, // Am
-  47, 54, 59, 63, 47, 54, 59, 63, // B7
-  52, 59, 64, 67, 45, 52, 57, 60, // Em -> Am
-  48, 55, 60, 64, 47, 54, 59, 63, // C -> B7
-  48, 55, 60, 64, 47, 54, 59, 63, // C -> B7
+  52, 59, 64, 67, 52, 59, 64, 67,
+  48, 55, 60, 64, 48, 55, 60, 64,
+  45, 52, 57, 60, 45, 52, 57, 60,
+  47, 54, 59, 63, 47, 54, 59, 63,
+  52, 59, 64, 67, 45, 52, 57, 60,
+  48, 55, 60, 64, 47, 54, 59, 63,
+  48, 55, 60, 64, 47, 54, 59, 63,
   52, 59, 64, 67, 52, 59, 64, null,
 ];
 
@@ -120,13 +120,13 @@ const BOSS_MELODY: (number | null)[] = [
 ];
 
 const BOSS_HARP: (number | null)[] = [
-  45, 52, 57, 60, 45, 52, 57, 60, // Am
-  50, 57, 62, 65, 47, 52, 56, 59, // Dm -> E
-  45, 52, 57, 60, 48, 55, 60, 64, // Am -> C
-  41, 48, 53, 57, 44, 52, 56, 59, // F -> E
-  45, 52, 57, 60, 50, 57, 62, 65, // Am -> Dm
-  47, 53, 59, 62, 44, 52, 56, 59, // Bdim -> E
-  41, 48, 53, 57, 44, 52, 56, 59, // F -> E
+  45, 52, 57, 60, 45, 52, 57, 60,
+  50, 57, 62, 65, 47, 52, 56, 59,
+  45, 52, 57, 60, 48, 55, 60, 64,
+  41, 48, 53, 57, 44, 52, 56, 59,
+  45, 52, 57, 60, 50, 57, 62, 65,
+  47, 53, 59, 62, 44, 52, 56, 59,
+  41, 48, 53, 57, 44, 52, 56, 59,
   45, 52, 57, 60, 45, 52, 57, null,
 ];
 
@@ -143,13 +143,13 @@ const ASTRA_MELODY: (number | null)[] = [
 ];
 
 const ASTRA_HARP: (number | null)[] = [
-  50, 57, 62, 65, 50, 57, 62, 65, // Dm
-  46, 53, 58, 62, 46, 53, 58, 62, // Bb
-  48, 55, 60, 64, 48, 55, 60, 64, // C
-  45, 52, 57, 61, 45, 52, 57, 61, // A7
-  50, 57, 62, 65, 53, 60, 65, 69, // Dm -> F
-  48, 55, 60, 64, 43, 50, 55, 58, // C -> Gm
-  46, 53, 58, 62, 45, 52, 57, 61, // Bb -> A7
+  50, 57, 62, 65, 50, 57, 62, 65,
+  46, 53, 58, 62, 46, 53, 58, 62,
+  48, 55, 60, 64, 48, 55, 60, 64,
+  45, 52, 57, 61, 45, 52, 57, 61,
+  50, 57, 62, 65, 53, 60, 65, 69,
+  48, 55, 60, 64, 43, 50, 55, 58,
+  46, 53, 58, 62, 45, 52, 57, 61,
   50, 57, 62, 65, 50, 57, 62, null,
 ];
 
@@ -170,7 +170,6 @@ class LumiaSoundEngine {
         if (document.hidden) {
           this.stopBgmLoop();
         } else if (this.unlocked) {
-          // Recover from iOS Safari 'interrupted' or 'suspended' AudioContext
           this.ensureContext();
           if (this.prefs.bgmEnabled) {
             this.startBgmLoop();
@@ -207,7 +206,6 @@ class LumiaSoundEngine {
       this.ctx = new AC();
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
     }
-    // iOS Safari transitions AudioContext to 'interrupted' on lock/calls/alarms
     if ((this.ctx.state as string) !== 'running') {
       this.ctx.resume().catch(() => {});
     }
@@ -365,7 +363,6 @@ class LumiaSoundEngine {
     }
   }
 
-  // Standard Web Audio Lookahead Scheduler (60ms poll, 120ms audio-clock lookahead)
   private startBgmLoop(): void {
     if (this.bgmTimer !== null || !this.prefs.bgmEnabled) return;
     const initialCtx = this.ensureContext();
@@ -380,7 +377,6 @@ class LumiaSoundEngine {
       const eff = this.getEffectiveTheme();
       const stepSec = this.getStepSec(eff);
 
-      // Resync cleanly if audio clock drifted (e.g. after background pause or tab sleep)
       if (this.nextNoteTime < ctx.currentTime - 0.1) {
         this.nextNoteTime = ctx.currentTime + 0.03;
       }
@@ -489,29 +485,47 @@ class LumiaSoundEngine {
     const impactLv = spellLevel >= 20 ? 3 : spellLevel >= 10 ? 2 : 1;
     const lvBoost =
       (1 + (impactLv - 1) * 0.22) *
-      (spellTier >= 3 ? 1.28 : spellTier >= 2 ? 1.18 : 1.0) *
+      (spellTier >= 5
+        ? 1.42
+        : spellTier >= 4
+          ? 1.34
+          : spellTier >= 3
+            ? 1.28
+            : spellTier >= 2
+              ? 1.18
+              : 1.0) *
       sfxVol;
 
-    // Tier-2 / Tier-3 Arcane sub-bass resonance layer (deep cinematic weight without loudness clipping)
+    // Tier-2..5 Arcane sub-bass resonance layer (deep cinematic weight without loudness clipping)
     if (spellTier >= 2 && style !== 'enemy_bolt') {
       const sub = ctx.createOscillator();
       const subGain = ctx.createGain();
       sub.type = 'sine';
-      sub.frequency.setValueAtTime(spellTier >= 3 ? 105 : 92, now);
-      sub.frequency.exponentialRampToValueAtTime(spellTier >= 3 ? 32 : 36, now + (spellTier >= 3 ? 0.56 : 0.42));
+      const subDur = spellTier >= 5 ? 0.78 : spellTier >= 3 ? 0.56 : 0.42;
+      sub.frequency.setValueAtTime(spellTier >= 5 ? 118 : spellTier >= 3 ? 105 : 92, now);
+      sub.frequency.exponentialRampToValueAtTime(spellTier >= 5 ? 28 : spellTier >= 3 ? 32 : 36, now + subDur);
       subGain.gain.setValueAtTime(0.0001, now);
-      subGain.gain.linearRampToValueAtTime((spellTier >= 3 ? 0.13 : 0.11) * sfxVol, now + 0.03);
-      subGain.gain.exponentialRampToValueAtTime(0.0001, now + (spellTier >= 3 ? 0.58 : 0.44));
+      subGain.gain.linearRampToValueAtTime((spellTier >= 5 ? 0.16 : spellTier >= 3 ? 0.13 : 0.11) * sfxVol, now + 0.03);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + subDur + 0.02);
       sub.connect(subGain);
       subGain.connect(ctx.destination);
       sub.start(now);
-      sub.stop(now + 0.6);
+      sub.stop(now + subDur + 0.05);
     }
 
-    // Tier-3 Ultimate Celestial Starlight Chime Shimmer
+    // Tier-3..5 Celestial Starlight Chime Shimmer (6th-Job Origin adds grand octave chord!)
     if (spellTier >= 3 && style !== 'enemy_bolt') {
-      [81, 86, 90, 93, 98].forEach((midi, i) => {
-        this.playSoftTone(ctx, mtof(midi), now + 0.04 + i * 0.032, 0.45, 0.032 * sfxVol, 'sine', 4800);
+      const notes = spellTier >= 5 ? [74, 79, 83, 86, 91, 95, 98, 103] : [81, 86, 90, 93, 98];
+      notes.forEach((midi, i) => {
+        this.playSoftTone(
+          ctx,
+          mtof(midi),
+          now + 0.03 + i * (spellTier >= 5 ? 0.036 : 0.032),
+          spellTier >= 5 ? 0.62 : 0.45,
+          (spellTier >= 5 ? 0.04 : 0.032) * sfxVol,
+          'sine',
+          5200
+        );
       });
     }
 
@@ -617,7 +631,7 @@ class LumiaSoundEngine {
     }
   }
 
-  playFanfare(kind: 'levelup' | 'lesson' | 'victory'): void {
+  playFanfare(kind: 'levelup' | 'lesson' | 'victory' | 'origin'): void {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
@@ -625,15 +639,18 @@ class LumiaSoundEngine {
     const sfxVol = this.prefs.sfxVolume;
 
     const seq =
-      kind === 'victory'
-        ? [67, 71, 74, 79, 83]
-        : kind === 'levelup'
-          ? [67, 71, 74, 79]
-          : [64, 67, 71, 74];
+      kind === 'origin'
+        ? [62, 69, 74, 78, 81, 86, 90]
+        : kind === 'victory'
+          ? [67, 71, 74, 79, 83]
+          : kind === 'levelup'
+            ? [67, 71, 74, 79]
+            : [64, 67, 71, 74];
 
+    const step = kind === 'origin' ? 0.055 : 0.08;
     seq.forEach((midi, i) => {
-      this.playSoftTone(ctx, mtof(midi), now + i * 0.08, 0.42, 0.055 * sfxVol, 'triangle', 3000);
-      this.playSoftTone(ctx, mtof(midi + 12), now + i * 0.08, 0.24, 0.018 * sfxVol, 'sine', 3800);
+      this.playSoftTone(ctx, mtof(midi), now + i * step, 0.48, 0.058 * sfxVol, 'triangle', 3400);
+      this.playSoftTone(ctx, mtof(midi + 12), now + i * step, 0.3, 0.022 * sfxVol, 'sine', 4400);
     });
   }
 }

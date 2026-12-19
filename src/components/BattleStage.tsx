@@ -3,11 +3,12 @@ import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP, ZONES } from '../data/monsters';
 import {
   getActorSheetSrc,
+  getHeroArtbookSrc,
   getHeroCastSheetSrc,
   getSpellVfxSheetSrc,
 } from '../engine/assets';
 import { soundEngine } from '../engine/sound';
-import type { BattleState, BattleVfx, ElementType } from '../types/game';
+import type { BattleState, BattleVfx, ElementType, SpellData } from '../types/game';
 import { BattleCanvasFx } from './BattleCanvasFx';
 
 interface BattleStageProps {
@@ -16,6 +17,10 @@ interface BattleStageProps {
   soundOn: boolean;
   paused?: boolean;
   unlockedZoneIds: string[];
+  originUnlocked?: boolean;
+  originSpell?: SpellData | null;
+  originSpellLv?: number;
+  onTriggerOrigin?: () => void;
   onToggleSound: () => void;
   onCycleSpeed: () => void;
   onSelectZone: (zoneId: string) => void;
@@ -309,7 +314,7 @@ const ActorSprite24f: React.FC<{
   );
 };
 
-// Preload all Tier-1, Tier-2 AND Tier-3 true-RGBA 24-frame elemental VFX sheets once
+// Preload all Tier-1, Tier-2, Tier-3/4 AND Tier-5 Origin true-RGBA 24-frame elemental VFX sheets once
 const SpellVfx24f: React.FC<{
   vfx: BattleVfx | null;
   battleSpeed: 1 | 1.5 | 2;
@@ -321,7 +326,7 @@ const SpellVfx24f: React.FC<{
 
   useEffect(() => {
     VFX_ELEMENTS.forEach((el) => {
-      [1, 2, 3].forEach((tier) => {
+      [1, 2, 3, 5].forEach((tier) => {
         const key = `${el}_t${tier}`;
         const img = new Image();
         img.src = getSpellVfxSheetSrc(el, tier);
@@ -355,11 +360,13 @@ const SpellVfx24f: React.FC<{
   const spellTier = vfx?.spellTier ?? 1;
   const lvClass =
     vfx?.caster === 'hero'
-      ? spellTier >= 3
-        ? 'vfx-lv-3 vfx-tier-3'
-        : spellTier >= 2
-          ? 'vfx-lv-3 vfx-tier-2'
-          : `vfx-lv-${spellLv}`
+      ? spellTier >= 5
+        ? 'vfx-lv-3 vfx-tier-5'
+        : spellTier >= 3
+          ? 'vfx-lv-3 vfx-tier-3'
+          : spellTier >= 2
+            ? 'vfx-lv-3 vfx-tier-2'
+            : `vfx-lv-${spellLv}`
       : vfx?.caster === 'enemy' && spellTier >= 3
         ? 'vfx-lv-3 vfx-tier-3'
         : vfx?.caster === 'enemy' && spellTier >= 2
@@ -383,26 +390,31 @@ const SpellVfx24f: React.FC<{
         : vfx.style === 'shield_aura'
           ? 'ice'
           : vfx.element;
-    const sheetKey = `${sheetEl}_t${spellTier >= 3 ? 3 : spellTier >= 2 ? 2 : 1}`;
+    const resolvedTier = spellTier >= 5 ? 5 : spellTier >= 3 ? 3 : spellTier >= 2 ? 2 : 1;
+    const sheetKey = `${sheetEl}_t${resolvedTier}`;
     const fallbackKey = `${sheetEl}_t1`;
 
     const speedDiv = battleSpeed === 2 ? 1.5 : battleSpeed === 1.5 ? 1.25 : 1;
     const onsetDelayMs =
       vfx.caster === 'hero'
-        ? 210 / speedDiv
+        ? (spellTier >= 5 ? 160 : 210) / speedDiv
         : vfx.caster === 'pet' || vfx.caster === 'subPet'
           ? 200 / speedDiv
           : 230 / speedDiv;
     const totalAnimMs =
-      (spellTier >= 3
-        ? 920
-        : spellTier >= 2
-          ? 820
-          : vfx.style === 'lightning_strike'
-            ? 660
-            : vfx.style === 'enemy_bolt'
-              ? 560
-              : 760) / speedDiv;
+      (spellTier >= 5
+        ? 1180
+        : spellTier >= 4
+          ? 980
+          : spellTier >= 3
+            ? 920
+            : spellTier >= 2
+              ? 820
+              : vfx.style === 'lightning_strike'
+                ? 660
+                : vfx.style === 'enemy_bolt'
+                  ? 560
+                  : 760) / speedDiv;
 
     const startTime = performance.now();
     let rafId = 0;
@@ -477,7 +489,15 @@ const SpellVfx24f: React.FC<{
         <div
           key={`callout-${vfx.id}`}
           className={`spell-callout-pill elem-${vfx.element} ${
-            spellTier >= 3 ? 'tier-3-banner' : spellTier >= 2 ? 'tier-2-banner' : ''
+            spellTier >= 5
+              ? 'tier-5-banner'
+              : spellTier >= 4
+                ? 'tier-4-banner'
+                : spellTier >= 3
+                  ? 'tier-3-banner'
+                  : spellTier >= 2
+                    ? 'tier-2-banner'
+                    : ''
           }`}
         >
           {vfx.caster === 'enemy' ? (
@@ -487,8 +507,16 @@ const SpellVfx24f: React.FC<{
             </>
           ) : (
             <>
-              {spellTier >= 3 ? '✦ 궁극 · ' : spellTier >= 2 ? '✦ 비기 · ' : '✨ '}
-              {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{spellLv}!
+              {spellTier >= 5
+                ? '🌟 6차 오리진 · '
+                : spellTier >= 4
+                  ? '✦ 5차 각성 · '
+                  : spellTier >= 3
+                    ? '✦ 궁극 · '
+                    : spellTier >= 2
+                      ? '✦ 비기 · '
+                      : '✨ '}
+              {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{rawSpellLv}!
             </>
           )}
         </div>
@@ -509,6 +537,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   soundOn,
   paused = false,
   unlockedZoneIds,
+  originUnlocked = false,
+  originSpell = null,
+  originSpellLv = 1,
+  onTriggerOrigin,
   onToggleSound,
   onCycleSpeed,
   onSelectZone,
@@ -580,6 +612,23 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const heroFloaters = battle.floatingTexts.filter((f) => f.target === 'hero');
   const enemyFloaters = battle.floatingTexts.filter((f) => f.target === 'enemy');
   const isSpecialRun = battle.mode === 'exam' || battle.mode === 'tower';
+
+  const originGaugePct = Math.max(0, Math.min(100, Math.floor(battle.originGauge ?? 0)));
+  const originReady =
+    originUnlocked &&
+    Boolean(originSpell) &&
+    originGaugePct >= 100 &&
+    battle.enemy.hp > 0 &&
+    battle.hero.hp > 0 &&
+    battle.waveTransitionMs <= 0 &&
+    !paused;
+
+  const showOriginCutin = Boolean(
+    !paused && battle.originCutinUntil && battle.originCutinSpellName
+  );
+  const originCutinElem = battle.originCutinElement
+    ? ELEMENTS[battle.originCutinElement]
+    : heroElem;
 
   return (
     <section
@@ -765,8 +814,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {(battle.enemy.chargeTurns ?? 0) > 0 && (
         <div className="boss-charge-banner">
           {battle.enemy.bossPattern === 'astra_dragon'
-            ? `✦ [${enemyElem.emoji}${enemyElem.label}] 별빛 성좌 브레스 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 캔슬`
-            : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 캔슬 가능`}
+            ? `✦ [${enemyElem.emoji}${enemyElem.label}] 별빛 성좌 브레스 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+            : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
         </div>
       )}
 
@@ -881,7 +930,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           </div>
         </div>
 
-        {/* True RGBA 24-frame animated spell VFX (Tier-1 & Tier-2, NO black boxes!) */}
+        {/* True RGBA 24-frame animated spell VFX (Tier-1 ~ Tier-5 Origin, NO black boxes!) */}
         <SpellVfx24f vfx={battle.activeVfx} battleSpeed={battleSpeed} paused={paused} />
       </div>
 
@@ -891,6 +940,41 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* Living 60fps Canvas Particles & Ambient Atmosphere */}
       <BattleCanvasFx zoneId={battle.zoneId} activeVfx={battle.activeVfx} paused={paused} />
 
+      {/* 3.8. MANUAL-ONLY 6th-Job Origin Skill Activation Dock (Graduates ONLY — NEVER auto-casts!) */}
+      {originUnlocked && originSpell && (
+        <div className="origin-manual-dock">
+          <button
+            type="button"
+            className={`origin-trigger-btn ${originReady ? 'ready' : 'charging'}`}
+            disabled={!originReady}
+            onClick={() => {
+              if (originReady) onTriggerOrigin?.();
+            }}
+            aria-label={
+              originReady
+                ? `6차 오리진 ${originSpell.name} 수동 발동`
+                : `6차 오리진 게이지 충전 중 ${originGaugePct}%`
+            }
+          >
+            <div
+              className="origin-gauge-fill"
+              style={{ width: `${originGaugePct}%` }}
+              aria-hidden="true"
+            />
+            <img
+              src={originSpell.icon}
+              alt={originSpell.name}
+              className="origin-btn-icon"
+            />
+            <span className="origin-btn-label">
+              {originReady
+                ? `🌟 오리진 발동! · ${originSpell.name.replace('오리진 : ', '')} Lv.${originSpellLv}`
+                : `🌟 ${originSpell.name.replace('오리진 : ', '')} · ${originGaugePct}% (수동)`}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* 4. Bottom Action Ticker */}
       <div className="stage-ticker">
         <span className="stage-ticker-text">{battle.lastActionText}</span>
@@ -899,6 +983,32 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           {ELEMENTS[enemyElem.weakTo].label}
         </span>
       </div>
+
+      {/* 4.5. 6th-Job Origin Hero Archmage Watercolor Cut-in Overlay (1.55s, ZERO Screen Shake!) */}
+      {showOriginCutin && (
+        <div
+          key={`origin-cutin-${battle.originCutinUntil}`}
+          className="origin-cutin-overlay"
+          aria-hidden="true"
+        >
+          <div className="origin-cutin-card">
+            <img
+              src={getHeroArtbookSrc(3)}
+              alt="대마도사 오리진 컷인"
+              className="origin-cutin-thumb"
+            />
+            <div className="origin-cutin-info">
+              <div className="origin-cutin-eyebrow">
+                🌟 6TH ORIGIN MYTHIC ARCANA · {originCutinElem.emoji} {originCutinElem.label}
+              </div>
+              <div className="origin-cutin-name">{battle.originCutinSpellName}</div>
+              <div className="origin-cutin-sub">
+                성좌 결박 개방 · 보스 차징 강제 붕괴 &amp; 받는 피해 +20%
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 5. Framed Watercolor Boss Intro Cut-in Overlay (auto-dismisses in 2.3s or tap to dismiss) */}
       {showBossCutin && battle.enemy.artbook && (

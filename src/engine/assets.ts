@@ -2,7 +2,7 @@ import type { ElementType } from '../types/game';
 
 /**
  * Centralized hero & VFX asset path resolver.
- * Supports Grade 1 / Grade 2 / Grade 3 uniforms, portraits, and Tier-1 / Tier-2 / Tier-3 24f VFX.
+ * Supports Grade 1 / Grade 2 / Grade 3 uniforms, portraits, and Tier-1 / Tier-2 / Tier-3 / Tier-5 Origin 24f VFX.
  */
 export function getHeroPortraitSrc(
   skinGrade: 1 | 2 | 3,
@@ -36,6 +36,9 @@ export function getSpellVfxSheetSrc(
   element: ElementType,
   tier: number = 1
 ): string {
+  if (tier >= 5) {
+    return `./assets/vfx/vfx_${element}_origin_24f_sheet.webp`;
+  }
   if (tier >= 3) {
     return `./assets/vfx/vfx_${element}_t3_24f_sheet.webp`;
   }

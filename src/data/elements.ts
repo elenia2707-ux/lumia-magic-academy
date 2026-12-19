@@ -98,4 +98,10 @@ export const STATUS_META: Record<
   shock: { label: '감전', badge: '⚡', color: '#c48f18', desc: '받는 피해 +18%' },
   shield: { label: '보호막', badge: '🛡️', color: '#3b7ea8', desc: '피해 흡수' },
   haste: { label: '신속', badge: '✨', color: '#b88820', desc: '행동 속도 +25%' },
+  astral_bind: {
+    label: '성좌 결박',
+    badge: '🌟',
+    color: '#7640b5',
+    desc: '오리진 결박 · 행동 정지 & 받는 피해 +20%',
+  },
 };

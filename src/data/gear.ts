@@ -450,6 +450,96 @@ export const GEAR_ITEMS: GearItemData[] = [
     costMaterialQty: 10,
     description: '별빛 수호룡 아스트라의 비늘 조각을 품은 루미아 최고 영예의 졸업 인장.',
   },
+
+  // ===== 🌌 졸업생 전용 [4-1 별빛 심연의 서고] 창세 신화 장비 세트 (Grade 4 Mythic) =====
+  {
+    id: 'staff_g4_abyss_astra',
+    name: '성좌의 심연 아스트라 지팡이',
+    slot: 'staff',
+    grade: 4,
+    icon: './assets/icons/items/staff_g4_abyss_astra.webp',
+    rarity: 'mythic',
+    allElementPct: 44,
+    matk: 185,
+    hp: 260,
+    def: 30,
+    spd: 24,
+    costGold: 14500,
+    costMaterialId: 'mat_star_crystal',
+    costMaterialQty: 16,
+    description:
+      '별빛 심연의 서고 최심부에서 벼려낸 졸업생 전용 신화 지팡이. 4원소 모든 마법과 6차 오리진 위력을 +44% 동시에 증폭한다.',
+  },
+  {
+    id: 'gear_g4_abyss_robe',
+    name: '별빛 심연 대마도사 예복',
+    slot: 'robe',
+    grade: 4,
+    icon: './assets/icons/items/gear_g4_abyss_robe.webp',
+    rarity: 'mythic',
+    matk: 98,
+    hp: 560,
+    def: 68,
+    spd: 16,
+    costGold: 12800,
+    costMaterialId: 'mat_star_crystal',
+    costMaterialQty: 14,
+    description:
+      '은하수 성운을 수놓은 졸업생 수석 대마도사의 심연 예복. 무한 시계탑 고층의 맹공을 우아하게 흘려보낸다.',
+  },
+  {
+    id: 'gear_g4_abyss_crown',
+    name: '영원의 성좌 티아라 관모',
+    slot: 'hat',
+    grade: 4,
+    icon: './assets/icons/items/gear_g4_abyss_crown.webp',
+    rarity: 'mythic',
+    allElementPct: 8,
+    matk: 118,
+    hp: 390,
+    def: 48,
+    spd: 18,
+    costGold: 12200,
+    costMaterialId: 'mat_star_crystal',
+    costMaterialQty: 14,
+    description:
+      '황금 황도 12궁의 성좌 고리가 공명하는 신화 관모. 착용자의 마력 집중과 4원소 조율(+8%)을 극한으로 끌어올린다.',
+  },
+  {
+    id: 'gear_g4_abyss_boots',
+    name: '시간 여행자의 성좌 부츠',
+    slot: 'boots',
+    grade: 4,
+    icon: './assets/icons/items/gear_g4_abyss_boots.webp',
+    rarity: 'mythic',
+    matk: 74,
+    hp: 410,
+    def: 52,
+    spd: 34,
+    costGold: 12200,
+    costMaterialId: 'mat_clock_gear',
+    costMaterialQty: 14,
+    description:
+      '시간의 날개와 별빛 태엽이 맞물린 심연 신화 부츠. 차원을 가로지르는 영창 속도를 선사한다.',
+  },
+  {
+    id: 'gear_g4_abyss_seal',
+    name: '창세의 별빛 혼천의 인장',
+    slot: 'accessory',
+    grade: 4,
+    icon: './assets/icons/items/gear_g4_abyss_seal.webp',
+    rarity: 'mythic',
+    allElementPct: 12,
+    matk: 162,
+    hp: 640,
+    def: 68,
+    spd: 26,
+    costGold: 16800,
+    costMaterialId: 'mat_clock_gear',
+    costMaterialQty: 18,
+    description:
+      '루미아 창립 대마도사의 별빛 혼천의 인장. 착용 시 전 속성 피해 +12%와 압도적인 신화 마력을 부여한다.',
+  },
 ];
 
 export const GEAR_MAP: Record<string, GearItemData> = Object.fromEntries(
@@ -476,7 +566,7 @@ export function getGearEnhanceCost(
   const baseGold = item.costGold > 0 ? item.costGold : 140;
   const grade = item.grade ?? 1;
 
-  // Graduate Mythic Enhancement (+6 ~ +10): endgame sink for Clocktower gold & Grade 3 materials
+  // Graduate Mythic Enhancement (+6 ~ +10): endgame sink for Clocktower gold & Grade 3/4 materials
   if (nextLv > 5) {
     const mythicBase = Math.max(baseGold, 450);
     const gold = Math.round(mythicBase * (0.55 + nextLv * 0.42));
@@ -484,7 +574,7 @@ export function getGearEnhanceCost(
       item.slot === 'boots' || item.slot === 'accessory'
         ? 'mat_clock_gear'
         : 'mat_star_crystal';
-    const materialQty = Math.max(3, (nextLv - 4) * 2 + 1);
+    const materialQty = Math.max(3, (nextLv - 4) * 2 + (grade >= 4 ? 3 : 1));
     return { gold, materialId, materialQty };
   }
 
@@ -492,6 +582,6 @@ export function getGearEnhanceCost(
   const materialId =
     item.costMaterialId ??
     (grade >= 3 ? 'mat_star_crystal' : grade >= 2 ? 'mat_rune_shard' : 'mat_herb');
-  const materialQty = Math.max(1, nextLv + (grade >= 2 ? 1 : 0));
+  const materialQty = Math.max(1, nextLv + (grade >= 4 ? 3 : grade >= 2 ? 1 : 0));
   return { gold, materialId, materialQty };
 }

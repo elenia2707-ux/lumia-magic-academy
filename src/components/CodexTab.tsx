@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ELEMENTS } from '../data/elements';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS } from '../data/monsters';
 import { PETS } from '../data/pets';
-import { SPELLS } from '../data/spells';
+import { SPELL_MAP, SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
 import { MAX_HERO_LEVEL } from '../engine/progression';
@@ -102,11 +102,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
     const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
-    // Unified 71-plate watercolor artbook collection (11 Bosses + 38 Monsters + 12 Pets + 3 Hero Grades + 7 Teachers)
+    // Unified 87-plate watercolor artbook collection
     const allArtbooks = useMemo<ArtbookGalleryItem[]>(() => {
       const items: ArtbookGalleryItem[] = [];
 
-      // 1. Bosses (11) & Regular Monsters (38)
       const bosses = MONSTERS.filter((m) => m.isBoss);
       const regulars = MONSTERS.filter((m) => !m.isBoss);
 
@@ -140,7 +139,6 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         });
       }
 
-      // 2. Partner Pets (12)
       for (const pet of PETS) {
         if (!pet.artbook) continue;
         const owned = save.ownedPets[pet.id];
@@ -166,7 +164,6 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         });
       }
 
-      // 3. Hero Growth Grades 1~3 (3)
       for (const h of HERO_ARTBOOK_META) {
         const unlocked = save.grade >= h.grade;
         items.push({
@@ -188,7 +185,6 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         });
       }
 
-      // 4. 7 Academy Teachers (7)
       const enrolled =
         save.completedStories.includes('ep_0_1') || save.completedStories.length > 0;
       for (const tid of ALL_TEACHER_IDS) {
@@ -387,8 +383,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         {sub === 'spells' && (
           <div className="section-card">
             <div className="section-heading">
-              <h2 className="section-title">✨ 4속성 마법서 &amp; 파트너 펫 도감</h2>
-              <span className="section-sub">영입 펫 원화 감상 가능</span>
+              <h2 className="section-title">✨ 4속성 마법서(32종) &amp; 파트너 펫 도감</h2>
+              <span className="section-sub">5차 각성기·6차 오리진 수록</span>
             </div>
             <div
               style={{
@@ -410,10 +406,20 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     <img src={sp.icon} alt={sp.name} className="rpg-icon sm" loading="lazy" />
                     {unlocked && (
                       <span className="deck-slot-lv">
-                        {sp.tier === 3 ? `T3·${lv}` : sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
+                        {sp.tier === 5
+                          ? `🌟${lv}`
+                          : sp.tier === 4
+                            ? `T4·${lv}`
+                            : sp.tier === 3
+                              ? `T3·${lv}`
+                              : sp.tier === 2
+                                ? `T2·${lv}`
+                                : `Lv.${lv}`}
                       </span>
                     )}
-                    <span className="deck-slot-name">{sp.name}</span>
+                    <span className="deck-slot-name">
+                      {sp.isOrigin ? sp.name.replace('오리진 : ', '🌟') : sp.name}
+                    </span>
                   </div>
                 );
               })}
@@ -593,6 +599,12 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                       🔥+{stats.elementBonusPct.fire}% · ❄️+{stats.elementBonusPct.ice}% · 🌿+
                       {stats.elementBonusPct.earth}% · ⚡+{stats.elementBonusPct.lightning}%
                     </div>
+                    {isGraduated && save.equippedOriginSpell && SPELL_MAP[save.equippedOriginSpell] && (
+                      <div className="item-stats" style={{ color: '#6b329c' }}>
+                        🌟 장착 오리진(수동): {SPELL_MAP[save.equippedOriginSpell].name} Lv.
+                        {save.spellLevels[save.equippedOriginSpell] ?? 1}
+                      </div>
+                    )}
                     {stats.resonance && (
                       <div className="item-stats">{stats.resonance.label}</div>
                     )}
@@ -656,7 +668,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   </div>
                 </div>
 
-                {/* Wardrobe: Grade 1 / Grade 2 / Grade 3 Mature Senior Coat + Growth Artbook */}
+                {/* Wardrobe */}
                 {onChangeSkinGrade && (
                   <div
                     className="item-row"
@@ -803,43 +815,45 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                             }}
                           />
                           <div>
-                            <div style={{ fontSize: 12.5, fontWeight: 800, color: t.accentColor }}>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 800,
+                                color: t.accentColor,
+                              }}
+                            >
                               {t.name}
                             </div>
                             <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
-                              {t.title} · 호감도 Lv.{affLv}
+                              {t.title} · 호감도 Lv.{affLv}/5
                             </div>
                           </div>
                         </div>
-                        {teacherArtUnlocked && (
-                          <button
-                            type="button"
-                            className="artbook-inline-btn"
-                            onClick={() => setSelectedArtbookKey(`teacher:${id}`)}
-                          >
-                            🎨 원화 화보
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          className="artbook-inline-btn"
+                          disabled={!teacherArtUnlocked}
+                          onClick={() => setSelectedArtbookKey(`teacher:${id}`)}
+                        >
+                          {teacherArtUnlocked ? '🎨 인물 화보' : '🔒 미해금'}
+                        </button>
                       </div>
                       {isGraduated ? (
                         <>
-                          <div className="grad-letter-body">
-                            &ldquo;{t.graduationLetter ?? t.affinityLines[t.affinityLines.length - 1]}&rdquo;
-                          </div>
+                          <div className="grad-letter-body">"{t.graduationLetter}"</div>
                           {t.graduationPs && (
-                            <div className={`grad-letter-ps ${affLv >= 5 ? 'unlocked' : ''}`}>
+                            <div
+                              className={`grad-letter-ps ${affLv >= 5 ? 'unlocked' : ''}`}
+                            >
                               {affLv >= 5
                                 ? `✨ ${t.graduationPs}`
-                                : `🔒 호감도 Lv.5 달성 시 선생님의 특별한 추신(P.S.)이 열립니다.`}
+                                : '🔒 호감도 Lv.5 달성 시 선생님의 비밀 추신(P.S.)이 해금됩니다.'}
                             </div>
                           )}
                         </>
                       ) : (
-                        <div className="item-desc" style={{ margin: 0 }}>
-                          {t.passiveDesc}
-                          <div style={{ marginTop: 3, fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                            🔒 3학년 최종 졸업시험(Ch.3-5) 통과 시 선생님의 친필 졸업 편지가 개봉됩니다.
-                          </div>
+                        <div className="grad-letter-ps">
+                          🔒 3학년 졸업시험(Ch.3-5) 합격 후 {t.name}의 친필 졸업 축하 편지가 개봉됩니다.
                         </div>
                       )}
                     </div>
@@ -850,12 +864,13 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           </>
         )}
 
-        {/* Unified Watercolor Artbook Lightbox Modal (with One-Handed Prev/Next Flip!) */}
+        {/* Full Hand-Painted Watercolor Artbook Lightbox Viewer */}
         {activeArtbook && (
           <div
             className="modal-backdrop"
             role="dialog"
             aria-modal="true"
+            aria-label={`${activeArtbook.title} 원화 화보`}
             onClick={() => setSelectedArtbookKey(null)}
           >
             <div className="artbook-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -870,7 +885,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 <button
                   type="button"
                   className="btn-secondary"
-                  style={{ padding: '5px 10px', fontSize: 12, flexShrink: 0 }}
+                  style={{ padding: '4px 10px', fontSize: 12 }}
                   onClick={() => setSelectedArtbookKey(null)}
                 >
                   닫기
@@ -885,8 +900,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
               </div>
               <p className="artbook-modal-lore">{activeArtbook.lore}</p>
               <div className="artbook-modal-meta">
-                {activeArtbook.metaItems.map((mItem) => (
-                  <span key={mItem}>{mItem}</span>
+                {activeArtbook.metaItems.map((m, idx) => (
+                  <span key={idx}>{m}</span>
                 ))}
               </div>
               {unlockedArtbooks.length > 1 && (
@@ -894,10 +909,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ padding: '6px 10px', fontSize: 11.5 }}
+                    style={{ padding: '5px 11px', fontSize: 11.5 }}
                     onClick={() => stepArtbook(-1)}
                   >
-                    ◀ 이전 화보
+                    ◂ 이전 원화
                   </button>
                   <span className="artbook-nav-count">
                     {activeUnlockedIdx + 1} / {unlockedArtbooks.length}
@@ -905,10 +920,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ padding: '6px 10px', fontSize: 11.5 }}
+                    style={{ padding: '5px 11px', fontSize: 11.5 }}
                     onClick={() => stepArtbook(1)}
                   >
-                    다음 화보 ▶
+                    다음 원화 ▸
                   </button>
                 </div>
               )}

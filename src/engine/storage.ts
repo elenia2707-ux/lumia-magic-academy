@@ -1,3 +1,4 @@
+import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
 import type {
   DeckPreset,
   PlayerSaveState,
@@ -16,6 +17,8 @@ const VALID_SLOT_CONDITIONS = new Set<SlotCondition>([
   'weakness_only',
   'low_hp_60',
 ]);
+
+const VALID_ORIGIN_IDS = new Set<string>(ORIGIN_SPELLS.map((s) => s.id));
 
 export function createInitialSave(): PlayerSaveState {
   const now = Date.now();
@@ -52,6 +55,7 @@ export function createInitialSave(): PlayerSaveState {
     pacingV42Migrated: true,
     passiveLevels: {},
     equippedSpells: ['fire_ball', 'ice_shard', 'earth_boulder', 'lightning_bolt'],
+    equippedOriginSpell: null,
     slotConditions: ['default', 'default', 'default', 'default'],
     decodedScrollIds: [],
     deckPresets: [null, null, null],
@@ -128,9 +132,17 @@ function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
     if (p && typeof p === 'object' && Array.isArray((p as DeckPreset).equippedSpells)) {
       const preset = p as DeckPreset;
       const petsRaw = Array.isArray(preset.activePetIds) ? preset.activePetIds : [null, null];
+      const cleanSpells = preset.equippedSpells
+        .filter((id): id is string => typeof id === 'string' && !VALID_ORIGIN_IDS.has(id))
+        .slice(0, 4);
       result[i] = {
         name: typeof preset.name === 'string' && preset.name.trim() ? preset.name : `프리셋 ${i + 1}`,
-        equippedSpells: preset.equippedSpells.slice(0, 4),
+        equippedSpells: cleanSpells,
+        equippedOriginSpell:
+          typeof preset.equippedOriginSpell === 'string' &&
+          VALID_ORIGIN_IDS.has(preset.equippedOriginSpell)
+            ? preset.equippedOriginSpell
+            : undefined,
         slotConditions: normalizeSlotConditions(preset.slotConditions),
         autoDeckMode:
           preset.autoDeckMode === 'aggressive' || preset.autoDeckMode === 'defensive'
@@ -146,7 +158,7 @@ function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
 }
 
 /**
- * Losslessly migrates any v1, v2, or partial v3 save object into a complete v3 PlayerSaveState.
+ * Losslessly migrates any v1, v2, or partial v3/v4 save object into a complete v5.0 PlayerSaveState.
  */
 export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
   const base = createInitialSave();
@@ -312,10 +324,35 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
             ? Math.max(rawHeroLv, 18)
             : rawHeroLv;
 
+  // Ensure Origin spells NEVER reside in auto slots 1..4
+  const cleanAutoDeck = Array.isArray(parsed.equippedSpells)
+    ? parsed.equippedSpells
+        .filter((id): id is string => typeof id === 'string' && !VALID_ORIGIN_IDS.has(id))
+        .slice(0, 4)
+    : [];
+
+  // Dedicated 5th manual Origin slot: auto-assign starter element's Origin upon graduation!
+  const starterEl =
+    parsed.starterElement === 'fire' ||
+    parsed.starterElement === 'ice' ||
+    parsed.starterElement === 'earth' ||
+    parsed.starterElement === 'lightning'
+      ? parsed.starterElement
+      : null;
+
+  const equippedOriginSpell: string | null =
+    typeof parsed.equippedOriginSpell === 'string' &&
+    VALID_ORIGIN_IDS.has(parsed.equippedOriginSpell)
+      ? parsed.equippedOriginSpell
+      : grade >= 4
+        ? ORIGIN_SPELL_BY_ELEMENT[starterEl ?? 'fire']
+        : null;
+
   return {
     ...base,
     ...parsed,
     version: 3,
+    starterElement: starterEl,
     level: migratedHeroLv,
     pacingV42Migrated: true,
     grade,
@@ -327,10 +364,8 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     infiniteTowerBestFloor,
     completedStories,
     ownedGearIds,
-    equippedSpells:
-      Array.isArray(parsed.equippedSpells) && parsed.equippedSpells.length > 0
-        ? parsed.equippedSpells.slice(0, 4)
-        : base.equippedSpells,
+    equippedSpells: cleanAutoDeck.length > 0 ? cleanAutoDeck : base.equippedSpells,
+    equippedOriginSpell,
     slotConditions: normalizeSlotConditions(parsed.slotConditions),
     decodedScrollIds: Array.isArray(parsed.decodedScrollIds)
       ? Array.from(new Set(parsed.decodedScrollIds.filter((s): s is string => typeof s === 'string')))
@@ -351,6 +386,11 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     spellLevels: (() => {
       const alreadyMigrated = parsed.spellCoreMigrated === true;
       const out: Record<string, number> = { ...base.spellLevels };
+      if (grade >= 4) {
+        for (const orig of ORIGIN_SPELLS) {
+          out[orig.id] = 1;
+        }
+      }
       if (parsed.spellLevels && typeof parsed.spellLevels === 'object') {
         for (const [k, rawVal] of Object.entries(parsed.spellLevels)) {
           if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {

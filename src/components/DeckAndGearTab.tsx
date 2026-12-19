@@ -8,7 +8,7 @@ import {
 } from '../data/gear';
 import { MATERIALS } from '../data/monsters';
 import { PETS } from '../data/pets';
-import { SPELL_MAP, SPELLS } from '../data/spells';
+import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
 import {
   CAMPUS_SHOP_ITEMS,
   canDecodeScroll,
@@ -38,6 +38,7 @@ import type {
 interface DeckAndGearTabProps {
   save: PlayerSaveState;
   onEquipSpellSlot: (slotIndex: number, spellId: string) => void;
+  onEquipOriginSpell?: (spellId: string) => void;
   onCycleSlotCondition: (slotIndex: number) => void;
   onChangeAutoMode: (mode: AutoDeckMode) => void;
   onSavePreset: (presetIndex: number) => void;
@@ -70,6 +71,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
   ({
     save,
     onEquipSpellSlot,
+    onEquipOriginSpell,
     onCycleSlotCondition,
     onChangeAutoMode,
     onSavePreset,
@@ -92,7 +94,9 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     const [subTab, setSubTab] = useState<'deck' | 'passives' | 'pets' | 'gear'>('deck');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
     const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
-    const [gearFilter, setGearFilter] = useState<'all' | 'equipped' | 'g1' | 'g2' | 'g3'>('all');
+    const [gearFilter, setGearFilter] = useState<
+      'all' | 'equipped' | 'g1' | 'g2' | 'g3' | 'g4'
+    >('all');
     const [editingPreset, setEditingPreset] = useState<number | null>(null);
     const [presetDraft, setPresetDraft] = useState('');
 
@@ -108,6 +112,12 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       (acc, p) => acc + (save.passiveLevels?.[p.id] ?? 0),
       0
     );
+
+    const originUnlocked = save.grade >= 4 || save.completedStories.includes('ep_3_5');
+    const activeOriginId =
+      save.equippedOriginSpell ??
+      (originUnlocked ? ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'] : null);
+    const activeOriginSpell = activeOriginId ? SPELL_MAP[activeOriginId] : null;
 
     return (
       <>
@@ -197,7 +207,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         type="button"
                         className="btn-secondary"
                         style={{ fontSize: 10, padding: '5px 5px' }}
-                        title={`현재 덱·펫·장비를 프리셋 ${idx + 1}에 저장`}
+                        title={`현재 덱·오리진·펫·장비를 프리셋 ${idx + 1}에 저장`}
                         onClick={() => onSavePreset(idx)}
                       >
                         저장
@@ -248,9 +258,153 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               )}
             </div>
 
+            {/* Dedicated 5th Manual Slot: 6th-Job Origin Mythic Skill (NEVER auto-casts!) */}
+            <div className="section-card origin-slot-card">
+              <div className="section-heading">
+                <h2 className="section-title">🌟 제5슬롯 · 6차 오리진 신화 스킬</h2>
+                <span className="tier-pill t5">수동 발동 전용 · 자동 OFF</span>
+              </div>
+
+              {!originUnlocked ? (
+                <div className="origin-locked-box">
+                  <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                    {ORIGIN_SPELLS.map((osp) => (
+                      <img
+                        key={osp.id}
+                        src={osp.icon}
+                        alt={osp.name}
+                        className="rpg-icon sm"
+                        style={{ opacity: 0.55 }}
+                      />
+                    ))}
+                  </div>
+                  <div className="item-desc" style={{ color: '#5c3b14', fontWeight: 600 }}>
+                    🔒 <strong>3학년 졸업시험(Lv.60 · 아스트라)</strong> 합격 시 4속성 6차 오리진 신화
+                    스킬이 모두 해금됩니다! 오리진 게이지 100% 달성 시 자동 시전되지 않고 전투 화면의{' '}
+                    <strong>[🌟 오리진 발동]</strong> 버튼을 직접 눌러 원하는 타이밍에 터뜨립니다.
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(4, 1fr)',
+                      gap: 6,
+                      marginBottom: 9,
+                    }}
+                  >
+                    {ORIGIN_SPELLS.map((osp) => {
+                      const active = activeOriginSpell?.id === osp.id;
+                      const olv = save.spellLevels[osp.id] ?? 1;
+                      const meta = ELEMENTS[osp.element];
+                      return (
+                        <button
+                          key={osp.id}
+                          type="button"
+                          className={`deck-slot ${active ? 'selected' : ''}`}
+                          onClick={() => onEquipOriginSpell?.(osp.id)}
+                        >
+                          <img src={osp.icon} alt={osp.name} className="rpg-icon sm" />
+                          <span className="deck-slot-lv">Lv.{olv}</span>
+                          <span className="deck-slot-name">
+                            {meta.emoji} {osp.name.replace('오리진 : ', '')}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {activeOriginSpell && (() => {
+                    const olv = save.spellLevels[activeOriginSpell.id] ?? 1;
+                    const oMult = getSpellLevelMultiplier(olv);
+                    const oNextMult = getSpellLevelMultiplier(olv + 1);
+                    const oHits = activeOriginSpell.hits ?? 5;
+                    const oPerHit = Math.round(activeOriginSpell.basePower * oMult * 100);
+                    const oTot = Math.round(activeOriginSpell.basePower * oHits * oMult * 100);
+                    const oNextTot = Math.round(
+                      activeOriginSpell.basePower * oHits * oNextMult * 100
+                    );
+                    const oCost = getSpellUpgradeCost(activeOriginSpell, olv);
+                    const oBulk5 = computeBulkSpellUpgrade(save, activeOriginSpell.id, 5);
+                    const oCanUp =
+                      olv < maxSpellLv &&
+                      save.credits >= oCost.credits &&
+                      save.gold >= oCost.gold &&
+                      (save.materials.item_scroll ?? 0) >= oCost.scrolls;
+                    return (
+                      <div className="item-row equipped" style={{ background: '#fbf2dc' }}>
+                        <img
+                          src={activeOriginSpell.icon}
+                          alt={activeOriginSpell.name}
+                          className="rpg-icon"
+                        />
+                        <div className="item-info">
+                          <div className="item-name-line">
+                            <span>{activeOriginSpell.name}</span>
+                            <span className="grade-pill">
+                              Lv.{olv}/{maxSpellLv} · MP 0
+                            </span>
+                          </div>
+                          <div
+                            className="item-stats"
+                            style={{ color: '#6b329c', fontWeight: 800 }}
+                          >
+                            {olv < maxSpellLv
+                              ? `신화 위력 ${oPerHit}%×${oHits}타 (총 ${oTot}% → ${oNextTot}%)`
+                              : `신화 위력 ${oPerHit}%×${oHits}타 (총 ${oTot}% · MASTER)`}
+                          </div>
+                          <div className="item-desc">{activeOriginSpell.description}</div>
+                        </div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                            alignItems: 'flex-end',
+                          }}
+                        >
+                          {olv < maxSpellLv ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ fontSize: 10, padding: '5px 7px', whiteSpace: 'nowrap' }}
+                                disabled={!oCanUp}
+                                title={`학점 ${oCost.credits} · 골드 ${oCost.gold.toLocaleString()}G${
+                                  oCost.scrolls > 0 ? ` · 주문서 ${oCost.scrolls}장` : ''
+                                }`}
+                                onClick={() => onUpgradeSpell(activeOriginSpell.id, 1)}
+                              >
+                                {oCost.isBreakthrough
+                                  ? `🌟돌파 (${oCost.credits}학점·📜${oCost.scrolls})`
+                                  : `+1 (${oCost.credits}학점·${oCost.gold}G)`}
+                              </button>
+                              {oBulk5.steps >= 2 && (
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{ fontSize: 9.5, padding: '4px 7px', whiteSpace: 'nowrap' }}
+                                  onClick={() => onUpgradeSpell(activeOriginSpell.id, 5)}
+                                >
+                                  연속 +{oBulk5.steps}
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <span className="grade-pill">MASTER</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+            </div>
+
             <div className="section-card">
               <div className="section-heading">
-                <h2 className="section-title">장착 중인 자동 마법 덱</h2>
+                <h2 className="section-title">장착 중인 자동 마법 덱 (1~4슬롯)</h2>
                 <span className="section-sub">조건 칩을 눌러 AI 시전 규칙 변경</span>
               </div>
 
@@ -270,7 +424,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         <>
                           <img src={sp.icon} alt={sp.name} className="rpg-icon" />
                           <span className="deck-slot-lv">
-                            {sp.tier === 3 ? `T3·${lv}` : sp.tier === 2 ? `T2·${lv}` : `Lv.${lv}`}
+                            {sp.tier === 4
+                              ? `T4·${lv}`
+                              : sp.tier === 3
+                                ? `T3·${lv}`
+                                : sp.tier === 2
+                                  ? `T2·${lv}`
+                                  : `Lv.${lv}`}
                           </span>
                           <span className="deck-slot-name">
                             {ELEMENTS[sp.element].emoji} {sp.name}
@@ -297,7 +457,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               {/* Auto-AI mode */}
               <div style={{ marginTop: 10 }}>
                 <div className="section-sub" style={{ marginBottom: 5 }}>
-                  자동 시전 성향 (원소 해골 연쇄 자동 노림)
+                  자동 시전 성향 (원소 해골 연쇄 자동 노림 · 오리진은 수동 전용)
                 </div>
                 <div className="subtab-row">
                   {(
@@ -351,187 +511,190 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               </div>
 
               <div className="item-list">
-                {SPELLS.filter((s) => elemFilter === 'all' || s.element === elemFilter).map(
-                  (sp) => {
-                    const unlocked = isSpellUnlocked(save, sp.id);
-                    const equippedIdx = save.equippedSpells.indexOf(sp.id);
-                    const lv = save.spellLevels[sp.id] ?? 1;
-                    const meta = ELEMENTS[sp.element];
-                    const cost = getSpellUpgradeCost(sp, lv);
-                    const bulk5 = unlocked ? computeBulkSpellUpgrade(save, sp.id, 5) : null;
-                    const canUpgrade =
-                      unlocked &&
-                      lv < maxSpellLv &&
-                      save.credits >= cost.credits &&
-                      save.gold >= cost.gold &&
-                      (save.materials.item_scroll ?? 0) >= cost.scrolls;
-                    const decodeCheck = sp.requiresScrollDecode
-                      ? canDecodeScroll(save, sp.id)
-                      : null;
+                {SPELLS.filter(
+                  (s) => !s.isOrigin && (elemFilter === 'all' || s.element === elemFilter)
+                ).map((sp) => {
+                  const unlocked = isSpellUnlocked(save, sp.id);
+                  const equippedIdx = save.equippedSpells.indexOf(sp.id);
+                  const lv = save.spellLevels[sp.id] ?? 1;
+                  const meta = ELEMENTS[sp.element];
+                  const cost = getSpellUpgradeCost(sp, lv);
+                  const bulk5 = unlocked ? computeBulkSpellUpgrade(save, sp.id, 5) : null;
+                  const canUpgrade =
+                    unlocked &&
+                    lv < maxSpellLv &&
+                    save.credits >= cost.credits &&
+                    save.gold >= cost.gold &&
+                    (save.materials.item_scroll ?? 0) >= cost.scrolls;
+                  const decodeCheck = sp.requiresScrollDecode
+                    ? canDecodeScroll(save, sp.id)
+                    : null;
 
-                    const curMult = getSpellLevelMultiplier(lv);
-                    const nextMult = getSpellLevelMultiplier(lv + 1);
-                    const hits = sp.hits ?? 1;
-                    const healBoost = lv >= 20 ? 1.12 : lv >= 10 ? 1.05 : 1.0;
-                    const nextHealBoost = lv + 1 >= 20 ? 1.12 : lv + 1 >= 10 ? 1.05 : 1.0;
+                  const curMult = getSpellLevelMultiplier(lv);
+                  const nextMult = getSpellLevelMultiplier(lv + 1);
+                  const hits = sp.hits ?? 1;
+                  const healBoost = lv >= 20 ? 1.12 : lv >= 10 ? 1.05 : 1.0;
+                  const nextHealBoost = lv + 1 >= 20 ? 1.12 : lv + 1 >= 10 ? 1.05 : 1.0;
 
-                    let powerLine = '';
-                    if (unlocked) {
-                      if (sp.kind === 'buff') {
-                        const curShield = lv >= 2 ? Math.round(35 * curMult) : 0;
-                        const nextShield = Math.round(35 * nextMult);
-                        powerLine =
-                          lv < maxSpellLv
-                            ? `가속 +25% (${lv >= 20 ? 5 : 4}턴) · 보조장벽 ${curShield}% → ${nextShield}%`
-                            : `가속 +25% (${lv >= 20 ? 5 : 4}턴) · 보조장벽 ${curShield}%`;
-                      } else if (sp.kind === 'heal' || sp.kind === 'shield') {
-                        const curPct = Math.round(sp.basePower * curMult * healBoost * 100);
-                        const nxtPct = Math.round(sp.basePower * nextMult * nextHealBoost * 100);
-                        const tag = sp.kind === 'heal' ? '회복 계수' : '보호막 계수';
-                        powerLine =
-                          lv < maxSpellLv ? `${tag} ${curPct}% → ${nxtPct}%` : `${tag} ${curPct}%`;
-                      } else if (hits > 1) {
-                        const perHit = Math.round(sp.basePower * curMult * 100);
-                        const curTot = Math.round(sp.basePower * hits * curMult * 100);
-                        const nxtTot = Math.round(sp.basePower * hits * nextMult * 100);
-                        powerLine =
-                          lv < maxSpellLv
-                            ? `위력 ${perHit}%×${hits}타 (총 ${curTot}% → ${nxtTot}%)`
-                            : `위력 ${perHit}%×${hits}타 (총 ${curTot}%)`;
-                      } else {
-                        const curPct = Math.round(sp.basePower * curMult * 100);
-                        const nxtPct = Math.round(sp.basePower * nextMult * 100);
-                        powerLine =
-                          lv < maxSpellLv
-                            ? `위력 ${curPct}% → ${nxtPct}% (+5%/Lv)`
-                            : `위력 ${curPct}% (MAX)`;
-                      }
+                  let powerLine = '';
+                  if (unlocked) {
+                    if (sp.kind === 'buff') {
+                      const curShield = lv >= 2 ? Math.round(35 * curMult) : 0;
+                      const nextShield = Math.round(35 * nextMult);
+                      powerLine =
+                        lv < maxSpellLv
+                          ? `가속 +25% (${lv >= 20 ? 5 : 4}턴) · 보조장벽 ${curShield}% → ${nextShield}%`
+                          : `가속 +25% (${lv >= 20 ? 5 : 4}턴) · 보조장벽 ${curShield}%`;
+                    } else if (sp.kind === 'heal' || sp.kind === 'shield') {
+                      const curPct = Math.round(sp.basePower * curMult * healBoost * 100);
+                      const nxtPct = Math.round(sp.basePower * nextMult * nextHealBoost * 100);
+                      const tag = sp.kind === 'heal' ? '회복 계수' : '보호막 계수';
+                      powerLine =
+                        lv < maxSpellLv ? `${tag} ${curPct}% → ${nxtPct}%` : `${tag} ${curPct}%`;
+                    } else if (hits > 1) {
+                      const perHit = Math.round(sp.basePower * curMult * 100);
+                      const curTot = Math.round(sp.basePower * hits * curMult * 100);
+                      const nxtTot = Math.round(sp.basePower * hits * nextMult * 100);
+                      powerLine =
+                        lv < maxSpellLv
+                          ? `위력 ${perHit}%×${hits}타 (총 ${curTot}% → ${nxtTot}%)`
+                          : `위력 ${perHit}%×${hits}타 (총 ${curTot}%)`;
+                    } else {
+                      const curPct = Math.round(sp.basePower * curMult * 100);
+                      const nxtPct = Math.round(sp.basePower * nextMult * 100);
+                      powerLine =
+                        lv < maxSpellLv
+                          ? `위력 ${curPct}% → ${nxtPct}% (+5%/Lv)`
+                          : `위력 ${curPct}% (MAX)`;
                     }
+                  }
 
-                    const milestoneTag =
-                      lv >= 50
-                        ? '🌟 코어완성: 크확+4%·상태+8%·크뎀+15%·방무15%'
-                        : lv >= 30
-                          ? '✦ 돌파효과: 크확+4% · 상태+8% · 크뎀+15% (Lv.50 방무15%)'
-                          : lv >= 20
-                            ? '✦ 돌파효과: 크확+4% · 상태이상+8% (Lv.30 크뎀+15%)'
-                            : lv >= 10
-                              ? `✦ 돌파효과: ${sp.kind === 'heal' || sp.kind === 'shield' ? '효율+5%' : '치명타율+4%p'} (Lv.20 상태+8%)`
-                              : '다음 돌파 Lv.10: 치명타율+4%p (회복·보호막 +5%)';
+                  const milestoneTag =
+                    lv >= 50
+                      ? '🌟 코어완성: 크확+4%·상태+8%·크뎀+15%·방무15%'
+                      : lv >= 30
+                        ? '✦ 돌파효과: 크확+4% · 상태+8% · 크뎀+15% (Lv.50 방무15%)'
+                        : lv >= 20
+                          ? '✦ 돌파효과: 크확+4% · 상태이상+8% (Lv.30 크뎀+15%)'
+                          : lv >= 10
+                            ? `✦ 돌파효과: ${sp.kind === 'heal' || sp.kind === 'shield' ? '효율+5%' : '치명타율+4%p'} (Lv.20 상태+8%)`
+                            : '다음 돌파 Lv.10: 치명타율+4%p (회복·보호막 +5%)';
 
-                    return (
-                      <div
-                        key={sp.id}
-                        className={`item-row ${equippedIdx >= 0 ? 'equipped' : ''}`}
-                        style={{ opacity: unlocked ? 1 : 0.6 }}
-                      >
-                        <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
-                        <div className="item-info">
-                          <div className="item-name-line">
-                            <span>{sp.name}</span>
-                            {sp.tier === 3 && <span className="tier-pill t3">✦ T3</span>}
-                            {sp.tier === 2 && <span className="tier-pill">T2</span>}
-                            <span
-                              className="elem-pill"
-                              style={{
-                                background: meta.softBg,
-                                color: meta.color,
-                                borderColor: meta.borderColor,
-                              }}
-                            >
-                              {meta.emoji} {meta.label}
+                  return (
+                    <div
+                      key={sp.id}
+                      className={`item-row ${equippedIdx >= 0 ? 'equipped' : ''}`}
+                      style={{ opacity: unlocked ? 1 : 0.6 }}
+                    >
+                      <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
+                      <div className="item-info">
+                        <div className="item-name-line">
+                          <span>{sp.name}</span>
+                          {sp.tier === 4 && <span className="tier-pill t4">✦ 5차각성</span>}
+                          {sp.tier === 3 && <span className="tier-pill t3">✦ T3</span>}
+                          {sp.tier === 2 && <span className="tier-pill">T2</span>}
+                          <span
+                            className="elem-pill"
+                            style={{
+                              background: meta.softBg,
+                              color: meta.color,
+                              borderColor: meta.borderColor,
+                            }}
+                          >
+                            {meta.emoji} {meta.label}
+                          </span>
+                          {unlocked && (
+                            <span className="section-sub">
+                              Lv.{lv}/{maxSpellLv} · MP {sp.mpCost}
                             </span>
-                            {unlocked && (
-                              <span className="section-sub">
-                                Lv.{lv}/{maxSpellLv} · MP {sp.mpCost}
-                              </span>
-                            )}
-                          </div>
-                          {unlocked && (
-                            <div
-                              className="item-stats"
-                              style={{ color: '#7b4e16', fontWeight: 700, marginTop: 1 }}
-                            >
-                              {powerLine}
-                            </div>
-                          )}
-                          <div className="item-desc">
-                            {unlocked
-                              ? sp.description
-                              : sp.requiresScrollDecode
-                                ? `${sp.tier ?? 2}학년 ${meta.label} 수업 Lv.${sp.unlockLessonLv} 달성 후 도서관 주문서 해독`
-                                : `${meta.label} 교실 수업 Lv.${sp.unlockLessonLv} 달성 시 자동 해금`}
-                          </div>
-                          {unlocked && (
-                            <div className="item-desc" style={{ fontSize: 10, color: '#84623a' }}>
-                              {milestoneTag}
-                            </div>
                           )}
                         </div>
+                        {unlocked && (
+                          <div
+                            className="item-stats"
+                            style={{ color: '#7b4e16', fontWeight: 700, marginTop: 1 }}
+                          >
+                            {powerLine}
+                          </div>
+                        )}
+                        <div className="item-desc">
+                          {unlocked
+                            ? sp.description
+                            : sp.requiresScrollDecode
+                              ? sp.tier === 4
+                                ? `3학년 Lv.${sp.requiresHeroLv ?? 52} · ${meta.label} 수업 Lv.${sp.unlockLessonLv} 달성 후 도서관 각성 서판 해독`
+                                : `${sp.tier ?? 2}학년 ${meta.label} 수업 Lv.${sp.unlockLessonLv} 달성 후 도서관 주문서 해독`
+                              : `${meta.label} 교실 수업 Lv.${sp.unlockLessonLv} 달성 시 자동 해금`}
+                        </div>
+                        {unlocked && (
+                          <div className="item-desc" style={{ fontSize: 10, color: '#84623a' }}>
+                            {milestoneTag}
+                          </div>
+                        )}
+                      </div>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
-                          {unlocked ? (
-                            <>
-                              <button
-                                type="button"
-                                className={equippedIdx >= 0 ? 'btn-secondary' : 'btn-primary'}
-                                style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap', width: '100%' }}
-                                onClick={() => onEquipSpellSlot(selectedSlot, sp.id)}
-                              >
-                                {equippedIdx >= 0 ? `${equippedIdx + 1}번 장착` : '장착'}
-                              </button>
-                              {lv < maxSpellLv ? (
-                                <div style={{ display: 'flex', gap: 3 }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
+                        {unlocked ? (
+                          <>
+                            <button
+                              type="button"
+                              className={equippedIdx >= 0 ? 'btn-secondary' : 'btn-primary'}
+                              style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap', width: '100%' }}
+                              onClick={() => onEquipSpellSlot(selectedSlot, sp.id)}
+                            >
+                              {equippedIdx >= 0 ? `${equippedIdx + 1}번 장착` : '장착'}
+                            </button>
+                            {lv < maxSpellLv ? (
+                              <div style={{ display: 'flex', gap: 3 }}>
+                                <button
+                                  type="button"
+                                  className={cost.isBreakthrough ? 'btn-primary' : 'btn-secondary'}
+                                  style={{ fontSize: 9.5, padding: '4px 6px', whiteSpace: 'nowrap' }}
+                                  disabled={!canUpgrade}
+                                  title={`학점 ${cost.credits} · 골드 ${cost.gold}G${cost.scrolls > 0 ? ` · 주문서 ${cost.scrolls}장` : ''}`}
+                                  onClick={() => onUpgradeSpell(sp.id, 1)}
+                                >
+                                  {cost.isBreakthrough
+                                    ? `🌟돌파 (${cost.credits}학점·📜${cost.scrolls})`
+                                    : `+1 (${cost.credits}학점·${cost.gold}G)`}
+                                </button>
+                                {bulk5 && bulk5.steps >= 2 && (
                                   <button
                                     type="button"
-                                    className={cost.isBreakthrough ? 'btn-primary' : 'btn-secondary'}
-                                    style={{ fontSize: 9.5, padding: '4px 6px', whiteSpace: 'nowrap' }}
-                                    disabled={!canUpgrade}
-                                    title={`학점 ${cost.credits} · 골드 ${cost.gold}G${cost.scrolls > 0 ? ` · 주문서 ${cost.scrolls}장` : ''}`}
-                                    onClick={() => onUpgradeSpell(sp.id, 1)}
+                                    className="btn-secondary"
+                                    style={{ fontSize: 9.5, padding: '4px 5px', whiteSpace: 'nowrap' }}
+                                    title={`학점 ${bulk5.totalCredits} · 골드 ${bulk5.totalGold}G${bulk5.totalScrolls > 0 ? ` · 주문서 ${bulk5.totalScrolls}장` : ''}`}
+                                    onClick={() => onUpgradeSpell(sp.id, 5)}
                                   >
-                                    {cost.isBreakthrough
-                                      ? `🌟돌파 (${cost.credits}학점·📜${cost.scrolls})`
-                                      : `+1 (${cost.credits}학점·${cost.gold}G)`}
+                                    +{bulk5.steps}
                                   </button>
-                                  {bulk5 && bulk5.steps >= 2 && (
-                                    <button
-                                      type="button"
-                                      className="btn-secondary"
-                                      style={{ fontSize: 9.5, padding: '4px 5px', whiteSpace: 'nowrap' }}
-                                      title={`학점 ${bulk5.totalCredits} · 골드 ${bulk5.totalGold}G${bulk5.totalScrolls > 0 ? ` · 주문서 ${bulk5.totalScrolls}장` : ''}`}
-                                      onClick={() => onUpgradeSpell(sp.id, 5)}
-                                    >
-                                      +{bulk5.steps}
-                                    </button>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="grade-pill" style={{ fontSize: 9.5 }}>
-                                  {save.grade >= 4 ? 'MASTER' : `${save.grade}학년 상한`}
-                                </span>
-                              )}
-                            </>
-                          ) : (
-                            sp.requiresScrollDecode &&
-                            decodeCheck && (
-                              <button
-                                type="button"
-                                className="btn-primary"
-                                style={{ fontSize: 10, padding: '5px 7px', whiteSpace: 'nowrap' }}
-                                disabled={!decodeCheck.ok}
-                                title={decodeCheck.reason}
-                                onClick={() => onDecodeScroll(sp.id)}
-                              >
-                                📜 해독
-                              </button>
-                            )
-                          )}
-                        </div>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="grade-pill" style={{ fontSize: 9.5 }}>
+                                {save.grade >= 4 ? 'MASTER' : `${save.grade}학년 상한`}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          sp.requiresScrollDecode &&
+                          decodeCheck && (
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ fontSize: 10, padding: '5px 7px', whiteSpace: 'nowrap' }}
+                              disabled={!decodeCheck.ok}
+                              title={decodeCheck.reason}
+                              onClick={() => onDecodeScroll(sp.id)}
+                            >
+                              📜 해독
+                            </button>
+                          )
+                        )}
                       </div>
-                    );
-                  }
-                )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </>
@@ -627,7 +790,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         <>
                           <button
                             type="button"
-                            className={cost.isBreakthrough ? 'btn-primary' : 'btn-primary'}
+                            className="btn-primary"
                             style={{ fontSize: 10.5, padding: '5px 8px', whiteSpace: 'nowrap' }}
                             disabled={!canUpgrade}
                             onClick={() => onUpgradePassive?.(ps.id, 1)}
@@ -655,7 +818,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </div>
         )}
 
-        {/* 2. PARTNER PETS (Grade 1 & Grade 2 + Dual Companion Resonance) */}
+        {/* 2. PARTNER PETS */}
         {subTab === 'pets' && (
           <div className="section-card">
             <div className="section-heading">
@@ -880,7 +1043,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </div>
         )}
 
-        {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5, 졸업생 +6..+10 신화 세공) */}
+        {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5, 졸업생 +6..+10 신화 세공 & 심연 신화 세트) */}
         {subTab === 'gear' && (
           <div className="section-card">
             <div className="section-heading">
@@ -927,7 +1090,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               ))}
             </div>
 
-            {/* Campus Material Shop (absorbs surplus Gold & solves early material bottlenecks) */}
+            {/* Campus Material Shop */}
             {onBuyCampusMaterial && (
               <div
                 style={{
@@ -1016,7 +1179,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               </div>
             )}
 
-            {/* Graduate Clocktower Starlight Relic (Endgame Infinite Gold + Star Crystal + Clock Gear Sink) */}
+            {/* Graduate Clocktower Starlight Relic */}
             {onUpgradeRelic && (save.grade >= 4 || save.completedStories.includes('ep_3_5')) && (() => {
               const rLv = save.relicLevel ?? 0;
               const rCost = getRelicUpgradeCost(rLv);
@@ -1064,13 +1227,14 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   ['g1', '1학년'],
                   ['g2', '2학년'],
                   ['g3', '3학년'],
-                ] as ['all' | 'equipped' | 'g1' | 'g2' | 'g3', string][]
+                  ['g4', '🌌심연(졸업)'],
+                ] as ['all' | 'equipped' | 'g1' | 'g2' | 'g3' | 'g4', string][]
               ).map(([fk, flabel]) => (
                 <button
                   key={fk}
                   type="button"
                   className={`btn-secondary ${gearFilter === fk ? 'active' : ''}`}
-                  style={{ padding: '4px 9px', fontSize: 11 }}
+                  style={{ padding: '4px 8px', fontSize: 10.5 }}
                   onClick={() => setGearFilter(fk)}
                 >
                   {flabel}
@@ -1084,6 +1248,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 if (gearFilter === 'g1') return (item.grade ?? 1) === 1;
                 if (gearFilter === 'g2') return (item.grade ?? 1) === 2;
                 if (gearFilter === 'g3') return (item.grade ?? 1) === 3;
+                if (gearFilter === 'g4') return (item.grade ?? 1) === 4;
                 return true;
               }).map((item) => {
                 const maxEnhLv = getMaxGearEnhanceLevel(save.grade);
@@ -1112,6 +1277,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   item.hp > 0 ? `HP+${Math.round(item.hp * enhMult)}` : null,
                   item.def > 0 ? `방어+${Math.round(item.def * enhMult)}` : null,
                   item.spd > 0 ? `속도+${Math.round(item.spd * enhMult)}` : null,
+                  item.allElementPct ? `🌌전속성+${item.allElementPct}%` : null,
                   item.elementBonus && item.elementPct
                     ? `${ELEMENTS[item.elementBonus].emoji}${ELEMENTS[item.elementBonus].label}+${item.elementPct}%`
                     : null,
@@ -1139,7 +1305,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   <div
                     key={item.id}
                     className={`item-row ${equipped ? 'equipped' : ''}`}
-                    style={{ opacity: gradeLocked && !owned ? 0.52 : 1 }}
+                    style={{ opacity: gradeLocked && !owned ? 0.54 : 1 }}
                   >
                     <img src={item.icon} alt={item.name} className="rpg-icon" />
                     <div className="item-info">
@@ -1157,8 +1323,17 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                             </span>
                           )}
                         </span>
+                        {item.rarity === 'mythic' && (
+                          <span className="tier-pill t5">🌌신화</span>
+                        )}
                         <span className="section-sub">
-                          {item.grade === 3 ? '🌟3학년 · ' : item.grade === 2 ? '2학년 · ' : ''}
+                          {item.grade === 4
+                            ? '졸업생 · '
+                            : item.grade === 3
+                              ? '🌟3학년 · '
+                              : item.grade === 2
+                                ? '2학년 · '
+                                : ''}
                           {GEAR_SLOT_LABEL[item.slot]}
                         </span>
                       </div>
@@ -1190,12 +1365,12 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         ) : owned ? (
                           '착용하기'
                         ) : gradeLocked ? (
-                          `🔒 ${item.grade ?? 2}학년`
+                          item.grade === 4 ? '🔒 졸업생' : `🔒 ${item.grade ?? 2}학년`
                         ) : (
                           <>
                             제작/구매
                             <div style={{ fontSize: 9, fontWeight: 600 }}>
-                              {item.costGold}G
+                              {item.costGold.toLocaleString()}G
                               {item.costMaterialId && item.costMaterialQty
                                 ? ` + ${MATERIALS[item.costMaterialId].name.split(' ')[0]}${item.costMaterialQty}`
                                 : ''}

@@ -47,11 +47,16 @@ import {
   DAILY_QUESTS,
   ensureDailyReset,
 } from './data/quests';
-import { SPELL_MAP, SPELLS } from './data/spells';
+import { ORIGIN_SPELL_BY_ELEMENT, SPELL_MAP, SPELLS } from './data/spells';
 import { STORIES, STORY_MAP } from './data/stories';
 import { TEACHERS } from './data/teachers';
 import { getHeroPortraitSrc } from './engine/assets';
-import { createBattleState, stepBattle } from './engine/combat';
+import {
+  castManualOriginSpell,
+  createBattleState,
+  isOriginSystemUnlocked,
+  stepBattle,
+} from './engine/combat';
 import {
   applyExpAndLevelUp,
   applyHomeroomCreditBonus,
@@ -176,6 +181,7 @@ export function App() {
     arcaneResearchLevels: heroArcaneLevels,
     relicLevel: heroRelicLv,
     petFeastLevel: heroPetFeastLv,
+    passiveLevels: heroPassiveLevels,
   } = save;
 
   const stats = useMemo(
@@ -196,6 +202,7 @@ export function App() {
         arcaneResearchLevels: heroArcaneLevels,
         relicLevel: heroRelicLv,
         petFeastLevel: heroPetFeastLv,
+        passiveLevels: heroPassiveLevels,
       }),
     [
       heroLevel,
@@ -213,6 +220,7 @@ export function App() {
       heroArcaneLevels,
       heroRelicLv,
       heroPetFeastLv,
+      heroPassiveLevels,
     ]
   );
   const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
@@ -253,6 +261,261 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  // Shared Victory Reward & Progression Settlement (used by both auto-tick AND manual 6th-Job Origin finisher!)
+  const settleBattleVictory = useCallback(
+    (prevBattle: BattleState, currSave: PlayerSaveState, defeatedMonsterId: string) => {
+      // 1) Infinite Clocktower Floor Clear
+      if (prevBattle.mode === 'tower' && prevBattle.towerFloor) {
+        const floor = prevBattle.towerFloor;
+        const cfg = getTowerFloorConfig(floor);
+        const creditsGain = applyHomeroomCreditBonus(currSave, cfg.rewardCredits);
+        let levelUpNotice: string | null = null;
+
+        setSave((prev) => {
+          const base = ensureDailyReset(prev);
+          const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
+            applyExpAndLevelUp(base, cfg.rewardExp);
+          if (leveledUp > 0) {
+            levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
+          } else if (masteryLeveledUp > 0) {
+            levelUpNotice = `✦ 별빛 마력 각성 Lv.${starlightMasteryLv} 달성! (마력 +6 · HP +28)`;
+          }
+          const nextMaterials = { ...base.materials };
+          if (cfg.rewardMaterialId) {
+            nextMaterials[cfg.rewardMaterialId] =
+              (nextMaterials[cfg.rewardMaterialId] ?? 0) + (cfg.isMilestoneBoss ? 2 : 1);
+          }
+          const maxPetLv = getMaxPetLevel(base.grade);
+          const nextOwnedPets = { ...base.ownedPets };
+          const mainId = base.activePetIds[0] ?? base.activePetId;
+          const subId = base.grade >= 2 ? base.activePetIds[1] : null;
+          if (mainId && nextOwnedPets[mainId]) {
+            const r = applyPetExp(
+              nextOwnedPets[mainId],
+              Math.max(4, Math.round(cfg.rewardExp * 0.25)),
+              maxPetLv
+            );
+            nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
+          }
+          if (subId && subId !== mainId && nextOwnedPets[subId]) {
+            const r = applyPetExp(
+              nextOwnedPets[subId],
+              Math.max(2, Math.round(cfg.rewardExp * 0.15)),
+              maxPetLv
+            );
+            nextOwnedPets[subId] = { level: r.level, exp: r.exp };
+          }
+          const nextPetAffinity = { ...base.petAffinity };
+          const affGainMain = cfg.isMilestoneBoss ? 4 : 1;
+          const affGainSub = cfg.isMilestoneBoss ? 3 : 1;
+          if (mainId && nextOwnedPets[mainId]) {
+            nextPetAffinity[mainId] = Math.min(100, (nextPetAffinity[mainId] ?? 0) + affGainMain);
+          }
+          if (subId && subId !== mainId && nextOwnedPets[subId]) {
+            nextPetAffinity[subId] = Math.min(100, (nextPetAffinity[subId] ?? 0) + affGainSub);
+          }
+          return {
+            ...base,
+            level,
+            exp,
+            starlightMasteryLv,
+            gold: base.gold + cfg.rewardGold,
+            credits: base.credits + creditsGain,
+            infiniteTowerBestFloor: Math.max(base.infiniteTowerBestFloor, floor),
+            ownedPets: nextOwnedPets,
+            petAffinity: nextPetAffinity,
+            monsterKills: {
+              ...base.monsterKills,
+              [cfg.monsterId]: (base.monsterKills[cfg.monsterId] ?? 0) + 1,
+            },
+            materials: nextMaterials,
+            dailyStats: {
+              ...base.dailyStats,
+              kills: base.dailyStats.kills + 1,
+            },
+          };
+        });
+
+        if (cfg.isMilestoneBoss) {
+          soundEngine.playFanfare('victory');
+          notify(`⏳ 시계탑 ${floor}층 수호자 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점)`);
+        } else if (levelUpNotice) {
+          soundEngine.playFanfare('levelup');
+          notify(levelUpNotice);
+        }
+        return;
+      }
+
+      // 2) Farm / Exam Boss Victory
+      const mon = MONSTER_MAP[defeatedMonsterId];
+      if (!mon) return;
+
+      const isExamWin = prevBattle.mode === 'exam' && Boolean(prevBattle.examEpisodeId);
+      const examEp =
+        isExamWin && prevBattle.examEpisodeId ? STORY_MAP[prevBattle.examEpisodeId] : null;
+      const zoneGrade = ZONE_MAP[prevBattle.zoneId]?.grade ?? 1;
+
+      const droppedMat = Math.random() < mon.dropChance;
+      const droppedTreat = Math.random() < 0.16;
+      const droppedScroll = zoneGrade >= 2 && Math.random() < 0.08;
+
+      let levelUpNotice: string | null = null;
+
+      if (prevBattle.mode === 'farm') {
+        setFarmSession((fs) => ({
+          ...fs,
+          updatedAt: Date.now(),
+          kills: fs.kills + 1,
+          gold: fs.gold + mon.goldReward,
+          exp: fs.exp + mon.expReward,
+        }));
+      }
+
+      setSave((prev) => {
+        const base = ensureDailyReset(prev);
+        const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
+          applyExpAndLevelUp(base, mon.expReward);
+        if (leveledUp > 0) {
+          levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
+        } else if (masteryLeveledUp > 0) {
+          levelUpNotice = `✦ 별빛 마력 각성 Lv.${starlightMasteryLv} 달성! (마력 +6 · HP +28)`;
+        }
+
+        const nextMaterials = { ...base.materials };
+        if (droppedMat) {
+          nextMaterials[mon.dropMaterialId] = (nextMaterials[mon.dropMaterialId] ?? 0) + 1;
+        }
+        if (droppedTreat) {
+          nextMaterials.item_pet_treat = (nextMaterials.item_pet_treat ?? 0) + 1;
+        }
+        if (droppedScroll) {
+          nextMaterials.item_scroll = (nextMaterials.item_scroll ?? 0) + 1;
+        }
+
+        const maxPetLv = getMaxPetLevel(base.grade);
+        const nextOwnedPets = { ...base.ownedPets };
+        const mainId = base.activePetIds[0] ?? base.activePetId;
+        const subId = base.grade >= 2 ? base.activePetIds[1] : null;
+        if (mainId && nextOwnedPets[mainId]) {
+          const gain = Math.max(2, Math.round(mon.expReward * 0.25));
+          const r = applyPetExp(nextOwnedPets[mainId], gain, maxPetLv);
+          nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
+        }
+        if (subId && subId !== mainId && nextOwnedPets[subId]) {
+          const gain = Math.max(1, Math.round(mon.expReward * 0.15));
+          const r = applyPetExp(nextOwnedPets[subId], gain, maxPetLv);
+          nextOwnedPets[subId] = { level: r.level, exp: r.exp };
+        }
+
+        const nextPetAffinity = { ...base.petAffinity };
+        if (mainId && nextOwnedPets[mainId] && (isExamWin || droppedTreat)) {
+          nextPetAffinity[mainId] = Math.min(
+            100,
+            (nextPetAffinity[mainId] ?? 0) + (isExamWin ? 4 : 1)
+          );
+        }
+        if (subId && subId !== mainId && nextOwnedPets[subId] && (isExamWin || droppedTreat)) {
+          nextPetAffinity[subId] = Math.min(
+            100,
+            (nextPetAffinity[subId] ?? 0) + (isExamWin ? 3 : 1)
+          );
+        }
+
+        let nextState: PlayerSaveState = {
+          ...base,
+          level,
+          exp,
+          starlightMasteryLv,
+          gold: base.gold + mon.goldReward,
+          ownedPets: nextOwnedPets,
+          petAffinity: nextPetAffinity,
+          monsterKills: {
+            ...base.monsterKills,
+            [mon.id]: (base.monsterKills[mon.id] ?? 0) + 1,
+          },
+          zoneKills: {
+            ...base.zoneKills,
+            [prevBattle.zoneId]: (base.zoneKills[prevBattle.zoneId] ?? 0) + 1,
+          },
+          materials: nextMaterials,
+          dailyStats: {
+            ...base.dailyStats,
+            kills: base.dailyStats.kills + 1,
+          },
+        };
+
+        if (examEp) {
+          const already = base.completedStories.includes(examEp.id);
+          const nextStories = already
+            ? base.completedStories
+            : [...base.completedStories, examEp.id];
+          const bonusExp = already ? 0 : examEp.examRewardExp ?? 0;
+          const bonusGold = already ? 0 : examEp.examRewardGold ?? 0;
+          const afterBonus = applyExpAndLevelUp(nextState, bonusExp);
+          const promotedToG2 = examEp.id === 'ep_1_5' && base.grade < 2;
+          const promotedToG3 = examEp.id === 'ep_2_4' && base.grade < 3;
+          const graduatedG4 = examEp.id === 'ep_3_5' && base.grade < 4;
+          const nextGrade = graduatedG4
+            ? 4
+            : promotedToG3
+              ? 3
+              : promotedToG2
+                ? 2
+                : base.grade;
+          const nextSkinGrade: 1 | 2 | 3 = promotedToG3
+            ? 3
+            : promotedToG2
+              ? 2
+              : nextState.skinGrade;
+          const nextOrigin =
+            nextGrade >= 4
+              ? nextState.equippedOriginSpell ??
+                ORIGIN_SPELL_BY_ELEMENT[nextState.starterElement ?? 'fire']
+              : nextState.equippedOriginSpell;
+
+          nextState = {
+            ...nextState,
+            level: afterBonus.level,
+            exp: afterBonus.exp,
+            starlightMasteryLv: afterBonus.starlightMasteryLv,
+            gold: nextState.gold + bonusGold,
+            grade: nextGrade,
+            skinGrade: nextSkinGrade,
+            equippedOriginSpell: nextOrigin,
+            completedStories: nextStories,
+            currentZoneId: examEp.unlocksZoneId ?? nextState.currentZoneId,
+            teacherAffinity: {
+              ...nextState.teacherAffinity,
+              homeroom: Math.min(100, (nextState.teacherAffinity.homeroom ?? 0) + 10),
+              headmaster: Math.min(100, (nextState.teacherAffinity.headmaster ?? 0) + 12),
+            },
+          };
+        }
+
+        return nextState;
+      });
+
+      if (levelUpNotice) {
+        soundEngine.playFanfare('levelup');
+        notify(levelUpNotice);
+      }
+
+      if (examEp) {
+        soundEngine.playFanfare('victory');
+        if (examEp.clearLines && examEp.clearLines.length > 0) {
+          setActiveDialogue({
+            story: examEp,
+            lines: examEp.clearLines,
+            isClearCutscene: true,
+          });
+        } else {
+          notify(`🎓 [${examEp.title}] 합격!`);
+        }
+      }
+    },
+    [notify]
+  );
+
   // Unlock iOS Safari Web Audio cleanly on first user interaction & sync toggle state
   useEffect(() => {
     const unsub = soundEngine.subscribe(setSoundPrefs);
@@ -270,7 +533,7 @@ export function App() {
     };
   }, []);
 
-  // Dynamic BGM theme switching (Grade 1 campus / Grade 2 dungeon / Grade 3 Astra / Boss duel)
+  // Dynamic BGM theme switching
   useEffect(() => {
     if (battle.mode === 'tower') {
       soundEngine.setTheme('astra');
@@ -331,7 +594,6 @@ export function App() {
   }, [notify]);
 
   // Auto-save every 4s + iOS Safari foreground-return offline reward fix
-  // CRITICAL: Only persist on hidden/pagehide; on foreground return check offline rewards FIRST!
   useEffect(() => {
     const id = window.setInterval(() => {
       if (document.hidden || pendingOfflineRef.current) return;
@@ -385,12 +647,11 @@ export function App() {
     };
   }, []);
 
-  // Pause both combat loop AND 60fps Canvas RAF whenever modals are open or app is hidden
   const paused = Boolean(
     activeDialogue || pendingOffline || examDefeatEpId || showSettings || showQuests || docHidden
   );
 
-  // Main real-time 100ms idle loop (ZERO nested setSave inside setBattle updaters!)
+  // Main real-time 100ms idle loop
   useEffect(() => {
     if (paused) return;
     let lessonAccumMs = 0;
@@ -398,7 +659,7 @@ export function App() {
     const timer = window.setInterval(() => {
       const currSave = saveRef.current;
 
-      // 1) Simultaneous classroom lesson + infinite Self-Study loop (1s chunks, 1.5x minor-element catch-up)
+      // 1) Simultaneous classroom lesson + infinite Self-Study loop
       lessonAccumMs += 100;
       if (lessonAccumMs >= 1000) {
         lessonAccumMs -= 1000;
@@ -443,12 +704,14 @@ export function App() {
             const creditsGain = applyHomeroomCreditBonus(currSave, 15);
             const newlyUnlocked = SPELLS.find(
               (sp) =>
+                !sp.isOrigin &&
                 sp.element === elem &&
                 sp.unlockLessonLv === newLv &&
                 !sp.requiresScrollDecode
             );
             const scrollReady = SPELLS.find(
               (sp) =>
+                !sp.isOrigin &&
                 sp.element === elem &&
                 sp.unlockLessonLv === newLv &&
                 Boolean(sp.requiresScrollDecode)
@@ -476,7 +739,7 @@ export function App() {
               newlyUnlocked
                 ? `${ELEMENTS[elem].emoji} ${ELEMENTS[elem].label} 수업 Lv.${newLv}! 새 마법 [${newlyUnlocked.name}] 해금!`
                 : scrollReady
-                  ? `${ELEMENTS[elem].emoji} 수업 Lv.${newLv}! 도서관에서 [${scrollReady.name}] 주문서 해독 가능!`
+                  ? `${ELEMENTS[elem].emoji} 수업 Lv.${newLv}! 도서관에서 [${scrollReady.name}] 해독 가능!`
                   : `${ELEMENTS[elem].emoji} ${ELEMENTS[elem].label} 수업 Lv.${newLv} 달성! (+${creditsGain} 학점)`
             );
           }
@@ -489,10 +752,10 @@ export function App() {
         }
       }
 
-      // 2) Pure Auto-ATB Combat Tick using refs (React 19 strict-mode clean!)
+      // 2) Pure Auto-ATB Combat Tick (NEVER auto-casts 6th-Job Origin!)
       const prevBattle = battleRef.current;
 
-      // Respawn wave (or advance to next Infinite Clocktower floor) once transition timer finishes
+      // Respawn wave (preserving charged originGauge!) once transition timer finishes
       if (prevBattle.enemy.hp <= 0 && prevBattle.waveTransitionMs <= 0) {
         const carryOver =
           prevBattle.mode === 'farm' || prevBattle.mode === 'tower'
@@ -500,6 +763,7 @@ export function App() {
                 hp: prevBattle.hero.hp,
                 mp: prevBattle.hero.mp,
                 spellCooldowns: prevBattle.spellCooldowns,
+                originGauge: prevBattle.originGauge,
               }
             : undefined;
         const nextWave =
@@ -525,7 +789,6 @@ export function App() {
       }
 
       if (prevBattle.hero.hp <= 0 && prevBattle.waveTransitionMs <= 0) {
-        // Full 100% HP/MP recovery after defeat (returns cleanly to farm mode)
         const freshWave = createBattleState(currSave, 'farm');
         battleRef.current = freshWave;
         setBattle(freshWave);
@@ -537,255 +800,7 @@ export function App() {
       setBattle(res.battle);
 
       if (res.outcome === 'victory' && res.defeatedMonsterId) {
-        // Infinite Clocktower Floor Clear! (Excluded from pure farm telemetry strip)
-        if (prevBattle.mode === 'tower' && prevBattle.towerFloor) {
-          const floor = prevBattle.towerFloor;
-          const cfg = getTowerFloorConfig(floor);
-          const creditsGain = applyHomeroomCreditBonus(currSave, cfg.rewardCredits);
-          let levelUpNotice: string | null = null;
-
-          setSave((prev) => {
-            const base = ensureDailyReset(prev);
-            const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
-              applyExpAndLevelUp(base, cfg.rewardExp);
-            if (leveledUp > 0) {
-              levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
-            } else if (masteryLeveledUp > 0) {
-              levelUpNotice = `✦ 별빛 마력 각성 Lv.${starlightMasteryLv} 달성! (마력 +6 · HP +28)`;
-            }
-            const nextMaterials = { ...base.materials };
-            if (cfg.rewardMaterialId) {
-              nextMaterials[cfg.rewardMaterialId] =
-                (nextMaterials[cfg.rewardMaterialId] ?? 0) + (cfg.isMilestoneBoss ? 2 : 1);
-            }
-            const maxPetLv = getMaxPetLevel(base.grade);
-            const nextOwnedPets = { ...base.ownedPets };
-            const mainId = base.activePetIds[0] ?? base.activePetId;
-            const subId = base.grade >= 2 ? base.activePetIds[1] : null;
-            if (mainId && nextOwnedPets[mainId]) {
-              const r = applyPetExp(
-                nextOwnedPets[mainId],
-                Math.max(4, Math.round(cfg.rewardExp * 0.25)),
-                maxPetLv
-              );
-              nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
-            }
-            if (subId && subId !== mainId && nextOwnedPets[subId]) {
-              const r = applyPetExp(
-                nextOwnedPets[subId],
-                Math.max(2, Math.round(cfg.rewardExp * 0.15)),
-                maxPetLv
-              );
-              nextOwnedPets[subId] = { level: r.level, exp: r.exp };
-            }
-            const nextPetAffinity = { ...base.petAffinity };
-            const affGainMain = cfg.isMilestoneBoss ? 4 : 1;
-            const affGainSub = cfg.isMilestoneBoss ? 3 : 1;
-            if (mainId && nextOwnedPets[mainId]) {
-              nextPetAffinity[mainId] = Math.min(100, (nextPetAffinity[mainId] ?? 0) + affGainMain);
-            }
-            if (subId && subId !== mainId && nextOwnedPets[subId]) {
-              nextPetAffinity[subId] = Math.min(100, (nextPetAffinity[subId] ?? 0) + affGainSub);
-            }
-            return {
-              ...base,
-              level,
-              exp,
-              starlightMasteryLv,
-              gold: base.gold + cfg.rewardGold,
-              credits: base.credits + creditsGain,
-              infiniteTowerBestFloor: Math.max(base.infiniteTowerBestFloor, floor),
-              ownedPets: nextOwnedPets,
-              petAffinity: nextPetAffinity,
-              monsterKills: {
-                ...base.monsterKills,
-                [cfg.monsterId]: (base.monsterKills[cfg.monsterId] ?? 0) + 1,
-              },
-              materials: nextMaterials,
-              dailyStats: {
-                ...base.dailyStats,
-                kills: base.dailyStats.kills + 1,
-              },
-            };
-          });
-
-          if (cfg.isMilestoneBoss) {
-            soundEngine.playFanfare('victory');
-            notify(
-              `⏳ 시계탑 ${floor}층 수호자 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점)`
-            );
-          } else if (levelUpNotice) {
-            soundEngine.playFanfare('levelup');
-            notify(levelUpNotice);
-          }
-          return;
-        }
-
-        const mon = MONSTER_MAP[res.defeatedMonsterId];
-        if (mon) {
-          const isExamWin = prevBattle.mode === 'exam' && Boolean(prevBattle.examEpisodeId);
-          const examEp = isExamWin && prevBattle.examEpisodeId
-            ? STORY_MAP[prevBattle.examEpisodeId]
-            : null;
-          const zoneGrade = ZONE_MAP[prevBattle.zoneId]?.grade ?? 1;
-
-          // Compute drops & EXP outside state updater to avoid duplicate side effects
-          const droppedMat = Math.random() < mon.dropChance;
-          const droppedTreat = Math.random() < 0.16;
-          const droppedScroll = zoneGrade >= 2 && Math.random() < 0.08;
-
-          let levelUpNotice: string | null = null;
-
-          // Pure farm telemetry: only count regular field hunting kills (exclude boss exams)
-          if (prevBattle.mode === 'farm') {
-            setFarmSession((fs) => ({
-              ...fs,
-              updatedAt: Date.now(),
-              kills: fs.kills + 1,
-              gold: fs.gold + mon.goldReward,
-              exp: fs.exp + mon.expReward,
-            }));
-          }
-
-          setSave((prev) => {
-            const base = ensureDailyReset(prev);
-            const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
-              applyExpAndLevelUp(base, mon.expReward);
-            if (leveledUp > 0) {
-              levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
-            } else if (masteryLeveledUp > 0) {
-              levelUpNotice = `✦ 별빛 마력 각성 Lv.${starlightMasteryLv} 달성! (마력 +6 · HP +28)`;
-            }
-
-            const nextMaterials = { ...base.materials };
-            if (droppedMat) {
-              nextMaterials[mon.dropMaterialId] =
-                (nextMaterials[mon.dropMaterialId] ?? 0) + 1;
-            }
-            if (droppedTreat) {
-              nextMaterials.item_pet_treat = (nextMaterials.item_pet_treat ?? 0) + 1;
-            }
-            if (droppedScroll) {
-              nextMaterials.item_scroll = (nextMaterials.item_scroll ?? 0) + 1;
-            }
-
-            // Companion pet combat EXP (main 25% min 2, sub 15% min 1)
-            const maxPetLv = getMaxPetLevel(base.grade);
-            const nextOwnedPets = { ...base.ownedPets };
-            const mainId = base.activePetIds[0] ?? base.activePetId;
-            const subId = base.grade >= 2 ? base.activePetIds[1] : null;
-            if (mainId && nextOwnedPets[mainId]) {
-              const gain = Math.max(2, Math.round(mon.expReward * 0.25));
-              const r = applyPetExp(nextOwnedPets[mainId], gain, maxPetLv);
-              nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
-            }
-            if (subId && subId !== mainId && nextOwnedPets[subId]) {
-              const gain = Math.max(1, Math.round(mon.expReward * 0.15));
-              const r = applyPetExp(nextOwnedPets[subId], gain, maxPetLv);
-              nextOwnedPets[subId] = { level: r.level, exp: r.exp };
-            }
-
-            const nextPetAffinity = { ...base.petAffinity };
-            if (mainId && nextOwnedPets[mainId] && (isExamWin || droppedTreat)) {
-              nextPetAffinity[mainId] = Math.min(
-                100,
-                (nextPetAffinity[mainId] ?? 0) + (isExamWin ? 4 : 1)
-              );
-            }
-            if (subId && subId !== mainId && nextOwnedPets[subId] && (isExamWin || droppedTreat)) {
-              nextPetAffinity[subId] = Math.min(
-                100,
-                (nextPetAffinity[subId] ?? 0) + (isExamWin ? 3 : 1)
-              );
-            }
-
-            let nextState: PlayerSaveState = {
-              ...base,
-              level,
-              exp,
-              starlightMasteryLv,
-              gold: base.gold + mon.goldReward,
-              ownedPets: nextOwnedPets,
-              petAffinity: nextPetAffinity,
-              monsterKills: {
-                ...base.monsterKills,
-                [mon.id]: (base.monsterKills[mon.id] ?? 0) + 1,
-              },
-              zoneKills: {
-                ...base.zoneKills,
-                [prevBattle.zoneId]: (base.zoneKills[prevBattle.zoneId] ?? 0) + 1,
-              },
-              materials: nextMaterials,
-              dailyStats: {
-                ...base.dailyStats,
-                kills: base.dailyStats.kills + 1,
-              },
-            };
-
-            // Exam Boss Clear Bonus + Grade Promotion (G2 / G3 / Graduation G4)!
-            if (examEp) {
-              const already = base.completedStories.includes(examEp.id);
-              const nextStories = already
-                ? base.completedStories
-                : [...base.completedStories, examEp.id];
-              const bonusExp = already ? 0 : examEp.examRewardExp ?? 0;
-              const bonusGold = already ? 0 : examEp.examRewardGold ?? 0;
-              const afterBonus = applyExpAndLevelUp(nextState, bonusExp);
-              const promotedToG2 = examEp.id === 'ep_1_5' && base.grade < 2;
-              const promotedToG3 = examEp.id === 'ep_2_4' && base.grade < 3;
-              const graduatedG4 = examEp.id === 'ep_3_5' && base.grade < 4;
-              const nextGrade = graduatedG4
-                ? 4
-                : promotedToG3
-                  ? 3
-                  : promotedToG2
-                    ? 2
-                    : base.grade;
-              const nextSkinGrade: 1 | 2 | 3 = promotedToG3
-                ? 3
-                : promotedToG2
-                  ? 2
-                  : nextState.skinGrade;
-
-              nextState = {
-                ...nextState,
-                level: afterBonus.level,
-                exp: afterBonus.exp,
-                starlightMasteryLv: afterBonus.starlightMasteryLv,
-                gold: nextState.gold + bonusGold,
-                grade: nextGrade,
-                skinGrade: nextSkinGrade,
-                completedStories: nextStories,
-                currentZoneId: examEp.unlocksZoneId ?? nextState.currentZoneId,
-                teacherAffinity: {
-                  ...nextState.teacherAffinity,
-                  homeroom: Math.min(100, (nextState.teacherAffinity.homeroom ?? 0) + 10),
-                  headmaster: Math.min(100, (nextState.teacherAffinity.headmaster ?? 0) + 12),
-                },
-              };
-            }
-
-            return nextState;
-          });
-
-          if (levelUpNotice) {
-            soundEngine.playFanfare('levelup');
-            notify(levelUpNotice);
-          }
-
-          if (examEp) {
-            soundEngine.playFanfare('victory');
-            if (examEp.clearLines && examEp.clearLines.length > 0) {
-              setActiveDialogue({
-                story: examEp,
-                lines: examEp.clearLines,
-                isClearCutscene: true,
-              });
-            } else {
-              notify(`🎓 [${examEp.title}] 합격!`);
-            }
-          }
-        }
+        settleBattleVictory(prevBattle, currSave, res.defeatedMonsterId);
       } else if (res.outcome === 'defeat') {
         if (prevBattle.mode === 'exam') {
           if (prevBattle.examEpisodeId) {
@@ -802,7 +817,27 @@ export function App() {
     }, 100);
 
     return () => window.clearInterval(timer);
-  }, [paused, notify]);
+  }, [paused, notify, settleBattleVictory]);
+
+  // Manual-Only 6th-Job Origin Activation Handler (triggered strictly by user tap!)
+  const handleTriggerOrigin = useCallback(() => {
+    if (paused) return;
+    const prevBattle = battleRef.current;
+    const currSave = saveRef.current;
+    if ((prevBattle.originGauge ?? 0) < 100 || prevBattle.enemy.hp <= 0 || prevBattle.waveTransitionMs > 0) {
+      return;
+    }
+    const res = castManualOriginSpell(prevBattle, currSave, statsRef.current);
+    if (res.battle === prevBattle) return;
+
+    battleRef.current = res.battle;
+    setBattle(res.battle);
+    soundEngine.playFanfare('origin');
+
+    if (res.outcome === 'victory' && res.defeatedMonsterId) {
+      settleBattleVictory(prevBattle, currSave, res.defeatedMonsterId);
+    }
+  }, [paused, settleBattleVictory]);
 
   // Derived next available story/exam CTA
   const nextReadyStory = useMemo(() => {
@@ -948,7 +983,12 @@ export function App() {
       const next: PlayerSaveState = { ...prev, currentZoneId: zoneId };
       saveRef.current = next;
       setSave(next);
-      const fresh = createBattleState(next, 'farm');
+      const fresh = createBattleState(next, 'farm', undefined, undefined, {
+        hp: battleRef.current.hero.hp,
+        mp: battleRef.current.hero.mp,
+        spellCooldowns: battleRef.current.spellCooldowns,
+        originGauge: battleRef.current.originGauge,
+      });
       battleRef.current = fresh;
       setBattle(fresh);
       const now = Date.now();
@@ -1135,9 +1175,11 @@ export function App() {
       }));
       soundEngine.playFanfare('victory');
       notify(
-        sp.tier === 3
-          ? `✦ Tier-3 대마법 궁극기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
-          : `📜 Tier-2 고대 비기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
+        sp.tier === 4
+          ? `✦ 5차 각성 대마법 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
+          : sp.tier === 3
+            ? `✦ Tier-3 대마법 궁극기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
+            : `📜 Tier-2 고대 비기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
       );
     },
     [notify]
@@ -1145,6 +1187,9 @@ export function App() {
 
   const handleEquipSpellSlot = useCallback(
     (slotIndex: number, spellId: string) => {
+      const sp = SPELL_MAP[spellId];
+      // Strictly forbid placing 6th-Job Origin skills into auto slots 1..4!
+      if (!sp || sp.isOrigin) return;
       setSave((prev) => {
         const nextDeck = [...prev.equippedSpells];
         const existingIdx = nextDeck.indexOf(spellId);
@@ -1157,7 +1202,21 @@ export function App() {
         }
         return { ...prev, equippedSpells: nextDeck };
       });
-      notify(`${slotIndex + 1}번 슬롯에 [${SPELL_MAP[spellId]?.name}] 장착!`);
+      notify(`${slotIndex + 1}번 슬롯에 [${sp.name}] 장착!`);
+    },
+    [notify]
+  );
+
+  const handleEquipOriginSpell = useCallback(
+    (spellId: string) => {
+      const sp = SPELL_MAP[spellId];
+      if (!sp || !sp.isOrigin || !isOriginSystemUnlocked(saveRef.current)) return;
+      setSave((prev) => ({
+        ...prev,
+        equippedOriginSpell: spellId,
+        spellLevels: { ...prev.spellLevels, [spellId]: prev.spellLevels[spellId] ?? 1 },
+      }));
+      notify(`🌟 제5슬롯 수동 오리진에 [${sp.name}] 배치 완료!`);
     },
     [notify]
   );
@@ -1189,6 +1248,7 @@ export function App() {
       const preset: DeckPreset = {
         name: `${presetIndex + 1}·${zoneShort.slice(0, 4)}`,
         equippedSpells: [...curr.equippedSpells],
+        equippedOriginSpell: curr.equippedOriginSpell,
         slotConditions: [...curr.slotConditions],
         autoDeckMode: curr.autoDeckMode,
         activePetIds: [curr.activePetIds[0], curr.activePetIds[1]],
@@ -1201,7 +1261,7 @@ export function App() {
         nextPresets[presetIndex] = preset;
         return { ...prev, deckPresets: nextPresets };
       });
-      notify(`💾 프리셋 ${presetIndex + 1}에 현재 덱·펫·장비를 저장했습니다!`);
+      notify(`💾 프리셋 ${presetIndex + 1}에 현재 덱·오리진·펫·장비를 저장했습니다!`);
     },
     [notify]
   );
@@ -1231,9 +1291,19 @@ export function App() {
         nextGear.accessory = preset.accessoryId;
       }
 
+      const nextOrigin =
+        preset.equippedOriginSpell &&
+        SPELL_MAP[preset.equippedOriginSpell]?.isOrigin &&
+        isSpellUnlocked(curr, preset.equippedOriginSpell)
+          ? preset.equippedOriginSpell
+          : curr.equippedOriginSpell;
+
       const nextSave: PlayerSaveState = {
         ...curr,
-        equippedSpells: preset.equippedSpells.filter((id) => isSpellUnlocked(curr, id)).slice(0, 4),
+        equippedSpells: preset.equippedSpells
+          .filter((id) => !SPELL_MAP[id]?.isOrigin && isSpellUnlocked(curr, id))
+          .slice(0, 4),
+        equippedOriginSpell: nextOrigin,
         slotConditions: [...preset.slotConditions],
         autoDeckMode: preset.autoDeckMode,
         activePetId: mainPet,
@@ -1301,6 +1371,7 @@ export function App() {
       const nextSave: PlayerSaveState = {
         ...curr,
         equippedSpells: rec.equippedSpells,
+        equippedOriginSpell: rec.equippedOriginSpell ?? curr.equippedOriginSpell,
         slotConditions: rec.slotConditions,
         activePetId: bestMain,
         activePetIds: [bestMain, bestSub],
@@ -1837,6 +1908,13 @@ export function App() {
     [notify]
   );
 
+  const originUnlocked = isOriginSystemUnlocked(save);
+  const activeOriginId =
+    save.equippedOriginSpell ??
+    (originUnlocked ? ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'] : null);
+  const activeOriginSpell = activeOriginId ? SPELL_MAP[activeOriginId] : null;
+  const activeOriginLv = activeOriginSpell ? save.spellLevels[activeOriginSpell.id] ?? 1 : 1;
+
   const mainPetId = save.activePetIds[0] ?? save.activePetId;
   const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
   const farmElapsedMin = Math.max(
@@ -1909,7 +1987,7 @@ export function App() {
         </div>
       </header>
 
-      {/* One-tap PWA Update Banner when a newer Service Worker build is ready */}
+      {/* One-tap PWA Update Banner */}
       {swUpdateFn && (
         <div className="pwa-update-banner" role="status">
           <span>✨ 새 업데이트가 준비되었습니다!</span>
@@ -1924,13 +2002,17 @@ export function App() {
         </div>
       )}
 
-      {/* Upper 2D Watercolor Battle Stage */}
+      {/* Upper 2D Watercolor Battle Stage (with Manual 6th-Job Origin Dock!) */}
       <BattleStage
         battle={battle}
         battleSpeed={save.battleSpeed}
         soundOn={soundPrefs.bgmEnabled || soundPrefs.sfxEnabled}
         paused={paused}
         unlockedZoneIds={unlockedZoneIds}
+        originUnlocked={originUnlocked}
+        originSpell={activeOriginSpell}
+        originSpellLv={activeOriginLv}
+        onTriggerOrigin={handleTriggerOrigin}
         onToggleSound={() => soundEngine.toggleAll()}
         onCycleSpeed={handleCycleSpeed}
         onSelectZone={handleSelectZone}
@@ -2028,7 +2110,7 @@ export function App() {
             {/* Quick Active Deck Overview */}
             <div className="section-card">
               <div className="section-heading">
-                <h2 className="section-title">✨ 현재 자동 마법 덱</h2>
+                <h2 className="section-title">✨ 현재 마법 덱 {originUnlocked ? '& 수동 오리진' : ''}</h2>
                 <button
                   type="button"
                   className="btn-secondary"
@@ -2054,11 +2136,13 @@ export function App() {
                       <span className="deck-slot-lv">
                         {cd > 0
                           ? `CD${cd}`
-                          : sp.tier === 3
-                            ? `T3·${save.spellLevels[sp.id] ?? 1}`
-                            : sp.tier === 2
-                              ? `T2·${save.spellLevels[sp.id] ?? 1}`
-                              : `Lv.${save.spellLevels[sp.id] ?? 1}`}
+                          : sp.tier === 4
+                            ? `T4·${save.spellLevels[sp.id] ?? 1}`
+                            : sp.tier === 3
+                              ? `T3·${save.spellLevels[sp.id] ?? 1}`
+                              : sp.tier === 2
+                                ? `T2·${save.spellLevels[sp.id] ?? 1}`
+                                : `Lv.${save.spellLevels[sp.id] ?? 1}`}
                       </span>
                       <span className="deck-slot-name">
                         {ELEMENTS[sp.element].emoji} {sp.name}
@@ -2067,6 +2151,37 @@ export function App() {
                   );
                 })}
               </div>
+
+              {originUnlocked && activeOriginSpell && (
+                <div
+                  className="item-row equipped"
+                  style={{ marginTop: 8, padding: '7px 9px', background: '#fbf3de' }}
+                >
+                  <img
+                    src={activeOriginSpell.icon}
+                    alt={activeOriginSpell.name}
+                    className="rpg-icon sm"
+                  />
+                  <div className="item-info">
+                    <div className="item-name-line">
+                      <span>{activeOriginSpell.name}</span>
+                      <span className="tier-pill t5">수동 Lv.{activeOriginLv}</span>
+                    </div>
+                    <div className="item-desc">
+                      게이지 {Math.floor(battle.originGauge ?? 0)}% · 100% 달성 시 상단 전투 화면에서 직접 발동
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={battle.originGauge >= 100 ? 'btn-primary' : 'btn-secondary'}
+                    style={{ fontSize: 10.5, padding: '5px 8px', whiteSpace: 'nowrap' }}
+                    disabled={battle.originGauge < 100 || battle.enemy.hp <= 0 || battle.waveTransitionMs > 0}
+                    onClick={handleTriggerOrigin}
+                  >
+                    {battle.originGauge >= 100 ? '🌟 발동!' : `${Math.floor(battle.originGauge ?? 0)}%`}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Active Pet(s) + Quick Stats */}
@@ -2194,6 +2309,7 @@ export function App() {
               <DeckAndGearTab
                 save={save}
                 onEquipSpellSlot={handleEquipSpellSlot}
+                onEquipOriginSpell={handleEquipOriginSpell}
                 onCycleSlotCondition={handleCycleSlotCondition}
                 onChangeAutoMode={handleChangeAutoMode}
                 onSavePreset={handleSavePreset}
@@ -2290,115 +2406,110 @@ export function App() {
       </nav>
 
       <Suspense fallback={null}>
-      {/* Visual Novel Story / Aptitude Test Modal */}
-      {activeDialogue && (
-        <DialogueModal
-          story={activeDialogue.story}
-          lines={activeDialogue.lines}
-          playerName={save.playerName}
-          skinGrade={save.skinGrade}
-          starterElement={save.starterElement}
-          activePet={mainPetId ? PET_MAP[mainPetId] : null}
-          showStarterPicker={activeDialogue.showStarterPicker}
-          isUnread={
-            !activeDialogue.isClearCutscene &&
-            !save.completedStories.includes(activeDialogue.story.id)
-          }
-          onFinish={handleDialogueFinish}
-          onChooseStarter={handleChooseStarter}
-        />
-      )}
+        {activeDialogue && (
+          <DialogueModal
+            story={activeDialogue.story}
+            lines={activeDialogue.lines}
+            playerName={save.playerName}
+            skinGrade={save.skinGrade}
+            starterElement={save.starterElement}
+            activePet={mainPetId ? PET_MAP[mainPetId] : null}
+            showStarterPicker={activeDialogue.showStarterPicker}
+            isUnread={
+              !activeDialogue.isClearCutscene &&
+              !save.completedStories.includes(activeDialogue.story.id)
+            }
+            onFinish={handleDialogueFinish}
+            onChooseStarter={handleChooseStarter}
+          />
+        )}
 
-      {/* Offline Reward Settlement Modal (Homeroom Teacher Lina) */}
-      {pendingOffline && (
-        <OfflineRewardModal
-          summary={pendingOffline.summary}
-          onClaim={() => {
-            const now = Date.now();
-            const claimed = { ...pendingOffline.nextSave, lastSavedAt: now };
-            saveRef.current = claimed;
-            lastSavedAtRef.current = now;
-            setSave(claimed);
-            persistSave(claimed, now);
-            setPendingOffline(null);
-            setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
-            notify('⭐ 오프라인 방치 보상을 모두 수령했습니다!');
-          }}
-        />
-      )}
+        {pendingOffline && (
+          <OfflineRewardModal
+            summary={pendingOffline.summary}
+            onClaim={() => {
+              const now = Date.now();
+              const claimed = { ...pendingOffline.nextSave, lastSavedAt: now };
+              saveRef.current = claimed;
+              lastSavedAtRef.current = now;
+              setSave(claimed);
+              persistSave(claimed, now);
+              setPendingOffline(null);
+              setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
+              notify('⭐ 오프라인 방치 보상을 모두 수령했습니다!');
+            }}
+          />
+        )}
 
-      {/* Lina's Exam Boss Defeat Strategy Hint Modal */}
-      {examDefeatEpId && (
-        <ExamTipModal
-          examEpisodeId={examDefeatEpId}
-          onClose={() => {
-            setExamDefeatEpId(null);
-            const farmWave = createBattleState(saveRef.current, 'farm');
-            battleRef.current = farmWave;
-            setBattle(farmWave);
-          }}
-          onAutoSetupAndRetry={() => {
-            const epId = examDefeatEpId;
-            const bossId = STORY_MAP[epId]?.examBossId;
-            setExamDefeatEpId(null);
-            handleAutoRecommendDeck(bossId);
-            const retryBattle = createBattleState(saveRef.current, 'exam', epId);
-            battleRef.current = retryBattle;
-            setBattle(retryBattle);
-            setActiveTab('battle');
-          }}
-          onOpenDeck={() => {
-            setExamDefeatEpId(null);
-            const farmWave = createBattleState(saveRef.current, 'farm');
-            battleRef.current = farmWave;
-            setBattle(farmWave);
-            setActiveTab('deck');
-          }}
-        />
-      )}
+        {examDefeatEpId && (
+          <ExamTipModal
+            examEpisodeId={examDefeatEpId}
+            onClose={() => {
+              setExamDefeatEpId(null);
+              const farmWave = createBattleState(saveRef.current, 'farm');
+              battleRef.current = farmWave;
+              setBattle(farmWave);
+            }}
+            onAutoSetupAndRetry={() => {
+              const epId = examDefeatEpId;
+              const bossId = STORY_MAP[epId]?.examBossId;
+              setExamDefeatEpId(null);
+              handleAutoRecommendDeck(bossId);
+              const retryBattle = createBattleState(saveRef.current, 'exam', epId);
+              battleRef.current = retryBattle;
+              setBattle(retryBattle);
+              setActiveTab('battle');
+            }}
+            onOpenDeck={() => {
+              setExamDefeatEpId(null);
+              const farmWave = createBattleState(saveRef.current, 'farm');
+              battleRef.current = farmWave;
+              setBattle(farmWave);
+              setActiveTab('deck');
+            }}
+          />
+        )}
 
-      {/* Settings & Save Code Backup Modal */}
-      {showSettings && (
-        <SettingsModal
-          save={save}
-          onClose={() => setShowSettings(false)}
-          onRename={(name) => setSave((prev) => ({ ...prev, playerName: name }))}
-          onImportSave={(loaded) => {
-            const now = Date.now();
-            saveRef.current = loaded;
-            lastSavedAtRef.current = now;
-            setSave(loaded);
-            persistSave(loaded, now);
-            const fresh = createBattleState(loaded, 'farm');
-            battleRef.current = fresh;
-            setBattle(fresh);
-            notify('💾 세이브 데이터를 복원했습니다!');
-          }}
-          onResetSave={() => {
-            clearSave();
-            const fresh = createInitialSave();
-            const now = Date.now();
-            saveRef.current = fresh;
-            lastSavedAtRef.current = now;
-            setSave(fresh);
-            const freshBattle = createBattleState(fresh, 'farm');
-            battleRef.current = freshBattle;
-            setBattle(freshBattle);
-            setActiveDialogue({ story: STORY_MAP.ep_0_1, lines: STORY_MAP.ep_0_1.lines });
-          }}
-          onNotify={notify}
-        />
-      )}
+        {showSettings && (
+          <SettingsModal
+            save={save}
+            onClose={() => setShowSettings(false)}
+            onRename={(name) => setSave((prev) => ({ ...prev, playerName: name }))}
+            onImportSave={(loaded) => {
+              const now = Date.now();
+              saveRef.current = loaded;
+              lastSavedAtRef.current = now;
+              setSave(loaded);
+              persistSave(loaded, now);
+              const fresh = createBattleState(loaded, 'farm');
+              battleRef.current = fresh;
+              setBattle(fresh);
+              notify('💾 세이브 데이터를 복원했습니다!');
+            }}
+            onResetSave={() => {
+              clearSave();
+              const fresh = createInitialSave();
+              const now = Date.now();
+              saveRef.current = fresh;
+              lastSavedAtRef.current = now;
+              setSave(fresh);
+              const freshBattle = createBattleState(fresh, 'farm');
+              battleRef.current = freshBattle;
+              setBattle(freshBattle);
+              setActiveDialogue({ story: STORY_MAP.ep_0_1, lines: STORY_MAP.ep_0_1.lines });
+            }}
+            onNotify={notify}
+          />
+        )}
 
-      {/* Daily Quests & Permanent Academy Achievements Modal */}
-      {showQuests && (
-        <QuestsModal
-          save={save}
-          onClose={() => setShowQuests(false)}
-          onClaimDaily={handleClaimDaily}
-          onClaimAchievement={handleClaimAchievement}
-        />
-      )}
+        {showQuests && (
+          <QuestsModal
+            save={save}
+            onClose={() => setShowQuests(false)}
+            onClaimDaily={handleClaimDaily}
+            onClaimAchievement={handleClaimAchievement}
+          />
+        )}
       </Suspense>
 
       {/* Toast Banner */}

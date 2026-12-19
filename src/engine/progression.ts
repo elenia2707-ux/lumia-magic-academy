@@ -11,7 +11,7 @@ import {
 } from '../data/passives';
 import { PET_MAP, PETS } from '../data/pets';
 import { ensureDailyReset } from '../data/quests';
-import { SPELL_MAP, SPELLS } from '../data/spells';
+import { ORIGIN_SPELL_BY_ELEMENT, SPELL_MAP, SPELLS } from '../data/spells';
 import { STORIES, STORY_MAP } from '../data/stories';
 import { TEACHERS } from '../data/teachers';
 import type {
@@ -109,12 +109,13 @@ export function getSpellUpgradeCost(
   const lv = Math.max(1, Math.floor(currentLv || 1));
   const nextLv = lv + 1;
   const tier = spell.tier ?? 1;
-  const tierMult = tier >= 3 ? 1.45 : tier === 2 ? 1.2 : 1.0;
+  const tierMult =
+    tier >= 5 ? 1.85 : tier === 4 ? 1.65 : tier === 3 ? 1.45 : tier === 2 ? 1.2 : 1.0;
   const isBreakthrough = nextLv % 10 === 0;
   return {
     credits: Math.round((6 + lv * 3) * tierMult),
     gold: Math.round((70 + lv * 50 + lv * lv * 6) * tierMult),
-    scrolls: isBreakthrough ? Math.floor(nextLv / 10) : 0,
+    scrolls: isBreakthrough ? Math.floor(nextLv / 10) + (tier >= 5 ? 1 : 0) : 0,
     isBreakthrough,
   };
 }
@@ -571,6 +572,12 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     if (item.elementBonus && item.elementPct) {
       elementBonusPct[item.elementBonus] += item.elementPct;
     }
+    if (item.allElementPct) {
+      elementBonusPct.fire += item.allElementPct;
+      elementBonusPct.ice += item.allElementPct;
+      elementBonusPct.earth += item.allElementPct;
+      elementBonusPct.lightning += item.allElementPct;
+    }
   }
 
   // Main companion pet passive (100% * Pet Affinity companionMult up to +20%)
@@ -811,6 +818,12 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
 export function isSpellUnlocked(save: PlayerSaveState, spellId: string): boolean {
   const spell = SPELL_MAP[spellId] ?? SPELLS.find((s) => s.id === spellId);
   if (!spell) return false;
+  if (spell.isOrigin) {
+    return save.grade >= 4 || save.completedStories.includes('ep_3_5');
+  }
+  if (spell.requiresHeroLv && save.level < spell.requiresHeroLv) {
+    return false;
+  }
   if (spell.unlockLessonLv > 0 && (save.lessonLevels[spell.element] ?? 0) < spell.unlockLessonLv) {
     return false;
   }
@@ -828,12 +841,18 @@ export function canDecodeScroll(save: PlayerSaveState, spellId: string): {
   if (!spell || !spell.requiresScrollDecode) {
     return { ok: false, reason: '해독 대상 주문서가 아닙니다.' };
   }
-  const reqGrade = spell.tier ?? 2;
+  const reqGrade = (spell.tier ?? 2) >= 4 ? 3 : (spell.tier ?? 2);
   if (save.grade < reqGrade) {
     return { ok: false, reason: `${reqGrade}학년 진급 후 도서관 해독 가능` };
   }
   if (save.decodedScrollIds.includes(spell.id)) {
     return { ok: false, reason: '이미 해독 완료' };
+  }
+  if (spell.requiresHeroLv && save.level < spell.requiresHeroLv) {
+    return {
+      ok: false,
+      reason: `주인공 Lv.${spell.requiresHeroLv} 필요 (현재 Lv.${save.level})`,
+    };
   }
   if ((save.lessonLevels[spell.element] ?? 0) < spell.unlockLessonLv) {
     return { ok: false, reason: `${ELEMENTS[spell.element].label} 수업 Lv.${spell.unlockLessonLv} 필요` };
@@ -872,7 +891,7 @@ export function applyExpAndLevelUp(
 
   let starlightMasteryLv = Math.max(0, save.starlightMasteryLv ?? 0);
   let masteryLeveledUp = 0;
-  if (level >= 75) {
+  if (level >= MAX_HERO_LEVEL) {
     while (exp >= expForNextStarlightMastery(starlightMasteryLv)) {
       exp -= expForNextStarlightMastery(starlightMasteryLv);
       starlightMasteryLv += 1;
@@ -1281,6 +1300,7 @@ export function calculateOfflineRewards(
 
 export interface RecommendedDeckResult {
   equippedSpells: string[];
+  equippedOriginSpell?: string | null;
   slotConditions: SlotCondition[];
   activePetIds: [string | null, string | null];
   staffId?: string;
@@ -1288,13 +1308,18 @@ export interface RecommendedDeckResult {
   counterElement: ElementType;
 }
 
-const FREEZE_SPELL_PRIORITY = ['ice_absolute_zero', 'ice_glacier_fang', 'ice_nova'];
+const FREEZE_SPELL_PRIORITY = [
+  'ice_eternal_blizzard_core',
+  'ice_absolute_zero',
+  'ice_glacier_fang',
+  'ice_nova',
+];
 
 /**
  * Smart boss/zone/tower deck auto-builder:
+ * - Strictly excludes 6th-Job Origin skills from auto slots 1..4 (assigns optimal counter Origin to 5th manual slot if graduated!).
  * - Prevents cooldown deadlock by guaranteeing at least one low-CD (<=2t) attack spell.
  * - Counters Raven Phase 2 & Astra Dragon Starlight Breath with top unlocked Freeze spell.
- * - Builds multi-element + adjacent-resonance pet pair for Astra's 4-element cycle.
  */
 export function buildRecommendedDeck(
   save: PlayerSaveState,
@@ -1329,14 +1354,16 @@ export function buildRecommendedDeck(
   }
 
   const counterEl = ELEMENTS[targetEl].weakTo;
-  const unlocked = SPELLS.filter((s) => isSpellUnlocked(save, s.id));
+  // Strictly exclude 6th-Job Origin skills from auto slots 1..4!
+  const unlocked = SPELLS.filter((s) => !s.isOrigin && isSpellUnlocked(save, s.id));
   const attacks = unlocked.filter((s) => s.kind === 'single' || s.kind === 'aoe');
   const utils = unlocked.filter((s) => s.kind === 'heal' || s.kind === 'shield' || s.kind === 'buff');
 
   const scoreAttack = (sp: (typeof attacks)[number], preferredEl: ElementType) => {
     const elBonus = sp.element === preferredEl ? 2.25 : sp.element === targetEl ? 1.0 : 0.78;
     const lv = save.spellLevels[sp.id] ?? 1;
-    const tierMult = sp.tier === 3 ? 1.24 : sp.tier === 2 ? 1.12 : 1.0;
+    const tierMult =
+      sp.tier === 4 ? 1.34 : sp.tier === 3 ? 1.24 : sp.tier === 2 ? 1.12 : 1.0;
     return sp.basePower * (sp.hits ?? 1) * getSpellLevelMultiplier(lv) * elBonus * tierMult;
   };
 
@@ -1380,7 +1407,6 @@ export function buildRecommendedDeck(
   };
 
   if (targetBossId === 'boss_masked_raven') {
-    // Raven: Earth heavy hitter + Freeze cancel + Low-CD Earth/attacker + Survival
     const earthHeavy = sortedByCounter.find((s) => s.element === 'earth');
     addSpell(earthHeavy?.id ?? sortedByCounter[0]?.id, 'default');
     addSpell(bestFreeze?.id, 'default');
@@ -1392,16 +1418,13 @@ export function buildRecommendedDeck(
       if (chosenIds.length < 4) addSpell(sp.id, 'default');
     }
   } else if (targetBossId === 'boss_astra_dragon') {
-    // Astra 4-element cycle: Top Freeze + 2 distinct-element top attacks (with >=1 low-CD) + Survival
     addSpell(bestFreeze?.id, 'default');
     const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
-    // Pick strongest distinct-element heavy attack
     const heavyDistinct = sortedByRawPower.find((s) => !usedEls.has(s.element));
     if (heavyDistinct) {
       addSpell(heavyDistinct.id, 'default');
       usedEls.add(heavyDistinct.element);
     }
-    // Guarantee a low-CD (<=2t) attack of another distinct element (or any low-CD attack)
     const lowCdDistinct = sortedByRawPower.find(
       (s) => s.cooldownTurns <= 2 && !usedEls.has(s.element) && !chosenIds.includes(s.id)
     );
@@ -1418,7 +1441,6 @@ export function buildRecommendedDeck(
       if (chosenIds.length < 4) addSpell(sp.id, 'default');
     }
   } else {
-    // General boss / zone / tower: Top counter hitter + guaranteed low-CD attacker + next hitter + survival
     addSpell(sortedByCounter[0]?.id, 'default');
     ensureLowCdAttack(counterEl);
     for (const sp of sortedByCounter) {
@@ -1434,10 +1456,15 @@ export function buildRecommendedDeck(
     }
   }
 
-  // Fallback if deck somehow empty
+  const recommendedOrigin =
+    save.grade >= 4 || save.completedStories.includes('ep_3_5')
+      ? ORIGIN_SPELL_BY_ELEMENT[counterEl]
+      : save.equippedOriginSpell;
+
   if (chosenIds.length === 0) {
     return {
       equippedSpells: [...save.equippedSpells],
+      equippedOriginSpell: recommendedOrigin,
       slotConditions: [...save.slotConditions],
       activePetIds: [save.activePetIds[0], save.activePetIds[1]],
       staffId: save.equippedGear.staff,
@@ -1446,27 +1473,34 @@ export function buildRecommendedDeck(
     };
   }
 
-  // Best owned staff
+  // Best owned staff (accounts for omni-element Grade 4 Abyss Staff!)
   const ownedStaves = save.ownedGearIds
     .map((id) => GEAR_MAP[id])
     .filter((g) => Boolean(g && g.slot === 'staff'));
   const bestStaff = ownedStaves.sort((a, b) => {
+    const omniA = (a.allElementPct ?? 0) * 1.65;
+    const omniB = (b.allElementPct ?? 0) * 1.65;
     const bonusA =
-      targetBossId === 'boss_astra_dragon'
-        ? (a.elementBonus === 'ice' ? 25 : 0)
+      omniA +
+      (targetBossId === 'boss_astra_dragon'
+        ? a.elementBonus === 'ice'
+          ? 25
+          : 0
         : a.elementBonus === counterEl
           ? 55
-          : 0;
+          : 0);
     const bonusB =
-      targetBossId === 'boss_astra_dragon'
-        ? (b.elementBonus === 'ice' ? 25 : 0)
+      omniB +
+      (targetBossId === 'boss_astra_dragon'
+        ? b.elementBonus === 'ice'
+          ? 25
+          : 0
         : b.elementBonus === counterEl
           ? 55
-          : 0;
+          : 0);
     return b.matk + bonusB - (a.matk + bonusA);
   })[0];
 
-  // Best owned pets (for Astra prefer highest-tier Adjacent Elemental Resonance pair!)
   const ownedPetEntries = Object.keys(save.ownedPets)
     .map((id) => PET_MAP[id])
     .filter(Boolean);
@@ -1533,6 +1567,7 @@ export function buildRecommendedDeck(
 
   return {
     equippedSpells: chosenIds,
+    equippedOriginSpell: recommendedOrigin,
     slotConditions: chosenConds,
     activePetIds: [bestMain, bestSub],
     staffId: bestStaff?.id,
