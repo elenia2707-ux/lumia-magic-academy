@@ -237,6 +237,14 @@ export function createBattleState(
     if (typeof carryOver.originLockoutMs === 'number' && carryOver.originLockoutMs > 0) {
       originLockoutMs = carryOver.originLockoutMs;
     }
+  } else if (
+    mode === 'exam' &&
+    isOriginSystemUnlocked(save) &&
+    (enemyConfig.bossPattern === 'chronos_archivist' ||
+      enemyConfig.bossPattern === 'eclipse_leviathan' ||
+      enemyConfig.bossPattern === 'founder_echo')
+  ) {
+    originGauge = 65;
   }
 
   return {
@@ -286,6 +294,7 @@ export function createBattleState(
       bossTitle: enemyConfig.bossTitle,
       bossPhase: 1,
       chargeTurns: 0,
+      isAstralCharge: false,
       turnCount: 0,
       elementShiftCount: 0,
       name: enemyConfig.name,
@@ -411,12 +420,13 @@ function chooseAutoSpell(
     if (buff) return buff.spell;
   }
 
-  // 4. Attack spells scored by elemental advantage + reaction + Raven freeze cancel + power
+  // 4. Attack spells scored by elemental advantage + reaction + Raven/Astra freeze cancel + power
   const attacks = ready.filter((c) => c.spell.kind === 'single' || c.spell.kind === 'aoe');
   if (attacks.length > 0) {
     let best = attacks[0].spell;
     let bestScore = -1;
-    const enemyCharging = (battle.enemy.chargeTurns ?? 0) > 0;
+    const enemyChargingCancelable =
+      (battle.enemy.chargeTurns ?? 0) > 0 && !battle.enemy.isAstralCharge;
 
     for (const { spell: sp, cond } of attacks) {
       const { mult } = getElementMultiplier(sp.element, battle.enemy.element);
@@ -444,7 +454,7 @@ function chooseAutoSpell(
       ) {
         bonus += 0.3;
       }
-      if (enemyCharging && sp.statusEffect?.id === 'freeze') {
+      if (enemyChargingCancelable && sp.statusEffect?.id === 'freeze') {
         bonus += 0.55;
       }
       if (cond === 'weakness_only') {
@@ -604,6 +614,34 @@ function applyDamageToEnemy(
       if (nextHp < gate) nextHp = gate;
     }
   }
+  // Ch.5 Origin-Counter Abyss Raid Bosses phase gates
+  if (enemy.bossPattern === 'chronos_archivist') {
+    if (enemy.bossPhase === 1) {
+      const gate = Math.floor(enemy.maxHp * 0.53);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 2) {
+      const gate = Math.floor(enemy.maxHp * 0.23);
+      if (nextHp < gate) nextHp = gate;
+    }
+  }
+  if (enemy.bossPattern === 'eclipse_leviathan') {
+    if (enemy.bossPhase === 1) {
+      const gate = Math.floor(enemy.maxHp * 0.58);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 2) {
+      const gate = Math.floor(enemy.maxHp * 0.26);
+      if (nextHp < gate) nextHp = gate;
+    }
+  }
+  if (enemy.bossPattern === 'founder_echo') {
+    if (enemy.bossPhase === 1) {
+      const gate = Math.floor(enemy.maxHp * 0.63);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 2) {
+      const gate = Math.floor(enemy.maxHp * 0.28);
+      if (nextHp < gate) nextHp = gate;
+    }
+  }
   enemy.hp = nextHp;
   return { hpDamage: remaining, shieldAbsorbed };
 }
@@ -613,14 +651,24 @@ function tryApplyEnemyStatus(
   statusId: StatusEffectId,
   turns: number,
   floatingTexts: FloatingText[]
-): { cancelledCharge: boolean } {
+): { cancelledCharge: boolean; resistedAstralFreeze: boolean } {
   let cancelledCharge = false;
+  let resistedAstralFreeze = false;
+
+  // Ch.5 Abyss Boss Astral Barrier: immune to normal Freeze stun & charge-cancel; must be shattered by Manual 6th-Job Origin!
+  if (statusId === 'freeze' && enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0) {
+    enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+    floatingTexts.push(nextFloating('enemy', '🌟초월결계(빙결면역)!', 'status'));
+    resistedAstralFreeze = true;
+    return { cancelledCharge, resistedAstralFreeze };
+  }
+
   enemy.statuses = addOrRefreshStatus(enemy.statuses, statusId, turns);
   const meta = STATUS_META[statusId];
   floatingTexts.push(nextFloating('enemy', `${meta.badge}${meta.label}`, 'status'));
 
   // Strategic Boss Counterplay: Freeze cancels Raven / Astra charging!
-  if (statusId === 'freeze' && (enemy.chargeTurns ?? 0) > 0) {
+  if (statusId === 'freeze' && (enemy.chargeTurns ?? 0) > 0 && !enemy.isAstralCharge) {
     enemy.chargeTurns = 0;
     enemy.shield = 0;
     enemy.statuses = removeStatus(enemy.statuses, 'shield');
@@ -628,12 +676,13 @@ function tryApplyEnemyStatus(
     floatingTexts.push(nextFloating('enemy', '❄️ 차징 캔슬!', 'reaction'));
     cancelledCharge = true;
   }
-  return { cancelledCharge };
+  return { cancelledCharge, resistedAstralFreeze };
 }
 
 function checkRavenPhase2(
   enemy: BattleState['enemy'],
-  floatingTexts: FloatingText[]
+  floatingTexts: FloatingText[],
+  inOriginDomain = false
 ): string | null {
   if (
     enemy.bossPattern === 'masked_raven' &&
@@ -643,6 +692,7 @@ function checkRavenPhase2(
   ) {
     enemy.bossPhase = 2;
     enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
     enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.14));
     enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
     floatingTexts.push(nextFloating('enemy', '⚡과부하 방출 준비!', 'status'));
@@ -671,6 +721,7 @@ function checkRavenPhase2(
       enemy.element = 'ice';
       enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
       enemy.chargeTurns = 2;
+      enemy.isAstralCharge = false;
       enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.1));
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '❄️ 원소 전환 · 얼음!', 'reaction'));
@@ -681,6 +732,7 @@ function checkRavenPhase2(
       enemy.element = 'earth';
       enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
       enemy.chargeTurns = 2;
+      enemy.isAstralCharge = false;
       enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.1));
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌿 원소 전환 · 대지!', 'reaction'));
@@ -691,12 +743,90 @@ function checkRavenPhase2(
       enemy.element = 'lightning';
       enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
       enemy.chargeTurns = 2;
+      enemy.isAstralCharge = false;
       enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.12));
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '⚡ 원소 전환 · 번개!', 'reaction'));
       return '🐉 아스트라: "마지막 별빛의 뇌전이다! 루미아의 진정한 계승자임을 증명하라!" (⚡번개 전환 · 성좌 브레스 차징!)';
     }
   }
+
+  // Ch.5 Origin-Counter Abyss Raid Bosses: deploy Astral Barrier (never re-raises mid-Origin shatter domain!)
+  if (inOriginDomain) {
+    return null;
+  }
+  if (enemy.bossPattern === 'chronos_archivist' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.55) {
+      enemy.bossPhase = 2;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟성좌 초월 결계!', 'reaction'));
+      return '⏳ 크로노스: "멈춘 시간의 금서 결계여, 열려라!" (🌟초월 결계 차징 · 빙결 면역 · 수동 [6차 오리진]으로 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.25) {
+      enemy.bossPhase = 3;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.2));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟종언 서고 결계!', 'reaction'));
+      return '⏳ 크로노스: "마지막 금서의 봉인이다! 그대의 성좌 영역을 보여 보아라!" (🌟2차 초월 결계 차징!)';
+    }
+  }
+
+  if (enemy.bossPattern === 'eclipse_leviathan' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.6) {
+      enemy.bossPhase = 2;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟개기일식 초월 결계!', 'reaction'));
+      return '🐉 레비아탄: "개기일식의 코로나여, 시공간을 집어삼켜라!" (🌟초월 결계 차징 · 수동 [6차 오리진]으로 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.28) {
+      enemy.bossPhase = 3;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟종언 일식 결계!', 'reaction'));
+      return '🐉 레비아탄: "마지막 흑점 폭발이다! 성좌의 권능으로 맞서 보아라!" (🌟2차 초월 결계 차징!)';
+    }
+  }
+
+  if (enemy.bossPattern === 'founder_echo' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.65) {
+      enemy.bossPhase = 2;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.24));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟창세 12궁 초월 결계!', 'reaction'));
+      return '✨ 창립자 루미아: "열두 별자리의 혼천의여, 나의 후배를 시험하라!" (🌟창세 초월 결계 차징 · 수동 [6차 오리진]으로 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.3) {
+      enemy.bossPhase = 3;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.24));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟천년의 성좌 결계!', 'reaction'));
+      return '✨ 창립자 루미아: "이것이 천 년 전 아스트라와 빚어낸 마지막 성광이니라!" (🌟최종 초월 결계 차징!)';
+    }
+  }
+
   return null;
 }
 
@@ -710,8 +840,8 @@ export interface BattleStepResult {
  * MANUAL-ONLY 6th-Job Origin Mythic Skill Activation!
  * - NEVER called inside stepBattle; triggered strictly when the player taps the Origin button.
  * - Launches a 1.9-second (1900ms real-time) World Time-Stop + Full-Screen 2005-Watercolor Origin Domain
- *   (NO character portrait zoom-in card, ZERO screen shake!), collapses boss charge/shield, locks enemy in
- *   2-turn Constellation Bind (+20% dmg taken & stun), and lands 5~6 rhythmic sequential multi-hits!
+ *   (NO character portrait zoom-in card, ZERO screen shake!), shatters boss charge/Astral Barrier, locks enemy in
+ *   2-turn Constellation Bind (+20% + astralBindBonusPct dmg taken & stun), and lands 5~6 rhythmic sequential multi-hits!
  */
 export function castManualOriginSpell(
   prev: BattleState,
@@ -784,25 +914,36 @@ export function castManualOriginSpell(
     floatingTexts = [...floatingTexts, nextFloating('hero', `ATB +${chosen.atbRefund}!`, 'status')];
   }
 
-  // 2) Forced Boss Charge Collapse + 2-Turn Constellation Bind (astral_bind: stun + +20% dmg taken)
+  // 2) Forced Boss Charge / Ch.5 Astral Barrier Shatter + 2-Turn Constellation Bind
   let brokeCharge = false;
+  let shatteredAstralBarrier = false;
   if ((enemy.chargeTurns ?? 0) > 0) {
+    shatteredAstralBarrier = Boolean(enemy.isAstralCharge);
     enemy.chargeTurns = 0;
+    enemy.isAstralCharge = false;
     enemy.shield = 0;
     enemy.statuses = removeStatus(enemy.statuses, 'shield');
-    floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟 차징 강제 붕괴!', 'reaction')];
+    floatingTexts = [
+      ...floatingTexts,
+      nextFloating(
+        'enemy',
+        shatteredAstralBarrier ? '🌟 초월 결계 완전 파쇄!!' : '🌟 차징 강제 붕괴!',
+        'reaction'
+      ),
+    ];
     brokeCharge = true;
   }
   enemy.statuses = addOrRefreshStatus(enemy.statuses, 'astral_bind', 2);
-  enemy.statuses = addOrRefreshStatus(enemy.statuses, 'def_down_blue', 3);
+  enemy.statuses = addOrRefreshStatus(enemy.statuses, 'def_down_blue', shatteredAstralBarrier ? 4 : 3);
   floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟성좌 결박!', 'reaction')];
 
-  // 3) Mythic 5~6 Hit Origin Burst Calculation
+  // 3) Mythic 5~6 Hit Origin Burst Calculation (scales with v5.3 originDamagePct & astralBindBonusPct!)
   const { mult } = getElementMultiplier(chosen.element, enemy.element);
   const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
   const enemyDef = enemy.def * 0.75; // def_down_blue guaranteed active
   const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
-  const astralBindMult = 1.2; // astral_bind +20% vulnerability immediately active!
+  const astralBindMult = 1.2 + (stats.astralBindBonusPct ?? 0) / 100;
+  const originBonusMult = 1 + (stats.originDamagePct ?? 0) / 100;
   const reactionScale = 1 + (stats.reactionBonusPct ?? 0) / 100;
   const reactionMult = reaction ? 1 + (reaction.mult - 1) * reactionScale : 1.0;
   const bossMult = enemy.isBoss ? 1 + (stats.bossDamagePct ?? 0) / 100 : 1.0;
@@ -817,13 +958,16 @@ export function castManualOriginSpell(
   const perHitDef = (effectiveDef * 0.42) / hits;
 
   // Build rhythmic 5~6 sequential hit packets across the 1.9-second (1900ms real-time) domain window!
-  // Weight early hits at 0.93x and the final climax finisher at (1 + 0.07 * (hits - 1))x so total power = 100% exact!
   const earlyWeight = 0.93;
   const finisherWeight = 1 + (1 - earlyWeight) * (hits - 1);
+  const astralShatterFirstBonus = shatteredAstralBarrier ? Math.round(enemy.maxHp * 0.05) : 0;
+  const astralShatterFinisherBonus = shatteredAstralBarrier ? Math.round(enemy.maxHp * 0.05) : 0;
   const bonusFinisherFlat =
+    astralShatterFinisherBonus +
     (chosen.burnBonusBurst && hasStatus(enemy.statuses, 'burn')
       ? Math.round(hero.matk * chosen.burnBonusBurst * lvMult * elemPct)
-      : 0) + (reaction?.extraDmg ? Math.round(reaction.extraDmg * reactionScale) : 0);
+      : 0) +
+    (reaction?.extraDmg ? Math.round(reaction.extraDmg * reactionScale) : 0);
 
   const hitTimestamps =
     hits >= 6 ? [0, 260, 520, 780, 1040, 1340] : [0, 320, 640, 960, 1340];
@@ -843,11 +987,14 @@ export function castManualOriginSpell(
       mult *
       shockMult *
       astralBindMult *
+      originBonusMult *
       reactionMult *
       bossMult *
       critMult;
     const hitDmg =
-      Math.max(12, Math.round(raw - perHitDef)) + (isFinisher ? bonusFinisherFlat : 0);
+      Math.max(12, Math.round(raw - perHitDef)) +
+      (h === 0 ? astralShatterFirstBonus : 0) +
+      (isFinisher ? bonusFinisherFlat : 0);
     packets.push({
       triggerElapsedMs: hitTimestamps[h] ?? h * 280,
       damage: hitDmg,
@@ -886,7 +1033,7 @@ export function castManualOriginSpell(
   // Apply Hit #1 immediately at t = 0ms so thumb tap feels razor-responsive!
   const firstHit = packets[0];
   applyDamageToEnemy(enemy, firstHit.damage);
-  const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+  const phaseMsg = checkRavenPhase2(enemy, floatingTexts, true);
 
   floatingTexts = [
     ...floatingTexts,
@@ -913,11 +1060,13 @@ export function castManualOriginSpell(
     }
   );
 
-  const lastActionText = brokeCharge
-    ? `🌟 [${chosen.name} Lv.${spellLv}] 차징 강제 붕괴 & 고유 성역 전개! (1/${hits}타 ${firstHit.damage})`
-    : phaseMsg
-      ? phaseMsg
-      : `🌟 [${chosen.name} Lv.${spellLv}] 성좌 고유 영역 전개! (1/${hits}타 ${firstHit.damage})`;
+  const lastActionText = shatteredAstralBarrier
+    ? `🌟 [${chosen.name} Lv.${spellLv}] 성좌 초월 결계 완전 파쇄 & 고유 성역 전개! (1/${hits}타 ${firstHit.damage})`
+    : brokeCharge
+      ? `🌟 [${chosen.name} Lv.${spellLv}] 차징 강제 붕괴 & 고유 성역 전개! (1/${hits}타 ${firstHit.damage})`
+      : phaseMsg
+        ? phaseMsg
+        : `🌟 [${chosen.name} Lv.${spellLv}] 성좌 고유 영역 전개! (1/${hits}타 ${firstHit.damage})`;
 
   const nextBattle: BattleState = {
     ...prev,
@@ -954,7 +1103,7 @@ export function stepBattle(
   const now = Date.now();
   const speedDt = dtMs * save.battleSpeed;
 
-  // Keep recent floating texts (1.45s during Origin multi-hit cascade, 1.15s otherwise)
+  // Keep recent floating texts (1.55s during Origin multi-hit cascade, 1.15s otherwise)
   const tier = prev.activeVfx?.spellTier ?? 1;
   const vfxLifetime =
     tier >= 5 ? 1900 : tier >= 4 ? 1080 : tier >= 3 ? 960 : tier >= 2 ? 860 : 780;
@@ -966,8 +1115,6 @@ export function stepBattle(
   const originLockoutMs = Math.max(0, (prev.originLockoutMs ?? 0) - speedDt);
 
   // 0) 1.9-SECOND REAL-TIME 6TH-JOB ORIGIN WORLD TIME-STOP & SEQUENTIAL MULTI-HIT EXECUTION!
-  // Uses real-time dtMs (NOT speedDt) so Origin ALWAYS plays for a full 1.9s even at 2x speed,
-  // while completely freezing auto-spells, pet orbs, and enemy attacks from interrupting!
   if (prev.originSequence) {
     const seq = prev.originSequence;
     const nextElapsed = seq.elapsedRealMs + dtMs;
@@ -982,7 +1129,7 @@ export function stepBattle(
         pkt.applied = true;
         firedThisTick = true;
         applyDamageToEnemy(enemy, pkt.damage);
-        const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+        const phaseMsg = checkRavenPhase2(enemy, floatingTexts, true);
 
         const label = pkt.isFinisher
           ? pkt.isCrit
@@ -1133,11 +1280,17 @@ export function stepBattle(
   const gainOriginGauge = (baseGain: number) => {
     if (!originUnlocked || originLockoutMs > 0 || originGauge >= 100) return;
     const bossResonance = enemy.isBoss ? 1.35 : 1.0;
+    const chargeAccel = 1 + (stats.originChargeBonusPct ?? 0) / 100;
     originGauge = Math.min(
       100,
-      Math.round((originGauge + baseGain * bossResonance) * 100) / 100
+      Math.round((originGauge + baseGain * bossResonance * chargeAccel) * 100) / 100
     );
   };
+
+  const activeAstralBindMult = () =>
+    hasStatus(enemy.statuses, 'astral_bind')
+      ? 1.2 + (stats.astralBindBonusPct ?? 0) / 100
+      : 1.0;
 
   // Advance ATB gauges (with smooth >115 SPD soft-cap & per-tick cadence guard for crisp 2x playback)
   const heroSpdMod =
@@ -1254,7 +1407,7 @@ export function stepBattle(
             ? enemy.def * 0.75
             : enemy.def;
           const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
-          const astralBindMult = hasStatus(enemy.statuses, 'astral_bind') ? 1.2 : 1.0;
+          const astralBindMult = activeAstralBindMult();
           const reactionScale = 1 + (stats.reactionBonusPct ?? 0) / 100;
           const reactionMult = reaction ? 1 + (reaction.mult - 1) * reactionScale : 1.0;
           const bossMult = enemy.isBoss ? 1 + (stats.bossDamagePct ?? 0) / 100 : 1.0;
@@ -1295,6 +1448,10 @@ export function stepBattle(
           }
           if (reaction?.extraDmg) {
             totalDmg += Math.round(reaction.extraDmg * reactionScale);
+          }
+          if (enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0) {
+            totalDmg = Math.max(6, Math.round(totalDmg * 0.45));
+            gainOriginGauge(6.0);
           }
 
           applyDamageToEnemy(enemy, totalDmg);
@@ -1378,7 +1535,7 @@ export function stepBattle(
           const chanceBonus = (relation === 'advantage' ? 0.15 : 0) + mastery.statusChanceBonus;
           if (chosen.statusEffect && enemy.hp > 0) {
             if (Math.random() < Math.min(1, chosen.statusEffect.chance + chanceBonus)) {
-              const { cancelledCharge } = tryApplyEnemyStatus(
+              const { cancelledCharge, resistedAstralFreeze } = tryApplyEnemyStatus(
                 enemy,
                 chosen.statusEffect.id,
                 chosen.statusEffect.turns,
@@ -1386,12 +1543,14 @@ export function stepBattle(
               );
               if (cancelledCharge) {
                 lastActionText = `❄️ 빙결로 [${enemy.name}]의 과부하 차징을 캔슬하고 방어력을 무너뜨렸습니다!`;
+              } else if (resistedAstralFreeze) {
+                lastActionText = `🌟 [${enemy.name}]의 성좌 초월 결계가 빙결을 튕겨냈습니다! ([🌟 6차 오리진] 수동 발동으로 파쇄 가능!)`;
               }
             }
           }
           if (chosen.secondaryStatusEffect && enemy.hp > 0) {
             if (Math.random() < Math.min(1, chosen.secondaryStatusEffect.chance + chanceBonus * 0.5)) {
-              const { cancelledCharge } = tryApplyEnemyStatus(
+              const { cancelledCharge, resistedAstralFreeze } = tryApplyEnemyStatus(
                 enemy,
                 chosen.secondaryStatusEffect.id,
                 chosen.secondaryStatusEffect.turns,
@@ -1399,6 +1558,8 @@ export function stepBattle(
               );
               if (cancelledCharge) {
                 lastActionText = `❄️ 빙결로 [${enemy.name}]의 과부하 차징을 캔슬했습니다!`;
+              } else if (resistedAstralFreeze) {
+                lastActionText = `🌟 [${enemy.name}]의 성좌 초월 결계에는 일반 빙결이 통하지 않습니다!`;
               }
             }
           }
@@ -1411,7 +1572,7 @@ export function stepBattle(
       } else {
         gainOriginGauge(0.8);
         const { mult, relation } = getElementMultiplier(hero.element, enemy.element);
-        const astralBindMult = hasStatus(enemy.statuses, 'astral_bind') ? 1.2 : 1.0;
+        const astralBindMult = activeAstralBindMult();
         const heroGlanced = heroBlinded && Math.random() < 0.22;
         const glanceMult = heroGlanced ? 0.55 : 1.0;
         const dmg = Math.max(
@@ -1494,7 +1655,7 @@ export function stepBattle(
     const feastMult = 1 + Math.max(0, save.petFeastLevel ?? 0) * 0.02;
     const petScale = (1 + (petLv - 1) * 0.14) * powerRatio * affMult * feastMult;
     const { mult } = getElementMultiplier(petData.element, enemy.element);
-    const astralBindMult = hasStatus(enemy.statuses, 'astral_bind') ? 1.2 : 1.0;
+    const astralBindMult = activeAstralBindMult();
     const badge = caster === 'subPet' ? '🐾[보조]' : '🐾';
 
     if (petData.skillKind === 'heal') {
@@ -1621,42 +1782,63 @@ export function stepBattle(
       if (phaseMsg) lastActionText = phaseMsg;
     }
 
+    const isCh5AstralBoss =
+      enemy.bossPattern === 'chronos_archivist' ||
+      enemy.bossPattern === 'eclipse_leviathan' ||
+      enemy.bossPattern === 'founder_echo';
+
     if (bound) {
       lastActionText = `🌟 ${enemy.name}은(는) 성좌 결박에 묶여 행동할 수 없습니다!`;
       floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟성좌 결박!', 'status')];
-    } else if (frozen) {
+    } else if (frozen && !enemy.isAstralCharge) {
       lastActionText = `❄️ ${enemy.name}은(는) 빙결되어 움직이지 못했습니다!`;
       floatingTexts = [...floatingTexts, nextFloating('enemy', '빙결!', 'status')];
     } else if (
-      (enemy.bossPattern === 'masked_raven' || enemy.bossPattern === 'astra_dragon') &&
+      (enemy.bossPattern === 'masked_raven' ||
+        enemy.bossPattern === 'astra_dragon' ||
+        isCh5AstralBoss ||
+        enemy.isAstralCharge) &&
       (enemy.chargeTurns ?? 0) > 1
     ) {
-      // Raven / Astra charging telegraph turn
+      // Raven / Astra / Ch.5 Abyss Astral Barrier charging telegraph turn
       enemy.chargeTurns = (enemy.chargeTurns ?? 2) - 1;
       enemyAnim = 'cast';
       const isAstra = enemy.bossPattern === 'astra_dragon';
+      const isAstral = Boolean(enemy.isAstralCharge || isCh5AstralBoss);
       activeVfx = makeVfx(
         enemy.element,
         'enemy',
         'enemy',
         'buff_aura',
-        isAstra ? 3 : 2,
-        isAstra ? '별빛 성좌 브레스 차징' : '과부하 방출 차징',
-        isAstra ? 3 : 2
+        isAstra || isAstral ? 3 : 2,
+        isAstral
+          ? '성좌 초월 결계 차징'
+          : isAstra
+            ? '별빛 성좌 브레스 차징'
+            : '과부하 방출 차징',
+        isAstra || isAstral ? 3 : 2
       );
       floatingTexts = [
         ...floatingTexts,
-        nextFloating('enemy', isAstra ? '✦브레스 1턴 전!' : '⚡방출 1턴 전!', 'status'),
+        nextFloating(
+          'enemy',
+          isAstral ? '🌟초월 방출 1턴 전!' : isAstra ? '✦브레스 1턴 전!' : '⚡방출 1턴 전!',
+          'status'
+        ),
       ];
-      lastActionText = isAstra
-        ? `🐉 아스트라가 [${ELEMENTS[enemy.element].label}] 별빛 브레스를 응축합니다! (❄️빙결·🌟오리진 캔슬 가능!)`
-        : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
+      lastActionText = isAstral
+        ? `🌟 ${enemy.name}이(가) 성좌 초월 결계를 응축합니다! (빙결 면역 · [🌟 6차 오리진] 수동 발동으로 파쇄!)`
+        : isAstra
+          ? `🐉 아스트라가 [${ELEMENTS[enemy.element].label}] 별빛 브레스를 응축합니다! (❄️빙결·🌟오리진 캔슬 가능!)`
+          : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
     } else {
       // Blind (검은 해골): -22% accuracy & -10% ATK
       const blinded = hasStatus(enemy.statuses, 'blind_black');
       const isRavenUnleash = enemy.bossPattern === 'masked_raven' && enemy.chargeTurns === 1;
       const isAstraUnleash = enemy.bossPattern === 'astra_dragon' && enemy.chargeTurns === 1;
-      const isBigUnleash = isRavenUnleash || isAstraUnleash;
+      const isAstralUnleash =
+        (isCh5AstralBoss || Boolean(enemy.isAstralCharge)) && enemy.chargeTurns === 1;
+      const isBigUnleash = isRavenUnleash || isAstraUnleash || isAstralUnleash;
 
       if (blinded && !isBigUnleash && Math.random() < 0.22) {
         enemyAnim = 'cast';
@@ -1677,6 +1859,76 @@ export function stepBattle(
           enemy.chargeTurns = 0;
           atkMod *= 1.55;
           skillLabel = `🐉 아스트라의 [✦ ${ELEMENTS[enemy.element].label} 성좌 브레스]!`;
+        } else if (isAstralUnleash) {
+          enemy.chargeTurns = 0;
+          enemy.isAstralCharge = false;
+          atkMod *= 1.95;
+          skillLabel =
+            enemy.bossPattern === 'founder_echo'
+              ? '🌟 창립자 루미아의 [창세 12궁 성좌 대폭발]!'
+              : enemy.bossPattern === 'eclipse_leviathan'
+                ? '🌟 성좌룡 레비아탄의 [개기일식 초신성 브레스]!'
+                : '🌟 대서기관 크로노스의 [영원 서고 시공간 붕괴]!';
+        } else if (enemy.bossPattern === 'chronos_archivist') {
+          if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟초월 결계 재전개!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.22;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', '🟡둔화', 'status'),
+              nextFloating('hero', '🔵방어 약화', 'status'),
+            ];
+            skillLabel = '⏳ 대서기관 크로노스의 [역행의 모래시계]!';
+          } else {
+            skillLabel = '❄️ 크로노스의 [금서 빙결 룬탄]!';
+          }
+        } else if (enemy.bossPattern === 'eclipse_leviathan') {
+          if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟개기일식 재차징!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.25;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', '🔥화상', 'status'),
+              nextFloating('hero', '⚫실명', 'status'),
+            ];
+            skillLabel = '☄️ 성좌룡 레비아탄의 [개기일식 코로나 숨결]!';
+          } else {
+            skillLabel = '🔥 레비아탄의 [성좌 흑염 발톱]!';
+          }
+        } else if (enemy.bossPattern === 'founder_echo') {
+          if ((enemy.bossPhase ?? 1) >= 3 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.18));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟12궁 결계 재전개!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.28;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', '⚡감전', 'status'),
+              nextFloating('hero', '🔴공격 약화', 'status'),
+            ];
+            skillLabel = '✨ 창립자 루미아의 [창세 성좌의 심판광]!';
+          } else {
+            skillLabel = '⚡ 창립자 루미아의 [은하 혼천의 마탄]!';
+          }
         } else if (
           enemy.bossPattern === 'frost_colossus' &&
           enemy.turnCount % 3 === 0
@@ -1710,6 +1962,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'masked_raven') {
           if (enemy.bossPhase === 2 && enemy.turnCount % 4 === 0) {
             enemy.chargeTurns = 2;
+            enemy.isAstralCharge = false;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.1));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
             floatingTexts = [...floatingTexts, nextFloating('enemy', '⚡과부하 재차징!', 'status')];
@@ -1757,6 +2010,8 @@ export function stepBattle(
           enemy.bossPattern === 'mandragora_queen' && (enemy.turnCount ?? 0) % 3 === 0;
         const isSolarLionRoar =
           enemy.bossPattern === 'solar_lion' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isCh5Special =
+          !isAstralUnleash && isCh5AstralBoss && (enemy.turnCount ?? 0) % 3 === 0;
 
         if (isNightCrowScythe) {
           atkMod *= 1.28;
@@ -1873,29 +2128,43 @@ export function stepBattle(
           isCoralTurtleTide ||
           isGrimoireStorm ||
           isMandragoraSpore ||
-          isSolarLionRoar;
-        const enemyVfxTier = isAstraUnleash ? 3 : isRavenUnleash || isMidBossSpecial ? 2 : 1;
-        const enemyCalloutName = isAstraUnleash
-          ? '별빛 성좌 브레스'
-          : isRavenUnleash
-            ? '암흑 과부하 방출'
-            : isNightCrowScythe
-              ? '사신의 낫 베기'
-              : isCrystalKingWall
-                ? '수정 광선 방벽'
-                : isCometDrakeBreath
-                  ? '성좌 혜성 브레스'
-                  : isChronoHoundRush
-                    ? '시침 가속 돌진'
-                    : isCoralTurtleTide
-                      ? '산호 해류 방벽'
-                      : isGrimoireStorm
-                        ? '금서 룬 폭뢰'
-                        : isMandragoraSpore
-                          ? '달빛 가시 포자진'
-                          : isSolarLionRoar
-                            ? '백양의 성염 포효'
-                            : undefined;
+          isSolarLionRoar ||
+          isCh5Special;
+        const enemyVfxTier =
+          isAstraUnleash || isAstralUnleash ? 3 : isRavenUnleash || isMidBossSpecial ? 2 : 1;
+        const enemyCalloutName = isAstralUnleash
+          ? enemy.bossPattern === 'founder_echo'
+            ? '창세 12궁 성좌 대폭발'
+            : enemy.bossPattern === 'eclipse_leviathan'
+              ? '개기일식 초신성 브레스'
+              : '영원 서고 시공간 붕괴'
+          : isAstraUnleash
+            ? '별빛 성좌 브레스'
+            : isRavenUnleash
+              ? '암흑 과부하 방출'
+              : isCh5Special
+                ? enemy.bossPattern === 'founder_echo'
+                  ? '창세 성좌의 심판광'
+                  : enemy.bossPattern === 'eclipse_leviathan'
+                    ? '개기일식 코로나 숨결'
+                    : '역행의 모래시계'
+                : isNightCrowScythe
+                  ? '사신의 낫 베기'
+                  : isCrystalKingWall
+                    ? '수정 광선 방벽'
+                    : isCometDrakeBreath
+                      ? '성좌 혜성 브레스'
+                      : isChronoHoundRush
+                        ? '시침 가속 돌진'
+                        : isCoralTurtleTide
+                          ? '산호 해류 방벽'
+                          : isGrimoireStorm
+                            ? '금서 룬 폭뢰'
+                            : isMandragoraSpore
+                              ? '달빛 가시 포자진'
+                              : isSolarLionRoar
+                                ? '백양의 성염 포효'
+                                : undefined;
         activeVfx = makeVfx(
           enemy.element,
           'enemy',
@@ -1918,13 +2187,15 @@ export function stepBattle(
             ? `🛡️ ${enemy.name}의 공격을 보호막으로 완벽히 막아냈습니다!`
             : `✨ ${skillLabel} ${remaining} 피해`;
 
-        // After Raven or Astra unleashes charged blast, recoil exposes a defensive opening
+        // After Raven, Astra, or Ch.5 Abyss Boss unleashes charged blast, recoil exposes a defensive opening
         if (isBigUnleash && hero.hp > 0) {
           enemy.statuses = addOrRefreshStatus(enemy.statuses, 'def_down_blue', 2);
           floatingTexts = [...floatingTexts, nextFloating('enemy', '🔵마력 반동!', 'status')];
-          lastActionText = isAstraUnleash
-            ? '✦ 별빛 성좌 브레스를 견뎌냈습니다! 아스트라의 결계에 방어 약화 틈이 열렸습니다!'
-            : '⚡ 암흑 과부하를 버텨냈습니다! 레이븐에게 마력 반동(방어 약화)이 발생했습니다!';
+          lastActionText = isAstralUnleash
+            ? '🌟 초월 결계 폭발을 버텨냈습니다! 보스에게 방어 약화 틈이 열렸습니다!'
+            : isAstraUnleash
+              ? '✦ 별빛 성좌 브레스를 견뎌냈습니다! 아스트라의 결계에 방어 약화 틈이 열렸습니다!'
+              : '⚡ 암흑 과부하를 버텨냈습니다! 레이븐에게 마력 반동(방어 약화)이 발생했습니다!';
         }
 
         if (hero.hp <= 0) {

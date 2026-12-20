@@ -1,3 +1,4 @@
+import { normalizeGearEngravingsMap } from '../data/engravings';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
 import type {
   DeckPreset,
@@ -69,6 +70,7 @@ export function createInitialSave(): PlayerSaveState {
       robe: 'gear_robe',
     },
     gearEnhancements: {},
+    gearEngravings: {},
     materials: {
       mat_herb: 2,
       mat_crystal: 1,
@@ -158,7 +160,7 @@ function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
 }
 
 /**
- * Losslessly migrates any v1, v2, or partial v3/v4 save object into a complete v5.0 PlayerSaveState.
+ * Losslessly migrates any v1, v2, or partial v3/v4/v5 save object into a complete v5.3 PlayerSaveState.
  */
 export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
   const base = createInitialSave();
@@ -209,6 +211,9 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       }
     }
   }
+
+  // Normalize v5.3 3-Line Starlight Engravings
+  const gearEngravings = normalizeGearEngravingsMap(parsed.gearEngravings);
 
   const ownedGearIds = Array.isArray(parsed.ownedGearIds)
     ? Array.from(new Set([...base.ownedGearIds, ...parsed.ownedGearIds]))
@@ -348,6 +353,23 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         ? ORIGIN_SPELL_BY_ELEMENT[starterEl ?? 'fire']
         : null;
 
+  const ownedPets: Record<string, { level: number; exp: number }> = {};
+  if (parsed.ownedPets && typeof parsed.ownedPets === 'object') {
+    for (const [petId, state] of Object.entries(parsed.ownedPets)) {
+      if (state && typeof state === 'object') {
+        const lv =
+          typeof state.level === 'number' && Number.isFinite(state.level)
+            ? Math.max(1, Math.min(65, Math.floor(state.level)))
+            : 1;
+        const exp =
+          typeof state.exp === 'number' && Number.isFinite(state.exp)
+            ? Math.max(0, Math.floor(state.exp))
+            : 0;
+        ownedPets[petId] = { level: lv, exp };
+      }
+    }
+  }
+
   return {
     ...base,
     ...parsed,
@@ -374,6 +396,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     activePetId: mainPet,
     activePetIds: [mainPet, grade >= 2 ? subPet : null],
     gearEnhancements,
+    gearEngravings,
     lessonLevels: { ...base.lessonLevels, ...(parsed.lessonLevels ?? {}) },
     lessonProgressByElement,
     activeLesson: {
@@ -407,7 +430,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         .map(([k, v]) => [k, Math.max(0, Math.min(30, Math.floor(v)))])
     ),
     equippedGear: { ...base.equippedGear, ...(parsed.equippedGear ?? {}) },
-    ownedPets: { ...(parsed.ownedPets ?? {}) },
+    ownedPets,
     petAffinity: Object.fromEntries(
       Object.entries(parsed.petAffinity ?? {})
         .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))

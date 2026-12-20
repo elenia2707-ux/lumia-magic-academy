@@ -887,12 +887,14 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
-      {/* Boss Charging Warning Banner (Raven / Astra Dragon) */}
+      {/* Boss Charging Warning Banner (Raven / Astra Dragon / Ch.5 Astral Barrier) */}
       {!activeOriginSeq && (battle.enemy.chargeTurns ?? 0) > 0 && (
-        <div className="boss-charge-banner">
-          {battle.enemy.bossPattern === 'astra_dragon'
-            ? `✦ [${enemyElem.emoji}${enemyElem.label}] 별빛 성좌 브레스 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
-            : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
+        <div className={`boss-charge-banner ${battle.enemy.isAstralCharge ? 'astral' : ''}`}>
+          {battle.enemy.isAstralCharge
+            ? `🌟 성좌 초월 결계 차징! (${battle.enemy.chargeTurns}턴 · 빙결 면역) — [🌟 6차 오리진] 수동 파쇄!`
+            : battle.enemy.bossPattern === 'astra_dragon'
+              ? `✦ [${enemyElem.emoji}${enemyElem.label}] 별빛 성좌 브레스 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+              : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
         </div>
       )}
 

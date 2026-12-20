@@ -194,7 +194,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         {/* Exploration Zones (Grade 1 · Grade 2 · Grade 3) */}
         <div className="section-card">
           <div className="section-heading">
-            <h2 className="section-title">🗺️ 루미아 탐험 필드 (1~3학년 &amp; 졸업 심연 · 13구역)</h2>
+            <h2 className="section-title">🗺️ 루미아 탐험 필드 (1~3학년 &amp; 졸업 심연 · {ZONES.length}구역)</h2>
             <span className="section-sub">방치 사냥터 선택</span>
           </div>
           <div className="item-list">
@@ -250,7 +250,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         {/* Main Story & Exam Timeline */}
         <div className="section-card">
           <div className="section-heading">
-            <h2 className="section-title">📖 메인 스토리 &amp; 학년 진급·졸업시험</h2>
+            <h2 className="section-title">📖 메인 스토리 &amp; 진급·졸업·Ch.5 심연 토벌</h2>
             <span className="section-sub">
               {mainDone} / {mainStories.length} 완료
             </span>

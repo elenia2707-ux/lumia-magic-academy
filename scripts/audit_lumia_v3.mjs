@@ -58,6 +58,7 @@ function loadCompiledEngine() {
     entryTs,
     `
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/elements.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/engravings.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/gear.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/monsters.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/passives.ts'))};
@@ -164,11 +165,11 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount === 87, `Expected all 87 artbook plates, got ${artbookCount}`);
+  assert(artbookCount === 100, `Expected all 100 artbook plates, got ${artbookCount}`);
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 15 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 15/15 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 18 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 18/18 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -181,7 +182,7 @@ async function main() {
   for (const m of Object.values(eng.MATERIALS)) checkFile(m.icon);
   for (const st of eng.STORIES) checkFile(st.background);
 
-  assert(checkedPaths.size === 391, `Expected 391 unique WebP assets in v5.1, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 432, `Expected 432 unique WebP assets in v5.3, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -191,9 +192,9 @@ async function main() {
   assert(eng.SPELLS.length === 32, `Expected 32 spells (24 G1~G3 + 4 T4 Awakening + 4 T5 Origin), got ${eng.SPELLS.length}`);
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
   assert(eng.GEAR_ITEMS.length === 31, `Expected 31 gear items (26 G1~G3 + 5 G4 Abyss Mythic), got ${eng.GEAR_ITEMS.length}`);
-  assert(eng.PETS.length === 12, `Expected 12 pets (G1+G2+G3), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 13, `Expected 13 zones (G1:4+G2:4+G3:4+Grad:1), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 65, `Expected 65 monsters (50 regular + 15 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
+  assert(eng.ZONES.length === 15, `Expected 15 zones (G1:4+G2:4+G3:4+Grad:3), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 74, `Expected 74 monsters (56 regular + 18 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -223,7 +224,7 @@ async function main() {
     }
   }
   console.log(
-    `   -> All 32 spells, 31 gear items, 12 pets, 13 zones, 7 graduation letters & drop chains valid.`
+    `   -> All 32 spells, 31 gear items, 16 pets, 15 zones, 7 graduation letters & drop chains valid.`
   );
 
   // ---------------------------------------------------------
@@ -806,11 +807,11 @@ async function main() {
   const chronicleStories = eng.STORIES.filter((s) => s.isChronicleStory);
   const mainStoryCount = eng.STORIES.filter((s) => !s.isSideStory).length;
   assert(
-    mainStoryCount === 28 &&
+    mainStoryCount === 33 &&
       bondStories.length === 7 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 53,
-    `Expected 28 main + 7 bond + 5 chronicle + 13 side = 53 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 58,
+    `Expected 33 main (incl. Ch.5 x5) + 7 bond + 5 chronicle + 13 side = 58 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -1242,6 +1243,309 @@ async function main() {
 
   console.log(
     '   -> v5.0 5th-Job Awakening (Tier-4 x4), MANUAL-ONLY 6th-Job Origin (Tier-5 x4, 0/5000 auto-casts, Charge Collapse + Constellation Bind +20%), & Grade-4 Abyss Mythic Set (+64% Omni-Element) 100% verified!'
+  );
+
+
+  // ---------------------------------------------------------
+  // 7. v5.2 + v5.3 CH.5 ABYSS ZONES, ORIGIN-COUNTER ASTRAL BARRIER, CONSTELLATION PET AWAKENING & 3-LINE STARLIGHT ENGRAVING AUDIT
+  // ---------------------------------------------------------
+  console.log('7) Running v5.2+v5.3 Ch.5 Origin-Counter Abyss Bosses, Constellation Pet Awakening & 3-Line Engraving audit...');
+
+  // 7A. Zones 4-2 & 4-3 unlock gating
+  assert(
+    !eng.isZoneUnlocked(gradSave, 'temporal_rift_corridor') &&
+      !eng.isZoneUnlocked(gradSave, 'genesis_constellation_altar'),
+    'Zones 4-2 and 4-3 must require ep_5_1 and ep_5_3 respectively'
+  );
+  const ch5SaveUnlocked = {
+    ...abyssGearSave,
+    level: 99,
+    completedStories: [
+      ...abyssGearSave.completedStories,
+      'ep_5_1',
+      'ep_5_2',
+      'ep_5_3',
+      'ep_5_4',
+      'ep_5_5',
+    ],
+  };
+  assert(
+    eng.isZoneUnlocked(ch5SaveUnlocked, 'temporal_rift_corridor') &&
+      eng.isZoneUnlocked(ch5SaveUnlocked, 'genesis_constellation_altar'),
+    'Zones 4-2 and 4-3 failed to unlock after ep_5_1 / ep_5_3'
+  );
+
+  // 7B. Partner Pet Constellation Awakening (Lv.50 + Affinity 100 -> Grade 4 Lv.50..65 + Active Astral Auras)
+  assert(
+    eng.getMaxPetLevel(3) === 50 && eng.getMaxPetLevel(4) === 65,
+    `Expected getMaxPetLevel(3)=50 & getMaxPetLevel(4)=65, got ${eng.getMaxPetLevel(3)} / ${eng.getMaxPetLevel(4)}`
+  );
+  const blockedAwakenLv = {
+    ...gradSave,
+    gold: 99999,
+    materials: { ...gradSave.materials, mat_star_crystal: 50, mat_clock_gear: 50, item_scroll: 20 },
+    ownedPets: { pet_fire_03: { level: 49, exp: 0 } },
+    petAffinity: { pet_fire_03: 100 },
+  };
+  assert(!eng.canAwakenPet(blockedAwakenLv, 'pet_fire_04').ok, 'Pet awakening must require Lv.50 on Grade-3 pet');
+  const blockedAwakenAff = {
+    ...blockedAwakenLv,
+    ownedPets: { pet_fire_03: { level: 50, exp: 0 } },
+    petAffinity: { pet_fire_03: 95 },
+  };
+  assert(!eng.canAwakenPet(blockedAwakenAff, 'pet_fire_04').ok, 'Pet awakening must require Affinity 100 on Grade-3 pet');
+
+  const readyAwakenAll = {
+    ...blockedAwakenLv,
+    ownedPets: {
+      pet_fire_03: { level: 50, exp: 0 },
+      pet_ice_03: { level: 50, exp: 0 },
+      pet_earth_03: { level: 50, exp: 0 },
+      pet_lightning_03: { level: 50, exp: 0 },
+    },
+    petAffinity: {
+      pet_fire_03: 100,
+      pet_ice_03: 100,
+      pet_earth_03: 100,
+      pet_lightning_03: 100,
+    },
+  };
+  for (const pid of ['pet_fire_04', 'pet_ice_04', 'pet_earth_04', 'pet_lightning_04']) {
+    assert(eng.canAwakenPet(readyAwakenAll, pid).ok, `Expected ${pid} to be ready for Constellation Awakening`);
+  }
+
+  // Verify Active Constellation Pet Auras (Main 100% + Sub 50%)
+  const preAuraStats = eng.computeHeroStats({ ...readyAwakenAll, activePetIds: ['pet_fire_03', 'pet_ice_03'] });
+  const awakenedPetSave = {
+    ...readyAwakenAll,
+    ownedPets: {
+      ...readyAwakenAll.ownedPets,
+      pet_fire_04: { level: 65, exp: 0 },
+      pet_ice_04: { level: 65, exp: 0 },
+      pet_earth_04: { level: 65, exp: 0 },
+      pet_lightning_04: { level: 65, exp: 0 },
+    },
+    petAffinity: {
+      ...readyAwakenAll.petAffinity,
+      pet_fire_04: 100,
+      pet_ice_04: 100,
+      pet_earth_04: 100,
+      pet_lightning_04: 100,
+    },
+    activePetId: 'pet_fire_04',
+    activePetIds: ['pet_fire_04', 'pet_ice_04'],
+  };
+  const postAuraStats = eng.computeHeroStats(awakenedPetSave);
+  assert(
+    postAuraStats.originChargeBonusPct === 12 + 6 &&
+      postAuraStats.bossDamagePct === preAuraStats.bossDamagePct + 14 &&
+      postAuraStats.astralBindBonusPct === 9 &&
+      postAuraStats.matk > preAuraStats.matk + 450,
+    `Constellation Awakened Pet aura scaling mismatch: charge=${postAuraStats.originChargeBonusPct}, boss=${postAuraStats.bossDamagePct}, bind=${postAuraStats.astralBindBonusPct}`
+  );
+
+  // 7C. Mythic Gear 3-Line Starlight Engraving (A/S/SS tiers, 0..2 line lock preservation, stat integration & LUMIA3 round-trip)
+  let rngIdx = 0;
+  const detVals = [0.05, 0.1, 0.9, 0.45, 0.35, 0.5, 0.85, 0.8, 0.2];
+  const detRng = () => detVals[rngIdx++ % detVals.length];
+  const firstRoll = eng.rollGearEngravings(4, undefined, [], detRng);
+  assert(
+    firstRoll.length === 3 && firstRoll[0].tier === 'SS' && firstRoll[1].tier === 'S' && firstRoll[2].tier === 'A',
+    `Deterministic 3-line engraving roll failed: ${JSON.stringify(firstRoll)}`
+  );
+  // Lock lines 0 and 1, reroll line 2 only!
+  const lockedReroll = eng.rollGearEngravings(4, firstRoll, [0, 1], () => 0.12);
+  assert(
+    lockedReroll[0].stat === firstRoll[0].stat &&
+      lockedReroll[0].value === firstRoll[0].value &&
+      lockedReroll[1].stat === firstRoll[1].stat &&
+      lockedReroll[1].value === firstRoll[1].value &&
+      lockedReroll[2].tier === 'SS',
+    `2-line lock failed to preserve locked lines 0 & 1 while rerolling line 2: ${JSON.stringify(lockedReroll)}`
+  );
+
+  const engravedMythicSave = {
+    ...ch5SaveUnlocked,
+    ownedPets: awakenedPetSave.ownedPets,
+    petAffinity: awakenedPetSave.petAffinity,
+    activePetId: 'pet_earth_04',
+    activePetIds: ['pet_earth_04', 'pet_lightning_04'],
+    decodedScrollIds: [
+      ...t4DecodedSave.decodedScrollIds,
+    ],
+    spellLevels: {
+      ...ch5SaveUnlocked.spellLevels,
+      fire_crimson_supernova: 50,
+      fire_meteor_strike: 50,
+      ice_eternal_blizzard_core: 50,
+      ice_absolute_zero: 50,
+      earth_avalon_sanctuary: 50,
+      earth_gaia_wrath: 50,
+      earth_briar_burst: 50,
+      lightning_astral_thunder_god: 50,
+      lightning_thunder_judgment: 50,
+      lightning_twin_thunder: 50,
+      origin_fire_prominence_genesis: 50,
+      origin_ice_eternal_palace: 50,
+      origin_earth_eden_tree: 50,
+      origin_lightning_chronos_spear: 50,
+    },
+    passiveLevels: {
+      passive_spell_amp: 30,
+      passive_vitality: 30,
+      passive_crit_insight: 20,
+      passive_mana_flow: 20,
+      passive_boss_slayer: 20,
+      passive_arcane_overdrive: 20,
+    },
+    gearEngravings: {
+      staff_g4_abyss_astra: [
+        { stat: 'matk_pct', tier: 'SS', value: 14 },
+        { stat: 'origin_dmg_pct', tier: 'SS', value: 20 },
+        { stat: 'boss_dmg_pct', tier: 'SS', value: 16 },
+      ],
+      gear_g4_abyss_seal: [
+        { stat: 'all_elem_pct', tier: 'SS', value: 12 },
+        { stat: 'origin_charge_pct', tier: 'SS', value: 12 },
+        { stat: 'crit_dmg_pct', tier: 'SS', value: 20 },
+      ],
+    },
+  };
+  const statsNoEngrave = eng.computeHeroStats({ ...engravedMythicSave, gearEngravings: {} });
+  const statsWithEngrave = eng.computeHeroStats(engravedMythicSave);
+  assert(
+    statsWithEngrave.matk > Math.round(statsNoEngrave.matk * 1.13) &&
+      statsWithEngrave.originDamagePct === statsNoEngrave.originDamagePct + 20 &&
+      statsWithEngrave.bossDamagePct === statsNoEngrave.bossDamagePct + 16 &&
+      statsWithEngrave.originChargeBonusPct === statsNoEngrave.originChargeBonusPct + 12 &&
+      statsWithEngrave.elementBonusPct.fire === statsNoEngrave.elementBonusPct.fire + 12,
+    `Equipped 3-line Starlight Engraving failed to scale hero stats: before=${JSON.stringify(statsNoEngrave)}, after=${JSON.stringify(statsWithEngrave)}`
+  );
+
+  // LUMIA3 lossless round-trip of gearEngravings + Lv.65 Awakened Pets
+  const v53Rt = eng.decodeSaveCode(eng.encodeSaveCode(engravedMythicSave));
+  assert(
+    v53Rt !== null &&
+      v53Rt.ownedPets.pet_earth_04?.level === 65 &&
+      v53Rt.gearEngravings?.staff_g4_abyss_astra?.length === 3 &&
+      v53Rt.gearEngravings.staff_g4_abyss_astra[1].stat === 'origin_dmg_pct' &&
+      v53Rt.gearEngravings.staff_g4_abyss_astra[1].value === 20,
+    'LUMIA3 failed to round-trip v5.3 Lv.65 Awakened Pets & 3-Line Starlight Engravings!'
+  );
+
+  // 7D. Ch.5 Origin-Counter Abyss Raid Bosses (`isAstralCharge` Freeze Immunity + Manual 6th-Job Origin Shatter + Victory Sim!)
+  const ch5BossTests = [
+    {
+      ep: 'ep_5_2',
+      id: 'boss_chronos_archivist',
+      originId: 'origin_fire_prominence_genesis',
+      spells: ['fire_crimson_supernova', 'fire_meteor_strike', 'fire_phoenix', 'earth_avalon_sanctuary'],
+    },
+    {
+      ep: 'ep_5_4',
+      id: 'boss_void_eclipse_leviathan',
+      originId: 'origin_lightning_chronos_spear',
+      spells: ['lightning_astral_thunder_god', 'lightning_thunder_judgment', 'lightning_twin_thunder', 'earth_avalon_sanctuary'],
+    },
+    {
+      ep: 'ep_5_5',
+      id: 'boss_lumia_founder_echo',
+      originId: 'origin_earth_eden_tree',
+      spells: ['earth_gaia_wrath', 'earth_briar_burst', 'earth_boulder', 'earth_avalon_sanctuary'],
+    },
+  ];
+
+  for (const bt of ch5BossTests) {
+    const bossSave = {
+      ...engravedMythicSave,
+      equippedSpells: bt.spells,
+      equippedOriginSpell: bt.originId,
+      slotConditions: ['priority_cd', 'default', 'default', 'low_hp_60'],
+    };
+
+    // 1) Prove Astral Barrier (`isAstralCharge`) resists 100% Freeze cancel AND shatters on Manual 6th-Job Origin!
+    const freezeTestSave = {
+      ...bossSave,
+      equippedSpells: ['ice_eternal_blizzard_core', 'ice_absolute_zero', 'ice_glacier_fang', 'earth_avalon_sanctuary'],
+    };
+    let bAstral = eng.createBattleState(freezeTestSave, 'exam', bt.ep);
+    assert(bAstral.enemy.monsterId === bt.id, `Ch.5 boss mismatch on ${bt.ep}: got ${bAstral.enemy.monsterId}`);
+    // Push boss into Phase 2 Astral Charge via normal hero attack
+    bAstral.enemy.hp = Math.floor(bAstral.enemy.maxHp * 0.56);
+    bAstral.hero.atb = 100;
+    bAstral.enemy.atb = 0;
+    const origRandAstral = Math.random;
+    Math.random = () => 0.01; // Guarantee 100% status trigger attempt
+    try {
+      bAstral = eng.stepBattle(bAstral, freezeTestSave, 100).battle;
+      assert(
+        bAstral.enemy.bossPhase === 2 &&
+          bAstral.enemy.isAstralCharge === true &&
+          bAstral.enemy.chargeTurns === 2 &&
+          bAstral.enemy.shield > 0,
+        `Ch.5 boss ${bt.id} failed to enter Phase 2 Astral Charge!`
+      );
+      // Now cast guaranteed Freeze spell directly into active isAstralCharge: MUST NOT cancel chargeTurns or strip shield!
+      const shieldBeforeFreeze = bAstral.enemy.shield;
+      bAstral.hero.atb = 100;
+      bAstral.hero.mp = bAstral.hero.maxMp;
+      bAstral.spellCooldowns = {};
+      bAstral.enemy.atb = 0;
+      bAstral = eng.stepBattle(bAstral, freezeTestSave, 100).battle;
+      assert(
+        bAstral.enemy.isAstralCharge === true &&
+          bAstral.enemy.chargeTurns === 2 &&
+          !bAstral.enemy.statuses.some((s) => s.id === 'freeze'),
+        `CRITICAL: Normal Freeze illegally canceled or froze Ch.5 Astral Barrier on ${bt.id}! (shieldBefore=${shieldBeforeFreeze}, after=${bAstral.enemy.shield})`
+      );
+    } finally {
+      Math.random = origRandAstral;
+    }
+
+    // Now tap Manual 6th-Job Origin (`castManualOriginSpell`) -> MUST shatter Astral Barrier immediately!
+    bAstral.originGauge = 100;
+    const shatterRes = eng.castManualOriginSpell(bAstral, bossSave);
+    assert(
+      shatterRes.battle.enemy.isAstralCharge === false &&
+        shatterRes.battle.enemy.chargeTurns === 0 &&
+        shatterRes.battle.enemy.shield === 0 &&
+        shatterRes.battle.enemy.statuses.some((s) => s.id === 'astral_bind') &&
+        shatterRes.battle.floatingTexts.some((f) => f.text.includes('초월 결계 완전 파쇄')),
+      `Manual 6th-Job Origin failed to shatter Astral Barrier on ${bt.id}!`
+    );
+
+    // 2) Full battle simulation to victory using smart Manual Origin timing on Astral Charge!
+    let bSim = eng.createBattleState(bossSave, 'exam', bt.ep);
+    const simStats = eng.computeHeroStats(bossSave);
+    let simOut = 'ongoing';
+    let manualCountersUsed = 0;
+    for (let t = 0; t < 6500; t += 1) {
+      if (
+        !bSim.originSequence &&
+        bSim.originGauge >= 100 &&
+        bSim.enemy.hp > 0 &&
+        bSim.waveTransitionMs === 0 &&
+        (bSim.enemy.isAstralCharge || bSim.enemy.hp < bSim.enemy.maxHp * 0.25)
+      ) {
+        bSim = eng.castManualOriginSpell(bSim, bossSave, simStats).battle;
+        manualCountersUsed += 1;
+      }
+      const step = eng.stepBattle(bSim, bossSave, 100, simStats);
+      bSim = step.battle;
+      assertFiniteBattle(bSim, `Ch.5 Boss ${bt.id}`);
+      if (step.outcome !== 'ongoing') {
+        simOut = step.outcome;
+        break;
+      }
+    }
+    assert(
+      simOut === 'victory' && manualCountersUsed >= 1,
+      `Ch.5 Abyss Boss ${bt.id} expected victory with Manual Origin counter, got outcome=${simOut}, counters=${manualCountersUsed}`
+    );
+  }
+
+  console.log(
+    '   -> v5.2+v5.3 Ch.5 Zones (4-2/4-3), 3 Origin-Counter Abyss Bosses (Freeze-Immune Astral Barrier + Manual Origin Shatter), 4 Constellation Awakened Mythic Pets (Lv.65), & 3-Line Starlight Engraving (0-2 locks + LUMIA3) 100% verified!'
   );
 
   if (failures > 0) {

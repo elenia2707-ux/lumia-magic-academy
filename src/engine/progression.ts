@@ -1,4 +1,15 @@
 import { ELEMENT_ORDER, ELEMENTS, getElementMultiplier } from '../data/elements';
+import {
+  ENGRAVING_DEF_MAP,
+  ENGRAVING_STAT_DEFS,
+  formatEngravingLine,
+  getGearEngravingCost,
+  isGearEngravable,
+  normalizeGearEngravingsMap,
+  rollGearEngravings,
+  type EngravingStatDefinition,
+  type GearEngravingCost,
+} from '../data/engravings';
 import { GEAR_MAP, getMaxGearEnhanceLevel } from '../data/gear';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
 import {
@@ -15,7 +26,9 @@ import { ORIGIN_SPELL_BY_ELEMENT, SPELL_MAP, SPELLS } from '../data/spells';
 import { STORIES, STORY_MAP } from '../data/stories';
 import { TEACHERS } from '../data/teachers';
 import type {
+  BossPatternId,
   ElementType,
+  GearEngravingLine,
   OfflineRewardSummary,
   PetData,
   PlayerSaveState,
@@ -25,10 +38,19 @@ import type {
 } from '../types/game';
 
 export {
+  ENGRAVING_DEF_MAP,
+  ENGRAVING_STAT_DEFS,
+  formatEngravingLine,
+  getGearEngravingCost,
   getPassiveGradeCap,
   getPassiveUpgradeCost,
+  isGearEngravable,
+  normalizeGearEngravingsMap,
   PASSIVE_MAP,
   PASSIVE_SKILLS,
+  rollGearEngravings,
+  type EngravingStatDefinition,
+  type GearEngravingCost,
   type PassiveSkillData,
   type PassiveSkillId,
 };
@@ -54,6 +76,9 @@ export interface ComputedHeroStats {
   mpRegenPerTurn: number;
   bossDamagePct: number;
   reactionBonusPct: number;
+  originDamagePct: number;
+  originChargeBonusPct: number;
+  astralBindBonusPct: number;
   powerScore: number;
   resonance: DualPetResonance | null;
 }
@@ -238,8 +263,64 @@ export function getLessonCatchUpMultiplier(
 }
 
 export function getMaxPetLevel(grade: number): number {
+  if (grade >= 4) return 65;
   if (grade >= 3) return 50;
   return grade >= 2 ? 35 : 20;
+}
+
+export function canAwakenPet(
+  save: Pick<
+    PlayerSaveState,
+    'grade' | 'completedStories' | 'ownedPets' | 'petAffinity' | 'gold' | 'materials'
+  >,
+  targetPetId: string
+): { ok: boolean; reason?: string; sourcePetId?: string } {
+  const pet = PET_MAP[targetPetId];
+  if (!pet || !pet.awakensFromPetId || !pet.awakeningCost) {
+    return { ok: false, reason: '성좌 각성 대상 환수가 아닙니다.' };
+  }
+  if (save.ownedPets[targetPetId]) {
+    return { ok: false, reason: '이미 성좌 각성을 완료했습니다.', sourcePetId: pet.awakensFromPetId };
+  }
+  const isGrad = save.grade >= 4 || save.completedStories.includes('ep_3_5');
+  if (!isGrad) {
+    return { ok: false, reason: '3학년 졸업시험 합격 후 성좌 각성이 해금됩니다.', sourcePetId: pet.awakensFromPetId };
+  }
+  const srcId = pet.awakensFromPetId;
+  const srcPet = PET_MAP[srcId];
+  const srcOwned = save.ownedPets[srcId];
+  if (!srcOwned) {
+    return { ok: false, reason: `${srcPet?.name ?? '3학년 환수'} 영입 필요`, sourcePetId: srcId };
+  }
+  if (srcOwned.level < 50) {
+    return {
+      ok: false,
+      reason: `${srcPet?.name ?? '선행 환수'} Lv.50 필요 (현재 Lv.${srcOwned.level})`,
+      sourcePetId: srcId,
+    };
+  }
+  const srcAff = save.petAffinity?.[srcId] ?? 0;
+  if (srcAff < 100) {
+    return {
+      ok: false,
+      reason: `${srcPet?.name ?? '선행 환수'} 교감 100 필요 (현재 ${srcAff}/100)`,
+      sourcePetId: srcId,
+    };
+  }
+  const c = pet.awakeningCost;
+  if (save.gold < c.gold) {
+    return { ok: false, reason: `골드 ${c.gold.toLocaleString()}G 필요`, sourcePetId: srcId };
+  }
+  if ((save.materials.mat_star_crystal ?? 0) < c.starCrystals) {
+    return { ok: false, reason: `별빛 결정 ${c.starCrystals}개 필요`, sourcePetId: srcId };
+  }
+  if ((save.materials.mat_clock_gear ?? 0) < c.clockGears) {
+    return { ok: false, reason: `시계탑 태엽 ${c.clockGears}개 필요`, sourcePetId: srcId };
+  }
+  if ((save.materials.item_scroll ?? 0) < c.scrolls) {
+    return { ok: false, reason: `고대 주문서 ${c.scrolls}장 필요`, sourcePetId: srcId };
+  }
+  return { ok: true, sourcePetId: srcId };
 }
 
 export function getSelfStudyDurationSec(grade: number): number {
@@ -332,6 +413,7 @@ export type HeroStatInput = Pick<
   relicLevel?: number;
   petFeastLevel?: number;
   passiveLevels?: Record<string, number>;
+  gearEngravings?: Record<string, GearEngravingLine[]>;
 };
 
 export interface CampusShopItem {
@@ -456,6 +538,14 @@ export const CHRONICLE_STORY_IDS = [
   'ep_4_5',
 ] as const;
 
+export const ABYSS_CHAPTER_STORY_IDS = [
+  'ep_5_1',
+  'ep_5_2',
+  'ep_5_3',
+  'ep_5_4',
+  'ep_5_5',
+] as const;
+
 export function getCompletedChronicleCount(completedStories?: string[]): number {
   if (!completedStories || completedStories.length === 0) return 0;
   let count = 0;
@@ -538,6 +628,16 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     lightning: 0,
   };
 
+  let extraBossDmgPct = 0;
+  let extraReactionPct = 0;
+  let extraCritRatePct = 0;
+  let extraCritDmgPct = 0;
+  let originDamagePct = 0;
+  let originChargeBonusPct = 0;
+  let astralBindBonusPct = 0;
+  let engravingMatkPct = 0;
+  let engravingHpPct = 0;
+
   // Classroom lesson passives (scales smoothly through Grade 1 Lv.10, Grade 2 Lv.20, Grade 3 Lv.30)
   const fireLv = save.lessonLevels.fire ?? 0;
   const iceLv = save.lessonLevels.ice ?? 0;
@@ -557,7 +657,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   elementBonusPct.lightning += lightningLv * 6;
   spd += lightningLv * 2;
 
-  // Equipped gear + enhancement (+10% base stats per +1..+5, up to +10 for Graduates!)
+  // Equipped gear + enhancement (+10% base stats per +1..+5, up to +10 for Graduates!) + v5.3 3-Line Starlight Engravings
   const maxEnh = getMaxGearEnhanceLevel(save.grade);
   for (const gearId of Object.values(save.equippedGear)) {
     if (!gearId) continue;
@@ -578,7 +678,39 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       elementBonusPct.earth += item.allElementPct;
       elementBonusPct.lightning += item.allElementPct;
     }
+
+    const lines = save.gearEngravings?.[gearId];
+    if (lines && lines.length > 0) {
+      for (const line of lines) {
+        if (line.stat === 'matk_pct') engravingMatkPct += line.value;
+        else if (line.stat === 'hp_pct') engravingHpPct += line.value;
+        else if (line.stat === 'all_elem_pct') {
+          elementBonusPct.fire += line.value;
+          elementBonusPct.ice += line.value;
+          elementBonusPct.earth += line.value;
+          elementBonusPct.lightning += line.value;
+        } else if (line.stat === 'boss_dmg_pct') extraBossDmgPct += line.value;
+        else if (line.stat === 'origin_dmg_pct') originDamagePct += line.value;
+        else if (line.stat === 'origin_charge_pct') originChargeBonusPct += line.value;
+        else if (line.stat === 'crit_rate_pct') extraCritRatePct += line.value;
+        else if (line.stat === 'crit_dmg_pct') extraCritDmgPct += line.value;
+        else if (line.stat === 'reaction_pct') extraReactionPct += line.value;
+      }
+    }
   }
+
+  const applyActivePetAstralAura = (petData: PetData, ratio: number) => {
+    if (petData.originChargePct) {
+      originChargeBonusPct += Math.round(petData.originChargePct * ratio);
+    }
+    if (petData.astralBonusType && petData.astralBonusPct) {
+      const val = Math.round(petData.astralBonusPct * ratio);
+      if (petData.astralBonusType === 'boss_dmg') extraBossDmgPct += val;
+      else if (petData.astralBonusType === 'bind_dmg') astralBindBonusPct += val;
+      else if (petData.astralBonusType === 'reaction_dmg') extraReactionPct += val;
+      else if (petData.astralBonusType === 'crit_dmg') extraCritDmgPct += val;
+    }
+  };
 
   // Main companion pet passive (100% * Pet Affinity companionMult up to +20%)
   const mainPetId = save.activePetIds[0] ?? save.activePetId;
@@ -592,6 +724,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       if (petData.passiveStat === 'def') def += gain;
       if (petData.passiveStat === 'hp') maxHp += gain;
       if (petData.passiveStat === 'spd') spd += gain;
+      applyActivePetAstralAura(petData, 1.0);
     }
   }
 
@@ -607,10 +740,11 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       if (subData.passiveStat === 'def') def += gain;
       if (subData.passiveStat === 'hp') maxHp += gain;
       if (subData.passiveStat === 'spd') spd += gain;
+      applyActivePetAstralAura(subData, 0.5);
     }
   }
 
-  // Permanent All-12-Pet Dormitory Affinity Bond Stats (v3.8)
+  // Permanent All-16-Pet Dormitory Affinity Bond Stats (v3.8 + v5.3 Awakened Sovereign Pets)
   if (save.petAffinity) {
     for (const pet of PETS) {
       if (!save.ownedPets[pet.id]) continue;
@@ -702,6 +836,35 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       matk += 22;
       maxHp += 180;
     }
+    // Permanent Ch.5 Post-Grad Abyss & Founder's Constellation Blessings (v5.2)
+    if (doneStories.includes('ep_5_1')) {
+      matk += 18;
+      maxHp += 150;
+    }
+    if (doneStories.includes('ep_5_2')) {
+      elementBonusPct.fire += 10;
+      elementBonusPct.ice += 10;
+      def += 18;
+    }
+    if (doneStories.includes('ep_5_3')) {
+      matk += 24;
+      maxMp += 60;
+      originChargeBonusPct += 8;
+    }
+    if (doneStories.includes('ep_5_4')) {
+      elementBonusPct.lightning += 10;
+      elementBonusPct.earth += 10;
+      spd += 8;
+    }
+    if (doneStories.includes('ep_5_5')) {
+      elementBonusPct.fire += 12;
+      elementBonusPct.ice += 12;
+      elementBonusPct.earth += 12;
+      elementBonusPct.lightning += 12;
+      originDamagePct += 15;
+      matk += 35;
+      maxHp += 280;
+    }
   }
 
   // v4.0 Infinite Economy Sinks:
@@ -785,15 +948,36 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     spd = Math.round(spd * (1 + overLv * 0.015));
   }
 
-  const critRateBonus = Number((critLv * 0.012).toFixed(4));
-  const critDmgBonus = Number((critLv * 0.03).toFixed(4));
+  // v5.3 Equipped Gear 3-Line Starlight Engraving MATK% & HP% scaling
+  if (engravingMatkPct > 0) {
+    matk = Math.round(matk * (1 + engravingMatkPct / 100));
+  }
+  if (engravingHpPct > 0) {
+    maxHp = Math.round(maxHp * (1 + engravingHpPct / 100));
+  }
+
+  const critRateBonus = Number((critLv * 0.012 + extraCritRatePct / 100).toFixed(4));
+  const critDmgBonus = Number((critLv * 0.03 + extraCritDmgPct / 100).toFixed(4));
   const mpRegenPerTurn = manaLv;
-  const bossDamagePct = Number((bossLv * 2.5).toFixed(2));
-  const reactionBonusPct = overLv * 3;
+  const bossDamagePct = Number((bossLv * 2.5 + extraBossDmgPct).toFixed(2));
+  const reactionBonusPct = overLv * 3 + extraReactionPct;
 
   const avgElem =
     ELEMENT_ORDER.reduce((acc, el) => acc + elementBonusPct[el], 0) / 4;
-  const passivePowerBonus = critLv * 18 + manaLv * 8 + bossLv * 16 + overLv * 16;
+  const passivePowerBonus =
+    critLv * 18 +
+    manaLv * 8 +
+    bossLv * 16 +
+    overLv * 16 +
+    Math.round(
+      extraBossDmgPct * 6 +
+        originDamagePct * 5 +
+        originChargeBonusPct * 4 +
+        astralBindBonusPct * 4 +
+        extraCritRatePct * 14 +
+        extraCritDmgPct * 5 +
+        extraReactionPct * 5
+    );
   const powerScore = Math.round(
     matk * 4.2 + maxHp * 0.45 + def * 3.2 + spd * 2.8 + avgElem * 2.2 + passivePowerBonus
   );
@@ -810,6 +994,9 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     mpRegenPerTurn,
     bossDamagePct,
     reactionBonusPct,
+    originDamagePct,
+    originChargeBonusPct,
+    astralBindBonusPct,
     powerScore,
     resonance,
   };
@@ -911,21 +1098,7 @@ export interface TowerFloorConfig {
   artbook?: string;
   bossTitle?: string;
   zoneId: string;
-  bossPattern?:
-    | 'scarecrow'
-    | 'owl'
-    | 'frost_colossus'
-    | 'masked_raven'
-    | 'clockwork_warden'
-    | 'astra_dragon'
-    | 'night_crow'
-    | 'crystal_king'
-    | 'comet_drake'
-    | 'chrono_hound'
-    | 'coral_turtle'
-    | 'grimoire_archon'
-    | 'mandragora_queen'
-    | 'solar_lion';
+  bossPattern?: BossPatternId;
   hp: number;
   atk: number;
   def: number;
@@ -955,8 +1128,16 @@ const TOWER_MOB_POOL = [
   'mon_abyssal_grimoire',
   'mon_void_prism_golem',
   'mon_eternal_gear_sentinel',
+  'mon_hourglass_wraith',
+  'mon_pendulum_valkyrie',
+  'mon_rift_astrologer',
+  'mon_nebula_seraph_wisp',
+  'mon_zodiac_ram_construct',
+  'mon_chrono_pegasus',
 ];
 
+// Preserves 5F Night Crow, 10F Comet Drake, 15F Chrono Hound, 20F Owl Guardian for Ch.4 lore,
+// then introduces Ch.5 Abyss Raid Bosses at 65F, 70F, 75F!
 const TOWER_BOSS_POOL = [
   'boss_night_crow',
   'boss_comet_drake_elder',
@@ -970,13 +1151,16 @@ const TOWER_BOSS_POOL = [
   'boss_grimoire_archon',
   'boss_mandragora_queen',
   'boss_solar_chimera_sage',
+  'boss_chronos_archivist',
+  'boss_void_eclipse_leviathan',
+  'boss_lumia_founder_echo',
 ];
 
 export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
   const floor = Math.max(1, Math.floor(rawFloor));
   const isMilestoneBoss = floor % 5 === 0;
   const scale = Math.pow(1.11, floor - 1);
-  // Floors 1..12 stay identical for fresh Lv.60 graduates; 13F+ scales smoothly for v5.0 Awakening/Origin/Abyss builds
+  // Floors 1..12 stay identical for fresh Lv.60 graduates; 13F+ scales smoothly for v5.0~v5.3 Awakening/Origin/Abyss builds
   const deepHpScale = floor > 12 ? Math.pow(1.032, floor - 12) : 1;
   const deepStatScale = floor > 12 ? 1 + (floor - 12) * 0.015 : 1;
 
@@ -997,7 +1181,12 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
       sprite: base.sprite,
       artbook: base.artbook,
       bossTitle: base.bossTitle,
-      zoneId: floor % 10 === 0 ? 'ancient_altar' : 'clocktower_interior',
+      zoneId:
+        floor >= 65
+          ? 'genesis_constellation_altar'
+          : floor % 10 === 0
+            ? 'ancient_altar'
+            : 'clocktower_interior',
       bossPattern: base.bossPattern,
       hp: Math.round(hpBase * Math.pow(1.05, Math.max(0, floor - 5)) * deepHpScale),
       atk: Math.round(atkBase),
@@ -1019,7 +1208,14 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
     name: `[${floor}층] ${base.name}`,
     element: base.element,
     sprite: base.sprite,
-    zoneId: floor % 3 === 0 ? 'ancient_altar' : floor % 2 === 0 ? 'clocktower_interior' : 'starlight_observatory',
+    zoneId:
+      floor > 24 && floor % 4 === 0
+        ? 'temporal_rift_corridor'
+        : floor % 3 === 0
+          ? 'ancient_altar'
+          : floor % 2 === 0
+            ? 'clocktower_interior'
+            : 'starlight_observatory',
     hp: Math.round((17800 + floor * 2300) * Math.pow(1.045, Math.max(0, floor - 1)) * deepHpScale),
     atk: Math.round((260 + floor * 16) * deepStatScale),
     def: Math.round((145 + floor * 7.5) * deepStatScale),
@@ -1322,7 +1518,7 @@ const FREEZE_SPELL_PRIORITY = [
  * Smart boss/zone/tower deck auto-builder:
  * - Strictly excludes 6th-Job Origin skills from auto slots 1..4 (assigns optimal counter Origin to 5th manual slot if graduated!).
  * - Prevents cooldown deadlock by guaranteeing at least one low-CD (<=2t) attack spell.
- * - Counters Raven Phase 2 & Astra Dragon Starlight Breath with top unlocked Freeze spell.
+ * - Counters Raven Phase 2 & Astra Dragon Starlight Breath with top unlocked Freeze spell, and counters Ch.5 Abyss bosses with optimal counter Origin!
  */
 export function buildRecommendedDeck(
   save: PlayerSaveState,
@@ -1514,7 +1710,7 @@ export function buildRecommendedDeck(
   if (ownedPetEntries.length > 0) {
     const petRank = (p: (typeof ownedPetEntries)[number], preferCounter: boolean) =>
       (preferCounter && p.element === counterEl ? 120 : 0) +
-      p.grade * 45 +
+      p.grade * 55 +
       (save.ownedPets[p.id]?.level ?? 1) * 2;
 
     if (targetBossId === 'boss_astra_dragon' && save.grade >= 2 && ownedPetEntries.length >= 2) {

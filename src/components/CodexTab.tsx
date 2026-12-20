@@ -7,6 +7,7 @@ import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
 import { MAX_HERO_LEVEL } from '../engine/progression';
 import {
+  ABYSS_CHAPTER_STORY_IDS,
   BOND_STORY_IDS,
   CHRONICLE_STORY_IDS,
   computeHeroStats,
@@ -143,19 +144,20 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         if (!pet.artbook) continue;
         const owned = save.ownedPets[pet.id];
         const elemMeta = ELEMENTS[pet.element];
+        const gradeTag = pet.grade >= 4 ? '🌟성좌신수' : `${pet.grade}학년 파트너`;
         items.push({
           key: `pet:${pet.id}`,
           category: 'pet',
-          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label} · ${pet.grade}학년 파트너`,
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label} · ${gradeTag}`,
           title: `${pet.name} (${pet.species})`,
-          subtitle: `고유 기술: ${pet.skillName}`,
-          badge: `🐾 ${pet.grade}학년 펫 · ${elemMeta.emoji}`,
+          subtitle: pet.astralAuraLabel ?? `고유 기술: ${pet.skillName}`,
+          badge: pet.grade >= 4 ? `🌟 성좌신수 · ${elemMeta.emoji}` : `🐾 ${pet.grade}학년 펫 · ${elemMeta.emoji}`,
           artbookSrc: pet.artbook,
           unlocked: Boolean(owned),
           unlockHint: pet.unlockHint,
           lore: `"${pet.speech}" — ${pet.skillDesc}`,
           metaItems: [
-            `${pet.grade}학년 파트너`,
+            gradeTag,
             owned
               ? `Lv.${owned.level} · 💗교감 Lv.${getAffinityLevel(save.petAffinity?.[pet.id] ?? 0)}/5`
               : '미영입',
@@ -455,7 +457,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
                       {pet.name} ({pet.species})
                     </div>
-                    <span className="grade-pill">{pet.grade}학년</span>
+                    <span className="grade-pill">{pet.grade >= 4 ? '🌟성좌신수' : `${pet.grade}학년`}</span>
                     <div style={{ fontSize: 10, color: 'var(--ink-secondary)' }}>
                       {owned
                         ? `Lv.${owned.level} · 💗교감 Lv.${getAffinityLevel(save.petAffinity?.[pet.id] ?? 0)}/5`
@@ -603,8 +605,26 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                       <div className="item-stats" style={{ color: '#6b329c' }}>
                         🌟 장착 오리진(수동): {SPELL_MAP[save.equippedOriginSpell].name} Lv.
                         {save.spellLevels[save.equippedOriginSpell] ?? 1}
+                        {stats.originDamagePct > 0 ? ` · 위력 +${stats.originDamagePct}%` : ''}
+                        {stats.originChargeBonusPct > 0 ? ` · 충전 +${stats.originChargeBonusPct}%` : ''}
                       </div>
                     )}
+                    {(() => {
+                      const ch5Done = ABYSS_CHAPTER_STORY_IDS.filter((id) =>
+                        save.completedStories.includes(id)
+                      ).length;
+                      const engravedCount = Object.values(save.equippedGear).filter(
+                        (gid) => gid && (save.gearEngravings?.[gid]?.length ?? 0) === 3
+                      ).length;
+                      if (ch5Done === 0 && engravedCount === 0) return null;
+                      return (
+                        <div className="item-stats" style={{ color: '#5c2d91' }}>
+                          {ch5Done > 0 ? `🌌 Ch.5 심연·창립자 축복 ${ch5Done}/5` : ''}
+                          {ch5Done > 0 && engravedCount > 0 ? ' · ' : ''}
+                          {engravedCount > 0 ? `✦ 착용 별빛 각인 ${engravedCount}부위` : ''}
+                        </div>
+                      );
+                    })()}
                     {stats.resonance && (
                       <div className="item-stats">{stats.resonance.label}</div>
                     )}

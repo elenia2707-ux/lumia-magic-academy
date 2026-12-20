@@ -7,11 +7,15 @@ import {
   getMaxGearEnhanceLevel,
 } from '../data/gear';
 import { MATERIALS } from '../data/monsters';
-import { PETS } from '../data/pets';
+import { PET_MAP, PETS } from '../data/pets';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
 import {
   CAMPUS_SHOP_ITEMS,
+  canAwakenPet,
   canDecodeScroll,
+  formatEngravingLine,
+  getGearEngravingCost,
+  isGearEngravable,
   computeBulkPassiveUpgrade,
   computeBulkSpellUpgrade,
   expForNextPetLevel,
@@ -50,8 +54,10 @@ interface DeckAndGearTabProps {
   onSelectPet: (petId: string, slot?: 0 | 1) => void;
   onRecruitPet: (petId: string) => void;
   onFeedPet: (petId: string, qty?: number) => void;
+  onAwakenPet?: (petId: string) => void;
   onBuyOrEquipGear: (gearId: string) => void;
   onEnhanceGear: (gearId: string) => void;
+  onEngraveGear?: (gearId: string, lockedIndices: number[]) => void;
   onBuyBiscuit: () => void;
   onBuyCampusMaterial?: (materialId: string, qty?: number) => void;
   onUpgradeRelic?: () => void;
@@ -83,8 +89,10 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onSelectPet,
     onRecruitPet,
     onFeedPet,
+    onAwakenPet,
     onBuyOrEquipGear,
     onEnhanceGear,
+    onEngraveGear,
     onBuyBiscuit,
     onBuyCampusMaterial,
     onUpgradeRelic,
@@ -99,6 +107,20 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     >('all');
     const [editingPreset, setEditingPreset] = useState<number | null>(null);
     const [presetDraft, setPresetDraft] = useState('');
+    const [engravingLocks, setEngravingLocks] = useState<Record<string, number[]>>({});
+
+    const toggleEngravingLock = (gearId: string, lineIdx: number) => {
+      setEngravingLocks((prev) => {
+        const cur = prev[gearId] ?? [];
+        if (cur.includes(lineIdx)) {
+          return { ...prev, [gearId]: cur.filter((i) => i !== lineIdx) };
+        }
+        if (cur.length >= 2) {
+          return { ...prev, [gearId]: [cur[1], lineIdx] };
+        }
+        return { ...prev, [gearId]: [...cur, lineIdx] };
+      });
+    };
 
     const treatsHave = save.materials.item_pet_treat ?? 0;
     const bulkTreatQty = Math.min(10, treatsHave);
@@ -148,7 +170,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             className={`subtab-btn ${subTab === 'gear' ? 'active' : ''}`}
             onClick={() => setSubTab('gear')}
           >
-            🎒 장비·세공
+            🎒 장비·각인
           </button>
         </div>
 
@@ -889,11 +911,21 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 const isMain = mainPetId === pet.id;
                 const isSub = subPetId === pet.id;
                 const meta = ELEMENTS[pet.element];
+                const isAwakenedMythic = Boolean(pet.awakensFromPetId);
+                const awakenCheck = isAwakenedMythic ? canAwakenPet(save, pet.id) : null;
+                const srcPet = pet.awakensFromPetId ? PET_MAP[pet.awakensFromPetId] : null;
                 const reqLesson = pet.recruitLessonLv ?? 2;
                 const reqGold = pet.recruitGold ?? 220;
                 const gradeLocked = pet.grade > save.grade;
-                const lessonReady = !gradeLocked && (save.lessonLevels[pet.element] ?? 0) >= reqLesson;
-                const canRecruit = !owned && !gradeLocked && (lessonReady || save.gold >= reqGold);
+                const lessonReady =
+                  !isAwakenedMythic &&
+                  !gradeLocked &&
+                  (save.lessonLevels[pet.element] ?? 0) >= reqLesson;
+                const canRecruit =
+                  !isAwakenedMythic &&
+                  !owned &&
+                  !gradeLocked &&
+                  (lessonReady || save.gold >= reqGold);
 
                 return (
                   <div
@@ -919,7 +951,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     <div className="item-info">
                       <div className="item-name-line">
                         <span>{pet.name}</span>
-                        <span className="grade-pill">{pet.grade}학년</span>
+                        {pet.grade >= 4 ? (
+                          <span className="tier-pill t5">🌟성좌신수</span>
+                        ) : (
+                          <span className="grade-pill">{pet.grade}학년</span>
+                        )}
                         <span
                           className="elem-pill"
                           style={{
@@ -941,6 +977,12 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       <div className="item-desc">
                         <strong>{pet.skillName}</strong>: {pet.skillDesc}
                       </div>
+                      {pet.astralAuraLabel && (
+                        <div className="item-stats" style={{ color: '#6b329c', fontWeight: 800 }}>
+                          {pet.astralAuraLabel}
+                          {isSub ? ' (보조 배치 시 50%)' : ''}
+                        </div>
+                      )}
                       <div className="item-stats">
                         패시브: {pet.passiveLabel} +
                         {Math.round(
@@ -1021,6 +1063,31 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           </>
                         ) : gradeLocked ? (
                           <span className="section-sub">🔒 {pet.unlockHint}</span>
+                        ) : isAwakenedMythic && pet.awakeningCost ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
+                            <div className="item-desc" style={{ fontSize: 10.5, color: '#6b329c', fontWeight: 700 }}>
+                              조건: {srcPet?.name ?? '3학년 환수'} Lv.50 &amp; 교감 100 · 비용{' '}
+                              {pet.awakeningCost.gold.toLocaleString()}G · 별결정 {pet.awakeningCost.starCrystals} · 태엽{' '}
+                              {pet.awakeningCost.clockGears} · 📜{pet.awakeningCost.scrolls}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ fontSize: 11, padding: '5px 10px' }}
+                                disabled={!awakenCheck?.ok}
+                                title={awakenCheck?.reason}
+                                onClick={() => onAwakenPet?.(pet.id)}
+                              >
+                                🌟 성좌 초월 각성 (Lv.50 계승 · 기존 환수 도감 유지!)
+                              </button>
+                              {!awakenCheck?.ok && awakenCheck?.reason && (
+                                <span style={{ fontSize: 10.5, color: '#9c4328', fontWeight: 600 }}>
+                                  ({awakenCheck.reason})
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -1345,6 +1412,82 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         </div>
                       )}
                       <div className="item-desc">{item.description}</div>
+                      {onEngraveGear && isGearEngravable(save, item) && (() => {
+                        const lines = save.gearEngravings?.[item.id];
+                        const hasLines = Boolean(lines && lines.length === 3);
+                        const activeLocks = hasLines
+                          ? (engravingLocks[item.id] ?? []).filter((i) => i >= 0 && i < 3).slice(0, 2)
+                          : [];
+                        const eCost = getGearEngravingCost(item.grade ?? 3, activeLocks.length);
+                        const canEngrave =
+                          save.gold >= eCost.gold &&
+                          (save.materials.mat_star_crystal ?? 0) >= eCost.starCrystals &&
+                          (save.materials.mat_clock_gear ?? 0) >= eCost.clockGears &&
+                          (save.materials.item_scroll ?? 0) >= eCost.scrolls;
+                        return (
+                          <div className="engraving-box">
+                            <div className="engraving-header">
+                              <span>✦ 별빛 3줄 각인 {equipped ? '(착용 적용 중)' : '(착용 시 발동)'}</span>
+                              {hasLines && (
+                                <span className="engraving-lock-hint">
+                                  🔒 최대 2줄 잠금 ({activeLocks.length}/2)
+                                </span>
+                              )}
+                            </div>
+                            {hasLines && lines ? (
+                              <div className="engraving-lines">
+                                {lines.map((ln, lIdx) => {
+                                  const locked = activeLocks.includes(lIdx);
+                                  return (
+                                    <div
+                                      key={lIdx}
+                                      className={`engraving-line tier-${ln.tier.toLowerCase()} ${locked ? 'locked' : ''}`}
+                                    >
+                                      <div className="engraving-line-text">
+                                        <span className={`engraving-tier-pill tier-${ln.tier.toLowerCase()}`}>
+                                          {ln.tier}
+                                        </span>
+                                        <span>{formatEngravingLine(ln)}</span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        className={`engraving-lock-btn ${locked ? 'locked' : ''}`}
+                                        onClick={() => toggleEngravingLock(item.id, lIdx)}
+                                        title={locked ? '잠금 해제' : '이 옵션 줄 잠금 (최대 2줄)'}
+                                      >
+                                        {locked ? '🔒잠금' : '🔓'}
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="item-desc" style={{ fontSize: 10.5, color: '#5d3791' }}>
+                                미각인 상태 — 별빛 결정과 태엽으로 A / S / SS 등급 잠재 능력 3줄을 각인합니다!
+                              </div>
+                            )}
+                            <div className="engraving-footer">
+                              <span className="engraving-cost">
+                                {eCost.gold.toLocaleString()}G · 별결정{eCost.starCrystals} · 태엽{eCost.clockGears}
+                                {eCost.scrolls > 0 ? ` · 📜${eCost.scrolls}` : ''}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ fontSize: 10.5, padding: '4px 8px', whiteSpace: 'nowrap' }}
+                                disabled={!canEngrave}
+                                onClick={() => onEngraveGear(item.id, activeLocks)}
+                              >
+                                {hasLines
+                                  ? activeLocks.length > 0
+                                    ? `✦ 재각인 (🔒${activeLocks.length})`
+                                    : '✦ 3줄 재각인'
+                                  : '✦ 별빛 각인 개방'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <button

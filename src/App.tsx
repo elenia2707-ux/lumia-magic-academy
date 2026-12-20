@@ -63,8 +63,12 @@ import {
   applyPetExp,
   buildRecommendedDeck,
   calculateOfflineRewards,
+  canAwakenPet,
   canDecodeScroll,
   CAMPUS_SHOP_ITEMS,
+  getGearEngravingCost,
+  isGearEngravable,
+  rollGearEngravings,
   computeBulkPassiveUpgrade,
   computeBulkSpellUpgrade,
   computeHeroStats,
@@ -171,6 +175,7 @@ export function App() {
     lessonLevels: heroLessonLevels,
     equippedGear: heroEquippedGear,
     gearEnhancements: heroGearEnhancements,
+    gearEngravings: heroGearEngravings,
     ownedPets: heroOwnedPets,
     petAffinity: heroPetAffinity,
     activePetId: heroActivePetId,
@@ -192,6 +197,7 @@ export function App() {
         lessonLevels: heroLessonLevels,
         equippedGear: heroEquippedGear,
         gearEnhancements: heroGearEnhancements,
+        gearEngravings: heroGearEngravings,
         ownedPets: heroOwnedPets,
         petAffinity: heroPetAffinity,
         activePetId: heroActivePetId,
@@ -210,6 +216,7 @@ export function App() {
       heroLessonLevels,
       heroEquippedGear,
       heroGearEnhancements,
+      heroGearEngravings,
       heroOwnedPets,
       heroPetAffinity,
       heroActivePetId,
@@ -1602,6 +1609,139 @@ export function App() {
     [notify]
   );
 
+  const handleAwakenPet = useCallback(
+    (petId: string) => {
+      const curr = saveRef.current;
+      const pet = PET_MAP[petId];
+      const check = canAwakenPet(curr, petId);
+      if (!pet || !pet.awakeningCost || !check.ok) {
+        if (check.reason) notify(check.reason);
+        return;
+      }
+      const c = pet.awakeningCost;
+      const srcId = pet.awakensFromPetId;
+      let mainPet = curr.activePetIds[0] ?? curr.activePetId;
+      let subPet = curr.grade >= 2 ? curr.activePetIds[1] : null;
+      if (srcId && mainPet === srcId) {
+        mainPet = petId;
+      } else if (srcId && subPet === srcId) {
+        subPet = petId;
+      } else if (!mainPet) {
+        mainPet = petId;
+      }
+
+      const base = ensureDailyReset(curr);
+      const nextSave: PlayerSaveState = {
+        ...base,
+        gold: base.gold - c.gold,
+        materials: {
+          ...base.materials,
+          mat_star_crystal: (base.materials.mat_star_crystal ?? 0) - c.starCrystals,
+          mat_clock_gear: (base.materials.mat_clock_gear ?? 0) - c.clockGears,
+          item_scroll: (base.materials.item_scroll ?? 0) - c.scrolls,
+        },
+        ownedPets: {
+          ...base.ownedPets,
+          [petId]: { level: 50, exp: 0 },
+        },
+        petAffinity: {
+          ...base.petAffinity,
+          [petId]: 100,
+        },
+        activePetId: mainPet,
+        activePetIds: [mainPet, subPet],
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+        },
+      };
+
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      setBattle((b) => ({
+        ...b,
+        pet:
+          mainPet && PET_MAP[mainPet]
+            ? {
+                id: mainPet,
+                name: PET_MAP[mainPet].name,
+                element: PET_MAP[mainPet].element,
+                sprite: PET_MAP[mainPet].sprite,
+                atb: b.pet?.id === mainPet ? b.pet.atb : 20,
+              }
+            : null,
+        subPet:
+          subPet && PET_MAP[subPet]
+            ? {
+                id: subPet,
+                name: PET_MAP[subPet].name,
+                element: PET_MAP[subPet].element,
+                sprite: PET_MAP[subPet].sprite,
+                atb: b.subPet?.id === subPet ? b.subPet.atb : 12,
+              }
+            : null,
+      }));
+      soundEngine.playFanfare('victory');
+      notify(`🌟 성좌 초월 각성 성공! [${pet.name} Lv.50] 강림! (도감 화보 & 성좌 오라 개방!)`);
+    },
+    [notify]
+  );
+
+  const handleEngraveGear = useCallback(
+    (gearId: string, lockedIndices: number[]) => {
+      const curr = saveRef.current;
+      const item = GEAR_MAP[gearId];
+      if (!item || !isGearEngravable(curr, item)) return;
+      const existingLines = curr.gearEngravings?.[gearId];
+      const cleanLocks =
+        existingLines && existingLines.length === 3
+          ? Array.from(new Set(lockedIndices.filter((i) => i === 0 || i === 1 || i === 2))).slice(0, 2)
+          : [];
+      const cost = getGearEngravingCost(item.grade ?? 3, cleanLocks.length);
+      if (
+        curr.gold < cost.gold ||
+        (curr.materials.mat_star_crystal ?? 0) < cost.starCrystals ||
+        (curr.materials.mat_clock_gear ?? 0) < cost.clockGears ||
+        (curr.materials.item_scroll ?? 0) < cost.scrolls
+      ) {
+        return;
+      }
+
+      const nextLines = rollGearEngravings(item.grade ?? 3, existingLines, cleanLocks);
+      const base = ensureDailyReset(curr);
+      const nextSave: PlayerSaveState = {
+        ...base,
+        gold: base.gold - cost.gold,
+        materials: {
+          ...base.materials,
+          mat_star_crystal: (base.materials.mat_star_crystal ?? 0) - cost.starCrystals,
+          mat_clock_gear: (base.materials.mat_clock_gear ?? 0) - cost.clockGears,
+          item_scroll: (base.materials.item_scroll ?? 0) - cost.scrolls,
+        },
+        gearEngravings: {
+          ...(base.gearEngravings ?? {}),
+          [gearId]: nextLines,
+        },
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+        },
+      };
+
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      const hasSS = nextLines.some((l) => l.tier === 'SS');
+      soundEngine.playFanfare(hasSS ? 'victory' : 'levelup');
+      const tierTag = nextLines.map((l) => l.tier).join(' · ');
+      notify(
+        hasSS
+          ? `🌟 [${item.name}] SS 신화 별빛 각인 출현! (${tierTag})`
+          : `✦ [${item.name}] 별빛 3줄 각인 완료! (${tierTag})`
+      );
+    },
+    [notify]
+  );
+
   const handleBuyOrEquipGear = useCallback(
     (gearId: string) => {
       const curr = saveRef.current;
@@ -2370,8 +2510,10 @@ export function App() {
                 onSelectPet={handleSelectPet}
                 onRecruitPet={handleRecruitPet}
                 onFeedPet={handleFeedPet}
+                onAwakenPet={handleAwakenPet}
                 onBuyOrEquipGear={handleBuyOrEquipGear}
                 onEnhanceGear={handleEnhanceGear}
+                onEngraveGear={handleEngraveGear}
                 onBuyBiscuit={handleBuyBiscuit}
                 onBuyCampusMaterial={handleBuyCampusMaterial}
                 onUpgradeRelic={handleUpgradeRelic}

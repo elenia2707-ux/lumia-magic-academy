@@ -1,13 +1,13 @@
 # 《마법학교 루미아 (Lumia Magic Academy)》 프로젝트 인수인계서 (HANDOFF)
 
 - **작성일**: 2026-12-20 (KST)
-- **최신 버전**: **`v5.1-origin-cinematic`** (**6차 오리진 1.9초 전장 타임스톱 + 4속성 2005 수채화 풀스크린 신화 영역(Domain) 배경 전환 + 캐릭터 컷인/줌인 제거 + 실시간 `5~6연타` 다단 히트 타격·사운드·회전 성좌 결박진 + 5차 각성기 전용 24f VFX 분리** · 총 `391` WebP) / 직전 **`v5.0.1-origin-balance`** (`b7af09d`) — (**2배속 수동 오리진 발동 버튼 깜빡임 완전 제거 & 웨이브 전환 터치 예약(`originQueued`)** + **6차 오리진 충전 속도 결전기 밸런싱(`2배속 기준 ~33~38초` & 발동 후 16초 성좌 잔향 안정화)** + **고속(`SPD > 115`) ATB 소프트캡 & 5차 각성기(`CD 6`)·`4-1` 심연 서고·시계탑 13층+ 엔드게임 전투 밸런스 정밀 조정**) / 이전 `v5.0` (`69ad97f`) · `v4.2` (`2253f5d`)
+- **최신 버전**: **`v5.3-abyss-and-constellation`** (**Ch.5 졸업 후 본편 5부작 & 신규 사냥터 `4-2`/`4-3` + 수동 6차 오리진 카운터 전용 `성좌 초월 결계` 심연 보스 3종 + 파트너 펫 4종 성좌 초월 각성(`Lv.65`·화보 `100종` 달성!) + 신화/전설 장비 3줄 `별빛 각인`(잠금 `🔒` 0~2줄)** · 총 `432` WebP) / 직전 **`v5.1-origin-cinematic`** (`b55e994`) · **`v5.0.1-origin-balance`** (`b7af09d`) — (**2배속 수동 오리진 발동 버튼 깜빡임 완전 제거 & 웨이브 전환 터치 예약(`originQueued`)** + **6차 오리진 충전 속도 결전기 밸런싱(`2배속 기준 ~33~38초` & 발동 후 16초 성좌 잔향 안정화)** + **고속(`SPD > 115`) ATB 소프트캡 & 5차 각성기(`CD 6`)·`4-1` 심연 서고·시계탑 13층+ 엔드게임 전투 밸런스 정밀 조정**) / 이전 `v5.0` (`69ad97f`) · `v4.2` (`2253f5d`)
 - **라이브 플레이 URL (iPhone PWA)**: https://elenia2707-ux.github.io/lumia-magic-academy/
 - **GitHub 리포지토리**: https://github.com/elenia2707-ux/lumia-magic-academy
 - **Google Drive 루트 (`MagicSchool_Assets`)**: https://drive.google.com/drive/folders/1p1z7r8uMcvMgXyo3YhfadVKuW4V5yRiw
 - **기술 스택**: React 19 · TypeScript 5 · Vite 8 · `lucide-react` · `oxlint` (외부 게임 엔진/오디오/SW 라이브러리 0개 — 표준 Web API `Canvas`, `Web Audio`, `IndexedDB`, `Service Worker`로 경량 구현)
 
-## 1. 지금까지 작업한 내역 (v1.0 → v5.1)
+## 1. 지금까지 작업한 내역 (v1.0 → v5.3)
 
 ### 핵심 컨셉 & 불변 아트/UX 원칙
 - **장르**: 2000년대 마법학교 아스티넬·아르피아 감성의 **완전 세팅형 방치 RPG (방치 90% · 전략 세팅 10% + 결정적 순간의 수동 6차 오리진 발동)**
@@ -20,7 +20,7 @@
   - 입력창 `font-size >= 16px` (iOS Safari 자동 확대 방지)
   - 세이브 하위 호환 100% (`LUMIA1:` / `LUMIA2:` / `LUMIA3:` + `localStorage` & `IndexedDB` 이중 백업)
 
-### 버전별 개발 타임라인 (v1.0 → v5.0.1 전체 무손실 기록)
+### 버전별 개발 타임라인 (v1.0 → v5.3 전체 무손실 기록)
 | 버전 / 태그 | 커밋 | 주요 작업 내역 |
 | :--- | :---: | :--- |
 | **`v1.0-grade1-final`** | `ff5f30e` | 1학년 입학~진급시험 전체 루프, 4속성 상성 순환(`🔥>❄️>🌿>⚡>🔥`), 24프레임 주인공/펫/몬스터/VFX 애니메이션, 노스탤직 왈츠 Web Audio BGM & SFX, GitHub Pages PWA 배포 |
@@ -40,18 +40,20 @@
 | **`v5.0-origin-and-awakening`** | `69ad97f` | **5차 각성 대마법(Tier-4) 4종 + 수동 발동 전용 6차 오리진 신화 스킬(Tier-5) 4종 + 졸업생 심연 신화 장비(`grade: 4`) 5종 (총 `383` WebP)**: ① `Lv.52+` & 수업 `Lv.28` + 도서관 해독 5차 각성기 4종, ② 졸업 시 전용 제5슬롯에 해금되는 100% 수동 발동 전용 6차 오리진 4종 + 1.55초 대마도사 수채화 컷인(화면 흔들림 0%) + 보스 차징 강제 붕괴 & 2턴 `🌟 성좌 결박`(행동 정지 + 받는 피해 `+20%`) + 오리진 전용 24f 수채화 VFX 시트 4종, ③ `4-1` 창세 신화 장비 5종(전속성 `+64%` 증폭 & `+10` 신화 세공) |
 | **`v5.0.1-origin-balance`** | `b7af09d` | **2배속 오리진 버튼 깜빡임 제거 & 엔드게임 전투 밸런스 전면 개편**: ① 2배속 사냥 중 마물 처치·리스폰 대기(`waveTransitionMs`)마다 오리진 버튼이 켜졌다 꺼지던 현상 완전 제거(`originCharged` 상시 점등 + `softPulse` 명멸 제거) 및 0.3초 리스폰 틈에 누른 수동 터치를 다음 마물 조우 즉시 시전하는 **수동 예약 버퍼(`originQueued`)** 추가, ② 1~2초 만에 차오르던 오리진 게이지를 **발동 후 16초(2배속 8초) 성좌 잔향 안정화(`originLockoutMs`) + 행동당 세밀 충전(`2배속 사냥 약 33~38초` / 보스전 공명 `1.35×` 약 `22초`)**으로 재설계, ③ 고속(`SPD > 115`) 하이퍼볼릭 소프트캡 & 틱당 ATB 상한(`45`) 적용으로 2배속 머신건 폭주 방지(1~3학년 밸런스 100% 보존), ④ 5차 각성기 `CD 6`(`546~580%`)·6차 오리진 결전 계수(`1,060~1,170%`)·`4-1 별빛 심연의 서고` 마물 체급(`68,000~75,000 HP`) 및 보상(`EXP 4,100~4,420` · `1,380~1,490G`)·무한 시계탑 13층+ 심층 스케일링 정밀 튜닝 |
 
-| **`v5.1-origin-cinematic`** | `v5.1` | **6차 오리진 풀스크린 수채화 시네마틱 & 1.9초 실시간 다단 히트 대개편(총 `391` WebP)**: ① 화면을 가리던 인물 카드 컷인(`origin-cutin-overlay`) 및 카메라 줌인을 100% 제거(화면 흔들림 0% OFF 유지)하고, 오리진 발동 시 **1.9초(`1900ms` 실시간, 2배속에서도 동일) 전장 타임스톱**을 적용하여 평타/펫 구슬이 오리진 이펙트를 0.1초 만에 덮어쓰던 버그 원천 해결, ② 4속성 전용 2005 수채화 **풀스크린 신화 고유 영역 배경 4종(`origin_domain_{fire,ice,earth,lightning}.webp`, `1280×720`)** 전환 + 상단 슬림 연타 리본(`1/5 → 5/5 HIT · FINISHER!`), ③ 합산 1줄 대신 **1.9초 동안 `5~6연타`가 순차 타격**되며 적 HP를 단계별로 깎는 계단식 플로팅 데미지·천공 광선/빙하창/성역광/시침뇌창 캔버스 연출·상승 음계 타격음(`playOriginHitSfx`)·적 발밑 회전 황금 `🌟 성좌 결박진` 구현, ④ 5차 각성기 전용 `vfx_*_t4_24f_sheet.webp` 4종 신규 분리 및 6차 오리진 `vfx_*_origin_24f_sheet.webp` 4종 업그레이드 |
+| **`v5.1-origin-cinematic`** | `b55e994` | **6차 오리진 풀스크린 수채화 시네마틱 & 1.9초 실시간 다단 히트 대개편(총 `391` WebP)**: ① 화면을 가리던 인물 카드 컷인(`origin-cutin-overlay`) 및 카메라 줌인을 100% 제거(화면 흔들림 0% OFF 유지)하고, 오리진 발동 시 **1.9초(`1900ms` 실시간, 2배속에서도 동일) 전장 타임스톱**을 적용하여 평타/펫 구슬이 오리진 이펙트를 0.1초 만에 덮어쓰던 버그 원천 해결, ② 4속성 전용 2005 수채화 **풀스크린 신화 고유 영역 배경 4종(`origin_domain_{fire,ice,earth,lightning}.webp`, `1280×720`)** 전환 + 상단 슬림 연타 리본(`1/5 → 5/5 HIT · FINISHER!`), ③ 합산 1줄 대신 **1.9초 동안 `5~6연타`가 순차 타격**되며 적 HP를 단계별로 깎는 계단식 플로팅 데미지·천공 광선/빙하창/성역광/시침뇌창 캔버스 연출·상승 음계 타격음(`playOriginHitSfx`)·적 발밑 회전 황금 `🌟 성좌 결박진` 구현, ④ 5차 각성기 전용 `vfx_*_t4_24f_sheet.webp` 4종 신규 분리 및 6차 오리진 `vfx_*_origin_24f_sheet.webp` 4종 업그레이드 |
 
-### 현재 구현된 전체 콘텐츠 규모 (`v5.1` 기준)
-- **탐험 구역**: 총 **13곳** (1학년 4 · 2학년 4 · 3학년 4 · **졸업생 심연 1**) + **무한 시계탑**(졸업 후 해금, 13층+ 심층 엔드게임 스케일링 적용)
-- **몬스터 도감**: 총 **65종** (일반 몬스터 50종 + 보스/중간보스 15종, **전종 100% 원화 화보 & 보스 15/15 컷인 완비**)
-- **수채화 원화 화보 (`artbook`)**: 총 **87종 100% 완성** (보스/중간보스 15종 + 일반 마물 50종 + 파트너 펫 12종 + 주인공 1~3학년 성장 3종 + 7인 선생님 7종)
+| **`v5.3-abyss-and-constellation`** | `v5.3` | **Ch.5 심연 월드·오리진 카운터 보스전(`v5.2`) + 파트너 펫 성좌 초월 각성 & 신화 장비 3줄 별빛 각인(`v5.3`) 통합 풀패키지(신규 2005 수채화 원화 15종 · WebP `391→432종` · 수채화 화보 `87→100종` 달성!)**: ① 졸업 후 후반부 사냥터 2곳(`4-2 시간의 틈새 회랑` `Lv.84` · `4-3 창세의 성좌 제단` `Lv.94`, 총 `15구역`) 및 수채화 마물 6종 추가, ② Ch.5 본편 스토리 5부작(`ep_5_1~ep_5_5`, 총 `58편`) 및 일반 빙결 면역·**수동 6차 오리진 발동으로만 파쇄 가능한 `🌟 성좌 초월 결계`(`isAstralCharge`)** 기믹의 심연 토벌 보스 3종(`시간 서고의 대서기관 크로노스` · `공허 식의 성좌룡 레비아탄` · `창립 대마도사 루미아의 성좌 환영`, 총 `18보스` · `74마물`) 구현, ③ 3학년 환수(`Lv.50`+`교감 100`)를 계승 각성하는 **성좌 초월 신수 4종(`아스트랄 피닉스드래곤` · `셀레스티얼 구미호` · `세계수 신록 성수` · `크로노스 아크그리핀`, `Lv.50→65` 상한 확장 · 기존 3학년 환수 도감 유대 영구 보존 · 오리진 충전 가속/결박·보스·연쇄·치명 성좌 오라, 총 `16종` 펫)** 추가, ④ 메이플 큐브 감성의 **전설·신화 장비 3줄 `별빛 각인`(`A / S / SS` 등급, `0~2줄` 개별 잠금 `🔒` 재각인, `LUMIA3` 무손실 호환)** 신설 |
+
+### 현재 구현된 전체 콘텐츠 규모 (`v5.3` 기준)
+- **탐험 구역**: 총 **15곳** (1학년 4 · 2학년 4 · 3학년 4 · **졸업생 심연 3곳 `4-1/4-2/4-3`**) + **무한 시계탑**(졸업 후 해금, 65F+ Ch.5 심연 보스 합류)
+- **몬스터 도감**: 총 **74종** (일반 몬스터 56종 + 보스/중간보스 18종, **전종 100% 원화 화보 & 보스 18/18 컷인 완비**)
+- **수채화 원화 화보 (`artbook`)**: 총 **100종 100% 완성** (보스/중간보스 18종 + 일반 마물 56종 + 파트너 펫 16종 + 주인공 1~3학년 성장 3종 + 7인 선생님 7종)
 - **마법 시스템**: 액티브·각성·오리진 총 **32종** (`Tier-1` 16종 + `Tier-2` 4종 + `Tier-3` 4종 + **`Tier-4` 5차 각성 4종(`CD 6`)** + **`Tier-5` 6차 수동 오리진 4종(`1,060~1,170%`)**, 전종 `Lv.1~50` 스킬 코어 강화 지원) + 상시 **패시브 마법 6종**
-- **파트너 펫**: **12종** (4속성 × 1·2·3학년, 메인+보조 2마리 동행·원소 공명·교감 유대 Lv.1~5 영구 도감 능력치 & 동행 `+20%` 증폭)
-- **장비**: **31종** (1~3학년 26종 + **졸업생 `4-1` 심연 신화 세트 5종**, 마력 세공 `+1~+5`, 졸업생 신화 세공 `+6~+10`)
-- **스토리 & 보스전**: **53편** (메인 사계절 학사 캘린더 28편 + Ch.4 졸업 후 무한 시계탑 연대기 5편 + 7인 선생님 호감도 인연 스토리 7편 + 사이드/중간보스/EX 13편)
+- **파트너 펫**: **16종** (4속성 × 1·2·3학년 12종 + **졸업생 성좌 초월 각성 신수 4종 `Lv.50~65`**, 메인+보조 2마리 동행·원소 공명·교감 유대 영구 능력치 & 성좌 오라)
+- **장비**: **31종** (1~3학년 26종 + **졸업생 심연 신화 세트 5종**, 마력 세공 `+1~+5` · 신화 세공 `+6~+10` + **전설/신화 3줄 `별빛 각인` `A/S/SS` & `0~2줄` 잠금 재각인**)
+- **스토리 & 보스전**: **58편** (메인 사계절 학사 28편 + **Ch.5 별빛 심연과 창립자의 유산 5편** + Ch.4 무한 시계탑 연대기 5편 + 7인 선생님 호감도 인연 7편 + 사이드/중간보스/EX 13편)
 - **일일 과제 / 업적**: 일일 과제 4종 + 영구 업적 11종
-- **검증된 WebP 에셋**: 총 **391종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
+- **검증된 WebP 에셋**: 총 **432종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
 
 ## 2. 폴더 구조
 
@@ -65,14 +67,14 @@ lumia-magic-academy/
 ├── package.json / vite.config.ts   # Vite 8 + SW 프리캐시(지연 로딩 청크 포함) 자동 주입 플러그인
 ├── public/
 │   ├── manifest.webmanifest        # iOS/PWA 매니페스트
-│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v5.1-static)
-│   └── assets/                     # 총 391개 검증 WebP 에셋
-│       ├── artbook/       (87개)   # 전 캐릭터·펫·마물·보스 수채화 화보 플레이트 (720×960)
-│       ├── backgrounds/   (26개)   # 캠퍼스/교실/계절 + 1~4학년 던전 13종 + 6차 오리진 풀스크린 수채화 성역 4종
+│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v5.3-static)
+│   └── assets/                     # 총 432개 검증 참조 WebP 에셋
+│       ├── artbook/       (100개)  # 전 캐릭터·펫·마물·보스 수채화 화보 플레이트 (720×960)
+│       ├── backgrounds/   (28개)   # 캠퍼스/교실/계절 + 1~4학년 던전 15종 + 6차 오리진 풀스크린 수채화 성역 4종
 │       ├── hero/          (25개)   # 1~3학년 4속성 정지 일러스트 + 24f 시전 시트(1920×1120)
 │       ├── icons/         (80개)   # 액티브·각성·오리진 마법(32) + 패시브 아이콘(6) + 장비/재료(42)
-│       ├── monsters/      (130개)  # 65종 몬스터·보스 정지(.webp) + 24f 시트(1320×880 / 1680×1120)
-│       ├── pets/          (24개)   # 12종 펫 정지 + 24f 시트(1080×720)
+│       ├── monsters/      (148개)  # 74종 몬스터·보스 정지(.webp) + 24f 시트(1320×880 / 1680×1120)
+│       ├── pets/          (32개)   # 16종 펫 정지 + 24f 시트(1080×720)
 │       ├── teachers/       (7개)   # 7인 선생님 스탠딩 일러스트
 │       └── vfx/           (20개)   # 4속성 × (Tier 1~3 12개 + Tier-4 5차 각성 4개 + Tier-5 오리진 신화 4개) 24f 시트(1440×960)
 ├── scripts/
@@ -86,6 +88,7 @@ lumia-magic-academy/
     ├── types/game.ts               # Save v3, BattleState(originGauge·originLockoutMs), Monster/Spell/Pet/Gear 타입
     ├── data/
     │   ├── elements.ts             # 4속성 상성 순환 & 상태이상(성좌 결박 astral_bind 포함) 메타
+    │   ├── engravings.ts           # 전설·신화 장비 3줄 별빛 각인(A/S/SS 등급 & 0~2줄 잠금 재각인)
     │   ├── gear.ts                 # 1~3학년 장비 26종 + 졸업생 4-1 심연 신화 장비 5종 (총 31종)
     │   ├── monsters.ts             # 재료 8종, 구역 13곳, 몬스터·보스 65종(화보 100% 연동)
     │   ├── pets.ts                 # 1~3학년 파트너 펫 12종
@@ -139,14 +142,31 @@ lumia-magic-academy/
   npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v5.1-static 확인)
   ```
 
+## 3-B. `v5.3-abyss-and-constellation` (`v5.2` + `v5.3` 통합) 반영 내역 & 검증 결과
+
+- **신규 2005 수채화 원화 15종 → 검증 WebP `41개` 추가 (참조 WebP `391 → 432개`, 화보 `87 → 100장` 달성! 원본 15종 Google Drive `03_pets`·`04_monsters`·`05_backgrounds` 백업 완료)**:
+  - 배경 2종(`1280×720`): `bg_temporal_rift_corridor.webp` (`4-2 시간의 틈새 회랑`), `bg_genesis_constellation_altar.webp` (`4-3 창세의 성좌 제단`)
+  - 일반 마물 6종(`720×960` 화보 + `440×440` 정지 + `1320×880` 24f 시트): `mon_hourglass_wraith`, `mon_pendulum_valkyrie`, `mon_rift_astrologer`, `mon_nebula_seraph_wisp`, `mon_zodiac_ram_construct`, `mon_chrono_pegasus`
+  - Ch.5 오리진 카운터 심연 보스 3종(`720×960` 화보 + `440×440` 정지 + `1680×1120` 24f 시트): `boss_chronos_archivist` (`시간 서고의 대서기관 크로노스`), `boss_void_eclipse_leviathan` (`공허 식의 성좌룡 레비아탄`), `boss_lumia_founder_echo` (`창립 대마도사 루미아의 성좌 환영`)
+  - 성좌 초월 각성 신수 펫 4종(`720×960` 화보 + `360×360` 정지 + `1080×720` 24f 시트): `pet_fire_04` (`아스트랄 피닉스드래곤`), `pet_ice_04` (`셀레스티얼 구미호`), `pet_earth_04` (`세계수 신록 성수`), `pet_lightning_04` (`크로노스 아크그리핀`)
+- **신규·수정된 코드·문서 파일 (17개 코드/문서 + 41개 WebP = 패치 ZIP 총 `58개` 파일 수록)**:
+  - 신규 모듈: `src/data/engravings.ts`
+  - 수정 파일: `src/types/game.ts`, `src/data/pets.ts`, `src/data/monsters.ts`, `src/data/stories.ts`, `src/engine/storage.ts`, `src/engine/progression.ts`, `src/engine/combat.ts`, `src/components/DeckAndGearTab.tsx`, `src/components/CodexTab.tsx`, `src/components/StoryAndExamsTab.tsx`, `src/components/ExamTipModal.tsx`, `src/components/BattleCanvasFx.tsx`, `src/components/BattleStage.tsx`, `src/App.tsx`, `src/index.css`, `public/sw.js` (`lumia-academy-v5.3-static`), `scripts/audit_lumia_v3.mjs`, `HANDOFF.md`
+- **검증 게이트 현황 (3종 모두 에러·경고 0건 PASS)**:
+  ```bash
+  node scripts/audit_lumia_v3.mjs   # 432개 WebP + 100장 화보 + 18보스 + 16펫 + 58스토리 + 5,000틱 자동시전 0회 + Ch.5 초월 결계 빙결 면역/수동 오리진 파쇄 + 3줄 별빛 각인 & LUMIA3 왕복 0 errors
+  npm run lint                      # oxlint: 0 warnings, 0 errors (33 files)
+  npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v5.3-static 확인)
+  ```
+
 ## 4. 로컬 GitHub 저장소 배포 (`git push`)
 
 ```bash
 cd /home/antigravity/elenia2707-ux/lumia-magic-academy
-unzip -o /path/to/lumia_v5.1_origin_cinematic_patch.zip -d .
+unzip -o /path/to/lumia_v5.3_abyss_and_constellation_patch.zip -d .
 node scripts/audit_lumia_v3.mjs && npm run lint && npm run build
 git add -A
-git commit -m "feat(v5.1): add full-screen watercolor origin domains, 1.9s time-stop & sequential multi-hit impact"
-git tag v5.1-origin-cinematic
+git commit -m "feat(v5.3): add Ch.5 post-grad zones & origin-counter abyss bosses, constellation pet awakening & 3-line starlight gear engraving"
+git tag v5.3-abyss-and-constellation
 git push origin main --tags
 ```

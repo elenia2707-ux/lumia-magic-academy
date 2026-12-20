@@ -97,12 +97,14 @@ export interface SpellData {
   description: string;
 }
 
+export type PetAstralBonusType = 'bind_dmg' | 'boss_dmg' | 'reaction_dmg' | 'crit_dmg';
+
 export interface PetData {
   id: string;
   name: string;
   species: string;
   element: ElementType;
-  grade: number;
+  grade: number; // 1..3 regular, 4 = Constellation Awakened Mythic Partner
   sprite: string;
   artbook?: string;
   speech: string;
@@ -120,8 +122,38 @@ export interface PetData {
   };
   recruitLessonLv?: number;
   recruitGold?: number;
+  awakensFromPetId?: string; // Grade-3 pet ID required at Lv.50 + Affinity 100
+  awakeningCost?: {
+    gold: number;
+    starCrystals: number;
+    clockGears: number;
+    scrolls: number;
+  };
+  originChargePct?: number; // Active companion bonus: +% Origin gauge charge speed (100% main, 50% sub)
+  astralBonusType?: PetAstralBonusType;
+  astralBonusPct?: number; // Active companion bonus (100% main, 50% sub)
+  astralAuraLabel?: string;
   unlockHint: string;
 }
+
+export type BossPatternId =
+  | 'scarecrow'
+  | 'owl'
+  | 'frost_colossus'
+  | 'masked_raven'
+  | 'clockwork_warden'
+  | 'astra_dragon'
+  | 'night_crow'
+  | 'crystal_king'
+  | 'comet_drake'
+  | 'chrono_hound'
+  | 'coral_turtle'
+  | 'grimoire_archon'
+  | 'mandragora_queen'
+  | 'solar_lion'
+  | 'chronos_archivist'
+  | 'eclipse_leviathan'
+  | 'founder_echo';
 
 export interface MonsterData {
   id: string;
@@ -132,21 +164,7 @@ export interface MonsterData {
   artbook?: string; // Full hand-painted watercolor artbook plate (Codex viewer & Boss intro cut-in)
   isBoss?: boolean;
   bossTitle?: string;
-  bossPattern?:
-    | 'scarecrow'
-    | 'owl'
-    | 'frost_colossus'
-    | 'masked_raven'
-    | 'clockwork_warden'
-    | 'astra_dragon'
-    | 'night_crow'
-    | 'crystal_king'
-    | 'comet_drake'
-    | 'chrono_hound'
-    | 'coral_turtle'
-    | 'grimoire_archon'
-    | 'mandragora_queen'
-    | 'solar_lion';
+  bossPattern?: BossPatternId;
   baseHp: number;
   baseAtk: number;
   baseDef: number;
@@ -174,6 +192,25 @@ export interface ZoneData {
 }
 
 export type GearSlot = 'staff' | 'robe' | 'hat' | 'boots' | 'accessory';
+
+export type GearEngravingStat =
+  | 'matk_pct'
+  | 'hp_pct'
+  | 'all_elem_pct'
+  | 'boss_dmg_pct'
+  | 'origin_dmg_pct'
+  | 'origin_charge_pct'
+  | 'crit_rate_pct'
+  | 'crit_dmg_pct'
+  | 'reaction_pct';
+
+export type GearEngravingTier = 'A' | 'S' | 'SS';
+
+export interface GearEngravingLine {
+  stat: GearEngravingStat;
+  tier: GearEngravingTier;
+  value: number;
+}
 
 export interface GearItemData {
   id: string;
@@ -291,6 +328,7 @@ export interface PlayerSaveState {
   ownedGearIds: string[];
   equippedGear: Partial<Record<GearSlot, string>>;
   gearEnhancements: Record<string, number>; // gearId -> 0..5 (졸업생 grade>=4: 0..10)
+  gearEngravings?: Record<string, GearEngravingLine[]>; // v5.3 3-Line Starlight Engraving (별빛 각인)
   materials: Record<string, number>;
   // Classroom idle lesson
   lessonLevels: Record<ElementType, number>; // 0..10 (G1), 0..20 (G2), 0..30 (G3)
@@ -417,11 +455,12 @@ export interface BattleState {
   enemy: BattleCombatant & {
     monsterId: string;
     isBoss: boolean;
-    bossPattern?: MonsterData['bossPattern'];
+    bossPattern?: BossPatternId;
     artbook?: string;
     bossTitle?: string;
     bossPhase?: 1 | 2 | 3 | 4;
     chargeTurns?: number; // Boss charging countdown (2 -> 1 -> unleash)
+    isAstralCharge?: boolean; // Ch.5 Abyss Boss Astral Barrier: immune to normal Freeze; shattered ONLY by Manual 6th-Job Origin!
     turnCount?: number;
     elementShiftCount?: number; // Astra Dragon 4-element cycle shift counter
   };
