@@ -67,6 +67,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/data/quests.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/spells.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/stories.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/teachers.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/titles.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/assets.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/storage.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/progression.ts'))};
@@ -293,7 +294,7 @@ async function main() {
     'LUMIA3 missing Track D quest/achievement fields'
   );
   assert(eng.DAILY_QUESTS.length === 4, `Expected 4 daily quests, got ${eng.DAILY_QUESTS.length}`);
-  assert(eng.ACHIEVEMENTS.length === 11, `Expected 11 achievements, got ${eng.ACHIEVEMENTS.length}`);
+  assert(eng.ACHIEVEMENTS.length === 20, `Expected 20 achievements (11 classic + 9 endgame), got ${eng.ACHIEVEMENTS.length}`);
   const yesterdaySave = {
     ...rt3,
     dailyDateKey: '2020-01-01',
@@ -1802,11 +1803,194 @@ async function main() {
     '   -> v5.4 Tower Constellation Trials (6 types, 30F+ Astral Sanctuary, 5F Checkpoints, zero ranking) & 7-Track Web Audio BGM 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 9. v5.5 ENDGAME ACHIEVEMENTS (20), 12 HONOR TITLE BADGES & 7-TEACHER EPILOGUES / SEMINARS AUDIT
+  // ---------------------------------------------------------
+  console.log('9) Auditing v5.5 Endgame Achievements (20), 12 Honor Title Badges & 7-Teacher Abyss Epilogues/Seminars...');
+
+  // 9A. Verify 20 Achievements (9 Endgame) & 12 Honor Title Badges 1-to-1 linkage
+  const endgameAchs = eng.ACHIEVEMENTS.filter((a) => a.isEndgame);
+  assert(
+    eng.ACHIEVEMENTS.length === 20 && endgameAchs.length === 9,
+    `Expected 20 achievements (9 endgame), got total=${eng.ACHIEVEMENTS.length}, endgame=${endgameAchs.length}`
+  );
+  assert(
+    eng.HONOR_TITLES.length === 12,
+    `Expected 12 equippable Honor Title Badges, got ${eng.HONOR_TITLES.length}`
+  );
+
+  const init = eng.createInitialSave();
+  const fullEndgameSave = eng.migrateSave({
+    ...abyssGearSave,
+    infiniteTowerBestFloor: 80,
+    completedStories: [...abyssGearSave.completedStories, 'ep_5_5'],
+    ownedPets: Object.fromEntries(eng.PETS.map((p) => [p.id, { level: 65, exp: 0 }])),
+    ownedGearIds: eng.GEAR_ITEMS.map((g) => g.id),
+    gearEnhancements: { staff_g4_abyss_astra: 10 },
+    teacherAffinity: Object.fromEntries(eng.ALL_TEACHER_IDS.map((id) => [id, 100])),
+    gearEngravings: {
+      staff_g4_abyss_astra: [
+        { stat: 'origin_dmg_pct', tier: 'SS', value: 18 },
+        { stat: 'matk_pct', tier: 'S', value: 9 },
+        { stat: 'boss_dmg_pct', tier: 'A', value: 6 },
+      ],
+    },
+    monsterKills: Object.fromEntries(eng.MONSTERS.map((m) => [m.id, 20])),
+  });
+
+  for (const ach of eng.ACHIEVEMENTS) {
+    const pInit = ach.getProgress(init);
+    const pFull = ach.getProgress(fullEndgameSave);
+    assert(
+      Number.isFinite(pInit) && Number.isFinite(pFull) && pFull >= ach.target,
+      `Achievement ${ach.id} failed fullEndgameSave target check: progress=${pFull}, target=${ach.target}`
+    );
+    if (ach.reward.materialId) {
+      assert(
+        Boolean(eng.MATERIALS[ach.reward.materialId]),
+        `Achievement ${ach.id} references unknown material ${ach.reward.materialId}`
+      );
+    }
+  }
+
+  // Verify Title unlock gating, stat boosts, invalid-title sanitization, and LUMIA3 round-trip
+  const baseStatsNoTitle = eng.computeHeroStats(fullEndgameSave);
+  for (const title of eng.HONOR_TITLES) {
+    const linkedAch = eng.ACHIEVEMENTS.find((a) => a.id === title.achievementId);
+    assert(
+      Boolean(linkedAch && linkedAch.honorTitleId === title.id),
+      `Honor Title ${title.id} missing 1-to-1 achievement link (${title.achievementId})`
+    );
+    assert(
+      eng.isHonorTitleUnlocked(init, title.id) === false,
+      `Honor Title ${title.id} must be locked on initial save`
+    );
+    const claimedSave = {
+      ...fullEndgameSave,
+      claimedAchievementIds: [title.achievementId],
+      equippedTitleId: title.id,
+    };
+    assert(
+      eng.isHonorTitleUnlocked(claimedSave, title.id) === true,
+      `Honor Title ${title.id} should unlock once ${title.achievementId} is claimed`
+    );
+    const titledStats = eng.computeHeroStats(claimedSave);
+    assert(
+      titledStats.powerScore > baseStatsNoTitle.powerScore,
+      `Honor Title ${title.id} did not increase hero powerScore (${baseStatsNoTitle.powerScore} -> ${titledStats.powerScore})`
+    );
+  }
+  const bogusTitleMigrated = eng.migrateSave({ ...fullEndgameSave, equippedTitleId: 'non_existent_title' });
+  assert(
+    bogusTitleMigrated.equippedTitleId === null,
+    `migrateSave must sanitize unknown equippedTitleId to null, got ${bogusTitleMigrated.equippedTitleId}`
+  );
+
+  // 9B. Verify 7-Teacher Abyss Epilogue Lines (21 lines) & Post-Grad Special Seminars (Lv.0..5)
+  let epilogueTotal = 0;
+  for (const tid of eng.ALL_TEACHER_IDS) {
+    const t = eng.TEACHERS[tid];
+    assert(
+      Array.isArray(t.abyssEpilogueLines) &&
+        t.abyssEpilogueLines.length === 3 &&
+        t.abyssEpilogueLines.every((l) => typeof l === 'string' && l.length >= 20),
+      `Teacher ${tid} must have 3 rich abyssEpilogueLines`
+    );
+    epilogueTotal += t.abyssEpilogueLines.length;
+    assert(
+      Boolean(t.seminarTitle && t.seminarBonusSummary && t.seminarMaterialId && eng.MATERIALS[t.seminarMaterialId]),
+      `Teacher ${tid} missing valid seminar metadata`
+    );
+
+    // Pre-graduation save must be blocked from attending seminars
+    assert(
+      eng.canAttendTeacherSeminar(g3MidSave, tid).ok === false,
+      `Non-graduated save must NOT be able to attend ${tid} special seminar`
+    );
+
+    // Affinity < Lv.3 (<45 pts) must be blocked
+    const lowAffGrad = {
+      ...fullEndgameSave,
+      credits: 5000,
+      gold: 500000,
+      materials: { ...fullEndgameSave.materials, mat_star_crystal: 50, mat_clock_gear: 50, item_scroll: 50 },
+      teacherAffinity: { ...fullEndgameSave.teacherAffinity, [tid]: 20 },
+    };
+    assert(
+      eng.canAttendTeacherSeminar(lowAffGrad, tid).ok === false,
+      `Graduated save with Affinity Lv.2 must be gated on ${tid} special seminar`
+    );
+
+    // Ready save (Graduated + Affinity 100 + resources) must pass Lv.0->1 and block at Lv.5 MAX
+    const readySemSave = {
+      ...lowAffGrad,
+      teacherAffinity: { ...lowAffGrad.teacherAffinity, [tid]: 100 },
+    };
+    assert(
+      eng.canAttendTeacherSeminar(readySemSave, tid).ok === true,
+      `Expected ${tid} special seminar to be attendable at Lv.0`
+    );
+    const cappedSemSave = {
+      ...readySemSave,
+      teacherSeminarLevels: { ...readySemSave.teacherSeminarLevels, [tid]: 5 },
+    };
+    assert(
+      eng.canAttendTeacherSeminar(cappedSemSave, tid).ok === false,
+      `Expected ${tid} special seminar to cap at Lv.5`
+    );
+    const semStats = eng.computeHeroStats(cappedSemSave);
+    assert(
+      semStats.powerScore > baseStatsNoTitle.powerScore,
+      `Teacher ${tid} Lv.5 seminar failed to boost hero stats (${baseStatsNoTitle.powerScore} -> ${semStats.powerScore})`
+    );
+  }
+  assert(epilogueTotal === 21, `Expected 21 teacher Abyss epilogue lines, got ${epilogueTotal}`);
+
+  // Verify Homeroom seminar Lv.5 boosts credit gain by +20%p on top of affinity
+  const baseHomeroomPct = eng.getHomeroomCreditBonusPct(fullEndgameSave);
+  const semHomeroomPct = eng.getHomeroomCreditBonusPct({
+    ...fullEndgameSave,
+    teacherSeminarLevels: { ...fullEndgameSave.teacherSeminarLevels, homeroom: 5 },
+  });
+  assert(
+    semHomeroomPct === baseHomeroomPct + 20,
+    `Homeroom seminar Lv.5 expected +20%p credit bonus (${baseHomeroomPct} -> ${semHomeroomPct})`
+  );
+
+  // Verify LUMIA3 round-trip preserves equippedTitleId & teacherSeminarLevels losslessly
+  const v55Save = eng.migrateSave({
+    ...fullEndgameSave,
+    claimedAchievementIds: ['ach_ch5_clear', 'ach_tower_75'],
+    equippedTitleId: 'title_founder_heir',
+    teacherSeminarLevels: {
+      homeroom: 5,
+      fire: 4,
+      ice: 3,
+      earth: 5,
+      lightning: 2,
+      headmaster: 5,
+      librarian: 4,
+    },
+  });
+  const v55Decoded = eng.decodeSaveCode(eng.encodeSaveCode(v55Save));
+  assert(
+    v55Decoded &&
+      v55Decoded.equippedTitleId === 'title_founder_heir' &&
+      v55Decoded.teacherSeminarLevels?.homeroom === 5 &&
+      v55Decoded.teacherSeminarLevels?.headmaster === 5 &&
+      v55Decoded.teacherSeminarLevels?.librarian === 4,
+    'LUMIA3 failed to preserve v5.5 equippedTitleId & teacherSeminarLevels losslessly!'
+  );
+
+  console.log(
+    '   -> v5.5 Endgame Achievements (20), 12 Honor Title Badges, 21 Teacher Abyss Epilogue Lines & 7-Teacher Special Seminars (Lv.0~5 + LUMIA3) 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v5.4 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v5.5 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

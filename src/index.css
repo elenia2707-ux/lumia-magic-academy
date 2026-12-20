@@ -2858,3 +2858,54 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* === v5.5 Equippable Honor Title Badges & 7-Teacher Graduate Seminars === */
+
+.honor-title-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 236, 185, 0.55);
+  color: #fff9ec;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.honor-title-pill.clickable {
+  cursor: pointer;
+}
+
+.honor-title-pill.empty {
+  background: rgba(114, 83, 40, 0.16);
+  border-color: #c8a464;
+  color: #6b4917;
+}
+
+.title-active-banner {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #fbf3df 0%, #f2e4c3 100%);
+  border: 1px solid #d2b37c;
+  margin-bottom: 4px;
+}
+
+.seminar-card.unlocked {
+  background: linear-gradient(145deg, #f9f1df 0%, #efe1c2 100%);
+  border: 1.5px solid #c69a4b;
+}
+
+.abyss-quote-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(255, 252, 244, 0.88);
+  border: 1px solid #d7c197;
+  font-size: 11.5px;
+  color: #3f2d17;
+  line-height: 1.42;
+}

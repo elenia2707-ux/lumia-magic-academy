@@ -46,7 +46,9 @@ import {
   countClaimableQuests,
   DAILY_QUESTS,
   ensureDailyReset,
+  isHonorTitleUnlocked,
 } from './data/quests';
+import { HONOR_TITLE_MAP, HONOR_TITLES } from './data/titles';
 import { ORIGIN_SPELL_BY_ELEMENT, SPELL_MAP, SPELLS } from './data/spells';
 import { STORIES, STORY_MAP } from './data/stories';
 import { TEACHERS } from './data/teachers';
@@ -63,8 +65,10 @@ import {
   applyPetExp,
   buildRecommendedDeck,
   calculateOfflineRewards,
+  canAttendTeacherSeminar,
   canAwakenPet,
   canDecodeScroll,
+  formatTeacherSeminarActiveEffect,
   CAMPUS_SHOP_ITEMS,
   getGearEngravingCost,
   isGearEngravable,
@@ -86,6 +90,7 @@ import {
   getMaxPetLevel,
   getSelfStudyDurationSec,
   getStoryAvailability,
+  getTeacherSeminarCost,
   getTowerFloorConfig,
   isSpellUnlocked,
   isZoneUnlocked,
@@ -159,6 +164,9 @@ export function App() {
   const [swUpdateFn, setSwUpdateFn] = useState<(() => void) | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showQuests, setShowQuests] = useState(false);
+  const [questsInitialTab, setQuestsInitialTab] = useState<'daily' | 'achievements' | 'titles'>(
+    'daily'
+  );
   const [farmSession, setFarmSession] = useState(() => {
     const now = Date.now();
     return { startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 };
@@ -187,6 +195,8 @@ export function App() {
     relicLevel: heroRelicLv,
     petFeastLevel: heroPetFeastLv,
     passiveLevels: heroPassiveLevels,
+    equippedTitleId: heroEquippedTitleId,
+    teacherSeminarLevels: heroSeminarLevels,
   } = save;
 
   const stats = useMemo(
@@ -209,6 +219,8 @@ export function App() {
         relicLevel: heroRelicLv,
         petFeastLevel: heroPetFeastLv,
         passiveLevels: heroPassiveLevels,
+        equippedTitleId: heroEquippedTitleId,
+        teacherSeminarLevels: heroSeminarLevels,
       }),
     [
       heroLevel,
@@ -228,6 +240,8 @@ export function App() {
       heroRelicLv,
       heroPetFeastLv,
       heroPassiveLevels,
+      heroEquippedTitleId,
+      heroSeminarLevels,
     ]
   );
   const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
@@ -1920,6 +1934,7 @@ export function App() {
         return;
       }
       const reward = def.reward;
+      const unlockedTitle = def.honorTitleId ? HONOR_TITLE_MAP[def.honorTitleId] : null;
       setSave((prev) => {
         if (prev.claimedAchievementIds.includes(achievementId)) return prev;
         const nextMats = { ...prev.materials };
@@ -1933,10 +1948,79 @@ export function App() {
           credits: prev.credits + (reward.credits ?? 0),
           materials: nextMats,
           claimedAchievementIds: [...prev.claimedAchievementIds, achievementId],
+          equippedTitleId:
+            !prev.equippedTitleId && unlockedTitle ? unlockedTitle.id : prev.equippedTitleId,
         };
       });
       soundEngine.playFanfare('victory');
-      notify(`🏆 학교 업적 [${def.title}] 보상 수령 완료!`);
+      notify(
+        unlockedTitle
+          ? `🏆 업적 [${def.title}] 수령 & 명예 칭호 [${unlockedTitle.badge}] 해금!`
+          : `🏆 학교 업적 [${def.title}] 달성 보상 수령!`
+      );
+    },
+    [notify]
+  );
+
+  const handleEquipTitle = useCallback(
+    (titleId: string | null) => {
+      const curr = saveRef.current;
+      if (titleId !== null && !isHonorTitleUnlocked(curr, titleId)) {
+        notify('🔒 해당 업적을 먼저 달성하고 수령해야 장착할 수 있습니다.');
+        return;
+      }
+      setSave((prev) => ({
+        ...prev,
+        equippedTitleId: titleId,
+      }));
+      if (titleId && HONOR_TITLE_MAP[titleId]) {
+        const t = HONOR_TITLE_MAP[titleId];
+        soundEngine.playUiTap();
+        notify(`🎖️ 명예 칭호 [${t.badge}] 장착! (${t.bonusLabel})`);
+      } else {
+        notify('명예 칭호 배지를 해제했습니다.');
+      }
+    },
+    [notify]
+  );
+
+  const handleAttendTeacherSeminar = useCallback(
+    (teacherId: TeacherId) => {
+      const curr = saveRef.current;
+      const check = canAttendTeacherSeminar(curr, teacherId);
+      if (!check.ok) {
+        if (check.reason) notify(check.reason);
+        return;
+      }
+      const curLv = curr.teacherSeminarLevels?.[teacherId] ?? 0;
+      const cost = getTeacherSeminarCost(teacherId, curLv);
+      const nextLv = curLv + 1;
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        credits: curr.credits - cost.credits,
+        gold: curr.gold - cost.gold,
+        materials: {
+          ...curr.materials,
+          [cost.materialId]: Math.max(0, (curr.materials[cost.materialId] ?? 0) - cost.materialQty),
+        },
+        teacherSeminarLevels: {
+          homeroom: 0,
+          fire: 0,
+          ice: 0,
+          earth: 0,
+          lightning: 0,
+          headmaster: 0,
+          librarian: 0,
+          ...(curr.teacherSeminarLevels ?? {}),
+          [teacherId]: nextLv,
+        },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare('lesson');
+      notify(
+        `🎓 [${TEACHERS[teacherId].name}] 특별 세미나 Lv.${nextLv} 이수! (${formatTeacherSeminarActiveEffect(teacherId, nextLv)})`
+      );
     },
     [notify]
   );
@@ -2194,6 +2278,33 @@ export function App() {
               Lv.{save.level}
               {save.starlightMasteryLv > 0 ? `✦${save.starlightMasteryLv}` : ''} {save.playerName}
             </h1>
+            {save.equippedTitleId && HONOR_TITLE_MAP[save.equippedTitleId] ? (
+              <button
+                type="button"
+                className="honor-title-pill clickable"
+                style={{ background: HONOR_TITLE_MAP[save.equippedTitleId].accentColor }}
+                title={`장착 칭호: ${HONOR_TITLE_MAP[save.equippedTitleId].bonusLabel} (터치하여 변경)`}
+                onClick={() => {
+                  setQuestsInitialTab('titles');
+                  setShowQuests(true);
+                }}
+              >
+                {HONOR_TITLE_MAP[save.equippedTitleId].badge}
+              </button>
+            ) : (
+              HONOR_TITLES.some((t) => isHonorTitleUnlocked(save, t.id)) && (
+                <button
+                  type="button"
+                  className="honor-title-pill empty clickable"
+                  onClick={() => {
+                    setQuestsInitialTab('titles');
+                    setShowQuests(true);
+                  }}
+                >
+                  🎖️ 칭호 장착
+                </button>
+              )
+            )}
           </div>
           <div
             className="header-exp-track"
@@ -2219,7 +2330,10 @@ export function App() {
             type="button"
             className={`icon-btn ${claimableQuests > 0 ? 'has-badge' : ''}`}
             aria-label="일일 과제 및 업적"
-            onClick={() => setShowQuests(true)}
+            onClick={() => {
+              setQuestsInitialTab('daily');
+              setShowQuests(true);
+            }}
           >
             <ClipboardList size={16} />
             {claimableQuests > 0 && <span className="icon-btn-dot" />}
@@ -2546,6 +2660,7 @@ export function App() {
                 onUpgradeSpell={handleUpgradeSpell}
                 onDecodeScroll={handleDecodeScroll}
                 onResearchArcane={handleResearchArcane}
+                onAttendSeminar={handleAttendTeacherSeminar}
                 onLaunchStory={(story) =>
                   setActiveDialogue({
                     story,
@@ -2760,9 +2875,11 @@ export function App() {
         {showQuests && (
           <QuestsModal
             save={save}
+            initialTab={questsInitialTab}
             onClose={() => setShowQuests(false)}
             onClaimDaily={handleClaimDaily}
             onClaimAchievement={handleClaimAchievement}
+            onEquipTitle={handleEquipTitle}
           />
         )}
       </Suspense>

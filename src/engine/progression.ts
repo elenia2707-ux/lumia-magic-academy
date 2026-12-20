@@ -25,6 +25,7 @@ import { ensureDailyReset } from '../data/quests';
 import { ORIGIN_SPELL_BY_ELEMENT, SPELL_MAP, SPELLS } from '../data/spells';
 import { STORIES, STORY_MAP } from '../data/stories';
 import { TEACHERS } from '../data/teachers';
+import { HONOR_TITLE_MAP, HONOR_TITLES, type HonorTitleDef } from '../data/titles';
 import type {
   BossPatternId,
   ElementType,
@@ -35,11 +36,15 @@ import type {
   SlotCondition,
   SpellData,
   StoryEpisodeData,
+  TeacherId,
   TowerTrialId,
   TowerTrialInfo,
 } from '../types/game';
 
 export {
+  HONOR_TITLE_MAP,
+  HONOR_TITLES,
+  type HonorTitleDef,
   ENGRAVING_DEF_MAP,
   ENGRAVING_STAT_DEFS,
   formatEngravingLine,
@@ -381,14 +386,100 @@ export function getAffinityLevel(points: number): number {
   return 1;
 }
 
+export const MAX_TEACHER_SEMINAR_LEVEL = 5;
+
+export interface TeacherSeminarCost {
+  credits: number;
+  gold: number;
+  materialId: string;
+  materialQty: number;
+}
+
+export function getTeacherSeminarCost(
+  teacherId: TeacherId,
+  currentLv: number
+): TeacherSeminarCost {
+  const lv = Math.max(0, Math.floor(currentLv));
+  const matId = TEACHERS[teacherId]?.seminarMaterialId ?? 'mat_star_crystal';
+  return {
+    credits: 65 + lv * 35,
+    gold: 4500 + lv * 3500,
+    materialId: matId,
+    materialQty: 2 + lv,
+  };
+}
+
+export function canAttendTeacherSeminar(
+  save: Pick<
+    PlayerSaveState,
+    | 'grade'
+    | 'completedStories'
+    | 'teacherAffinity'
+    | 'teacherSeminarLevels'
+    | 'credits'
+    | 'gold'
+    | 'materials'
+  >,
+  teacherId: TeacherId
+): { ok: boolean; reason?: string } {
+  const graduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
+  if (!graduated) {
+    return { ok: false, reason: '3학년 졸업시험(Ch.3-5) 합격 후 특별 세미나 개방' };
+  }
+  const curLv = Math.max(0, save.teacherSeminarLevels?.[teacherId] ?? 0);
+  if (curLv >= MAX_TEACHER_SEMINAR_LEVEL) {
+    return { ok: false, reason: '특별 세미나 마스터 완료 (Lv.5 MAX)' };
+  }
+  const affLv = getAffinityLevel(save.teacherAffinity[teacherId] ?? 0);
+  if (affLv < 3) {
+    return {
+      ok: false,
+      reason: `${TEACHERS[teacherId].name} 호감도 Lv.3 이상 필요 (현재 Lv.${affLv})`,
+    };
+  }
+  const cost = getTeacherSeminarCost(teacherId, curLv);
+  if (save.credits < cost.credits) {
+    return { ok: false, reason: `학점 ${cost.credits}점 필요` };
+  }
+  if (save.gold < cost.gold) {
+    return { ok: false, reason: `골드 ${cost.gold.toLocaleString()}G 필요` };
+  }
+  if ((save.materials[cost.materialId] ?? 0) < cost.materialQty) {
+    return { ok: false, reason: `특강 재료 ${cost.materialQty}개 필요` };
+  }
+  return { ok: true };
+}
+
+export function formatTeacherSeminarActiveEffect(teacherId: TeacherId, lv: number): string {
+  const n = Math.max(0, Math.min(MAX_TEACHER_SEMINAR_LEVEL, Math.floor(lv)));
+  if (n <= 0) return '아직 이수한 특강이 없습니다.';
+  switch (teacherId) {
+    case 'homeroom':
+      return `HP +${n * 95} · 방어 +${n * 8} · 학점 보너스 +${n * 4}%p`;
+    case 'fire':
+      return `🔥불꽃 +${n * 5}% · 치명타 피해 +${n * 6}%p · 마력 +${n * 8}`;
+    case 'ice':
+      return `❄️얼음 +${n * 5}% · 6차 오리진 피해 +${n * 4}% · MP +${n * 24}`;
+    case 'earth':
+      return `🌿대지 +${n * 5}% · 성좌 결박 피해 +${n * 4}% · HP +${n * 120}`;
+    case 'lightning':
+      return `⚡번개 +${n * 5}% · 오리진 충전 +${n * 3}% · 속도 +${n * 2}`;
+    case 'headmaster':
+      return `보스 피해 +${n * 4}% · 전속성 +${n * 2}% · 마력 +${n * 10}`;
+    case 'librarian':
+      return `4원소 연쇄 +${n * 6}% · 치명타 확률 +${(n * 1.2).toFixed(1).replace(/\.0$/, '')}%p · MP회복 +${n * 2}`;
+  }
+}
+
 export function getHomeroomCreditBonusPct(save: PlayerSaveState): number {
   const homeroomLv = getAffinityLevel(save.teacherAffinity.homeroom ?? 0);
-  return Math.max(0, (homeroomLv - 1) * 12);
+  const seminarLv = Math.max(0, Math.min(5, Math.floor(save.teacherSeminarLevels?.homeroom ?? 0)));
+  return Math.max(0, (homeroomLv - 1) * 12 + seminarLv * 4);
 }
 
 export function applyHomeroomCreditBonus(save: PlayerSaveState, baseCredits: number): number {
-  const homeroomLv = getAffinityLevel(save.teacherAffinity.homeroom ?? 0);
-  return Math.round(baseCredits * (1 + (homeroomLv - 1) * 0.12));
+  const bonusPct = getHomeroomCreditBonusPct(save);
+  return Math.round(baseCredits * (1 + bonusPct / 100));
 }
 
 export function getLessonDurationSec(_element: ElementType, currentLv: number): number {
@@ -416,6 +507,8 @@ export type HeroStatInput = Pick<
   petFeastLevel?: number;
   passiveLevels?: Record<string, number>;
   gearEngravings?: Record<string, GearEngravingLine[]>;
+  equippedTitleId?: string | null;
+  teacherSeminarLevels?: Partial<Record<TeacherId, number>>;
 };
 
 export interface CampusShopItem {
@@ -639,6 +732,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   let astralBindBonusPct = 0;
   let engravingMatkPct = 0;
   let engravingHpPct = 0;
+  let extraMpRegenFlat = 0;
 
   // Classroom lesson passives (scales smoothly through Grade 1 Lv.10, Grade 2 Lv.20, Grade 3 Lv.30)
   const fireLv = save.lessonLevels.fire ?? 0;
@@ -950,7 +1044,85 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     spd = Math.round(spd * (1 + overLv * 0.015));
   }
 
-  // v5.3 Equipped Gear 3-Line Starlight Engraving MATK% & HP% scaling
+  // v5.5 7-Teacher Post-Graduation Special Seminars (Lv.0..5 per teacher)
+  if (save.teacherSeminarLevels) {
+    const sem = save.teacherSeminarLevels;
+    const sHome = Math.max(0, Math.min(5, Math.floor(sem.homeroom ?? 0)));
+    const sFire = Math.max(0, Math.min(5, Math.floor(sem.fire ?? 0)));
+    const sIce = Math.max(0, Math.min(5, Math.floor(sem.ice ?? 0)));
+    const sEarth = Math.max(0, Math.min(5, Math.floor(sem.earth ?? 0)));
+    const sLight = Math.max(0, Math.min(5, Math.floor(sem.lightning ?? 0)));
+    const sHead = Math.max(0, Math.min(5, Math.floor(sem.headmaster ?? 0)));
+    const sLib = Math.max(0, Math.min(5, Math.floor(sem.librarian ?? 0)));
+
+    if (sHome > 0) {
+      maxHp += sHome * 95;
+      def += sHome * 8;
+    }
+    if (sFire > 0) {
+      elementBonusPct.fire += sFire * 5;
+      extraCritDmgPct += sFire * 6;
+      matk += sFire * 8;
+    }
+    if (sIce > 0) {
+      elementBonusPct.ice += sIce * 5;
+      originDamagePct += sIce * 4;
+      maxMp += sIce * 24;
+    }
+    if (sEarth > 0) {
+      elementBonusPct.earth += sEarth * 5;
+      astralBindBonusPct += sEarth * 4;
+      maxHp += sEarth * 120;
+    }
+    if (sLight > 0) {
+      elementBonusPct.lightning += sLight * 5;
+      originChargeBonusPct += sLight * 3;
+      spd += sLight * 2;
+    }
+    if (sHead > 0) {
+      extraBossDmgPct += sHead * 4;
+      elementBonusPct.fire += sHead * 2;
+      elementBonusPct.ice += sHead * 2;
+      elementBonusPct.earth += sHead * 2;
+      elementBonusPct.lightning += sHead * 2;
+      matk += sHead * 10;
+    }
+    if (sLib > 0) {
+      extraReactionPct += sLib * 6;
+      extraCritRatePct += sLib * 1.2;
+      extraMpRegenFlat += sLib * 2;
+    }
+  }
+
+  // v5.5 Equipped Honor Title Badge Aura
+  if (save.equippedTitleId) {
+    const title = HONOR_TITLE_MAP[save.equippedTitleId];
+    if (title) {
+      if (title.matkFlat) matk += title.matkFlat;
+      if (title.hpFlat) maxHp += title.hpFlat;
+      if (title.defFlat) def += title.defFlat;
+      if (title.mpFlat) maxMp += title.mpFlat;
+      if (title.spdFlat) spd += title.spdFlat;
+      if (title.matkPct) engravingMatkPct += title.matkPct;
+      if (title.hpPct) engravingHpPct += title.hpPct;
+      if (title.allElemPct) {
+        elementBonusPct.fire += title.allElemPct;
+        elementBonusPct.ice += title.allElemPct;
+        elementBonusPct.earth += title.allElemPct;
+        elementBonusPct.lightning += title.allElemPct;
+      }
+      if (title.bossDmgPct) extraBossDmgPct += title.bossDmgPct;
+      if (title.originDmgPct) originDamagePct += title.originDmgPct;
+      if (title.originChargePct) originChargeBonusPct += title.originChargePct;
+      if (title.astralBindPct) astralBindBonusPct += title.astralBindPct;
+      if (title.critRatePct) extraCritRatePct += title.critRatePct;
+      if (title.critDmgPct) extraCritDmgPct += title.critDmgPct;
+      if (title.reactionPct) extraReactionPct += title.reactionPct;
+      if (title.mpRegenFlat) extraMpRegenFlat += title.mpRegenFlat;
+    }
+  }
+
+  // v5.3 Equipped Gear 3-Line Starlight Engraving (+ v5.5 Honor Title) MATK% & HP% scaling
   if (engravingMatkPct > 0) {
     matk = Math.round(matk * (1 + engravingMatkPct / 100));
   }
@@ -960,7 +1132,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
 
   const critRateBonus = Number((critLv * 0.012 + extraCritRatePct / 100).toFixed(4));
   const critDmgBonus = Number((critLv * 0.03 + extraCritDmgPct / 100).toFixed(4));
-  const mpRegenPerTurn = manaLv;
+  const mpRegenPerTurn = manaLv + extraMpRegenFlat;
   const bossDamagePct = Number((bossLv * 2.5 + extraBossDmgPct).toFixed(2));
   const reactionBonusPct = overLv * 3 + extraReactionPct;
 
@@ -968,7 +1140,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     ELEMENT_ORDER.reduce((acc, el) => acc + elementBonusPct[el], 0) / 4;
   const passivePowerBonus =
     critLv * 18 +
-    manaLv * 8 +
+    (manaLv + extraMpRegenFlat) * 8 +
     bossLv * 16 +
     overLv * 16 +
     Math.round(

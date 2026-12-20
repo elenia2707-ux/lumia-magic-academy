@@ -6,7 +6,9 @@ import { BOND_STORY_BY_TEACHER } from '../data/stories';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import {
   applyHomeroomCreditBonus,
+  canAttendTeacherSeminar,
   canDecodeScroll,
+  formatTeacherSeminarActiveEffect,
   getAffinityLevel,
   getArcaneResearchCost,
   getHomeroomCreditBonusPct,
@@ -19,7 +21,9 @@ import {
   getSpellLevelMultiplier,
   getSpellUpgradeCost,
   getStoryAvailability,
+  getTeacherSeminarCost,
   isSpellUnlocked,
+  MAX_TEACHER_SEMINAR_LEVEL,
 } from '../engine/progression';
 import type { ElementType, PlayerSaveState, StoryEpisodeData, TeacherId } from '../types/game';
 
@@ -32,6 +36,7 @@ interface ClassroomsTabProps {
   onDecodeScroll: (spellId: string) => void;
   onResearchArcane?: (element: ElementType) => void;
   onLaunchStory?: (story: StoryEpisodeData) => void;
+  onAttendSeminar?: (teacherId: TeacherId) => void;
 }
 
 function formatSec(sec: number): string {
@@ -51,9 +56,14 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     onDecodeScroll,
     onResearchArcane,
     onLaunchStory,
+    onAttendSeminar,
   }) => {
     const [selectedId, setSelectedId] = useState<TeacherId>(save.activeLesson.element);
     const [greetingIdx, setGreetingIdx] = useState(0);
+    const [speechMode, setSpeechMode] = useState<'normal' | 'abyss'>('normal');
+    const [abyssIdx, setAbyssIdx] = useState(0);
+
+    const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
     const teacher = TEACHERS[selectedId];
     const affinityPts = save.teacherAffinity[selectedId] ?? 0;
@@ -89,7 +99,18 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     const handleSelectTeacher = (id: TeacherId) => {
       setSelectedId(id);
       setGreetingIdx((prev) => (prev + 1) % TEACHERS[id].greetings.length);
+      setAbyssIdx(0);
     };
+
+    const abyssLines = teacher.abyssEpilogueLines ?? [];
+    const activeSpeechText =
+      isGraduated && speechMode === 'abyss' && abyssLines.length > 0
+        ? abyssLines[abyssIdx % abyssLines.length]
+        : teacher.greetings[greetingIdx % teacher.greetings.length];
+    const seminarLv = save.teacherSeminarLevels?.[selectedId] ?? 0;
+    const seminarCost = getTeacherSeminarCost(selectedId, seminarLv);
+    const seminarCheck = canAttendTeacherSeminar(save, selectedId);
+    const seminarMat = MATERIALS[seminarCost.materialId];
 
     return (
       <>
@@ -127,6 +148,11 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   </span>
                   {studying && (
                     <span style={{ fontSize: 9, color: '#9c6817' }}>수강중</span>
+                  )}
+                  {(save.teacherSeminarLevels?.[id] ?? 0) > 0 && (
+                    <span style={{ fontSize: 9, color: '#6d359c', fontWeight: 700 }}>
+                      특강Lv.{save.teacherSeminarLevels?.[id]}
+                    </span>
                   )}
                   {(() => {
                     const bs = BOND_STORY_BY_TEACHER[id];
@@ -167,7 +193,12 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               <span style={{ fontSize: 11, fontWeight: 500 }}>{teacher.title}</span>
             </div>
             <div className="teacher-speech-text">
-              "{teacher.greetings[greetingIdx % teacher.greetings.length]}"
+              {isGraduated && speechMode === 'abyss' && abyssLines.length > 0 && (
+                <span className="tier-pill t4" style={{ marginRight: 5, fontSize: 9.5 }}>
+                  🌌 심연 후일담
+                </span>
+              )}
+              "{activeSpeechText}"
             </div>
             {selectedId === 'homeroom' && (
               <div style={{ fontSize: 10, color: '#6b4785', fontWeight: 700, marginTop: 3 }}>
@@ -193,14 +224,31 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               <div style={{ display: 'flex', gap: 4 }}>
                 <button
                   type="button"
-                  className="btn-secondary"
+                  className={`btn-secondary ${speechMode === 'normal' && isGraduated ? 'active' : ''}`}
                   style={{ padding: '4px 7px', fontSize: 11 }}
-                  onClick={() =>
-                    setGreetingIdx((prev) => (prev + 1) % teacher.greetings.length)
-                  }
+                  onClick={() => {
+                    setSpeechMode('normal');
+                    setGreetingIdx((prev) => (prev + 1) % teacher.greetings.length);
+                  }}
                 >
                   💬 말 걸기
                 </button>
+                {isGraduated && abyssLines.length > 0 && (
+                  <button
+                    type="button"
+                    className={`btn-secondary ${speechMode === 'abyss' ? 'active' : ''}`}
+                    style={{ padding: '4px 7px', fontSize: 11 }}
+                    onClick={() => {
+                      if (speechMode !== 'abyss') {
+                        setSpeechMode('abyss');
+                      } else {
+                        setAbyssIdx((prev) => (prev + 1) % abyssLines.length);
+                      }
+                    }}
+                  >
+                    🌌 심연담
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn-secondary"
@@ -548,6 +596,93 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
             </div>
           </div>
         )}
+
+        {/* v5.5 7-Teacher Post-Graduation Abyss Epilogues & Special Seminar Buffs (Lv.0..5) */}
+        <div className={`section-card seminar-card ${isGraduated ? 'unlocked' : ''}`}>
+          <div className="section-heading">
+            <h3 className="section-title">
+              🌟 {teacher.seminarTitle ?? '졸업생 심연 특강'} &amp; 후일담
+            </h3>
+            <span className="grade-pill">
+              {isGraduated
+                ? `특강 Lv.${seminarLv}/${MAX_TEACHER_SEMINAR_LEVEL}`
+                : '🔒 졸업 시 개방'}
+            </span>
+          </div>
+
+          {isGraduated ? (
+            <>
+              <div className="item-row equipped" style={{ marginBottom: 8 }}>
+                <div className="item-info">
+                  <div className="item-name-line">
+                    <span>🎓 {teacher.name}의 졸업생 특별 세미나</span>
+                    {seminarLv >= MAX_TEACHER_SEMINAR_LEVEL && (
+                      <span className="tier-pill t5">MASTER</span>
+                    )}
+                  </div>
+                  <div className="item-desc">{teacher.seminarBonusSummary}</div>
+                  <div
+                    className="item-stats"
+                    style={{ color: seminarLv > 0 ? '#3e7a48' : '#7a541e', fontWeight: 700 }}
+                  >
+                    ✨ 현재 적용 효과: {formatTeacherSeminarActiveEffect(selectedId, seminarLv)}
+                  </div>
+                  {seminarLv < MAX_TEACHER_SEMINAR_LEVEL && (
+                    <div className="item-stats" style={{ marginTop: 2 }}>
+                      수강 조건: 호감도 Lv.3+ · 학점 {seminarCost.credits} ·{' '}
+                      {seminarCost.gold.toLocaleString()}G ·{' '}
+                      {seminarMat?.name.split(' ')[0] ?? seminarCost.materialId} ×
+                      {seminarCost.materialQty} (보유{' '}
+                      {save.materials[seminarCost.materialId] ?? 0})
+                    </div>
+                  )}
+                  {!seminarCheck.ok &&
+                    seminarLv < MAX_TEACHER_SEMINAR_LEVEL &&
+                    seminarCheck.reason && (
+                      <div style={{ fontSize: 11, color: '#9c4328', marginTop: 2 }}>
+                        🔒 {seminarCheck.reason}
+                      </div>
+                    )}
+                </div>
+
+                {onAttendSeminar && seminarLv < MAX_TEACHER_SEMINAR_LEVEL && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ fontSize: 11, padding: '7px 10px', whiteSpace: 'nowrap' }}
+                    disabled={!seminarCheck.ok}
+                    title={seminarCheck.reason}
+                    onClick={() => onAttendSeminar(selectedId)}
+                  >
+                    특강 +1
+                  </button>
+                )}
+              </div>
+
+              {abyssLines.length > 0 && (
+                <div className="item-list">
+                  <div className="section-sub">
+                    🌌 {teacher.name}의 심연 서고 &amp; 무한 시계탑 후일담 기록
+                  </div>
+                  {abyssLines.map((quote, idx) => (
+                    <div key={idx} className="abyss-quote-box">
+                      <span className="tier-pill t4" style={{ flexShrink: 0, fontSize: 9.5 }}>
+                        담화 {idx + 1}
+                      </span>
+                      <span>"{quote}"</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="item-desc" style={{ margin: 0 }}>
+              🔒 3학년 최종 졸업시험(<strong>Ch.3-5 아스트라</strong>) 합격 후 {teacher.name}의{' '}
+              <strong>심연·시계탑 후일담 대사 3종</strong>과{' '}
+              <strong>영구 능력치 특별 세미나({teacher.seminarBonusSummary})</strong>가 개방됩니다.
+            </p>
+          )}
+        </div>
 
         {/* Teacher Affinity Stories & Special Bond Episode */}
         <div className="section-card">

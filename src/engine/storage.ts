@@ -1,9 +1,12 @@
 import { normalizeGearEngravingsMap } from '../data/engravings';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
+import { ALL_TEACHER_IDS } from '../data/teachers';
+import { HONOR_TITLE_MAP } from '../data/titles';
 import type {
   DeckPreset,
   PlayerSaveState,
   SlotCondition,
+  TeacherId,
 } from '../types/game';
 
 const STORAGE_KEY = 'lumia_magic_academy_save_v1';
@@ -109,6 +112,16 @@ export function createInitialSave(): PlayerSaveState {
     dailyStats: { kills: 0, lessons: 0, enhancesOrFeeds: 0 },
     dailyClaimedIds: [],
     claimedAchievementIds: [],
+    equippedTitleId: null,
+    teacherSeminarLevels: {
+      homeroom: 0,
+      fire: 0,
+      ice: 0,
+      earth: 0,
+      lightning: 0,
+      headmaster: 0,
+      librarian: 0,
+    },
     lastSavedAt: now,
     createdAt: now,
   };
@@ -448,6 +461,31 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
           new Set(parsed.claimedAchievementIds.filter((s): s is string => typeof s === 'string'))
         )
       : [],
+    equippedTitleId:
+      typeof parsed.equippedTitleId === 'string' && Boolean(HONOR_TITLE_MAP[parsed.equippedTitleId])
+        ? parsed.equippedTitleId
+        : null,
+    teacherSeminarLevels: (() => {
+      const clean: Record<TeacherId, number> = {
+        homeroom: 0,
+        fire: 0,
+        ice: 0,
+        earth: 0,
+        lightning: 0,
+        headmaster: 0,
+        librarian: 0,
+      };
+      const rawSem = parsed.teacherSeminarLevels;
+      if (rawSem && typeof rawSem === 'object') {
+        for (const tid of ALL_TEACHER_IDS) {
+          const val = (rawSem as Partial<Record<TeacherId, unknown>>)[tid];
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            clean[tid] = Math.max(0, Math.min(5, Math.floor(val)));
+          }
+        }
+      }
+      return clean;
+    })(),
   };
 }
 

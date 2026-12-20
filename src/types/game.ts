@@ -46,6 +46,10 @@ export interface TeacherData {
   affinityLines: string[]; // Lv 1..5
   graduationLetter?: string; // Unlocked upon Grade 3 graduation (grade >= 4)
   graduationPs?: string; // Special postscript unlocked at Affinity Lv.5
+  abyssEpilogueLines?: string[]; // v5.5 Post-graduation Abyss & Clocktower epilogue dialogues (3 per teacher)
+  seminarTitle?: string; // v5.5 Graduate Special Seminar title
+  seminarBonusSummary?: string; // v5.5 Per-level Special Seminar buff summary
+  seminarMaterialId?: string; // v5.5 Endgame material used for Seminar (mat_star_crystal / mat_clock_gear / item_scroll)
   favoriteGiftId?: string;
 }
 
@@ -368,6 +372,9 @@ export interface PlayerSaveState {
   };
   dailyClaimedIds: string[];
   claimedAchievementIds: string[];
+  // v5.5 Honor Title Badge & 7-Teacher Post-Grad Special Seminars (0..5)
+  equippedTitleId?: string | null;
+  teacherSeminarLevels?: Record<TeacherId, number>;
   // Timestamps
   lastSavedAt: number;
   createdAt: number;
