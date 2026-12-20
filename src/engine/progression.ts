@@ -1,4 +1,17 @@
 export {
+  ALL_GOLD_FURNACE_IDS,
+  type BulkGoldFurnacePlan,
+  computeBulkGoldFurnaceUpgrade,
+  computeGoldFurnaceBonuses,
+  getGoldFurnaceUpgradeCost,
+  GOLD_FURNACE_MAP,
+  GOLD_FURNACE_TRACKS,
+  isGoldFurnaceUnlocked,
+  MAX_GOLD_FURNACE_LEVEL,
+  normalizeGoldFurnaceLevels,
+} from '../data/furnace';
+import { computeGoldFurnaceBonuses } from '../data/furnace';
+export {
   ALCHEMY_RECIPE_MAP,
   ALCHEMY_RECIPES,
   canTransmuteAlchemy,
@@ -19,6 +32,7 @@ import {
   ENGRAVING_STAT_DEFS,
   formatEngravingLine,
   getGearEngravingCost,
+  getPureGoldEngravingCost,
   isGearEngravable,
   normalizeGearEngravingsMap,
   rollGearEngravings,
@@ -45,6 +59,7 @@ import type {
   BossPatternId,
   ElementType,
   GearEngravingLine,
+  GoldFurnaceTrackId,
   OfflineRewardSummary,
   PetData,
   PlayerSaveState,
@@ -64,6 +79,7 @@ export {
   ENGRAVING_STAT_DEFS,
   formatEngravingLine,
   getGearEngravingCost,
+  getPureGoldEngravingCost,
   getPassiveGradeCap,
   getPassiveUpgradeCost,
   isGearEngravable,
@@ -519,6 +535,7 @@ export type HeroStatInput = Pick<
   petAffinity?: Record<string, number>;
   arcaneResearchLevels?: Record<ElementType, number>;
   foundingRelicLevels?: Record<string, number>;
+  goldFurnaceLevels?: Partial<Record<GoldFurnaceTrackId, number>>;
   relicLevel?: number;
   petFeastLevel?: number;
   passiveLevels?: Record<string, number>;
@@ -529,18 +546,34 @@ export type HeroStatInput = Pick<
 
 export interface CampusShopItem {
   materialId: string;
-  minGrade: 1 | 2 | 3;
+  minGrade: 1 | 2 | 3 | 4;
   unitGold: number;
+  batchOptions?: number[];
 }
 
 export const CAMPUS_SHOP_ITEMS: CampusShopItem[] = [
   { materialId: 'mat_herb', minGrade: 1, unitGold: 75 },
   { materialId: 'mat_crystal', minGrade: 1, unitGold: 95 },
-  { materialId: 'mat_rune_shard', minGrade: 2, unitGold: 240 },
-  { materialId: 'mat_moon_dew', minGrade: 2, unitGold: 310 },
-  { materialId: 'item_scroll', minGrade: 2, unitGold: 420 },
-  { materialId: 'mat_star_crystal', minGrade: 3, unitGold: 780 },
-  { materialId: 'mat_clock_gear', minGrade: 3, unitGold: 860 },
+  { materialId: 'mat_rune_shard', minGrade: 2, unitGold: 260 },
+  { materialId: 'mat_moon_dew', minGrade: 2, unitGold: 340 },
+  { materialId: 'item_scroll', minGrade: 2, unitGold: 2400 },
+  { materialId: 'mat_star_crystal', minGrade: 3, unitGold: 3600 },
+  { materialId: 'mat_clock_gear', minGrade: 3, unitGold: 3800 },
+];
+
+export const GRADUATE_ROYAL_SHOP_ITEMS: CampusShopItem[] = [
+  {
+    materialId: 'mat_relic_dust',
+    minGrade: 4,
+    unitGold: 24000,
+    batchOptions: [1, 5, 20],
+  },
+  {
+    materialId: 'item_pet_treat',
+    minGrade: 4,
+    unitGold: 1800,
+    batchOptions: [10, 50],
+  },
 ];
 
 export function getArcaneResearchCost(currentLv: number): {
@@ -563,7 +596,7 @@ export function getRelicUpgradeCost(currentLv: number): {
 } {
   const lv = Math.max(0, Math.floor(currentLv));
   return {
-    gold: 6500 + lv * 4200 + lv * lv * 650,
+    gold: 18000 + lv * 14000 + lv * lv * 3200,
     starCrystals: 3 + Math.floor(lv * 1.5),
     clockGears: 3 + Math.floor(lv * 1.5),
   };
@@ -576,7 +609,7 @@ export function getPetFeastCost(currentLv: number): {
   const lv = Math.max(0, Math.floor(currentLv));
   return {
     treats: 6 + lv * 3,
-    gold: 900 + lv * 850 + lv * lv * 120,
+    gold: 2400 + lv * 2200 + lv * lv * 480,
   };
 }
 
@@ -1131,6 +1164,30 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       extraCritRatePct += rb.critRatePct;
       extraCritDmgPct += rb.critDmgPct;
       extraReactionPct += rb.reactionPct;
+    }
+  }
+
+  // v5.8 Pure-Gold Golden Astral Mana Furnace (3 tracks, Lv.0..100)
+  if (save.goldFurnaceLevels) {
+    const fb = computeGoldFurnaceBonuses(save.goldFurnaceLevels);
+    if (fb.totalLevels > 0) {
+      matk += fb.matkFlat;
+      maxHp += fb.hpFlat;
+      def += fb.defFlat;
+      maxMp += fb.mpFlat;
+      spd += fb.spdFlat;
+      if (fb.allElemPct > 0) {
+        elementBonusPct.fire += fb.allElemPct;
+        elementBonusPct.ice += fb.allElemPct;
+        elementBonusPct.earth += fb.allElemPct;
+        elementBonusPct.lightning += fb.allElemPct;
+      }
+      extraBossDmgPct += fb.bossDmgPct;
+      originDamagePct += fb.originDmgPct;
+      originChargeBonusPct += fb.originChargePct;
+      astralBindBonusPct += fb.astralBindPct;
+      extraCritRatePct += fb.critRatePct;
+      extraCritDmgPct += fb.critDmgPct;
     }
   }
 

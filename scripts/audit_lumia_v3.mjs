@@ -59,6 +59,7 @@ function loadCompiledEngine() {
     `
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/elements.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/engravings.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/furnace.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/gear.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/monsters.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/passives.ts'))};
@@ -2408,11 +2409,128 @@ async function main() {
     '   -> v5.7 Alchemy Workshop (7 recipes x1/x5/x10), 12 Founding Relics (4 School Sets + 12/12 Grand Resonance + LUMIA3) & 3 Hidden EX Boss Raids (EX-2/EX-3/EX-4) 100% verified!'
   );
 
+
+  // ---------------------------------------------------------
+  // 12. v5.8 PURE-GOLD GOLDEN ASTRAL MANA FURNACE, ROYAL BOUTIQUE & PURE-GOLD ENGRAVING AUDIT
+  // ---------------------------------------------------------
+  console.log('12) Auditing v5.8 Pure-Gold Golden Astral Mana Furnace (3 tracks), Bulk/Royal Gold Shop & Pure-Gold Starlight Engraving...');
+
+  // 12A. Verify 3-track Golden Astral Mana Furnace gating, 0-credit/0-material pure-gold bulk planner, breakthroughs & LUMIA3 round-trip
+  assert(
+    eng.GOLD_FURNACE_TRACKS.length === 3 &&
+      !eng.isGoldFurnaceUnlocked(g3MidSave) &&
+      eng.isGoldFurnaceUnlocked(gradSave),
+    'Golden Astral Mana Furnace must have 3 tracks and unlock only upon Graduation'
+  );
+  const c0 = eng.getGoldFurnaceUpgradeCost(0);
+  const c10 = eng.getGoldFurnaceUpgradeCost(10);
+  const c20 = eng.getGoldFurnaceUpgradeCost(20);
+  assert(
+    c0 === 35000 && c10 > 1400000 && c20 > 10000000 && c0 < c10 && c10 < c20,
+    `Golden Furnace cost curve mismatch: c0=${c0}, c10=${c10}, c20=${c20}`
+  );
+
+  // Even with 0 credits and 0 materials, a graduate with 2,500,000G must be able to bulk-upgrade!
+  const zeroMatRichGrad = {
+    ...gradSave,
+    credits: 0,
+    materials: {},
+    gold: 2500000,
+    goldFurnaceLevels: { solar: 0, aegis: 0, chrono: 0 },
+  };
+  const plan5Solar = eng.computeBulkGoldFurnaceUpgrade(zeroMatRichGrad, 'solar', 5);
+  const planMaxSolar = eng.computeBulkGoldFurnaceUpgrade(zeroMatRichGrad, 'solar', 100);
+  assert(
+    plan5Solar.steps === 5 &&
+      plan5Solar.totalGold <= 2500000 &&
+      planMaxSolar.steps >= 7 &&
+      planMaxSolar.totalGold <= 2500000,
+    `Golden Furnace bulk planner failed on 0-credit/0-material save: plan5=${JSON.stringify(plan5Solar)}, planMax=${JSON.stringify(planMaxSolar)}`
+  );
+
+  const cappedFurnaceSave = {
+    ...zeroMatRichGrad,
+    gold: 999999999,
+    goldFurnaceLevels: { solar: 100, aegis: 100, chrono: 100 },
+  };
+  assert(
+    eng.computeBulkGoldFurnaceUpgrade(cappedFurnaceSave, 'solar', 5).steps === 0,
+    'Golden Furnace must cap cleanly at Lv.100'
+  );
+
+  const fb20 = eng.computeGoldFurnaceBonuses({ solar: 20, aegis: 20, chrono: 20 });
+  assert(
+    fb20.totalLevels === 60 &&
+      fb20.matkFlat === 360 &&
+      fb20.hpFlat === 2800 &&
+      fb20.defFlat === 200 &&
+      fb20.allElemPct === 6 &&
+      fb20.mpFlat === 50 &&
+      fb20.bossDmgPct === 30 &&
+      fb20.originDmgPct === 40 &&
+      fb20.originChargePct === 4,
+    `Golden Furnace Lv.20x3 bonus/breakthrough calculation mismatch: ${JSON.stringify(fb20)}`
+  );
+
+  const preFurnaceStats = eng.computeHeroStats({ ...v57RelicSave, goldFurnaceLevels: { solar: 0, aegis: 0, chrono: 0 } });
+  const v58Save = eng.migrateSave({
+    ...v57RelicSave,
+    goldFurnaceLevels: { solar: 22, aegis: 18, chrono: 20 },
+  });
+  const postFurnaceStats = eng.computeHeroStats(v58Save);
+  assert(
+    postFurnaceStats.matk > preFurnaceStats.matk + 400 &&
+      postFurnaceStats.maxHp > preFurnaceStats.maxHp + 2500 &&
+      postFurnaceStats.bossDamagePct === preFurnaceStats.bossDamagePct + 30 &&
+      postFurnaceStats.originDamagePct === preFurnaceStats.originDamagePct + 40 &&
+      postFurnaceStats.powerScore > preFurnaceStats.powerScore + 2500,
+    `Golden Furnace failed to boost hero stats: pre=${preFurnaceStats.powerScore}, post=${postFurnaceStats.powerScore}`
+  );
+
+  const v58Decoded = eng.decodeSaveCode(eng.encodeSaveCode(v58Save));
+  assert(
+    v58Decoded &&
+      v58Decoded.goldFurnaceLevels?.solar === 22 &&
+      v58Decoded.goldFurnaceLevels?.aegis === 18 &&
+      v58Decoded.goldFurnaceLevels?.chrono === 20,
+    'LUMIA3 failed to round-trip v5.8 goldFurnaceLevels losslessly!'
+  );
+
+  // 12B. Verify Campus Shop (7 items, early G1 affordable) + Graduate Royal Gold Shop (mat_relic_dust & item_pet_treat)
+  assert(
+    eng.CAMPUS_SHOP_ITEMS.length === 7 &&
+      eng.CAMPUS_SHOP_ITEMS[0].unitGold === 75 &&
+      eng.GRADUATE_ROYAL_SHOP_ITEMS.length === 2 &&
+      eng.GRADUATE_ROYAL_SHOP_ITEMS.some((i) => i.materialId === 'mat_relic_dust' && i.unitGold >= 20000),
+    'Campus / Royal Gold Boutique item config mismatch'
+  );
+
+  // 12C. Verify Pure-Gold Starlight Engraving & Endgame Mythic Enhance Gold Scaling (while Credits remain untouched!)
+  const pg0 = eng.getPureGoldEngravingCost(4, 0);
+  const pg1 = eng.getPureGoldEngravingCost(4, 1);
+  const pg2 = eng.getPureGoldEngravingCost(4, 2);
+  const matEng0 = eng.getGearEngravingCost(4, 0);
+  assert(
+    pg0 === 85000 && pg0 > matEng0.gold && pg0 < pg1 && pg1 < pg2,
+    `Pure-Gold Engraving cost curve mismatch: [${pg0}, ${pg1}, ${pg2}] vs matGold=${matEng0.gold}`
+  );
+  const abyssStaff = eng.GEAR_MAP.staff_g4_abyss_astra;
+  const enh6 = eng.getGearEnhanceCost(abyssStaff, 5);
+  const enh10 = eng.getGearEnhanceCost(abyssStaff, 9);
+  assert(
+    enh6.gold >= 80000 && enh10.gold > 400000 && enh6.gold < enh10.gold,
+    `Mythic +6..+10 gold scaling mismatch: +6=${enh6.gold}, +10=${enh10.gold}`
+  );
+
+  console.log(
+    '   -> v5.8 Golden Astral Mana Furnace (3 tracks Lv.0~100, 0-credit/0-material bulk +1/+5/MAX + LUMIA3), x10/x50 & Royal Gold Boutique, and Pure-Gold Starlight Engraving 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v5.7 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v5.8 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

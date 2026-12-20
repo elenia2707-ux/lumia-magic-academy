@@ -75,6 +75,10 @@ import {
   canDecodeScroll,
   formatTeacherSeminarActiveEffect,
   CAMPUS_SHOP_ITEMS,
+  computeBulkGoldFurnaceUpgrade,
+  getPureGoldEngravingCost,
+  GOLD_FURNACE_MAP,
+  GRADUATE_ROYAL_SHOP_ITEMS,
   getGearEngravingCost,
   isGearEngravable,
   rollGearEngravings,
@@ -112,6 +116,7 @@ import {
 } from './engine/storage';
 import type {
   AutoDeckMode,
+  GoldFurnaceTrackId,
   BattleState,
   DeckPreset,
   DialogueLine,
@@ -1784,7 +1789,7 @@ export function App() {
   );
 
   const handleEngraveGear = useCallback(
-    (gearId: string, lockedIndices: number[]) => {
+    (gearId: string, lockedIndices: number[], usePureGold = false) => {
       const curr = saveRef.current;
       const item = GEAR_MAP[gearId];
       if (!item || !isGearEngravable(curr, item)) return;
@@ -1794,7 +1799,10 @@ export function App() {
           ? Array.from(new Set(lockedIndices.filter((i) => i === 0 || i === 1 || i === 2))).slice(0, 2)
           : [];
       const cost = getGearEngravingCost(item.grade ?? 3, cleanLocks.length);
-      if (
+      const pureGoldCost = getPureGoldEngravingCost(item.grade ?? 3, cleanLocks.length);
+      if (usePureGold) {
+        if (curr.gold < pureGoldCost) return;
+      } else if (
         curr.gold < cost.gold ||
         (curr.materials.mat_star_crystal ?? 0) < cost.starCrystals ||
         (curr.materials.mat_clock_gear ?? 0) < cost.clockGears ||
@@ -1807,13 +1815,15 @@ export function App() {
       const base = ensureDailyReset(curr);
       const nextSave: PlayerSaveState = {
         ...base,
-        gold: base.gold - cost.gold,
-        materials: {
-          ...base.materials,
-          mat_star_crystal: (base.materials.mat_star_crystal ?? 0) - cost.starCrystals,
-          mat_clock_gear: (base.materials.mat_clock_gear ?? 0) - cost.clockGears,
-          item_scroll: (base.materials.item_scroll ?? 0) - cost.scrolls,
-        },
+        gold: base.gold - (usePureGold ? pureGoldCost : cost.gold),
+        materials: usePureGold
+          ? base.materials
+          : {
+              ...base.materials,
+              mat_star_crystal: (base.materials.mat_star_crystal ?? 0) - cost.starCrystals,
+              mat_clock_gear: (base.materials.mat_clock_gear ?? 0) - cost.clockGears,
+              item_scroll: (base.materials.item_scroll ?? 0) - cost.scrolls,
+            },
         gearEngravings: {
           ...(base.gearEngravings ?? {}),
           [gearId]: nextLines,
@@ -2150,6 +2160,45 @@ export function App() {
     [notify]
   );
 
+  const handleUpgradeGoldFurnace = useCallback(
+    (trackId: GoldFurnaceTrackId, maxSteps = 1) => {
+      const trk = GOLD_FURNACE_MAP[trackId];
+      if (!trk) return;
+      let appliedSteps = 0;
+      let finalLv = 0;
+      let spentGold = 0;
+      setSave((prev) => {
+        const plan = computeBulkGoldFurnaceUpgrade(prev, trackId, maxSteps);
+        if (plan.steps <= 0) return prev;
+        appliedSteps = plan.steps;
+        finalLv = plan.nextLv;
+        spentGold = plan.totalGold;
+        const base = ensureDailyReset(prev);
+        return {
+          ...base,
+          gold: base.gold - plan.totalGold,
+          goldFurnaceLevels: {
+            solar: base.goldFurnaceLevels?.solar ?? 0,
+            aegis: base.goldFurnaceLevels?.aegis ?? 0,
+            chrono: base.goldFurnaceLevels?.chrono ?? 0,
+            [trackId]: plan.nextLv,
+          },
+          dailyStats: {
+            ...base.dailyStats,
+            enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+          },
+        };
+      });
+      if (appliedSteps > 0) {
+        soundEngine.playFanfare('levelup');
+        notify(
+          `🪙 [${trk.name}] +${appliedSteps}단계 단련 완료! → Lv.${finalLv} (-${spentGold.toLocaleString()}G)`
+        );
+      }
+    },
+    [notify]
+  );
+
   const handleUpgradeFoundingRelic = useCallback(
     (relicId: string) => {
       const relic = FOUNDING_RELIC_MAP[relicId];
@@ -2270,15 +2319,26 @@ export function App() {
 
   const handleBuyCampusMaterial = useCallback(
     (materialId: string, qty = 1) => {
-      const shopEntry = CAMPUS_SHOP_ITEMS.find((s) => s.materialId === materialId);
+      const shopEntry =
+        CAMPUS_SHOP_ITEMS.find((s) => s.materialId === materialId) ??
+        GRADUATE_ROYAL_SHOP_ITEMS.find((s) => s.materialId === materialId);
       const curr = saveRef.current;
-      if (!shopEntry || curr.grade < shopEntry.minGrade) return;
+      const isGrad = curr.grade >= 4 || curr.completedStories.includes('ep_3_5');
+      const unlocked = shopEntry
+        ? shopEntry.minGrade >= 4
+          ? isGrad
+          : curr.grade >= shopEntry.minGrade
+        : false;
+      if (!shopEntry || !unlocked) return;
       const cleanQty = Math.max(1, Math.floor(qty));
       const totalGold = shopEntry.unitGold * cleanQty;
       if (curr.gold < totalGold) return;
 
       setSave((prev) => {
-        if (prev.gold < totalGold || prev.grade < shopEntry.minGrade) return prev;
+        const prevGrad = prev.grade >= 4 || prev.completedStories.includes('ep_3_5');
+        const prevOk =
+          shopEntry.minGrade >= 4 ? prevGrad : prev.grade >= shopEntry.minGrade;
+        if (prev.gold < totalGold || !prevOk) return prev;
         return {
           ...prev,
           gold: prev.gold - totalGold,
@@ -2800,6 +2860,7 @@ export function App() {
                 onUpgradePassive={handleUpgradePassive}
                 onTransmuteAlchemy={handleTransmuteAlchemy}
                 onUpgradeFoundingRelic={handleUpgradeFoundingRelic}
+                onUpgradeGoldFurnace={handleUpgradeGoldFurnace}
               />
             )}
 

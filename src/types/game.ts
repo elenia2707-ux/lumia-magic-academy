@@ -1,5 +1,7 @@
 export type ElementType = 'fire' | 'ice' | 'earth' | 'lightning';
 
+export type GoldFurnaceTrackId = 'solar' | 'aegis' | 'chrono';
+
 export type StatusEffectId =
   | 'burn'
   | 'freeze'
@@ -380,6 +382,8 @@ export interface PlayerSaveState {
   teacherSeminarLevels?: Record<TeacherId, number>;
   // v5.7 12 Founding Relics Collection (0..5 per relic)
   foundingRelicLevels?: Record<string, number>;
+  // v5.8 Pure-Gold Golden Astral Mana Furnace (0..100 per track, 0 credits / 0 materials)
+  goldFurnaceLevels?: Record<GoldFurnaceTrackId, number>;
   // Timestamps
   lastSavedAt: number;
   createdAt: number;

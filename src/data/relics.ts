@@ -422,7 +422,7 @@ export function getFoundingRelicUpgradeCost(
     return { gold: 99999, dustQty: 99, catalystId: 'mat_herb', catalystQty: 99 };
   }
   return {
-    gold: Math.round(relic.baseGoldCost * (1 + lv * 0.75)),
+    gold: lv === 0 ? relic.baseGoldCost * 2 : Math.round(relic.baseGoldCost * (2 + lv * 5 + lv * lv * 4.5)),
     dustQty: relic.baseDustCost + lv * 2,
     catalystId: relic.catalystMaterialId,
     catalystQty: relic.baseCatalystCost + lv * Math.max(2, Math.ceil(relic.baseCatalystCost * 0.5)),

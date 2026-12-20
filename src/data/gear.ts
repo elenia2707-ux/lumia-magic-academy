@@ -464,7 +464,7 @@ export const GEAR_ITEMS: GearItemData[] = [
     hp: 260,
     def: 30,
     spd: 24,
-    costGold: 14500,
+    costGold: 64000,
     costMaterialId: 'mat_star_crystal',
     costMaterialQty: 16,
     description:
@@ -481,7 +481,7 @@ export const GEAR_ITEMS: GearItemData[] = [
     hp: 560,
     def: 68,
     spd: 16,
-    costGold: 12800,
+    costGold: 48000,
     costMaterialId: 'mat_star_crystal',
     costMaterialQty: 14,
     description:
@@ -499,7 +499,7 @@ export const GEAR_ITEMS: GearItemData[] = [
     hp: 390,
     def: 48,
     spd: 18,
-    costGold: 12200,
+    costGold: 46000,
     costMaterialId: 'mat_star_crystal',
     costMaterialQty: 14,
     description:
@@ -516,7 +516,7 @@ export const GEAR_ITEMS: GearItemData[] = [
     hp: 410,
     def: 52,
     spd: 34,
-    costGold: 12200,
+    costGold: 46000,
     costMaterialId: 'mat_clock_gear',
     costMaterialQty: 14,
     description:
@@ -534,7 +534,7 @@ export const GEAR_ITEMS: GearItemData[] = [
     hp: 640,
     def: 68,
     spd: 26,
-    costGold: 16800,
+    costGold: 68000,
     costMaterialId: 'mat_clock_gear',
     costMaterialQty: 18,
     description:
@@ -566,10 +566,13 @@ export function getGearEnhanceCost(
   const baseGold = item.costGold > 0 ? item.costGold : 140;
   const grade = item.grade ?? 1;
 
-  // Graduate Mythic Enhancement (+6 ~ +10): endgame sink for Clocktower gold & Grade 3/4 materials
+  // Graduate Mythic Enhancement (+6 ~ +10): endgame sink for Abyss/Clocktower gold & Grade 3/4 materials
   if (nextLv > 5) {
-    const mythicBase = Math.max(baseGold, 450);
-    const gold = Math.round(mythicBase * (0.55 + nextLv * 0.42));
+    const stepOver5 = nextLv - 5;
+    const mythicBase = grade >= 4 ? Math.max(baseGold, 46000) : Math.max(baseGold, 6500);
+    const gold = Math.round(
+      mythicBase * (0.75 + stepOver5 * 0.55 + stepOver5 * stepOver5 * 0.18)
+    );
     const materialId =
       item.slot === 'boots' || item.slot === 'accessory'
         ? 'mat_clock_gear'

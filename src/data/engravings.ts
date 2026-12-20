@@ -109,7 +109,7 @@ export function getGearEngravingCost(gearGrade: number, lockedCount: number): Ge
   const isMythic = gearGrade >= 4;
   if (locks === 0) {
     return {
-      gold: isMythic ? 3200 : 2200,
+      gold: isMythic ? 18000 : 9500,
       starCrystals: isMythic ? 2 : 1,
       clockGears: 1,
       scrolls: 0,
@@ -117,18 +117,29 @@ export function getGearEngravingCost(gearGrade: number, lockedCount: number): Ge
   }
   if (locks === 1) {
     return {
-      gold: isMythic ? 6400 : 4500,
+      gold: isMythic ? 42000 : 22000,
       starCrystals: isMythic ? 4 : 3,
       clockGears: 2,
       scrolls: 1,
     };
   }
   return {
-    gold: isMythic ? 11500 : 8200,
+    gold: isMythic ? 95000 : 48000,
     starCrystals: isMythic ? 7 : 5,
     clockGears: 4,
     scrolls: 2,
   };
+}
+
+/**
+ * Pure-Gold Starlight Engraving (0 materials / 0 scrolls — absorbs surplus endgame Gold directly!)
+ */
+export function getPureGoldEngravingCost(gearGrade: number, lockedCount: number): number {
+  const locks = Math.max(0, Math.min(2, Math.floor(lockedCount)));
+  const isMythic = gearGrade >= 4;
+  if (locks === 0) return isMythic ? 85000 : 48000;
+  if (locks === 1) return isMythic ? 210000 : 120000;
+  return isMythic ? 480000 : 280000;
 }
 
 function rollSingleEngravingLine(

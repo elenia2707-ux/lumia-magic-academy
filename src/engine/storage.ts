@@ -1,4 +1,5 @@
 import { normalizeGearEngravingsMap } from '../data/engravings';
+import { normalizeGoldFurnaceLevels } from '../data/furnace';
 import { normalizeFoundingRelicsMap } from '../data/relics';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS } from '../data/teachers';
@@ -124,6 +125,7 @@ export function createInitialSave(): PlayerSaveState {
       librarian: 0,
     },
     foundingRelicLevels: {},
+    goldFurnaceLevels: { solar: 0, aegis: 0, chrono: 0 },
     lastSavedAt: now,
     createdAt: now,
   };
@@ -489,6 +491,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       return clean;
     })(),
     foundingRelicLevels: normalizeFoundingRelicsMap(parsed.foundingRelicLevels),
+    goldFurnaceLevels: normalizeGoldFurnaceLevels(parsed.goldFurnaceLevels),
   };
 }
 

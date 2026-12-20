@@ -11,6 +11,14 @@ import { PET_MAP, PETS } from '../data/pets';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
 import {
   CAMPUS_SHOP_ITEMS,
+  computeBulkGoldFurnaceUpgrade,
+  computeGoldFurnaceBonuses,
+  getGoldFurnaceUpgradeCost,
+  getPureGoldEngravingCost,
+  GOLD_FURNACE_TRACKS,
+  GRADUATE_ROYAL_SHOP_ITEMS,
+  isGoldFurnaceUnlocked,
+  MAX_GOLD_FURNACE_LEVEL,
   canAwakenPet,
   canDecodeScroll,
   formatEngravingLine,
@@ -44,6 +52,7 @@ import {
 import type {
   AutoDeckMode,
   ElementType,
+  GoldFurnaceTrackId,
   PlayerSaveState,
   SlotCondition,
 } from '../types/game';
@@ -66,7 +75,7 @@ interface DeckAndGearTabProps {
   onAwakenPet?: (petId: string) => void;
   onBuyOrEquipGear: (gearId: string) => void;
   onEnhanceGear: (gearId: string) => void;
-  onEngraveGear?: (gearId: string, lockedIndices: number[]) => void;
+  onEngraveGear?: (gearId: string, lockedIndices: number[], usePureGold?: boolean) => void;
   onBuyBiscuit: () => void;
   onBuyCampusMaterial?: (materialId: string, qty?: number) => void;
   onUpgradeRelic?: () => void;
@@ -74,6 +83,7 @@ interface DeckAndGearTabProps {
   onUpgradePassive?: (passiveId: string, maxSteps?: number) => void;
   onTransmuteAlchemy?: (recipeId: string, batches?: number) => void;
   onUpgradeFoundingRelic?: (relicId: string) => void;
+  onUpgradeGoldFurnace?: (trackId: GoldFurnaceTrackId, maxSteps?: number) => void;
 }
 
 const CONDITION_LABEL: Record<SlotCondition, string> = {
@@ -111,6 +121,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onUpgradePassive,
     onTransmuteAlchemy,
     onUpgradeFoundingRelic,
+    onUpgradeGoldFurnace,
   }) => {
     const [subTab, setSubTab] = useState<'deck' | 'passives' | 'pets' | 'gear' | 'alchemy'>('deck');
     const [relicSchoolFilter, setRelicSchoolFilter] = useState<ElementType | 'all'>('all');
@@ -154,6 +165,108 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       save.equippedOriginSpell ??
       (originUnlocked ? ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'] : null);
     const activeOriginSpell = activeOriginId ? SPELL_MAP[activeOriginId] : null;
+
+    const furnaceUnlocked = isGoldFurnaceUnlocked(save);
+    const furnaceBonuses = computeGoldFurnaceBonuses(save.goldFurnaceLevels);
+
+    const renderGoldFurnaceCard = () => {
+      if (!furnaceUnlocked || !onUpgradeGoldFurnace) return null;
+      return (
+        <div className="section-card gold-furnace-card" style={{ marginBottom: 12 }}>
+          <div className="section-heading">
+            <h2 className="section-title">
+              🪙 황금 성좌 마력로 (총 Lv.{furnaceBonuses.totalLevels})
+            </h2>
+            <span className="section-sub">학점 0 · 재료 0 · 순수 골드 전용!</span>
+          </div>
+          <div className="item-desc" style={{ marginBottom: 8, color: '#6b4714' }}>
+            남아도는 심연·시계탑 골드를 재료 병목 없이 즉시 영구 능력치로 연성합니다.
+            {furnaceBonuses.totalLevels > 0 && (
+              <>
+                {' '}
+                (현재 <strong>마력+{furnaceBonuses.matkFlat} · HP+{furnaceBonuses.hpFlat} · 방어+{furnaceBonuses.defFlat} · 보스+{furnaceBonuses.bossDmgPct}% · 오리진+{furnaceBonuses.originDmgPct}%</strong>)
+              </>
+            )}
+          </div>
+          <div className="item-list">
+            {GOLD_FURNACE_TRACKS.map((trk) => {
+              const lv = save.goldFurnaceLevels?.[trk.id] ?? 0;
+              const isMax = lv >= MAX_GOLD_FURNACE_LEVEL;
+              const nextCost = getGoldFurnaceUpgradeCost(lv);
+              const plan1 = computeBulkGoldFurnaceUpgrade(save, trk.id, 1);
+              const plan5 = computeBulkGoldFurnaceUpgrade(save, trk.id, 5);
+              const planMax = computeBulkGoldFurnaceUpgrade(save, trk.id, MAX_GOLD_FURNACE_LEVEL);
+
+              return (
+                <div key={trk.id} className="item-row furnace-track-row">
+                  <div className="item-info">
+                    <div className="item-name-line">
+                      <span style={{ color: trk.accentColor }}>
+                        {trk.icon} {trk.name}
+                      </span>
+                      <span className="grade-pill">
+                        {isMax ? 'Lv.100 MAX' : `Lv.${lv}/${MAX_GOLD_FURNACE_LEVEL}`}
+                      </span>
+                    </div>
+                    <div className="item-stats" style={{ color: '#5c3d14' }}>
+                      {trk.perLvSummary} · ✦ {trk.breakthroughSummary}
+                    </div>
+                    {!isMax && (
+                      <div className="item-desc">
+                        다음 단련(Lv.{lv + 1}): <strong>{nextCost.toLocaleString()}G</strong>
+                        {plan5.steps > 1
+                          ? ` · +${plan5.steps}회(${plan5.totalGold.toLocaleString()}G)`
+                          : ''}
+                      </div>
+                    )}
+                  </div>
+                  {isMax ? (
+                    <span className="grade-pill">✦ 황금 극치</span>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <button
+                        type="button"
+                        className={plan1.steps > 0 ? 'btn-primary' : 'btn-secondary'}
+                        style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap' }}
+                        disabled={plan1.steps === 0}
+                        onClick={() => onUpgradeGoldFurnace(trk.id, 1)}
+                      >
+                        🪙 단련 +1
+                      </button>
+                      <div style={{ display: 'flex', gap: 3 }}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                          disabled={plan5.steps < 2}
+                          onClick={() => onUpgradeGoldFurnace(trk.id, 5)}
+                        >
+                          +{Math.max(2, plan5.steps)}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                          disabled={planMax.steps < 2}
+                          title={
+                            planMax.steps > 0
+                              ? `보유 골드로 최대 +${planMax.steps}단계 (${planMax.totalGold.toLocaleString()}G)`
+                              : '골드 부족'
+                          }
+                          onClick={() => onUpgradeGoldFurnace(trk.id, MAX_GOLD_FURNACE_LEVEL)}
+                        >
+                          최대
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    };
 
     return (
       <>
@@ -1178,7 +1291,10 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               ))}
             </div>
 
-            {/* Campus Material Shop */}
+            {/* Pure-Gold Golden Astral Mana Furnace (Graduates) */}
+            {renderGoldFurnaceCard()}
+
+            {/* Campus Material Shop (x1 / x10 / x50) & Graduate Royal Boutique */}
             {onBuyCampusMaterial && (
               <div
                 style={{
@@ -1201,7 +1317,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     🏪 캠퍼스 채집 재료 잡화점
                   </span>
                   <span style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-                    선물·장비·연구 재료 즉시 보충
+                    보유 {save.gold.toLocaleString()}G · 대량 매입 지원
                   </span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -1210,7 +1326,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     if (!mat) return null;
                     const unlocked = save.grade >= entry.minGrade;
                     const can1 = unlocked && save.gold >= entry.unitGold;
-                    const can5 = unlocked && save.gold >= entry.unitGold * 5;
+                    const can10 = unlocked && save.gold >= entry.unitGold * 10;
+                    const can50 = unlocked && save.gold >= entry.unitGold * 50;
                     return (
                       <div
                         key={entry.materialId}
@@ -1230,16 +1347,16 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                             style={{ width: 20, height: 20, borderRadius: 4 }}
                           />
                           <span>
-                            <strong>{mat.name}</strong> ({entry.unitGold}G · 보유{' '}
+                            <strong>{mat.name}</strong> ({entry.unitGold.toLocaleString()}G · 보유{' '}
                             {save.materials[entry.materialId] ?? 0})
                           </span>
                         </div>
                         {unlocked ? (
-                          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                          <div style={{ display: 'flex', gap: 3, flexShrink: 0 }}>
                             <button
                               type="button"
                               className="btn-secondary"
-                              style={{ padding: '3px 7px', fontSize: 10.5 }}
+                              style={{ padding: '3px 6px', fontSize: 10 }}
                               disabled={!can1}
                               onClick={() => onBuyCampusMaterial(entry.materialId, 1)}
                             >
@@ -1247,12 +1364,21 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                             </button>
                             <button
                               type="button"
-                              className="btn-primary"
-                              style={{ padding: '3px 7px', fontSize: 10.5 }}
-                              disabled={!can5}
-                              onClick={() => onBuyCampusMaterial(entry.materialId, 5)}
+                              className="btn-secondary"
+                              style={{ padding: '3px 6px', fontSize: 10 }}
+                              disabled={!can10}
+                              onClick={() => onBuyCampusMaterial(entry.materialId, 10)}
                             >
-                              ×5
+                              ×10
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ padding: '3px 6px', fontSize: 10 }}
+                              disabled={!can50}
+                              onClick={() => onBuyCampusMaterial(entry.materialId, 50)}
+                            >
+                              ×50
                             </button>
                           </div>
                         ) : (
@@ -1264,6 +1390,79 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     );
                   })}
                 </div>
+
+                {furnaceUnlocked && (
+                  <div
+                    style={{
+                      marginTop: 8,
+                      paddingTop: 7,
+                      borderTop: '1px dashed var(--parchment-border)',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 5,
+                      }}
+                    >
+                      <span style={{ fontSize: 11.5, fontWeight: 800, color: '#7a4b13' }}>
+                        👑 졸업생 황실 고액 특선 매대
+                      </span>
+                      <span style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                        남는 골드로 성유물 정수·간식 대량 직구
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      {GRADUATE_ROYAL_SHOP_ITEMS.map((entry) => {
+                        const mat = MATERIALS[entry.materialId];
+                        if (!mat) return null;
+                        const batches = entry.batchOptions ?? [1, 5, 20];
+                        return (
+                          <div
+                            key={entry.materialId}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 6,
+                              fontSize: 11,
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <img
+                                src={mat.icon}
+                                alt={mat.name}
+                                style={{ width: 20, height: 20, borderRadius: 4 }}
+                              />
+                              <span>
+                                <strong>{mat.name}</strong> ({entry.unitGold.toLocaleString()}G · 보유{' '}
+                                {save.materials[entry.materialId] ?? 0})
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 3, flexShrink: 0 }}>
+                              {batches.map((q, bIdx) => (
+                                <button
+                                  key={q}
+                                  type="button"
+                                  className={
+                                    bIdx === batches.length - 1 ? 'btn-primary' : 'btn-secondary'
+                                  }
+                                  style={{ padding: '3px 6px', fontSize: 10 }}
+                                  disabled={save.gold < entry.unitGold * q}
+                                  onClick={() => onBuyCampusMaterial(entry.materialId, q)}
+                                >
+                                  ×{q}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1445,6 +1644,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           (save.materials.mat_star_crystal ?? 0) >= eCost.starCrystals &&
                           (save.materials.mat_clock_gear ?? 0) >= eCost.clockGears &&
                           (save.materials.item_scroll ?? 0) >= eCost.scrolls;
+                        const pureGoldEngraveCost = getPureGoldEngravingCost(
+                          item.grade ?? 3,
+                          activeLocks.length
+                        );
+                        const canPureGoldEngrave = save.gold >= pureGoldEngraveCost;
                         return (
                           <div className="engraving-box">
                             <div className="engraving-header">
@@ -1487,24 +1691,42 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                                 미각인 상태 — 별빛 결정과 태엽으로 A / S / SS 등급 잠재 능력 3줄을 각인합니다!
                               </div>
                             )}
-                            <div className="engraving-footer">
+                            <div className="engraving-footer" style={{ flexWrap: 'wrap', gap: 5 }}>
                               <span className="engraving-cost">
                                 {eCost.gold.toLocaleString()}G · 별결정{eCost.starCrystals} · 태엽{eCost.clockGears}
                                 {eCost.scrolls > 0 ? ` · 📜${eCost.scrolls}` : ''}
                               </span>
-                              <button
-                                type="button"
-                                className="btn-primary"
-                                style={{ fontSize: 10.5, padding: '4px 8px', whiteSpace: 'nowrap' }}
-                                disabled={!canEngrave}
-                                onClick={() => onEngraveGear(item.id, activeLocks)}
-                              >
-                                {hasLines
-                                  ? activeLocks.length > 0
-                                    ? `✦ 재각인 (🔒${activeLocks.length})`
-                                    : '✦ 3줄 재각인'
-                                  : '✦ 별빛 각인 개방'}
-                              </button>
+                              <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  style={{ fontSize: 10, padding: '4px 7px', whiteSpace: 'nowrap' }}
+                                  disabled={!canEngrave}
+                                  onClick={() => onEngraveGear(item.id, activeLocks, false)}
+                                >
+                                  {hasLines
+                                    ? activeLocks.length > 0
+                                      ? `✦ 재각인(🔒${activeLocks.length})`
+                                      : '✦ 재료 각인'
+                                    : '✦ 각인 개방'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{
+                                    fontSize: 10,
+                                    padding: '4px 7px',
+                                    whiteSpace: 'nowrap',
+                                    borderColor: canPureGoldEngrave ? '#c5922e' : undefined,
+                                    color: canPureGoldEngrave ? '#6b4710' : undefined,
+                                  }}
+                                  disabled={!canPureGoldEngrave}
+                                  title="별결정·태엽·주문서 소모 없이 순수 골드만으로 즉시 각인합니다!"
+                                  onClick={() => onEngraveGear(item.id, activeLocks, true)}
+                                >
+                                  🪙 황금각인({Math.round(pureGoldEngraveCost / 1000)}kG)
+                                </button>
+                              </div>
                             </div>
                           </div>
                         );
@@ -1583,6 +1805,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
           return (
             <>
+              {renderGoldFurnaceCard()}
+
               {/* 1. Material Inventory Ribbon */}
               <div className="section-card">
                 <div className="section-heading">
