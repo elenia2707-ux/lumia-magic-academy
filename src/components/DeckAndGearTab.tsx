@@ -30,6 +30,15 @@ import {
   getSpellLevelMultiplier,
   getSpellUpgradeCost,
   isSpellUnlocked,
+  ALCHEMY_RECIPES,
+  canTransmuteAlchemy,
+  canUpgradeFoundingRelic,
+  computeAlchemyMaxBatches,
+  computeFoundingRelicsBonuses,
+  FOUNDING_RELIC_SCHOOLS,
+  FOUNDING_RELICS,
+  getFoundingRelicUpgradeCost,
+  MAX_FOUNDING_RELIC_LEVEL,
   PASSIVE_SKILLS,
 } from '../engine/progression';
 import type {
@@ -63,6 +72,8 @@ interface DeckAndGearTabProps {
   onUpgradeRelic?: () => void;
   onUpgradePetFeast?: () => void;
   onUpgradePassive?: (passiveId: string, maxSteps?: number) => void;
+  onTransmuteAlchemy?: (recipeId: string, batches?: number) => void;
+  onUpgradeFoundingRelic?: (relicId: string) => void;
 }
 
 const CONDITION_LABEL: Record<SlotCondition, string> = {
@@ -98,8 +109,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onUpgradeRelic,
     onUpgradePetFeast,
     onUpgradePassive,
+    onTransmuteAlchemy,
+    onUpgradeFoundingRelic,
   }) => {
-    const [subTab, setSubTab] = useState<'deck' | 'passives' | 'pets' | 'gear'>('deck');
+    const [subTab, setSubTab] = useState<'deck' | 'passives' | 'pets' | 'gear' | 'alchemy'>('deck');
+    const [relicSchoolFilter, setRelicSchoolFilter] = useState<ElementType | 'all'>('all');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
     const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
     const [gearFilter, setGearFilter] = useState<
@@ -143,34 +157,41 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
     return (
       <>
-        <div className="subtab-row four-cols">
+        <div className="subtab-row five-cols">
           <button
             type="button"
             className={`subtab-btn ${subTab === 'deck' ? 'active' : ''}`}
             onClick={() => setSubTab('deck')}
           >
-            ✨ 액티브 덱
+            ✨ 마법덱
           </button>
           <button
             type="button"
             className={`subtab-btn ${subTab === 'passives' ? 'active' : ''}`}
             onClick={() => setSubTab('passives')}
           >
-            📖 패시브{totalPassiveLv > 0 ? ` (${totalPassiveLv})` : ''}
+            📖 패시브{totalPassiveLv > 0 ? `(${totalPassiveLv})` : ''}
           </button>
           <button
             type="button"
             className={`subtab-btn ${subTab === 'pets' ? 'active' : ''}`}
             onClick={() => setSubTab('pets')}
           >
-            🐾 펫 ({Object.keys(save.ownedPets).length}/{PETS.length})
+            🐾 펫({Object.keys(save.ownedPets).length})
           </button>
           <button
             type="button"
             className={`subtab-btn ${subTab === 'gear' ? 'active' : ''}`}
             onClick={() => setSubTab('gear')}
           >
-            🎒 장비·각인
+            🎒 장비
+          </button>
+          <button
+            type="button"
+            className={`subtab-btn ${subTab === 'alchemy' ? 'active' : ''}`}
+            onClick={() => setSubTab('alchemy')}
+          >
+            ⚗️ 연금·유물
           </button>
         </div>
 
@@ -1551,6 +1572,282 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             </div>
           </div>
         )}
+
+        {subTab === 'alchemy' && (() => {
+          const relicBonuses = computeFoundingRelicsBonuses(save.foundingRelicLevels);
+          const relicDustHave = save.materials.mat_relic_dust ?? 0;
+          const visibleSchools =
+            relicSchoolFilter === 'all'
+              ? FOUNDING_RELIC_SCHOOLS
+              : FOUNDING_RELIC_SCHOOLS.filter((s) => s.school === relicSchoolFilter);
+
+          return (
+            <>
+              {/* 1. Material Inventory Ribbon */}
+              <div className="section-card">
+                <div className="section-heading">
+                  <h2 className="section-title">⚗️ 루미아 마도 연금술 공방</h2>
+                  <span className="section-sub">
+                    정수 가루 {relicDustHave}개 · {save.gold.toLocaleString()}G
+                  </span>
+                </div>
+                <div className="alchemy-mat-strip">
+                  {[
+                    'mat_herb',
+                    'mat_crystal',
+                    'mat_rune_shard',
+                    'mat_moon_dew',
+                    'mat_star_crystal',
+                    'mat_clock_gear',
+                    'item_scroll',
+                    'mat_relic_dust',
+                  ].map((mid) => {
+                    const mat = MATERIALS[mid];
+                    if (!mat) return null;
+                    return (
+                      <div key={mid} className="alchemy-mat-chip" title={mat.description}>
+                        <img src={mat.icon} alt={mat.name} className="rpg-icon xs" />
+                        <span>{mat.name.split(' ')[0]}</span>
+                        <strong>{save.materials[mid] ?? 0}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="item-list">
+                  {ALCHEMY_RECIPES.map((rec) => {
+                    const outMat = MATERIALS[rec.outputMaterialId];
+                    const maxBatches = computeAlchemyMaxBatches(save, rec.id);
+                    const check1 = canTransmuteAlchemy(save, rec.id, 1);
+                    const gradeLocked = save.grade < rec.minGrade;
+
+                    return (
+                      <div
+                        key={rec.id}
+                        className="item-row"
+                        style={{ opacity: gradeLocked ? 0.56 : 1 }}
+                      >
+                        {outMat && (
+                          <img
+                            src={outMat.icon}
+                            alt={outMat.name}
+                            className="rpg-icon md"
+                            loading="lazy"
+                          />
+                        )}
+                        <div className="item-info">
+                          <div className="item-name-line">
+                            <span>{rec.name}</span>
+                            <span className="grade-pill">
+                              → {outMat?.name ?? rec.outputMaterialId} ×{rec.outputQty}
+                            </span>
+                          </div>
+                          <div className="item-desc">{rec.subtitle}</div>
+                          <div className="item-stats">
+                            재료:{' '}
+                            {rec.inputs
+                              .map((inp) => {
+                                const m = MATERIALS[inp.materialId];
+                                const have = save.materials[inp.materialId] ?? 0;
+                                return `${m?.name.split(' ')[0] ?? inp.materialId} ${have}/${inp.qty}`;
+                              })
+                              .join(' · ')}{' '}
+                            · {rec.goldCost.toLocaleString()}G
+                          </div>
+                          {gradeLocked && (
+                            <div style={{ fontSize: 10.5, color: '#9c4328', marginTop: 2 }}>
+                              🔒 {rec.minGrade}학년 진급 후 연성 가능
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <button
+                            type="button"
+                            className={check1.ok ? 'btn-primary' : 'btn-secondary'}
+                            style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap' }}
+                            disabled={!check1.ok || !onTransmuteAlchemy}
+                            onClick={() => onTransmuteAlchemy?.(rec.id, 1)}
+                          >
+                            ⚗️ 연성 ×1
+                          </button>
+                          <div style={{ display: 'flex', gap: 3 }}>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                              disabled={maxBatches < 5 || !onTransmuteAlchemy}
+                              onClick={() => onTransmuteAlchemy?.(rec.id, 5)}
+                            >
+                              ×5
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                              disabled={maxBatches < 10 || !onTransmuteAlchemy}
+                              onClick={() => onTransmuteAlchemy?.(rec.id, 10)}
+                            >
+                              ×10
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. 12 Founding Relics Collection & 4-School Resonance */}
+              <div className="section-card">
+                <div className="section-heading">
+                  <h2 className="section-title">
+                    🏛️ 루미아 창립 성유물 도감 ({relicBonuses.restoredCount}/{FOUNDING_RELICS.length})
+                  </h2>
+                  <span className="section-sub">
+                    총 복원 단계 Lv.{relicBonuses.totalLevels}/{FOUNDING_RELICS.length * MAX_FOUNDING_RELIC_LEVEL}
+                  </span>
+                </div>
+
+                <div
+                  className={`relic-grand-banner ${relicBonuses.all12Restored ? 'unlocked' : ''}`}
+                >
+                  <div style={{ fontWeight: 800, fontSize: 12 }}>
+                    {relicBonuses.all12Restored
+                      ? '🌟 [발동 중] 창립자 루미아의 12성유물 대공명!'
+                      : `🌟 12종 전종 복원 대공명 (${relicBonuses.restoredCount}/12)`}
+                  </div>
+                  <div style={{ fontSize: 11, opacity: 0.92, marginTop: 2 }}>
+                    12종 모두 Lv.1 이상 복원 시: <strong>마력 +10% · 전 속성 +8% · 보스 피해 +8% · 6차 오리진 +10%</strong>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gap: 4,
+                    marginBottom: 10,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={relicSchoolFilter === 'all' ? 'btn-primary' : 'btn-secondary'}
+                    style={{ fontSize: 10.5, padding: '5px 3px' }}
+                    onClick={() => setRelicSchoolFilter('all')}
+                  >
+                    전체(12)
+                  </button>
+                  {(['fire', 'ice', 'earth', 'lightning'] as ElementType[]).map((el) => {
+                    const meta = ELEMENTS[el];
+                    const done = relicBonuses.completedSchools.includes(el);
+                    return (
+                      <button
+                        key={el}
+                        type="button"
+                        className={relicSchoolFilter === el ? 'btn-primary' : 'btn-secondary'}
+                        style={{ fontSize: 10.5, padding: '5px 3px' }}
+                        onClick={() => setRelicSchoolFilter(el)}
+                      >
+                        {meta.emoji} {meta.label}
+                        {done ? '✦' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {visibleSchools.map((sMeta) => {
+                  const schoolRelics = FOUNDING_RELICS.filter((r) => r.school === sMeta.school);
+                  const restoredInSchool = schoolRelics.filter(
+                    (r) => (save.foundingRelicLevels?.[r.id] ?? 0) > 0
+                  ).length;
+                  const setActive = restoredInSchool >= 3;
+
+                  return (
+                    <div key={sMeta.school} style={{ marginBottom: 12 }}>
+                      <div className={`relic-school-header ${setActive ? 'active' : ''}`}>
+                        <div style={{ fontWeight: 800, fontSize: 12 }}>
+                          {sMeta.title} ({restoredInSchool}/3)
+                        </div>
+                        <div style={{ fontSize: 10.5 }}>
+                          {setActive ? '✨ 세트 공명 발동: ' : '🔒 3종 복원 세트: '}
+                          <strong>{sMeta.setBonusDesc}</strong>
+                        </div>
+                      </div>
+
+                      <div className="item-list">
+                        {schoolRelics.map((relic) => {
+                          const lv = save.foundingRelicLevels?.[relic.id] ?? 0;
+                          const isMax = lv >= MAX_FOUNDING_RELIC_LEVEL;
+                          const cost = getFoundingRelicUpgradeCost(relic.id, lv);
+                          const check = canUpgradeFoundingRelic(save, relic.id);
+                          const catMat = MATERIALS[cost.catalystId];
+
+                          return (
+                            <div
+                              key={relic.id}
+                              className={`item-row ${lv > 0 ? 'equipped' : ''}`}
+                            >
+                              <img
+                                src={relic.icon}
+                                alt={relic.name}
+                                className="rpg-icon md"
+                                style={{ opacity: lv > 0 ? 1 : 0.62 }}
+                                loading="lazy"
+                              />
+                              <div className="item-info">
+                                <div className="item-name-line">
+                                  <span>{relic.name}</span>
+                                  <span className="grade-pill">
+                                    {lv === 0
+                                      ? '미복원'
+                                      : isMax
+                                        ? 'Lv.5 MAX'
+                                        : `Lv.${lv}/${MAX_FOUNDING_RELIC_LEVEL}`}
+                                  </span>
+                                </div>
+                                <div className="item-desc">{relic.lore}</div>
+                                <div className="item-stats" style={{ color: '#6b491c' }}>
+                                  ✨ {relic.bonusSummaryPerLv}
+                                </div>
+                                {!isMax && (
+                                  <div className="item-stats">
+                                    비용: 정수 {relicDustHave}/{cost.dustQty} ·{' '}
+                                    {catMat?.name.split(' ')[0] ?? cost.catalystId}{' '}
+                                    {save.materials[cost.catalystId] ?? 0}/{cost.catalystQty} ·{' '}
+                                    {cost.gold.toLocaleString()}G
+                                  </div>
+                                )}
+                              </div>
+                              <div>
+                                {isMax ? (
+                                  <span className="grade-pill">✦ 완전 복원</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={check.ok ? 'btn-primary' : 'btn-secondary'}
+                                    style={{
+                                      fontSize: 11,
+                                      padding: '6px 9px',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                    disabled={!check.ok || !onUpgradeFoundingRelic}
+                                    onClick={() => onUpgradeFoundingRelic?.(relic.id)}
+                                  >
+                                    {lv === 0 ? '🏛️ 성유물 복원' : `✦ 공명 +1`}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          );
+        })()}
       </>
     );
   }

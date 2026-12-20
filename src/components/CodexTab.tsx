@@ -8,6 +8,9 @@ import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
 import { MAX_HERO_LEVEL } from '../engine/progression';
 import {
   ABYSS_CHAPTER_STORY_IDS,
+  computeFoundingRelicsBonuses,
+  FOUNDING_RELICS,
+  MAX_FOUNDING_RELIC_LEVEL,
   BOND_STORY_IDS,
   CHRONICLE_STORY_IDS,
   computeHeroStats,
@@ -103,7 +106,9 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
     const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
-    // Unified 87-plate watercolor artbook collection
+    const relicSummary = computeFoundingRelicsBonuses(save.foundingRelicLevels);
+
+    // Unified 103-plate watercolor artbook collection
     const allArtbooks = useMemo<ArtbookGalleryItem[]>(() => {
       const items: ArtbookGalleryItem[] = [];
 
@@ -780,6 +785,24 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     </div>
                   </div>
                 )}
+
+                <div className="item-row">
+                  <div className="item-info">
+                    <div className="item-name-line">
+                      <span>🏛️ 창립 12성유물 복원 기록</span>
+                      <span className="grade-pill">
+                        {relicSummary.restoredCount}/{FOUNDING_RELICS.length}종 · Lv.{relicSummary.totalLevels}/
+                        {FOUNDING_RELICS.length * MAX_FOUNDING_RELIC_LEVEL}
+                      </span>
+                    </div>
+                    <div className="item-desc">
+                      학파 세트 공명 {relicSummary.completedSchools.length}/4학파 활성
+                      {relicSummary.all12Restored
+                        ? ' · 🌟 12성유물 대공명 발동 중!'
+                        : ' · 마법/펫 탭 [⚗️ 연금·유물]에서 복원 및 강화 가능'}
+                    </div>
+                  </div>
+                </div>
 
                 <div className="item-row">
                   <div className="item-info">

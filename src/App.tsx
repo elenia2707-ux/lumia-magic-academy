@@ -60,7 +60,12 @@ import {
   stepBattle,
 } from './engine/combat';
 import {
+  ALCHEMY_RECIPE_MAP,
   applyExpAndLevelUp,
+  canTransmuteAlchemy,
+  canUpgradeFoundingRelic,
+  FOUNDING_RELIC_MAP,
+  getFoundingRelicUpgradeCost,
   applyHomeroomCreditBonus,
   applyPetExp,
   buildRecommendedDeck,
@@ -320,10 +325,14 @@ export function App() {
             nextMaterials.item_scroll =
               (nextMaterials.item_scroll ?? 0) + (cfg.rewardScrolls ?? 0);
           }
+          if (cfg.isMilestoneBoss) {
+            nextMaterials.mat_relic_dust = (nextMaterials.mat_relic_dust ?? 0) + 1;
+          }
           if (first10F) {
             nextMaterials.item_scroll = (nextMaterials.item_scroll ?? 0) + 2;
             nextMaterials.mat_star_crystal = (nextMaterials.mat_star_crystal ?? 0) + 3;
             nextMaterials.mat_clock_gear = (nextMaterials.mat_clock_gear ?? 0) + 3;
+            nextMaterials.mat_relic_dust = (nextMaterials.mat_relic_dust ?? 0) + 2;
           }
           const maxPetLv = getMaxPetLevel(base.grade);
           const nextOwnedPets = { ...base.ownedPets };
@@ -412,6 +421,7 @@ export function App() {
       const droppedMat = Math.random() < mon.dropChance;
       const droppedTreat = Math.random() < 0.16;
       const droppedScroll = zoneGrade >= 2 && Math.random() < (zoneGrade >= 4 ? 0.16 : 0.08);
+      const droppedRelicDust = zoneGrade >= 3 && Math.random() < (zoneGrade >= 4 ? 0.12 : 0.07);
 
       let levelUpNotice: string | null = null;
 
@@ -444,6 +454,9 @@ export function App() {
         }
         if (droppedScroll) {
           nextMaterials.item_scroll = (nextMaterials.item_scroll ?? 0) + 1;
+        }
+        if (droppedRelicDust || isExamWin) {
+          nextMaterials.mat_relic_dust = (nextMaterials.mat_relic_dust ?? 0) + 1;
         }
 
         const maxPetLv = getMaxPetLevel(base.grade);
@@ -505,6 +518,13 @@ export function App() {
             : [...base.completedStories, examEp.id];
           const bonusExp = already ? 0 : examEp.examRewardExp ?? 0;
           const bonusGold = already ? 0 : examEp.examRewardGold ?? 0;
+          if (!already && examEp.storyRewardMaterials) {
+            const updatedMats = { ...nextState.materials };
+            for (const [mId, qty] of Object.entries(examEp.storyRewardMaterials)) {
+              updatedMats[mId] = (updatedMats[mId] ?? 0) + qty;
+            }
+            nextState = { ...nextState, materials: updatedMats };
+          }
           const afterBonus = applyExpAndLevelUp(nextState, bonusExp);
           const promotedToG2 = examEp.id === 'ep_1_5' && base.grade < 2;
           const promotedToG3 = examEp.id === 'ep_2_4' && base.grade < 3;
@@ -592,7 +612,8 @@ export function App() {
     const isCh5AbyssBoss =
       battle.enemy.bossPattern === 'chronos_archivist' ||
       battle.enemy.bossPattern === 'eclipse_leviathan' ||
-      battle.enemy.bossPattern === 'founder_echo';
+      battle.enemy.bossPattern === 'founder_echo' ||
+      battle.enemy.bossPattern === 'glacier_wyrm';
 
     if (battle.mode === 'tower') {
       const isGrandAltarBoss =
@@ -2091,6 +2112,88 @@ export function App() {
     [notify]
   );
 
+  const handleTransmuteAlchemy = useCallback(
+    (recipeId: string, batches = 1) => {
+      const rec = ALCHEMY_RECIPE_MAP[recipeId];
+      if (!rec) return;
+      const qty = Math.max(1, Math.floor(batches));
+      let crafted = false;
+      setSave((prev) => {
+        const check = canTransmuteAlchemy(prev, recipeId, qty);
+        if (!check.ok) return prev;
+        const nextMaterials = { ...prev.materials };
+        for (const inp of rec.inputs) {
+          nextMaterials[inp.materialId] = Math.max(
+            0,
+            (nextMaterials[inp.materialId] ?? 0) - inp.qty * qty
+          );
+        }
+        nextMaterials[rec.outputMaterialId] =
+          (nextMaterials[rec.outputMaterialId] ?? 0) + rec.outputQty * qty;
+        crafted = true;
+        return {
+          ...prev,
+          gold: prev.gold - rec.goldCost * qty,
+          materials: nextMaterials,
+          dailyStats: {
+            ...prev.dailyStats,
+            enhancesOrFeeds: prev.dailyStats.enhancesOrFeeds + 1,
+          },
+        };
+      });
+      if (crafted) {
+        soundEngine.playFanfare('lesson');
+        const outName = MATERIALS[rec.outputMaterialId]?.name ?? rec.name;
+        notify(`⚗️ [${rec.name}] 연성 완료! ${outName} +${rec.outputQty * qty} 획득!`);
+      }
+    },
+    [notify]
+  );
+
+  const handleUpgradeFoundingRelic = useCallback(
+    (relicId: string) => {
+      const relic = FOUNDING_RELIC_MAP[relicId];
+      if (!relic) return;
+      let nextLevel = 0;
+      setSave((prev) => {
+        const check = canUpgradeFoundingRelic(prev, relicId);
+        if (!check.ok) return prev;
+        const curLv = Math.max(0, prev.foundingRelicLevels?.[relicId] ?? 0);
+        const cost = getFoundingRelicUpgradeCost(relicId, curLv);
+        nextLevel = curLv + 1;
+        return {
+          ...prev,
+          gold: prev.gold - cost.gold,
+          materials: {
+            ...prev.materials,
+            mat_relic_dust: Math.max(0, (prev.materials.mat_relic_dust ?? 0) - cost.dustQty),
+            [cost.catalystId]: Math.max(
+              0,
+              (prev.materials[cost.catalystId] ?? 0) - cost.catalystQty
+            ),
+          },
+          foundingRelicLevels: {
+            ...(prev.foundingRelicLevels ?? {}),
+            [relicId]: nextLevel,
+          },
+          dailyStats: {
+            ...prev.dailyStats,
+            enhancesOrFeeds: prev.dailyStats.enhancesOrFeeds + 1,
+          },
+        };
+      });
+      if (nextLevel > 0) {
+        soundEngine.playFanfare('levelup');
+        notify(
+          nextLevel === 1
+            ? `🏛️ 창립 성유물 [${relic.name}] 복원 완료! (Lv.1)`
+            : `✦ [${relic.name}] 성유물 공명 Lv.${nextLevel} 달성!`
+        );
+      }
+    },
+    [notify]
+  );
+
   const handleUpgradeRelic = useCallback(() => {
     const curr = saveRef.current;
     if (curr.grade < 4 && !curr.completedStories.includes('ep_3_5')) return;
@@ -2695,6 +2798,8 @@ export function App() {
                 onUpgradeRelic={handleUpgradeRelic}
                 onUpgradePetFeast={handleUpgradePetFeast}
                 onUpgradePassive={handleUpgradePassive}
+                onTransmuteAlchemy={handleTransmuteAlchemy}
+                onUpgradeFoundingRelic={handleUpgradeFoundingRelic}
               />
             )}
 

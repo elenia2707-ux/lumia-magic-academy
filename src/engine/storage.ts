@@ -1,4 +1,5 @@
 import { normalizeGearEngravingsMap } from '../data/engravings';
+import { normalizeFoundingRelicsMap } from '../data/relics';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS } from '../data/teachers';
 import { HONOR_TITLE_MAP } from '../data/titles';
@@ -122,6 +123,7 @@ export function createInitialSave(): PlayerSaveState {
       headmaster: 0,
       librarian: 0,
     },
+    foundingRelicLevels: {},
     lastSavedAt: now,
     createdAt: now,
   };
@@ -486,6 +488,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       }
       return clean;
     })(),
+    foundingRelicLevels: normalizeFoundingRelicsMap(parsed.foundingRelicLevels),
   };
 }
 

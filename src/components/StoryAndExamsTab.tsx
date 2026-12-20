@@ -104,8 +104,8 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 {weakElem.label})
               </div>
             )}
-            {!boss && !completed && rewardParts.length > 0 && (
-              <div className="item-stats">🎁 보상: {rewardParts.join(' · ')}</div>
+            {!completed && rewardParts.length > 0 && (
+              <div className="item-stats">🎁 첫 클리어 보너스: {rewardParts.join(' · ')}</div>
             )}
             {story.bondBlessingLabel && (
               <div

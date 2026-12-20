@@ -157,7 +157,10 @@ export type BossPatternId =
   | 'solar_lion'
   | 'chronos_archivist'
   | 'eclipse_leviathan'
-  | 'founder_echo';
+  | 'founder_echo'
+  | 'mirror_archmage'
+  | 'marionette_queen'
+  | 'glacier_wyrm';
 
 export interface MonsterData {
   id: string;
@@ -375,6 +378,8 @@ export interface PlayerSaveState {
   // v5.5 Honor Title Badge & 7-Teacher Post-Grad Special Seminars (0..5)
   equippedTitleId?: string | null;
   teacherSeminarLevels?: Record<TeacherId, number>;
+  // v5.7 12 Founding Relics Collection (0..5 per relic)
+  foundingRelicLevels?: Record<string, number>;
   // Timestamps
   lastSavedAt: number;
   createdAt: number;

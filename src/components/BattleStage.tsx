@@ -53,6 +53,8 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'boss_starlight_phantom',
   'boss_chronos_archivist',
   'boss_void_eclipse_leviathan',
+  'boss_mirror_archmage',
+  'boss_abyssal_glacier_wyrm',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
@@ -956,7 +958,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ? `🌟 성좌 초월 결계 차징! (${battle.enemy.chargeTurns}턴 · 빙결 면역) — [🌟 6차 오리진] 수동 파쇄!`
             : battle.enemy.bossPattern === 'astra_dragon'
               ? `✦ [${enemyElem.emoji}${enemyElem.label}] 별빛 성좌 브레스 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
-              : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
+              : battle.enemy.bossPattern === 'mirror_archmage'
+                ? `🪞 수경 프리즘 대폭발 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                : battle.enemy.bossPattern === 'marionette_queen'
+                  ? `🎭 태엽 그랑 피날레 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                  : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
         </div>
       )}
 

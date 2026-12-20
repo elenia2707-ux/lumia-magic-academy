@@ -267,7 +267,8 @@ export function createBattleState(
     isOriginSystemUnlocked(save) &&
     (enemyConfig.bossPattern === 'chronos_archivist' ||
       enemyConfig.bossPattern === 'eclipse_leviathan' ||
-      enemyConfig.bossPattern === 'founder_echo')
+      enemyConfig.bossPattern === 'founder_echo' ||
+      enemyConfig.bossPattern === 'glacier_wyrm')
   ) {
     originGauge = 65;
   } else if (
@@ -281,7 +282,8 @@ export function createBattleState(
   const isNativeCh5Astral =
     enemyConfig.bossPattern === 'chronos_archivist' ||
     enemyConfig.bossPattern === 'eclipse_leviathan' ||
-    enemyConfig.bossPattern === 'founder_echo';
+    enemyConfig.bossPattern === 'founder_echo' ||
+    enemyConfig.bossPattern === 'glacier_wyrm';
 
   return {
     mode,
@@ -687,6 +689,23 @@ function applyDamageToEnemy(
       if (nextHp < gate) nextHp = gate;
     }
   }
+  if (enemy.bossPattern === 'mirror_archmage' && enemy.bossPhase === 1) {
+    const gate = Math.floor(enemy.maxHp * 0.48);
+    if (nextHp < gate) nextHp = gate;
+  }
+  if (enemy.bossPattern === 'marionette_queen' && enemy.bossPhase === 1) {
+    const gate = Math.floor(enemy.maxHp * 0.5);
+    if (nextHp < gate) nextHp = gate;
+  }
+  if (enemy.bossPattern === 'glacier_wyrm') {
+    if (enemy.bossPhase === 1) {
+      const gate = Math.floor(enemy.maxHp * 0.56);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 2) {
+      const gate = Math.floor(enemy.maxHp * 0.24);
+      if (nextHp < gate) nextHp = gate;
+    }
+  }
   if (enemy.hasAstralSanctuaryTrial && !enemy.astralTrialTriggered) {
     const gate = Math.floor(enemy.maxHp * 0.48);
     if (nextHp < gate) nextHp = gate;
@@ -825,7 +844,37 @@ function checkRavenPhase2(
     }
   }
 
-  // Ch.5 Origin-Counter Abyss Raid Bosses: deploy Astral Barrier (never re-raises mid-Origin shatter domain!)
+  if (
+    enemy.bossPattern === 'mirror_archmage' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.15));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '🪞프리즘 대폭발 차징!', 'reaction'));
+    return '🪞 아스텔: "거울 미궁의 모든 별빛이여, 하나의 프리즘으로 모여라!" (🪞환영 프리즘 2턴 차징 · ❄️빙결·🌟오리진 캔슬!)';
+  }
+
+  if (
+    enemy.bossPattern === 'marionette_queen' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.52
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '🎭그랑 피날레 차징!', 'reaction'));
+    return '🎭 코펠리아: "마지막 막이 올랐어요… 황금 태엽의 그랑 피날레를 추어 볼까요?" (🎭그랑 피날레 2턴 차징 · ❄️빙결·🌟오리진 캔슬!)';
+  }
+
+  // Ch.5 & EX-4 Origin-Counter Abyss Raid Bosses: deploy Astral Barrier (never re-raises mid-Origin shatter domain!)
   if (inOriginDomain) {
     return null;
   }
@@ -898,6 +947,30 @@ function checkRavenPhase2(
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌟천년의 성좌 결계!', 'reaction'));
       return '✨ 창립자 루미아: "이것이 천 년 전 아스트라와 빚어낸 마지막 성광이니라!" (🌟최종 초월 결계 차징!)';
+    }
+  }
+
+  if (enemy.bossPattern === 'glacier_wyrm' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.58) {
+      enemy.bossPhase = 2;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟절대영도 초월 결계!', 'reaction'));
+      return '❄️ 베르글라: "시계탑 만년설의 심연이여, 영원히 얼어붙어라!" (🌟절대영도 초월 결계 차징 · 빙결 면역 · 수동 [6차 오리진]으로 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.26) {
+      enemy.bossPhase = 3;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟종언 만년빙 결계!', 'reaction'));
+      return '❄️ 베르글라: "이것이 북방 성좌의 마지막 빙하 숨결이다!" (🌟2차 초월 결계 차징!)';
     }
   }
 
@@ -1911,7 +1984,8 @@ export function stepBattle(
     const isCh5AstralBoss =
       enemy.bossPattern === 'chronos_archivist' ||
       enemy.bossPattern === 'eclipse_leviathan' ||
-      enemy.bossPattern === 'founder_echo';
+      enemy.bossPattern === 'founder_echo' ||
+      enemy.bossPattern === 'glacier_wyrm';
 
     if (bound) {
       lastActionText = `🌟 ${enemy.name}은(는) 성좌 결박에 묶여 행동할 수 없습니다!`;
@@ -1922,6 +1996,8 @@ export function stepBattle(
     } else if (
       (enemy.bossPattern === 'masked_raven' ||
         enemy.bossPattern === 'astra_dragon' ||
+        enemy.bossPattern === 'mirror_archmage' ||
+        enemy.bossPattern === 'marionette_queen' ||
         isCh5AstralBoss ||
         enemy.isAstralCharge) &&
       (enemy.chargeTurns ?? 0) > 1
@@ -1956,15 +2032,27 @@ export function stepBattle(
         ? `🌟 ${enemy.name}이(가) 성좌 초월 결계를 응축합니다! (빙결 면역 · [🌟 6차 오리진] 수동 발동으로 파쇄!)`
         : isAstra
           ? `🐉 아스트라가 [${ELEMENTS[enemy.element].label}] 별빛 브레스를 응축합니다! (❄️빙결·🌟오리진 캔슬 가능!)`
-          : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
+          : enemy.bossPattern === 'mirror_archmage'
+            ? '🪞 아스텔이 거울 프리즘 광선을 모으고 있습니다! (❄️빙결·🌟오리진 캔슬 가능!)'
+            : enemy.bossPattern === 'marionette_queen'
+              ? '🎭 코펠리아가 황금 태엽 그랑 피날레를 준비합니다! (❄️빙결·🌟오리진 캔슬 가능!)'
+              : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
     } else {
       // Blind (검은 해골): -22% accuracy & -10% ATK
       const blinded = hasStatus(enemy.statuses, 'blind_black');
       const isRavenUnleash = enemy.bossPattern === 'masked_raven' && enemy.chargeTurns === 1;
       const isAstraUnleash = enemy.bossPattern === 'astra_dragon' && enemy.chargeTurns === 1;
+      const isMirrorUnleash = enemy.bossPattern === 'mirror_archmage' && enemy.chargeTurns === 1;
+      const isMarionetteUnleash =
+        enemy.bossPattern === 'marionette_queen' && enemy.chargeTurns === 1;
       const isAstralUnleash =
         (isCh5AstralBoss || Boolean(enemy.isAstralCharge)) && enemy.chargeTurns === 1;
-      const isBigUnleash = isRavenUnleash || isAstraUnleash || isAstralUnleash;
+      const isBigUnleash =
+        isRavenUnleash ||
+        isAstraUnleash ||
+        isMirrorUnleash ||
+        isMarionetteUnleash ||
+        isAstralUnleash;
 
       if (blinded && !isBigUnleash && Math.random() < 0.22) {
         enemyAnim = 'cast';
@@ -1996,7 +2084,17 @@ export function stepBattle(
                 ? '🌟 성좌룡 레비아탄의 [개기일식 초신성 브레스]!'
                 : enemy.bossPattern === 'chronos_archivist'
                   ? '🌟 대서기관 크로노스의 [영원 서고 시공간 붕괴]!'
-                  : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
+                  : enemy.bossPattern === 'glacier_wyrm'
+                    ? '🌟 성좌백룡 베르글라의 [만년빙하 절대영도 대폭발]!'
+                    : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
+        } else if (isMirrorUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.6;
+          skillLabel = '🪞 환영 대마도사 아스텔의 [수경 프리즘 대폭발]!';
+        } else if (isMarionetteUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.7;
+          skillLabel = '🎭 태엽 여왕 코펠리아의 [종막의 그랑 피날레]!';
         } else if (enemy.bossPattern === 'chronos_archivist') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
@@ -2056,6 +2154,66 @@ export function stepBattle(
             skillLabel = '✨ 창립자 루미아의 [창세 성좌의 심판광]!';
           } else {
             skillLabel = '⚡ 창립자 루미아의 [은하 혼천의 마탄]!';
+          }
+        } else if (enemy.bossPattern === 'glacier_wyrm') {
+          if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟절대영도 재전개!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.26;
+            const barrier = Math.round(enemy.maxHp * 0.14);
+            enemy.shield = Math.max(enemy.shield, barrier);
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `만년빙 장벽 +${barrier}`, 'status'),
+              nextFloating('hero', '🟡둔화', 'status'),
+              nextFloating('hero', '🔵방어 약화', 'status'),
+            ];
+            skillLabel = '❄️ 성좌백룡 베르글라의 [영구동토의 성좌 빙람]!';
+          } else {
+            skillLabel = '❄️ 베르글라의 [만년빙하 성광 숨결]!';
+          }
+        } else if (enemy.bossPattern === 'mirror_archmage') {
+          if (enemy.turnCount % 3 === 0) {
+            const nextEl = enemy.element === 'ice' ? 'lightning' : 'ice';
+            enemy.element = nextEl;
+            enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+            const barrier = Math.round(enemy.maxHp * 0.13);
+            enemy.shield = Math.max(enemy.shield, barrier);
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `🪞수경 반전(${ELEMENTS[nextEl].emoji})`, 'reaction'),
+              nextFloating('hero', '⚫실명', 'status'),
+            ];
+            atkMod *= 1.15;
+            skillLabel = `🪞 아스텔의 [환영 수경 반전 · ${ELEMENTS[nextEl].label}]!`;
+          } else {
+            skillLabel = '🪞 아스텔의 [수경 프리즘 마탄]!';
+          }
+        } else if (enemy.bossPattern === 'marionette_queen') {
+          if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.24;
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'haste', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', '⚡태엽 가속!', 'status'),
+              nextFloating('hero', '🟡둔화', 'status'),
+              nextFloating('hero', '🔴공격 약화', 'status'),
+            ];
+            skillLabel = '🧵 코펠리아의 [황금 태엽실 구속 왈츠]!';
+          } else {
+            skillLabel = '🌹 코펠리아의 [장미 태엽 론도]!';
           }
         } else if (
           enemy.bossPattern === 'frost_colossus' &&

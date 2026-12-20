@@ -1,3 +1,18 @@
+export {
+  ALCHEMY_RECIPE_MAP,
+  ALCHEMY_RECIPES,
+  canTransmuteAlchemy,
+  canUpgradeFoundingRelic,
+  computeAlchemyMaxBatches,
+  computeFoundingRelicsBonuses,
+  FOUNDING_RELIC_MAP,
+  FOUNDING_RELIC_SCHOOLS,
+  FOUNDING_RELICS,
+  getFoundingRelicUpgradeCost,
+  MAX_FOUNDING_RELIC_LEVEL,
+  normalizeFoundingRelicsMap,
+} from '../data/relics';
+import { computeFoundingRelicsBonuses } from '../data/relics';
 import { ELEMENT_ORDER, ELEMENTS, getElementMultiplier } from '../data/elements';
 import {
   ENGRAVING_DEF_MAP,
@@ -503,6 +518,7 @@ export type HeroStatInput = Pick<
   completedStories?: string[];
   petAffinity?: Record<string, number>;
   arcaneResearchLevels?: Record<ElementType, number>;
+  foundingRelicLevels?: Record<string, number>;
   relicLevel?: number;
   petFeastLevel?: number;
   passiveLevels?: Record<string, number>;
@@ -1094,6 +1110,30 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     }
   }
 
+  // v5.7 12 Founding Relics & 4-School Resonance + 12/12 Grand Founder Resonance
+  if (save.foundingRelicLevels) {
+    const rb = computeFoundingRelicsBonuses(save.foundingRelicLevels);
+    if (rb.restoredCount > 0) {
+      matk += rb.matkFlat;
+      maxHp += rb.hpFlat;
+      def += rb.defFlat;
+      maxMp += rb.mpFlat;
+      spd += rb.spdFlat;
+      engravingMatkPct += rb.matkPct;
+      elementBonusPct.fire += rb.elemPct.fire;
+      elementBonusPct.ice += rb.elemPct.ice;
+      elementBonusPct.earth += rb.elemPct.earth;
+      elementBonusPct.lightning += rb.elemPct.lightning;
+      extraBossDmgPct += rb.bossDmgPct;
+      originDamagePct += rb.originDmgPct;
+      originChargeBonusPct += rb.originChargePct;
+      astralBindBonusPct += rb.astralBindPct;
+      extraCritRatePct += rb.critRatePct;
+      extraCritDmgPct += rb.critDmgPct;
+      extraReactionPct += rb.reactionPct;
+    }
+  }
+
   // v5.5 Equipped Honor Title Badge Aura
   if (save.equippedTitleId) {
     const title = HONOR_TITLE_MAP[save.equippedTitleId];
@@ -1654,6 +1694,10 @@ export function calculateOfflineRewards(
     if (zone.grade >= 2 && i % scrollCadence === 0) {
       materials.item_scroll = (materials.item_scroll ?? 0) + 1;
       materialsGained.item_scroll = (materialsGained.item_scroll ?? 0) + 1;
+    }
+    if (zone.grade >= 3 && i % 14 === 0) {
+      materials.mat_relic_dust = (materials.mat_relic_dust ?? 0) + 1;
+      materialsGained.mat_relic_dust = (materialsGained.mat_relic_dust ?? 0) + 1;
     }
   }
 

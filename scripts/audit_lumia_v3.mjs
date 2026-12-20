@@ -64,6 +64,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/data/monsters.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/passives.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/pets.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/quests.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/data/relics.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/spells.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/stories.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/data/teachers.ts'))};
@@ -167,11 +168,11 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount === 100, `Expected all 100 artbook plates, got ${artbookCount}`);
+  assert(artbookCount === 103, `Expected all 103 artbook plates (incl. EX-2~EX-4), got ${artbookCount}`);
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 18 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 18/18 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 21 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 21/21 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -181,10 +182,14 @@ async function main() {
   for (const g of eng.GEAR_ITEMS) {
     checkFile(g.icon, g.grade === 4 ? { w: 160, h: 160 } : null);
   }
-  for (const m of Object.values(eng.MATERIALS)) checkFile(m.icon);
+  for (const m of Object.values(eng.MATERIALS)) {
+    checkFile(m.icon, m.id === 'mat_relic_dust' ? { w: 160, h: 160 } : null);
+  }
+  assert(eng.FOUNDING_RELICS.length === 12, `Expected 12 Founding Relics, got ${eng.FOUNDING_RELICS.length}`);
+  for (const rel of eng.FOUNDING_RELICS) checkFile(rel.icon, { w: 160, h: 160 });
   for (const st of eng.STORIES) checkFile(st.background);
 
-  assert(checkedPaths.size === 432, `Expected 432 unique WebP assets in v5.3, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 454, `Expected 454 unique WebP assets in v5.7, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -196,7 +201,7 @@ async function main() {
   assert(eng.GEAR_ITEMS.length === 31, `Expected 31 gear items (26 G1~G3 + 5 G4 Abyss Mythic), got ${eng.GEAR_ITEMS.length}`);
   assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
   assert(eng.ZONES.length === 15, `Expected 15 zones (G1:4+G2:4+G3:4+Grad:3), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 74, `Expected 74 monsters (56 regular + 18 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.MONSTERS.length === 77, `Expected 77 monsters (56 regular + 21 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -812,8 +817,8 @@ async function main() {
     mainStoryCount === 33 &&
       bondStories.length === 7 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 58,
-    `Expected 33 main (incl. Ch.5 x5) + 7 bond + 5 chronicle + 13 side = 58 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 61,
+    `Expected 33 main (incl. Ch.5 x5) + 7 bond + 5 chronicle + 16 side = 61 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -2192,11 +2197,222 @@ async function main() {
     '   -> v5.6 Visual Cohesion Remaster (11 BGs + 50 Sprites/Sheets + 5 Zone Atmospheres) & Endgame Combat/Economy Balance (4-1~4-3, 0.18x Astral Barrier, MATK-capped DoT, 26F~95F Tower) 100% verified!'
   );
 
+
+  // ---------------------------------------------------------
+  // 11. v5.7 ALCHEMY WORKSHOP, 12 FOUNDING RELICS & 3 HIDDEN EX BOSS RAIDS AUDIT
+  // ---------------------------------------------------------
+  console.log('11) Auditing v5.7 Alchemy Workshop (7 recipes), 12 Founding Relics (4 schools + Grand Resonance) & EX-2~EX-4 Bosses...');
+
+  // 11A. Verify 7 Alchemy Recipes, material linkage, minGrade gating & batch computation
+  assert(
+    eng.ALCHEMY_RECIPES.length === 7 && Boolean(eng.MATERIALS.mat_relic_dust),
+    `Expected 7 Alchemy recipes & mat_relic_dust material, got recipes=${eng.ALCHEMY_RECIPES.length}`
+  );
+  for (const rec of eng.ALCHEMY_RECIPES) {
+    assert(Boolean(eng.MATERIALS[rec.outputMaterialId]), `Unknown alchemy output ${rec.outputMaterialId}`);
+    for (const inp of rec.inputs) {
+      assert(Boolean(eng.MATERIALS[inp.materialId]), `Unknown alchemy input ${inp.materialId}`);
+    }
+    if (rec.minGrade >= 2) {
+      assert(
+        eng.canTransmuteAlchemy({ grade: 1, gold: 999999, materials: { mat_rune_shard: 99, mat_moon_dew: 99, mat_star_crystal: 99, mat_clock_gear: 99, mat_herb: 99, mat_crystal: 99 } }, rec.id, 1).ok === false,
+        `Alchemy recipe ${rec.id} must block Grade 1 saves (minGrade=${rec.minGrade})`
+      );
+    }
+  }
+  const richAlcSave = {
+    grade: 4,
+    gold: 100000,
+    materials: {
+      mat_herb: 100,
+      mat_crystal: 100,
+      mat_rune_shard: 100,
+      mat_moon_dew: 100,
+      mat_star_crystal: 50,
+      mat_clock_gear: 50,
+    },
+  };
+  assert(
+    eng.computeAlchemyMaxBatches(richAlcSave, 'alc_essences_to_relic_dust') >= 20 &&
+      eng.canTransmuteAlchemy(richAlcSave, 'alc_essences_to_relic_dust', 10).ok === true &&
+      eng.canTransmuteAlchemy(richAlcSave, 'alc_essences_to_relic_dust', 99).ok === false,
+    'Alchemy batch validation mismatch on alc_essences_to_relic_dust'
+  );
+
+  // 11B. Verify 12 Founding Relics (3 per school), School Set Resonance, 12/12 Grand Resonance, Hero Stats & LUMIA3 round-trip
+  for (const el of eng.ELEMENT_ORDER) {
+    const cnt = eng.FOUNDING_RELICS.filter((r) => r.school === el).length;
+    assert(cnt === 3, `Expected 3 Founding Relics in ${el} school, got ${cnt}`);
+  }
+  const fireSchoolOnly = {
+    relic_fire_chalice: 2,
+    relic_fire_compass: 1,
+    relic_fire_feather: 1,
+  };
+  const bFireOnly = eng.computeFoundingRelicsBonuses(fireSchoolOnly);
+  assert(
+    bFireOnly.restoredCount === 3 &&
+      bFireOnly.completedSchools.includes('fire') &&
+      bFireOnly.completedSchools.length === 1 &&
+      bFireOnly.all12Restored === false &&
+      bFireOnly.critRatePct === 4,
+    `Fire school 3-piece resonance mismatch: ${JSON.stringify(bFireOnly)}`
+  );
+
+  const all12MaxMap = Object.fromEntries(eng.FOUNDING_RELICS.map((r) => [r.id, 5]));
+  const bAll12 = eng.computeFoundingRelicsBonuses(all12MaxMap);
+  assert(
+    bAll12.restoredCount === 12 &&
+      bAll12.totalLevels === 60 &&
+      bAll12.completedSchools.length === 4 &&
+      bAll12.all12Restored === true &&
+      bAll12.matkPct === 10 &&
+      bAll12.originDmgPct >= 40,
+    `12/12 Grand Founder Resonance mismatch: ${JSON.stringify(bAll12)}`
+  );
+  assert(
+    eng.canUpgradeFoundingRelic(
+      { gold: 999999, materials: { mat_relic_dust: 999, mat_crystal: 999 }, foundingRelicLevels: all12MaxMap },
+      'relic_fire_chalice'
+    ).ok === false,
+    'Founding Relic must cap at Lv.5 MAX'
+  );
+
+  const statsPreRelics = eng.computeHeroStats({ ...v55Save, foundingRelicLevels: {} });
+  const v57RelicSave = eng.migrateSave({
+    ...v55Save,
+    materials: { ...v55Save.materials, mat_relic_dust: 24 },
+    foundingRelicLevels: all12MaxMap,
+  });
+  const statsPostRelics = eng.computeHeroStats(v57RelicSave);
+  assert(
+    statsPostRelics.matk > statsPreRelics.matk + 650 &&
+      statsPostRelics.maxHp > statsPreRelics.maxHp + 1500 &&
+      statsPostRelics.originDamagePct > statsPreRelics.originDamagePct + 35 &&
+      statsPostRelics.powerScore > statsPreRelics.powerScore + 3500,
+    `12 Founding Relics failed to boost hero stats: pre=${statsPreRelics.powerScore}, post=${statsPostRelics.powerScore}`
+  );
+  const v57Decoded = eng.decodeSaveCode(eng.encodeSaveCode(v57RelicSave));
+  assert(
+    v57Decoded &&
+      v57Decoded.materials.mat_relic_dust === 24 &&
+      v57Decoded.foundingRelicLevels?.relic_fire_chalice === 5 &&
+      v57Decoded.foundingRelicLevels?.relic_lightning_tuningfork === 5,
+    'LUMIA3 failed to preserve v5.7 mat_relic_dust & foundingRelicLevels losslessly!'
+  );
+
+  // 11C. Verify 3 Hidden EX Fantasy Bosses (EX-2 Mirror Archmage, EX-3 Marionette Queen, EX-4 Glacier Wyrm)
+  const tipModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/ExamTipModal.tsx'), 'utf8');
+  for (const exBossId of ['boss_mirror_archmage', 'boss_marionette_queen', 'boss_abyssal_glacier_wyrm']) {
+    assert(
+      Boolean(eng.MONSTER_MAP[exBossId]) && tipModalSrc.includes(exBossId),
+      `Missing EX boss ${exBossId} in MONSTER_MAP or ExamTipModal.tsx`
+    );
+  }
+  assert(
+    !eng.getStoryAvailability(g1Save, eng.STORY_MAP.ep_ex_mirror).unlocked &&
+      eng.getStoryAvailability({ ...gradSave, completedStories: [...gradSave.completedStories, 'ep_2_4'] }, eng.STORY_MAP.ep_ex_mirror).unlocked &&
+      !eng.getStoryAvailability(g3MidSave, eng.STORY_MAP.ep_ex_marionette).unlocked &&
+      eng.getStoryAvailability(gradSave, eng.STORY_MAP.ep_ex_marionette).unlocked &&
+      !eng.getStoryAvailability(gradSave, eng.STORY_MAP.ep_ex_glacier_wyrm).unlocked &&
+      eng.getStoryAvailability(ch5SaveUnlocked, eng.STORY_MAP.ep_ex_glacier_wyrm).unlocked,
+    'EX-2 / EX-3 / EX-4 story progression gating mismatch!'
+  );
+
+  // EX-2 Mirror Archmage: prove 3rd-turn ice->lightning Mirror Inversion & full combat victory
+  let bMirror = eng.createBattleState(gradSave, 'exam', 'ep_ex_mirror');
+  assert(bMirror.enemy.element === 'ice', 'EX-2 Mirror Archmage must start as Ice');
+  bMirror.enemy.turnCount = 2;
+  bMirror.hero.atb = 0;
+  bMirror.pet = null;
+  bMirror.subPet = null;
+  bMirror.enemy.atb = 100;
+  bMirror = eng.stepBattle(bMirror, gradSave, 100).battle;
+  assert(
+    bMirror.enemy.element === 'lightning' && bMirror.enemy.shield > 0,
+    `EX-2 Mirror Archmage failed 3rd-turn ice->lightning Mirror Inversion (el=${bMirror.enemy.element}, shield=${bMirror.enemy.shield})`
+  );
+
+  // EX-3 Marionette Queen: prove Phase 2 Grand Finale charge at <=52% HP & Freeze/Origin cancelability
+  let bMario = eng.createBattleState(abyssGearSave, 'exam', 'ep_ex_marionette');
+  bMario.enemy.hp = Math.floor(bMario.enemy.maxHp * 0.53);
+  bMario.hero.atb = 100;
+  bMario.enemy.atb = 0;
+  bMario = eng.stepBattle(bMario, abyssGearSave, 100).battle;
+  assert(
+    bMario.enemy.bossPhase === 2 &&
+      bMario.enemy.chargeTurns === 2 &&
+      bMario.enemy.isAstralCharge === false &&
+      bMario.enemy.shield > 0,
+    'EX-3 Marionette Queen failed to enter Phase 2 Grand Finale Charge!'
+  );
+
+  // EX-4 Abyssal Glacier Wyrm: prove originGauge=65 start, Freeze-Immune Astral Barrier at <=58% HP, Manual Origin Shatter & Full Victory!
+  const wyrmDeck = eng.buildRecommendedDeck(engravedMythicSave, { overrideBossId: 'boss_abyssal_glacier_wyrm' });
+  const wyrmSave = {
+    ...engravedMythicSave,
+    foundingRelicLevels: all12MaxMap,
+    equippedSpells: wyrmDeck.equippedSpells,
+    equippedOriginSpell: wyrmDeck.equippedOriginSpell,
+    slotConditions: wyrmDeck.slotConditions,
+  };
+  let bWyrm = eng.createBattleState(wyrmSave, 'exam', 'ep_ex_glacier_wyrm');
+  assert(bWyrm.originGauge === 65, `EX-4 Glacier Wyrm expected originGauge=65 start, got ${bWyrm.originGauge}`);
+  bWyrm.enemy.hp = Math.floor(bWyrm.enemy.maxHp * 0.59);
+  bWyrm.hero.atb = 100;
+  bWyrm.enemy.atb = 0;
+  bWyrm = eng.stepBattle(bWyrm, wyrmSave, 100).battle;
+  assert(
+    bWyrm.enemy.bossPhase === 2 && bWyrm.enemy.isAstralCharge === true && bWyrm.enemy.chargeTurns === 2,
+    'EX-4 Glacier Wyrm failed to deploy Freeze-Immune Absolute-Zero Astral Barrier!'
+  );
+  bWyrm.originGauge = 100;
+  bWyrm = eng.castManualOriginSpell(bWyrm, wyrmSave).battle;
+  assert(
+    bWyrm.enemy.isAstralCharge === false &&
+      bWyrm.enemy.chargeTurns === 0 &&
+      bWyrm.enemy.shield === 0 &&
+      bWyrm.enemy.statuses.some((s) => s.id === 'astral_bind'),
+    'Manual 6th-Job Origin failed to shatter EX-4 Glacier Wyrm Astral Barrier!'
+  );
+
+  // Simulate all 3 new EX Boss battles to full victory!
+  for (const exEp of ['ep_ex_mirror', 'ep_ex_marionette', 'ep_ex_glacier_wyrm']) {
+    const bid = eng.STORY_MAP[exEp].examBossId;
+    const recEx = eng.buildRecommendedDeck(wyrmSave, { overrideBossId: bid });
+    const simSave = {
+      ...wyrmSave,
+      equippedSpells: recEx.equippedSpells,
+      equippedOriginSpell: recEx.equippedOriginSpell,
+      slotConditions: recEx.slotConditions,
+    };
+    const simSt = eng.computeHeroStats(simSave);
+    let bEx = eng.createBattleState(simSave, 'exam', exEp);
+    let exOut = 'ongoing';
+    for (let t = 0; t < 4500; t += 1) {
+      if (!bEx.originSequence && bEx.originGauge >= 100 && (bEx.enemy.isAstralCharge || bEx.enemy.hp < bEx.enemy.maxHp * 0.3)) {
+        bEx = eng.castManualOriginSpell(bEx, simSave, simSt).battle;
+      }
+      const step = eng.stepBattle(bEx, simSave, 100, simSt);
+      bEx = step.battle;
+      assertFiniteBattle(bEx, `EX Boss ${bid}`);
+      if (step.outcome !== 'ongoing') {
+        exOut = step.outcome;
+        break;
+      }
+    }
+    assert(exOut === 'victory', `EX Boss ${bid} (${exEp}) simulation failed: got ${exOut}`);
+  }
+
+  console.log(
+    '   -> v5.7 Alchemy Workshop (7 recipes x1/x5/x10), 12 Founding Relics (4 School Sets + 12/12 Grand Resonance + LUMIA3) & 3 Hidden EX Boss Raids (EX-2/EX-3/EX-4) 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v5.6 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v5.7 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {
