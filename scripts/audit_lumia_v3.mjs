@@ -128,10 +128,13 @@ async function main() {
       checkFile(eng.getHeroCastSheetSrc(skinGrade, el), { w: 1920, h: 1120 });
     }
   }
-  for (const tier of [1, 2, 3, 5]) {
+  for (const tier of [1, 2, 3, 4, 5]) {
     for (const el of eng.ELEMENT_ORDER) {
       checkFile(eng.getSpellVfxSheetSrc(el, tier), { w: 1440, h: 960 });
     }
+  }
+  for (const el of eng.ELEMENT_ORDER) {
+    checkFile(eng.getOriginDomainBgSrc(el), { w: 1280, h: 720 });
   }
   for (const pet of eng.PETS) {
     checkFile(pet.sprite);
@@ -178,7 +181,7 @@ async function main() {
   for (const m of Object.values(eng.MATERIALS)) checkFile(m.icon);
   for (const st of eng.STORIES) checkFile(st.background);
 
-  assert(checkedPaths.size === 383, `Expected 383 unique WebP assets in v5.0, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 391, `Expected 391 unique WebP assets in v5.1, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -949,7 +952,7 @@ async function main() {
     bNoAuto = step.battle;
     if (
       bNoAuto.originGauge < 100 ||
-      bNoAuto.originCutinUntil !== undefined ||
+      bNoAuto.originSequence !== undefined ||
       bNoAuto.activeVfx?.spellTier === 5
     ) {
       autoOriginCastDetected = true;
@@ -1045,39 +1048,85 @@ async function main() {
     bOrig.enemy.statuses = [{ id: 'shield', turns: 3 }];
     const enemyHpBefore = bOrig.enemy.hp;
 
-    const manRes = eng.castManualOriginSpell(bOrig, testGradSave);
-    const afterB = manRes.battle;
+    // Force 2x battleSpeed to prove the 1.9-second (1900ms) real-time multi-hit domain ALWAYS lasts 19 x 100ms ticks!
+    const testGrad2x = { ...testGradSave, battleSpeed: 2 };
+    bOrig.hero.atb = 98;
+    bOrig.enemy.atb = 98;
+    const manRes = eng.castManualOriginSpell(bOrig, testGrad2x);
+    let seqB = manRes.battle;
+    const expectedHits = originSp.hits ?? 5;
     assert(
-      afterB.originGauge === 0 && (afterB.originLockoutMs ?? 0) === 16000,
+      seqB.originGauge === 0 && (seqB.originLockoutMs ?? 0) === 16000,
       `Origin ${originSp.id} did not consume originGauge -> 0 & set 16000ms stabilization lockout`
     );
-    assert(afterB.hero.mp >= 17, `Origin ${originSp.id} must consume 0 MP (before=17, after=${afterB.hero.mp})`);
-    assert(afterB.enemy.chargeTurns === 0 && afterB.enemy.shield === 0, `Origin ${originSp.id} failed to collapse boss charge & shield`);
+    assert(seqB.hero.mp >= 17, `Origin ${originSp.id} must consume 0 MP (before=17, after=${seqB.hero.mp})`);
+    assert(seqB.enemy.chargeTurns === 0 && seqB.enemy.shield === 0, `Origin ${originSp.id} failed to collapse boss charge & shield`);
     assert(
-      afterB.enemy.statuses.some((s) => s.id === 'astral_bind' && s.turns >= 2),
+      seqB.enemy.statuses.some((s) => s.id === 'astral_bind' && s.turns >= 2),
       `Origin ${originSp.id} failed to apply astral_bind`
     );
     assert(
-      Boolean(afterB.originCutinUntil && afterB.originCutinSpellName === originSp.name && afterB.activeVfx?.spellTier === 5),
-      `Origin ${originSp.id} failed to trigger Hero Archmage Cut-in or Tier-5 VFX`
+      Boolean(
+        seqB.originSequence &&
+          seqB.originSequence.durationRealMs === 1900 &&
+          seqB.originSequence.hits.length === expectedHits &&
+          seqB.originSequence.hits.filter((h) => h.applied).length === 1 &&
+          seqB.activeVfx?.spellTier === 5 &&
+          seqB.activeVfx?.originHitIndex === 1
+      ),
+      `Origin ${originSp.id} failed to initialize 1.9s multi-hit originSequence cleanly`
     );
-    assert(afterB.enemy.hp < enemyHpBefore - 2000, `Origin ${originSp.id} dealt too little damage: ${enemyHpBefore - afterB.enemy.hp}`);
 
     if (originSp.id === 'origin_earth_eden_tree') {
       assert(
-        afterB.hero.hp > Math.floor(bOrig.hero.maxHp * 0.85) && afterB.hero.statuses.length === 0,
-        `Eden Tree Origin failed to heal 50% MaxHP & cleanse debuffs: hp=${afterB.hero.hp}/${bOrig.hero.maxHp}, statuses=${JSON.stringify(afterB.hero.statuses)}`
+        seqB.hero.hp > Math.floor(bOrig.hero.maxHp * 0.85) && seqB.hero.statuses.length === 0,
+        `Eden Tree Origin failed to heal 50% MaxHP & cleanse debuffs: hp=${seqB.hero.hp}/${bOrig.hero.maxHp}`
       );
     }
     if (originSp.id === 'origin_lightning_chronos_spear') {
-      assert(afterB.hero.atb >= 65, `Chronos Spear Origin failed to refund +35 ATB: got ${afterB.hero.atb}`);
+      assert(seqB.hero.atb >= 95, `Chronos Spear Origin failed to refund +35 ATB: got ${seqB.hero.atb}`);
     }
 
-    // Verify astral_bind actually stuns the enemy on their upcoming turn AND increases incoming damage by +20%!
+    // Step 18 ticks (1800ms real-time): sequence MUST still be active (Time-Stop holding hero/enemy ATB & VFX tier=5!)
+    let distinctHpDrops = 1;
+    let prevEnemyHp = seqB.enemy.hp;
+    for (let tick = 1; tick <= 18; tick += 1) {
+      const sRes = eng.stepBattle(seqB, testGrad2x, 100);
+      seqB = sRes.battle;
+      assert(Boolean(seqB.originSequence), `Origin ${originSp.id} ended prematurely at ${tick * 100}ms!`);
+      assert(
+        !seqB.activeVfx || seqB.activeVfx.spellTier === 5,
+        `Origin ${originSp.id} VFX was overwritten mid-sequence by tier=${seqB.activeVfx?.spellTier}!`
+      );
+      if (seqB.enemy.hp < prevEnemyHp) {
+        distinctHpDrops += 1;
+        prevEnemyHp = seqB.enemy.hp;
+      }
+    }
+    assert(
+      distinctHpDrops === expectedHits,
+      `Origin ${originSp.id} expected ${expectedHits} sequential HP drops across 1.9s, got ${distinctHpDrops}`
+    );
+
+    // Tick 19 (1900ms real-time): 1.9s Origin Domain completes cleanly!
+    const finishStep = eng.stepBattle(seqB, testGrad2x, 100);
+    const afterB = finishStep.battle;
+    assert(
+      afterB.originSequence === undefined,
+      `Origin ${originSp.id} did not complete at 1900ms real-time!`
+    );
+    assert(
+      afterB.enemy.hp < enemyHpBefore - 15000,
+      `Origin ${originSp.id} total multi-hit damage too low: ${enemyHpBefore - afterB.enemy.hp}`
+    );
+
+    // Verify astral_bind actually stuns the enemy on their upcoming turn right after Time-Stop ends!
     afterB.hero.atb = 0;
+    if (afterB.pet) afterB.pet.atb = 0;
+    if (afterB.subPet) afterB.subPet.atb = 0;
     afterB.enemy.atb = 100;
     const heroHpPreEnemy = afterB.hero.hp;
-    const stunStep = eng.stepBattle(afterB, testGradSave, 100);
+    const stunStep = eng.stepBattle(afterB, testGrad2x, 100);
     assert(
       stunStep.battle.hero.hp === heroHpPreEnemy && stunStep.battle.lastActionText.includes('성좌 결박'),
       `astral_bind failed to stun enemy turn: text=${stunStep.battle.lastActionText}`
@@ -1167,6 +1216,21 @@ async function main() {
       v50Rt.equippedGear.staff === 'staff_g4_abyss_astra' &&
       v50Rt.gearEnhancements.staff_g4_abyss_astra === 10,
     'LUMIA3 failed to preserve v5.0 equippedOriginSpell, Lv.50 Origin Skill Core, or Abyss +10 gear'
+  );
+
+  // Verify all 4 Full-Screen 1280x720 Origin Domain WebPs & 4 Tier-4 1440x960 VFX WebPs exist & zero character cut-in card remains
+  for (const el of eng.ELEMENT_ORDER) {
+    const domRel = eng.getOriginDomainBgSrc(el).replace('./', 'public/');
+    const domAbs = path.join(ROOT, domRel);
+    assert(fs.existsSync(domAbs), `Missing Origin Domain background WebP: ${domRel}`);
+    const t4Rel = eng.getSpellVfxSheetSrc(el, 4).replace('./', 'public/');
+    const t4Abs = path.join(ROOT, t4Rel);
+    assert(fs.existsSync(t4Abs), `Missing dedicated Tier-4 VFX sheet WebP: ${t4Rel}`);
+  }
+  const stageSrc = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  assert(
+    !stageSrc.includes('origin-cutin-overlay') && !stageSrc.includes('origin-cutin-thumb'),
+    'Character portrait cut-in overlay must be completely removed per v5.1 spec!'
   );
 
   // Verify ZERO screen-shake keyframes exist in index.css

@@ -323,7 +323,17 @@ export interface FloatingText {
   id: number;
   target: 'hero' | 'pet' | 'subPet' | 'enemy';
   text: string;
-  kind: 'damage' | 'advantage' | 'disadvantage' | 'crit' | 'heal' | 'status' | 'reaction';
+  kind:
+    | 'damage'
+    | 'advantage'
+    | 'disadvantage'
+    | 'crit'
+    | 'heal'
+    | 'status'
+    | 'reaction'
+    | 'origin_hit'
+    | 'origin_finisher';
+  hitSlot?: number;
   createdAt: number;
 }
 
@@ -369,9 +379,30 @@ export interface BattleVfx {
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
   spellLevel?: number; // 1..50 (mapped to 1..3 visual/audio impact tiers)
-  spellTier?: number; // 1..5 (5 = 6th-Job Origin Mythic 24f VFX)
+  spellTier?: number; // 1..5 (4 = 5th Awakening, 5 = 6th-Job Origin Mythic 24f VFX)
   spellName?: string;
+  originHitIndex?: number; // 1..6 sequential multi-hit strike index
+  originTotalHits?: number; // 5 or 6
+  isOriginFinisher?: boolean;
   createdAt: number;
+}
+
+export interface OriginHitPacket {
+  triggerElapsedMs: number; // Real-time ms offset within the 1900ms Origin domain window
+  damage: number;
+  isCrit: boolean;
+  isFinisher: boolean;
+  applied: boolean;
+}
+
+export interface OriginSequenceState {
+  spellId: string;
+  spellName: string;
+  spellLevel: number;
+  element: ElementType;
+  elapsedRealMs: number;
+  durationRealMs: number; // 1900ms (1.9s real-time Time-Stop & multi-hit domain!)
+  hits: OriginHitPacket[];
 }
 
 export interface BattleState {
@@ -397,9 +428,7 @@ export interface BattleState {
   spellCooldowns: Record<string, number>;
   originGauge: number; // 0..100 (charges in combat; waits at 100% until MANUAL tap!)
   originLockoutMs?: number; // Post-cast astral stabilization timer before gauge starts recharging
-  originCutinUntil?: number; // Timestamp until which the 1.5s Hero Archmage Origin cut-in shows
-  originCutinSpellName?: string;
-  originCutinElement?: ElementType;
+  originSequence?: OriginSequenceState; // Active 1.9s Full-Screen Watercolor Origin Domain & sequential multi-hit state
   lastActionText: string;
   activeVfx: BattleVfx | null;
   heroAnim: 'idle' | 'cast' | 'hit';

@@ -39,13 +39,20 @@ export function getSpellVfxSheetSrc(
   if (tier >= 5) {
     return `./assets/vfx/vfx_${element}_origin_24f_sheet.webp`;
   }
-  if (tier >= 3) {
+  if (tier === 4) {
+    return `./assets/vfx/vfx_${element}_t4_24f_sheet.webp`;
+  }
+  if (tier === 3) {
     return `./assets/vfx/vfx_${element}_t3_24f_sheet.webp`;
   }
   if (tier === 2) {
     return `./assets/vfx/vfx_${element}_t2_24f_sheet.webp`;
   }
   return `./assets/vfx/vfx_${element}_24f_sheet.webp`;
+}
+
+export function getOriginDomainBgSrc(element: ElementType): string {
+  return `./assets/backgrounds/origin_domain_${element}.webp`;
 }
 
 export function getActorSheetSrc(spritePath: string): string {

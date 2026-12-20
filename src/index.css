@@ -2393,9 +2393,14 @@ body,
   box-shadow: 0 4px 24px rgba(255, 224, 120, 0.85);
 }
 
+.vfx-24f-canvas.vfx-tier-4 {
+  transform: scale(1.42);
+  filter: saturate(1.22) brightness(1.1) drop-shadow(0 0 16px rgba(255, 208, 120, 0.74));
+}
+
 .vfx-24f-canvas.vfx-tier-5 {
-  transform: scale(1.46);
-  filter: saturate(1.24) brightness(1.12) drop-shadow(0 0 18px rgba(255, 232, 145, 0.82));
+  transform: scale(1.62);
+  filter: saturate(1.28) brightness(1.14) drop-shadow(0 0 22px rgba(255, 232, 145, 0.9));
 }
 
 .origin-slot-card {
@@ -2496,83 +2501,102 @@ body,
   text-shadow: 0 1px 3px rgba(14, 8, 22, 0.9);
 }
 
-/* 1.55s Hero Archmage Origin Watercolor Cut-in Overlay (pointer-events: none, ZERO shake!) */
-.origin-cutin-overlay {
+/* v5.1: 1.9s Full-Screen 2005-Watercolor Origin Domain Backdrop & Multi-Hit Typography (NO character zoom-in, ZERO shake!) */
+.stage-origin-domain-layer {
   position: absolute;
   inset: 0;
-  z-index: 23;
+  z-index: 1;
+  background-size: cover;
+  background-position: center 52%;
   pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  background: radial-gradient(circle at center, rgba(44, 24, 78, 0.56), rgba(14, 10, 24, 0.72));
-  animation: originCutinFade 1.55s ease-out forwards;
+  animation: originDomainFadeIn 0.24s ease-out forwards;
 }
 
-.origin-cutin-card {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  max-width: 94%;
-  padding: 7px 12px 7px 7px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(253, 246, 228, 0.97), rgba(236, 214, 168, 0.97));
-  border: 2px solid #f0c45d;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 24px rgba(255, 216, 112, 0.55);
-  animation: originCutinSlide 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.stage-origin-domain-layer.closing {
+  opacity: 0;
+  transition: opacity 0.25s ease-in;
 }
 
-.origin-cutin-thumb {
-  width: 68px;
-  height: 90px;
-  border-radius: 9px;
-  object-fit: cover;
-  object-position: top center;
-  border: 1.5px solid #a87b2d;
-  box-shadow: 0 4px 10px rgba(34, 20, 8, 0.35);
+@keyframes originDomainFadeIn {
+  from {
+    opacity: 0;
+    filter: brightness(1.18);
+  }
+  to {
+    opacity: 1;
+    filter: brightness(1.02);
+  }
+}
+
+.battle-stage.origin-domain-active::after {
+  background: linear-gradient(
+    180deg,
+    rgba(16, 10, 26, 0.24) 0%,
+    rgba(16, 10, 26, 0.02) 32%,
+    rgba(16, 10, 26, 0) 64%,
+    rgba(18, 12, 24, 0.56) 100%
+  );
+}
+
+.origin-domain-ribbon {
+  position: relative;
+  z-index: 8;
+  margin: 4px 12px 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: linear-gradient(90deg, rgba(28, 16, 52, 0.88), rgba(92, 58, 16, 0.88));
+  border: 1.5px solid #ffe48f;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), 0 0 12px rgba(255, 218, 118, 0.42);
+  color: #fffbed;
+  font-size: 11px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.origin-domain-ribbon.elem-fire { border-color: #ffb067; }
+.origin-domain-ribbon.elem-ice { border-color: #9be0ff; }
+.origin-domain-ribbon.elem-earth { border-color: #b7eb8f; }
+.origin-domain-ribbon.elem-lightning { border-color: #ffe57f; }
+
+.origin-ribbon-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.origin-ribbon-combo {
   flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 224, 122, 0.22);
+  border: 1px solid rgba(255, 232, 148, 0.72);
+  color: #ffe896;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
 }
 
-.origin-cutin-info {
-  min-width: 0;
-  text-align: left;
+.origin-ribbon-combo.finisher {
+  background: linear-gradient(90deg, #c97a16, #a3391f);
+  border-color: #fff2a6;
+  color: #ffffff;
 }
 
-.origin-cutin-eyebrow {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  color: #67329c;
-  margin-bottom: 2px;
+.floating-text.origin_hit {
+  color: #ffe98a;
+  font-size: 16.5px;
+  font-weight: 900;
+  text-shadow: 0 2px 6px rgba(22, 10, 38, 0.96), 0 0 8px rgba(255, 196, 76, 0.72);
 }
 
-.origin-cutin-name {
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 800;
-  color: #26170c;
-  line-height: 1.25;
-}
-
-.origin-cutin-sub {
-  margin-top: 3px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #7c4e18;
-  line-height: 1.35;
-}
-
-@keyframes originCutinFade {
-  0% { opacity: 0; }
-  14% { opacity: 1; }
-  78% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-@keyframes originCutinSlide {
-  from { opacity: 0; transform: translateX(-22px) scale(0.96); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
+.floating-text.origin_finisher {
+  color: #fff8d6;
+  font-size: 19.5px;
+  font-weight: 900;
+  text-shadow: 0 2px 8px rgba(24, 10, 42, 0.98), 0 0 14px rgba(255, 168, 52, 0.95);
 }
 
 .zone-mood-coral_beach_cove .stage-ground-veil {

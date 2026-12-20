@@ -631,6 +631,78 @@ class LumiaSoundEngine {
     }
   }
 
+  playOriginHitSfx(
+    element: ElementType,
+    hitIndex: number,
+    totalHits: number,
+    isFinisher: boolean
+  ): void {
+    if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const sfxVol = this.prefs.sfxVolume;
+
+    const baseScale: Record<ElementType, number[]> = {
+      fire: [62, 66, 69, 74, 78, 86],
+      ice: [67, 71, 74, 79, 83, 91],
+      earth: [60, 64, 67, 72, 76, 84],
+      lightning: [64, 68, 71, 76, 80, 88],
+    };
+    const notes = baseScale[element];
+    const idx = Math.max(0, Math.min(notes.length - 1, hitIndex - 1));
+    const midi = notes[idx];
+
+    if (isFinisher) {
+      // Grand climax sub-drop + golden constellation chord!
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(132, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + 0.65);
+      subG.gain.setValueAtTime(0.0001, now);
+      subG.gain.linearRampToValueAtTime(0.18 * sfxVol, now + 0.025);
+      subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
+      sub.connect(subG);
+      subG.connect(ctx.destination);
+      sub.start(now);
+      sub.stop(now + 0.72);
+
+      this.playFilteredNoise(ctx, now, 0.42, 0.12 * sfxVol, 'bandpass', 1650, 320, 1.0);
+      [midi - 12, midi, midi + 4, midi + 7, midi + 12].forEach((m, i) => {
+        this.playSoftTone(ctx, mtof(m), now + i * 0.024, 0.56, 0.055 * sfxVol, 'triangle', 4800);
+      });
+      return;
+    }
+
+    // Crisp rhythmic ascending multi-hit strike (타-다-다-다-당!)
+    const progress = hitIndex / Math.max(1, totalHits);
+    const punch = ctx.createOscillator();
+    const punchG = ctx.createGain();
+    punch.type = element === 'lightning' ? 'sawtooth' : 'triangle';
+    punch.frequency.setValueAtTime(210 + hitIndex * 34, now);
+    punch.frequency.exponentialRampToValueAtTime(56, now + 0.16);
+    punchG.gain.setValueAtTime((0.08 + progress * 0.03) * sfxVol, now);
+    punchG.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    punch.connect(punchG);
+    punchG.connect(ctx.destination);
+    punch.start(now);
+    punch.stop(now + 0.2);
+
+    this.playFilteredNoise(
+      ctx,
+      now,
+      0.16,
+      0.075 * sfxVol,
+      element === 'ice' || element === 'lightning' ? 'highpass' : 'bandpass',
+      element === 'fire' ? 1150 : 2400,
+      580,
+      1.2
+    );
+    this.playSoftTone(ctx, mtof(midi), now + 0.01, 0.26, 0.05 * sfxVol, 'sine', 4200);
+    this.playSoftTone(ctx, mtof(midi + 12), now + 0.028, 0.22, 0.03 * sfxVol, 'triangle', 5000);
+  }
+
   playFanfare(kind: 'levelup' | 'lesson' | 'victory' | 'origin'): void {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();

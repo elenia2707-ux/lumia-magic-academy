@@ -9,6 +9,7 @@ import type {
   BattleVfx,
   ElementType,
   FloatingText,
+  OriginHitPacket,
   PlayerSaveState,
   SlotCondition,
   SpellData,
@@ -42,10 +43,11 @@ const NEGATIVE_HERO_DEBUFFS = new Set<StatusEffectId>([
 function nextFloating(
   target: FloatingText['target'],
   text: string,
-  kind: FloatingText['kind']
+  kind: FloatingText['kind'],
+  hitSlot?: number
 ): FloatingText {
   floatingIdCounter += 1;
-  return { id: floatingIdCounter, target, text, kind, createdAt: Date.now() };
+  return { id: floatingIdCounter, target, text, kind, hitSlot, createdAt: Date.now() };
 }
 
 function hasStatus(list: ActiveStatus[], id: StatusEffectId): boolean {
@@ -475,7 +477,12 @@ function makeVfx(
   style: BattleVfx['style'],
   spellLevel = 1,
   spellName?: string,
-  spellTier = 1
+  spellTier = 1,
+  originExtras?: {
+    originHitIndex?: number;
+    originTotalHits?: number;
+    isOriginFinisher?: boolean;
+  }
 ): BattleVfx {
   vfxIdCounter += 1;
   return {
@@ -487,6 +494,7 @@ function makeVfx(
     spellLevel,
     spellTier,
     spellName,
+    ...originExtras,
     createdAt: Date.now(),
   };
 }
@@ -701,10 +709,9 @@ export interface BattleStepResult {
 /**
  * MANUAL-ONLY 6th-Job Origin Mythic Skill Activation!
  * - NEVER called inside stepBattle; triggered strictly when the player taps the Origin button.
- * - Requires graduation (isOriginSystemUnlocked), originGauge >= 100, and live enemy.
- * - Consumes originGauge -> 0 (0 MP cost!), triggers 1.55s Hero Grade-3 Archmage Watercolor Cut-in
- *   (ZERO screen shake!), forces boss charge collapse, applies 2-turn Constellation Bind (+20% dmg taken & action stun),
- *   and unleashes 5~6 hits of Mythic Origin damage!
+ * - Launches a 1.9-second (1900ms real-time) World Time-Stop + Full-Screen 2005-Watercolor Origin Domain
+ *   (NO character portrait zoom-in card, ZERO screen shake!), collapses boss charge/shield, locks enemy in
+ *   2-turn Constellation Bind (+20% dmg taken & stun), and lands 5~6 rhythmic sequential multi-hits!
  */
 export function castManualOriginSpell(
   prev: BattleState,
@@ -713,6 +720,7 @@ export function castManualOriginSpell(
 ): BattleStepResult {
   if (
     !isOriginSystemUnlocked(save) ||
+    Boolean(prev.originSequence) ||
     (prev.originGauge ?? 0) < 100 ||
     prev.enemy.hp <= 0 ||
     prev.hero.hp <= 0 ||
@@ -790,7 +798,7 @@ export function castManualOriginSpell(
   floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟성좌 결박!', 'reaction')];
 
   // 3) Mythic 5~6 Hit Origin Burst Calculation
-  const { mult, relation } = getElementMultiplier(chosen.element, enemy.element);
+  const { mult } = getElementMultiplier(chosen.element, enemy.element);
   const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
   const enemyDef = enemy.def * 0.75; // def_down_blue guaranteed active
   const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
@@ -808,15 +816,28 @@ export function castManualOriginSpell(
   const effectiveDef = enemyDef * (1 - originDefPen);
   const perHitDef = (effectiveDef * 0.42) / hits;
 
-  let totalDmg = 0;
-  let anyCrit = false;
+  // Build rhythmic 5~6 sequential hit packets across the 1.9-second (1900ms real-time) domain window!
+  // Weight early hits at 0.93x and the final climax finisher at (1 + 0.07 * (hits - 1))x so total power = 100% exact!
+  const earlyWeight = 0.93;
+  const finisherWeight = 1 + (1 - earlyWeight) * (hits - 1);
+  const bonusFinisherFlat =
+    (chosen.burnBonusBurst && hasStatus(enemy.statuses, 'burn')
+      ? Math.round(hero.matk * chosen.burnBonusBurst * lvMult * elemPct)
+      : 0) + (reaction?.extraDmg ? Math.round(reaction.extraDmg * reactionScale) : 0);
+
+  const hitTimestamps =
+    hits >= 6 ? [0, 260, 520, 780, 1040, 1340] : [0, 320, 640, 960, 1340];
+
+  const packets: OriginHitPacket[] = [];
   for (let h = 0; h < hits; h += 1) {
+    const isFinisher = h === hits - 1;
+    const weight = isFinisher ? finisherWeight : earlyWeight;
     const isCrit = Math.random() < critRate;
-    if (isCrit) anyCrit = true;
     const critMult = isCrit ? baseCritMult : 1.0;
     const raw =
       hero.matk *
       chosen.basePower *
+      weight *
       lvMult *
       elemPct *
       mult *
@@ -825,23 +846,23 @@ export function castManualOriginSpell(
       reactionMult *
       bossMult *
       critMult;
-    totalDmg += Math.max(12, Math.round(raw - perHitDef));
+    const hitDmg =
+      Math.max(12, Math.round(raw - perHitDef)) + (isFinisher ? bonusFinisherFlat : 0);
+    packets.push({
+      triggerElapsedMs: hitTimestamps[h] ?? h * 280,
+      damage: hitDmg,
+      isCrit,
+      isFinisher,
+      applied: h === 0, // Hit #1 lands immediately at 0ms on tap!
+    });
   }
-  if (chosen.burnBonusBurst && hasStatus(enemy.statuses, 'burn')) {
-    totalDmg += Math.round(hero.matk * chosen.burnBonusBurst * lvMult * elemPct);
-  }
-  if (reaction?.extraDmg) {
-    totalDmg += Math.round(reaction.extraDmg * reactionScale);
-  }
-
-  applyDamageToEnemy(enemy, totalDmg);
 
   if (reaction) {
     floatingTexts = [...floatingTexts, nextFloating('enemy', reaction.label, 'reaction')];
     if (reaction.consumeStatus) {
       enemy.statuses = removeStatus(enemy.statuses, reaction.consumeStatus);
     }
-    if (reaction.appliedStatus && enemy.hp > 0) {
+    if (reaction.appliedStatus) {
       enemy.statuses = addOrRefreshStatus(
         enemy.statuses,
         reaction.appliedStatus.id,
@@ -850,10 +871,10 @@ export function castManualOriginSpell(
     }
   }
 
-  if (chosen.statusEffect && enemy.hp > 0) {
+  if (chosen.statusEffect) {
     tryApplyEnemyStatus(enemy, chosen.statusEffect.id, chosen.statusEffect.turns, floatingTexts);
   }
-  if (chosen.secondaryStatusEffect && enemy.hp > 0) {
+  if (chosen.secondaryStatusEffect) {
     tryApplyEnemyStatus(
       enemy,
       chosen.secondaryStatusEffect.id,
@@ -862,12 +883,18 @@ export function castManualOriginSpell(
     );
   }
 
+  // Apply Hit #1 immediately at t = 0ms so thumb tap feels razor-responsive!
+  const firstHit = packets[0];
+  applyDamageToEnemy(enemy, firstHit.damage);
+  const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+
   floatingTexts = [
     ...floatingTexts,
     nextFloating(
       'enemy',
-      anyCrit ? `🌟오리진 ${totalDmg}!` : `🌟${totalDmg}!`,
-      anyCrit ? 'crit' : relation === 'advantage' ? 'advantage' : 'reaction'
+      firstHit.isCrit ? `💥1타 ${firstHit.damage}!` : `🌟1타 ${firstHit.damage}!`,
+      'origin_hit',
+      0
     ),
   ];
 
@@ -878,18 +905,19 @@ export function castManualOriginSpell(
     elementAttackVfxStyle(chosen.element),
     spellLv,
     chosen.name,
-    5
+    5,
+    {
+      originHitIndex: 1,
+      originTotalHits: hits,
+      isOriginFinisher: false,
+    }
   );
 
-  const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
-  const lastActionText =
-    enemy.hp <= 0
-      ? `🌟 [${chosen.name} Lv.${spellLv}] ${hits}연타 ${totalDmg} 신화 피해! ${enemy.name} 완벽 격파!`
-      : phaseMsg
-        ? phaseMsg
-        : brokeCharge
-          ? `🌟 [${chosen.name} Lv.${spellLv}] 차징 강제 붕괴 & 성좌 결박! ${hits}연타 ${totalDmg} 피해!`
-          : `🌟 [${chosen.name} Lv.${spellLv}] 성좌 결박 & ${hits}연타 ${totalDmg} 신화 피해!`;
+  const lastActionText = brokeCharge
+    ? `🌟 [${chosen.name} Lv.${spellLv}] 차징 강제 붕괴 & 고유 성역 전개! (1/${hits}타 ${firstHit.damage})`
+    : phaseMsg
+      ? phaseMsg
+      : `🌟 [${chosen.name} Lv.${spellLv}] 성좌 고유 영역 전개! (1/${hits}타 ${firstHit.damage})`;
 
   const nextBattle: BattleState = {
     ...prev,
@@ -897,24 +925,23 @@ export function castManualOriginSpell(
     enemy,
     originGauge: 0,
     originLockoutMs: 16000, // 16s game-time (8s at 2x) astral stabilization before recharging
-    originCutinUntil: now + 1550,
-    originCutinSpellName: chosen.name,
-    originCutinElement: chosen.element,
+    originSequence: {
+      spellId: chosen.id,
+      spellName: chosen.name,
+      spellLevel: spellLv,
+      element: chosen.element,
+      elapsedRealMs: 0,
+      durationRealMs: 1900,
+      hits: packets,
+    },
     lastActionText,
     activeVfx,
     heroAnim: 'cast',
-    enemyAnim: enemy.hp <= 0 ? 'defeated' : 'hit',
+    enemyAnim: 'hit',
     floatingTexts,
-    waveTransitionMs: enemy.hp <= 0 ? 750 : prev.waveTransitionMs,
   };
 
-  if (enemy.hp <= 0) {
-    return {
-      battle: nextBattle,
-      outcome: 'victory',
-      defeatedMonsterId: enemy.monsterId,
-    };
-  }
+  // Victory settles cleanly at the 1.9s finale so all 5~6 sequential hits play through uninterrupted!
   return { battle: nextBattle, outcome: 'ongoing' };
 }
 
@@ -927,17 +954,137 @@ export function stepBattle(
   const now = Date.now();
   const speedDt = dtMs * save.battleSpeed;
 
-  // Keep recent floating texts (1.15s) and painted VFX + cast pose (1.28s T5 Origin, 1.05s T4, 0.96s T3, 0.86s T2, 0.78s T1)
+  // Keep recent floating texts (1.45s during Origin multi-hit cascade, 1.15s otherwise)
   const tier = prev.activeVfx?.spellTier ?? 1;
   const vfxLifetime =
-    tier >= 5 ? 1280 : tier >= 4 ? 1050 : tier >= 3 ? 960 : tier >= 2 ? 860 : 780;
-  let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1150);
+    tier >= 5 ? 1900 : tier >= 4 ? 1080 : tier >= 3 ? 960 : tier >= 2 ? 860 : 780;
+  const floaterLifetime = prev.originSequence ? 1550 : 1150;
+  let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < floaterLifetime);
   let activeVfx =
     prev.activeVfx && now - prev.activeVfx.createdAt < vfxLifetime ? prev.activeVfx : null;
-  const originCutinUntil =
-    prev.originCutinUntil && now < prev.originCutinUntil ? prev.originCutinUntil : undefined;
 
   const originLockoutMs = Math.max(0, (prev.originLockoutMs ?? 0) - speedDt);
+
+  // 0) 1.9-SECOND REAL-TIME 6TH-JOB ORIGIN WORLD TIME-STOP & SEQUENTIAL MULTI-HIT EXECUTION!
+  // Uses real-time dtMs (NOT speedDt) so Origin ALWAYS plays for a full 1.9s even at 2x speed,
+  // while completely freezing auto-spells, pet orbs, and enemy attacks from interrupting!
+  if (prev.originSequence) {
+    const seq = prev.originSequence;
+    const nextElapsed = seq.elapsedRealMs + dtMs;
+    const enemy = { ...prev.enemy, statuses: [...prev.enemy.statuses] };
+    const nextHits = seq.hits.map((h) => ({ ...h }));
+    let lastActionText = prev.lastActionText;
+    let firedThisTick = false;
+
+    for (let idx = 0; idx < nextHits.length; idx += 1) {
+      const pkt = nextHits[idx];
+      if (!pkt.applied && nextElapsed >= pkt.triggerElapsedMs) {
+        pkt.applied = true;
+        firedThisTick = true;
+        applyDamageToEnemy(enemy, pkt.damage);
+        const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
+
+        const label = pkt.isFinisher
+          ? pkt.isCrit
+            ? `🌟피니시 치명 ${pkt.damage}!!`
+            : `🌟피니시 ${pkt.damage}!!`
+          : pkt.isCrit
+            ? `💥${idx + 1}타 ${pkt.damage}!`
+            : `🌟${idx + 1}타 ${pkt.damage}!`;
+
+        floatingTexts = [
+          ...floatingTexts,
+          nextFloating('enemy', label, pkt.isFinisher ? 'origin_finisher' : 'origin_hit', idx),
+        ];
+
+        activeVfx = makeVfx(
+          seq.element,
+          'hero',
+          'enemy',
+          elementAttackVfxStyle(seq.element),
+          seq.spellLevel,
+          seq.spellName,
+          5,
+          {
+            originHitIndex: idx + 1,
+            originTotalHits: nextHits.length,
+            isOriginFinisher: pkt.isFinisher,
+          }
+        );
+
+        const cumDamage = nextHits
+          .filter((h) => h.applied)
+          .reduce((acc, h) => acc + h.damage, 0);
+        lastActionText = phaseMsg
+          ? phaseMsg
+          : pkt.isFinisher
+            ? `🌟 [${seq.spellName} Lv.${seq.spellLevel}] 최종 ${nextHits.length}타 피니시! (총 ${cumDamage} 신화 피해!)`
+            : `🌟 [${seq.spellName} Lv.${seq.spellLevel}] ${idx + 1}/${nextHits.length}연타 폭격! (누적 ${cumDamage})`;
+      }
+    }
+
+    if (nextElapsed >= seq.durationRealMs) {
+      const totalDealt = nextHits.reduce((acc, h) => acc + h.damage, 0);
+      if (enemy.hp <= 0) {
+        return {
+          battle: {
+            ...prev,
+            enemy,
+            originLockoutMs,
+            originSequence: undefined,
+            lastActionText: `🌟 [${seq.spellName} Lv.${seq.spellLevel}] ${nextHits.length}연타 총 ${totalDealt} 신화 피해! ${enemy.name} 완벽 격파!`,
+            activeVfx,
+            heroAnim: 'idle',
+            enemyAnim: 'defeated',
+            petAnim: 'idle',
+            subPetAnim: 'idle',
+            floatingTexts,
+            waveTransitionMs: 650,
+          },
+          outcome: 'victory',
+          defeatedMonsterId: enemy.monsterId,
+        };
+      }
+      return {
+        battle: {
+          ...prev,
+          enemy,
+          originLockoutMs,
+          originSequence: undefined,
+          lastActionText: `🌟 [${seq.spellName} Lv.${seq.spellLevel}] ${nextHits.length}연타 총 ${totalDealt} 신화 피해 & 성좌 결박 완료!`,
+          activeVfx,
+          heroAnim: 'idle',
+          enemyAnim: 'idle',
+          petAnim: 'idle',
+          subPetAnim: 'idle',
+          floatingTexts,
+        },
+        outcome: 'ongoing',
+      };
+    }
+
+    const allHitsDone = nextHits.every((h) => h.applied);
+    return {
+      battle: {
+        ...prev,
+        enemy,
+        originLockoutMs,
+        originSequence: {
+          ...seq,
+          elapsedRealMs: nextElapsed,
+          hits: nextHits,
+        },
+        lastActionText,
+        activeVfx,
+        heroAnim: 'cast',
+        enemyAnim: enemy.hp <= 0 && allHitsDone ? 'defeated' : firedThisTick ? 'hit' : 'idle',
+        petAnim: 'idle',
+        subPetAnim: 'idle',
+        floatingTexts,
+      },
+      outcome: 'ongoing',
+    };
+  }
 
   // Brief wave transition pause after enemy defeat
   if (prev.waveTransitionMs > 0) {
@@ -946,7 +1093,6 @@ export function stepBattle(
       battle: {
         ...prev,
         originLockoutMs,
-        originCutinUntil,
         floatingTexts,
         activeVfx,
         waveTransitionMs: left,
@@ -1313,7 +1459,6 @@ export function stepBattle(
           spellCooldowns: cooldowns,
           originGauge,
           originLockoutMs,
-          originCutinUntil,
           lastActionText: `🎉 ${enemy.name} 처치 완료!`,
           activeVfx,
           heroAnim,
@@ -1406,7 +1551,6 @@ export function stepBattle(
           spellCooldowns: cooldowns,
           originGauge,
           originLockoutMs,
-          originCutinUntil,
           lastActionText: `🎉 ${petData.name}의 마무리! ${enemy.name} 처치!`,
           activeVfx,
           heroAnim,
@@ -1460,7 +1604,6 @@ export function stepBattle(
             spellCooldowns: cooldowns,
             originGauge,
             originLockoutMs,
-            originCutinUntil,
             lastActionText: `🔥 지속 피해로 ${enemy.name} 처치!`,
             activeVfx,
             heroAnim,
@@ -1795,7 +1938,6 @@ export function stepBattle(
               spellCooldowns: cooldowns,
               originGauge,
               originLockoutMs,
-              originCutinUntil,
               lastActionText:
                 prev.mode === 'exam'
                   ? '시험에 아쉽게 실패했습니다. 속성 세팅과 수업을 보강해 다시 도전해 보세요!'
@@ -1827,7 +1969,6 @@ export function stepBattle(
       spellCooldowns: cooldowns,
       originGauge,
       originLockoutMs,
-      originCutinUntil,
       lastActionText,
       activeVfx,
       heroAnim,

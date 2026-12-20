@@ -1,10 +1,25 @@
 import React, { useEffect, useRef } from 'react';
-import type { BattleVfx, ElementType } from '../types/game';
+import type { BattleVfx, ElementType, OriginSequenceState } from '../types/game';
 
 interface BattleCanvasFxProps {
   zoneId: string;
   activeVfx: BattleVfx | null;
+  originSequence?: OriginSequenceState;
+  enemyBound?: boolean;
   paused?: boolean;
+}
+
+interface OriginStrikeBeam {
+  element: ElementType;
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  width: number;
+  life: number;
+  maxLife: number;
+  isFinisher: boolean;
+  seed: number;
 }
 
 interface AmbientMote {
@@ -148,14 +163,24 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
 export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   zoneId,
   activeVfx,
+  originSequence,
+  enemyBound = false,
   paused = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<BurstParticle[]>([]);
   const orbsRef = useRef<TravelingOrb[]>([]);
   const ringsRef = useRef<ShockRing[]>([]);
+  const beamsRef = useRef<OriginStrikeBeam[]>([]);
   const ambientRef = useRef<AmbientMote[]>([]);
+  const originSeqRef = useRef<OriginSequenceState | undefined>(originSequence);
+  const enemyBoundRef = useRef<boolean>(enemyBound);
   const lastVfxIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    originSeqRef.current = originSequence;
+    enemyBoundRef.current = enemyBound;
+  }, [originSequence, enemyBound]);
 
   // Re-seed ambient motes when switching zone
   useEffect(() => {
@@ -179,7 +204,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     const tier = activeVfx.spellTier ?? 1;
     const lvMult =
       (lv === 3 ? 2.1 : lv === 2 ? 1.5 : 1.0) *
-      (tier >= 3 ? 1.65 : tier >= 2 ? 1.35 : 1.0);
+      (tier >= 5 ? 2.2 : tier >= 4 ? 1.85 : tier >= 3 ? 1.65 : tier >= 2 ? 1.35 : 1.0);
 
     const heroStaffX = w * 0.31;
     const heroStaffY = h * 0.62;
@@ -244,6 +269,42 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       } else if (lv >= 2) {
         spawnRing(heroStaffX, heroStaffY, lv === 3 ? 34 : 24, 0.26, lv === 3 ? 3.2 : 2.2);
       }
+    }
+
+    // Dedicated 6th-Job Origin Multi-Hit Heaven-to-Enemy Strike Choreography!
+    if (tier >= 5 && activeVfx.caster === 'hero') {
+      const hitIdx = activeVfx.originHitIndex ?? 1;
+      const isFin = Boolean(activeVfx.isOriginFinisher);
+      // Slight horizontal spread across hits 1..6 so spears/pillars rain from varied sky angles onto the enemy
+      const angleSpread = ((hitIdx % 3) - 1) * 28 + (isFin ? 0 : (hitIdx % 2 === 0 ? 14 : -14));
+      const skyStartX =
+        activeVfx.element === 'lightning'
+          ? w * 0.44 + (hitIdx - 1) * 22
+          : Math.max(w * 0.35, Math.min(w * 0.94, enemyX + angleSpread));
+
+      beamsRef.current.push({
+        element: activeVfx.element,
+        sx: skyStartX,
+        sy: -10,
+        tx: enemyX + (isFin ? 0 : ((hitIdx % 3) - 1) * 8),
+        ty: enemyY + 6,
+        width: isFin ? 46 : 26,
+        life: 0,
+        maxLife: isFin ? 0.56 : 0.34,
+        isFinisher: isFin,
+        seed: hitIdx * 1.71,
+      });
+
+      spawnBurst(enemyX, enemyY - 4, isFin ? 44 : 24, isFin ? 155 : 108);
+      if (isFin) {
+        spawnRing(enemyX, enemyY, 138, 0.62, 5.6, '#fff0a6');
+        spawnRing(enemyX, enemyY, 96, 0.48, 4.4, pal.main);
+        spawnRing(enemyX, enemyY, 56, 0.34, 3.2, pal.core);
+      } else {
+        spawnRing(enemyX, enemyY, 88, 0.38, 4.0, '#ffe899');
+        spawnRing(enemyX, enemyY, 52, 0.28, 2.8, pal.core);
+      }
+      return;
     }
 
     if (activeVfx.style === 'fire_projectile') {
@@ -405,8 +466,121 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         ctx.fill();
       }
 
-      // 2. Additive glowing spell orbs & impact sparks
+      // 1.5. Golden Rotating Constellation Bind Seal around Enemy Feet (active during Origin & 2-turn astral_bind!)
+      if (enemyBoundRef.current || originSeqRef.current) {
+        const bx = w * 0.77;
+        const by = h * 0.76;
+        const rot = now * 0.0022;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(bx, by);
+
+        // Outer & inner golden brass astrolabe ellipses
+        ctx.globalAlpha = originSeqRef.current ? 0.88 : 0.68;
+        ctx.strokeStyle = '#ffd978';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 54, 17, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = originSeqRef.current ? 0.72 : 0.5;
+        ctx.strokeStyle = '#fff4c4';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 39, 12, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 6 orbiting constellation starlight nodes locking the enemy
+        for (let k = 0; k < 6; k += 1) {
+          const ang = rot + (k * Math.PI) / 3;
+          const nx = Math.cos(ang) * 54;
+          const ny = Math.sin(ang) * 17;
+          ctx.fillStyle = '#fff8dc';
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 2. Additive glowing spell orbs, Origin sky-beams & impact sparks
       ctx.globalCompositeOperation = 'lighter';
+
+      const nextBeams: OriginStrikeBeam[] = [];
+      for (const bm of beamsRef.current) {
+        bm.life += dt;
+        if (bm.life >= bm.maxLife) continue;
+        const prog = bm.life / bm.maxLife;
+        const env = prog < 0.22 ? prog / 0.22 : 1 - (prog - 0.22) / 0.78;
+        const pal = ELEMENT_PALETTE[bm.element];
+
+        ctx.save();
+        if (bm.element === 'lightning') {
+          // Jagged Clock-Hand Lightning Spear Bolt + golden core
+          ctx.globalAlpha = Math.max(0, env * 0.95);
+          ctx.strokeStyle = pal.main;
+          ctx.lineWidth = bm.isFinisher ? 8 : 5;
+          ctx.beginPath();
+          ctx.moveTo(bm.sx, bm.sy);
+          const segs = 6;
+          for (let s = 1; s < segs; s += 1) {
+            const f = s / segs;
+            const jx = Math.sin(bm.seed * 7 + s * 2.9 + prog * 18) * (bm.isFinisher ? 16 : 11);
+            ctx.lineTo(bm.sx + (bm.tx - bm.sx) * f + jx, bm.sy + (bm.ty - bm.sy) * f);
+          }
+          ctx.lineTo(bm.tx, bm.ty);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = bm.isFinisher ? 3.5 : 2.2;
+          ctx.stroke();
+        } else {
+          // Translucent Watercolor Sky Pillar / Glacier Lance / World-Tree Sunbeam
+          const bw = bm.width * (0.65 + 0.45 * env);
+          const dx = bm.tx - bm.sx;
+          const dy = bm.ty - bm.sy;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          const nx = -dy / len;
+          const ny = dx / len;
+
+          ctx.globalAlpha = Math.max(0, env * 0.48);
+          ctx.fillStyle = pal.main;
+          ctx.beginPath();
+          ctx.moveTo(bm.sx - nx * bw * 0.55, bm.sy - ny * bw * 0.55);
+          ctx.lineTo(bm.sx + nx * bw * 0.55, bm.sy + ny * bw * 0.55);
+          ctx.lineTo(bm.tx + nx * bw, bm.ty + ny * bw);
+          ctx.lineTo(bm.tx - nx * bw, bm.ty - ny * bw);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.globalAlpha = Math.max(0, env * 0.78);
+          ctx.fillStyle = pal.core;
+          ctx.beginPath();
+          ctx.moveTo(bm.sx - nx * bw * 0.22, bm.sy - ny * bw * 0.22);
+          ctx.lineTo(bm.sx + nx * bw * 0.22, bm.sy + ny * bw * 0.22);
+          ctx.lineTo(bm.tx + nx * bw * 0.38, bm.ty + ny * bw * 0.38);
+          ctx.lineTo(bm.tx - nx * bw * 0.38, bm.ty - ny * bw * 0.38);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Ground impact flare
+        const flareR = (bm.isFinisher ? 54 : 34) * (0.6 + 0.5 * env);
+        const g = ctx.createRadialGradient(bm.tx, bm.ty - 6, 2, bm.tx, bm.ty - 6, flareR);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.45, pal.main);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = Math.max(0, env * 0.9);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bm.tx, bm.ty - 6, flareR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        nextBeams.push(bm);
+      }
+      beamsRef.current = nextBeams;
 
       const nextOrbs: TravelingOrb[] = [];
       for (const orb of orbsRef.current) {

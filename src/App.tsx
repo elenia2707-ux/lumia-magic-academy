@@ -854,7 +854,11 @@ export function App() {
     if (paused) return;
     const prevBattle = battleRef.current;
     const currSave = saveRef.current;
-    if ((prevBattle.originGauge ?? 0) < 100 || prevBattle.hero.hp <= 0) {
+    if (
+      prevBattle.originSequence ||
+      (prevBattle.originGauge ?? 0) < 100 ||
+      prevBattle.hero.hp <= 0
+    ) {
       return;
     }
 

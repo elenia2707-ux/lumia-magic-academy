@@ -1,13 +1,13 @@
 # 《마법학교 루미아 (Lumia Magic Academy)》 프로젝트 인수인계서 (HANDOFF)
 
 - **작성일**: 2026-12-20 (KST)
-- **최신 버전**: **`v5.0.1-origin-balance`** (**2배속 수동 오리진 발동 버튼 깜빡임 완전 제거 & 웨이브 전환 터치 예약(`originQueued`)** + **6차 오리진 충전 속도 결전기 밸런싱(`2배속 기준 ~33~38초` & 발동 후 16초 성좌 잔향 안정화)** + **고속(`SPD > 115`) ATB 소프트캡 & 5차 각성기(`CD 6`)·`4-1` 심연 서고·시계탑 13층+ 엔드게임 전투 밸런스 정밀 조정**) / 이전 `v5.0` (`69ad97f`) · `v4.2` (`2253f5d`)
+- **최신 버전**: **`v5.1-origin-cinematic`** (**6차 오리진 1.9초 전장 타임스톱 + 4속성 2005 수채화 풀스크린 신화 영역(Domain) 배경 전환 + 캐릭터 컷인/줌인 제거 + 실시간 `5~6연타` 다단 히트 타격·사운드·회전 성좌 결박진 + 5차 각성기 전용 24f VFX 분리** · 총 `391` WebP) / 직전 **`v5.0.1-origin-balance`** (`b7af09d`) — (**2배속 수동 오리진 발동 버튼 깜빡임 완전 제거 & 웨이브 전환 터치 예약(`originQueued`)** + **6차 오리진 충전 속도 결전기 밸런싱(`2배속 기준 ~33~38초` & 발동 후 16초 성좌 잔향 안정화)** + **고속(`SPD > 115`) ATB 소프트캡 & 5차 각성기(`CD 6`)·`4-1` 심연 서고·시계탑 13층+ 엔드게임 전투 밸런스 정밀 조정**) / 이전 `v5.0` (`69ad97f`) · `v4.2` (`2253f5d`)
 - **라이브 플레이 URL (iPhone PWA)**: https://elenia2707-ux.github.io/lumia-magic-academy/
 - **GitHub 리포지토리**: https://github.com/elenia2707-ux/lumia-magic-academy
 - **Google Drive 루트 (`MagicSchool_Assets`)**: https://drive.google.com/drive/folders/1p1z7r8uMcvMgXyo3YhfadVKuW4V5yRiw
 - **기술 스택**: React 19 · TypeScript 5 · Vite 8 · `lucide-react` · `oxlint` (외부 게임 엔진/오디오/SW 라이브러리 0개 — 표준 Web API `Canvas`, `Web Audio`, `IndexedDB`, `Service Worker`로 경량 구현)
 
-## 1. 지금까지 작업한 내역 (v1.0 → v5.0.1)
+## 1. 지금까지 작업한 내역 (v1.0 → v5.1)
 
 ### 핵심 컨셉 & 불변 아트/UX 원칙
 - **장르**: 2000년대 마법학교 아스티넬·아르피아 감성의 **완전 세팅형 방치 RPG (방치 90% · 전략 세팅 10% + 결정적 순간의 수동 6차 오리진 발동)**
@@ -38,9 +38,11 @@
 | **`v4.1-skill-core-and-passives`** | `62bb2e4` | **메이플식 액티브 스킬 코어(`Lv.1~50`, 레벨당 `+5%` 위력 & 10단위 돌파 보너스, 구세이브 `Lv.2→8`/`Lv.3→16` 무손실 환산, `+1/+5` 연속 강화)** + **2005 수채화 패시브 마법 스킬 6종(`마력 증폭`·`생명력 단련`·`예리한 마안`·`마력 순환 호흡`·`거수 토벌학`·`초월 영창 가속`, 신규 수채화 아이콘 6종 포함 총 `326` WebP)** |
 | **`v4.2-world-and-pacing`** | `2253f5d` | **월드 대확장(사냥터 `9→13곳` · 몬스터 `53→65종` · 화보 `75→87종` · WebP `326→366종`) & 학사 진도 리밸런싱**: 신맵 4곳(`1-4 산호초 해변 동굴` · `2-4 별빛 학원제 야경 거리` · `3-4 눈보라 시계탑 외벽` · 졸업생 전용 `4-1 별빛 심연의 서고`) 및 전용 2005 수채화 마물 12종 추가, 졸업 목표 레벨 `Lv.18 / Lv.38 / Lv.60`(만렙 `Lv.100`) 확장, 전공 교실 수업 최소 이수 레벨(`Lv.7 / 16 / 26`) 시험 게이트 신설 |
 | **`v5.0-origin-and-awakening`** | `69ad97f` | **5차 각성 대마법(Tier-4) 4종 + 수동 발동 전용 6차 오리진 신화 스킬(Tier-5) 4종 + 졸업생 심연 신화 장비(`grade: 4`) 5종 (총 `383` WebP)**: ① `Lv.52+` & 수업 `Lv.28` + 도서관 해독 5차 각성기 4종, ② 졸업 시 전용 제5슬롯에 해금되는 100% 수동 발동 전용 6차 오리진 4종 + 1.55초 대마도사 수채화 컷인(화면 흔들림 0%) + 보스 차징 강제 붕괴 & 2턴 `🌟 성좌 결박`(행동 정지 + 받는 피해 `+20%`) + 오리진 전용 24f 수채화 VFX 시트 4종, ③ `4-1` 창세 신화 장비 5종(전속성 `+64%` 증폭 & `+10` 신화 세공) |
-| **`v5.0.1-origin-balance`** | `v5.0.1` | **2배속 오리진 버튼 깜빡임 제거 & 엔드게임 전투 밸런스 전면 개편**: ① 2배속 사냥 중 마물 처치·리스폰 대기(`waveTransitionMs`)마다 오리진 버튼이 켜졌다 꺼지던 현상 완전 제거(`originCharged` 상시 점등 + `softPulse` 명멸 제거) 및 0.3초 리스폰 틈에 누른 수동 터치를 다음 마물 조우 즉시 시전하는 **수동 예약 버퍼(`originQueued`)** 추가, ② 1~2초 만에 차오르던 오리진 게이지를 **발동 후 16초(2배속 8초) 성좌 잔향 안정화(`originLockoutMs`) + 행동당 세밀 충전(`2배속 사냥 약 33~38초` / 보스전 공명 `1.35×` 약 `22초`)**으로 재설계, ③ 고속(`SPD > 115`) 하이퍼볼릭 소프트캡 & 틱당 ATB 상한(`45`) 적용으로 2배속 머신건 폭주 방지(1~3학년 밸런스 100% 보존), ④ 5차 각성기 `CD 6`(`546~580%`)·6차 오리진 결전 계수(`1,060~1,170%`)·`4-1 별빛 심연의 서고` 마물 체급(`68,000~75,000 HP`) 및 보상(`EXP 4,100~4,420` · `1,380~1,490G`)·무한 시계탑 13층+ 심층 스케일링 정밀 튜닝 |
+| **`v5.0.1-origin-balance`** | `b7af09d` | **2배속 오리진 버튼 깜빡임 제거 & 엔드게임 전투 밸런스 전면 개편**: ① 2배속 사냥 중 마물 처치·리스폰 대기(`waveTransitionMs`)마다 오리진 버튼이 켜졌다 꺼지던 현상 완전 제거(`originCharged` 상시 점등 + `softPulse` 명멸 제거) 및 0.3초 리스폰 틈에 누른 수동 터치를 다음 마물 조우 즉시 시전하는 **수동 예약 버퍼(`originQueued`)** 추가, ② 1~2초 만에 차오르던 오리진 게이지를 **발동 후 16초(2배속 8초) 성좌 잔향 안정화(`originLockoutMs`) + 행동당 세밀 충전(`2배속 사냥 약 33~38초` / 보스전 공명 `1.35×` 약 `22초`)**으로 재설계, ③ 고속(`SPD > 115`) 하이퍼볼릭 소프트캡 & 틱당 ATB 상한(`45`) 적용으로 2배속 머신건 폭주 방지(1~3학년 밸런스 100% 보존), ④ 5차 각성기 `CD 6`(`546~580%`)·6차 오리진 결전 계수(`1,060~1,170%`)·`4-1 별빛 심연의 서고` 마물 체급(`68,000~75,000 HP`) 및 보상(`EXP 4,100~4,420` · `1,380~1,490G`)·무한 시계탑 13층+ 심층 스케일링 정밀 튜닝 |
 
-### 현재 구현된 전체 콘텐츠 규모 (`v5.0.1` 기준)
+| **`v5.1-origin-cinematic`** | `v5.1` | **6차 오리진 풀스크린 수채화 시네마틱 & 1.9초 실시간 다단 히트 대개편(총 `391` WebP)**: ① 화면을 가리던 인물 카드 컷인(`origin-cutin-overlay`) 및 카메라 줌인을 100% 제거(화면 흔들림 0% OFF 유지)하고, 오리진 발동 시 **1.9초(`1900ms` 실시간, 2배속에서도 동일) 전장 타임스톱**을 적용하여 평타/펫 구슬이 오리진 이펙트를 0.1초 만에 덮어쓰던 버그 원천 해결, ② 4속성 전용 2005 수채화 **풀스크린 신화 고유 영역 배경 4종(`origin_domain_{fire,ice,earth,lightning}.webp`, `1280×720`)** 전환 + 상단 슬림 연타 리본(`1/5 → 5/5 HIT · FINISHER!`), ③ 합산 1줄 대신 **1.9초 동안 `5~6연타`가 순차 타격**되며 적 HP를 단계별로 깎는 계단식 플로팅 데미지·천공 광선/빙하창/성역광/시침뇌창 캔버스 연출·상승 음계 타격음(`playOriginHitSfx`)·적 발밑 회전 황금 `🌟 성좌 결박진` 구현, ④ 5차 각성기 전용 `vfx_*_t4_24f_sheet.webp` 4종 신규 분리 및 6차 오리진 `vfx_*_origin_24f_sheet.webp` 4종 업그레이드 |
+
+### 현재 구현된 전체 콘텐츠 규모 (`v5.1` 기준)
 - **탐험 구역**: 총 **13곳** (1학년 4 · 2학년 4 · 3학년 4 · **졸업생 심연 1**) + **무한 시계탑**(졸업 후 해금, 13층+ 심층 엔드게임 스케일링 적용)
 - **몬스터 도감**: 총 **65종** (일반 몬스터 50종 + 보스/중간보스 15종, **전종 100% 원화 화보 & 보스 15/15 컷인 완비**)
 - **수채화 원화 화보 (`artbook`)**: 총 **87종 100% 완성** (보스/중간보스 15종 + 일반 마물 50종 + 파트너 펫 12종 + 주인공 1~3학년 성장 3종 + 7인 선생님 7종)
@@ -49,7 +51,7 @@
 - **장비**: **31종** (1~3학년 26종 + **졸업생 `4-1` 심연 신화 세트 5종**, 마력 세공 `+1~+5`, 졸업생 신화 세공 `+6~+10`)
 - **스토리 & 보스전**: **53편** (메인 사계절 학사 캘린더 28편 + Ch.4 졸업 후 무한 시계탑 연대기 5편 + 7인 선생님 호감도 인연 스토리 7편 + 사이드/중간보스/EX 13편)
 - **일일 과제 / 업적**: 일일 과제 4종 + 영구 업적 11종
-- **검증된 WebP 에셋**: 총 **383종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
+- **검증된 WebP 에셋**: 총 **391종** (`scripts/audit_lumia_v3.mjs` 전수 통과, 에러 0건)
 
 ## 2. 폴더 구조
 
@@ -63,16 +65,16 @@ lumia-magic-academy/
 ├── package.json / vite.config.ts   # Vite 8 + SW 프리캐시(지연 로딩 청크 포함) 자동 주입 플러그인
 ├── public/
 │   ├── manifest.webmanifest        # iOS/PWA 매니페스트
-│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v5.0.1-static)
-│   └── assets/                     # 총 383개 검증 WebP 에셋
+│   ├── sw.js                       # Stale-While-Revalidate SW (lumia-academy-v5.1-static)
+│   └── assets/                     # 총 391개 검증 WebP 에셋
 │       ├── artbook/       (87개)   # 전 캐릭터·펫·마물·보스 수채화 화보 플레이트 (720×960)
-│       ├── backgrounds/   (22개)   # 캠퍼스/교실/계절 + 1~4학년 던전 배경 13종
+│       ├── backgrounds/   (26개)   # 캠퍼스/교실/계절 + 1~4학년 던전 13종 + 6차 오리진 풀스크린 수채화 성역 4종
 │       ├── hero/          (25개)   # 1~3학년 4속성 정지 일러스트 + 24f 시전 시트(1920×1120)
 │       ├── icons/         (80개)   # 액티브·각성·오리진 마법(32) + 패시브 아이콘(6) + 장비/재료(42)
 │       ├── monsters/      (130개)  # 65종 몬스터·보스 정지(.webp) + 24f 시트(1320×880 / 1680×1120)
 │       ├── pets/          (24개)   # 12종 펫 정지 + 24f 시트(1080×720)
 │       ├── teachers/       (7개)   # 7인 선생님 스탠딩 일러스트
-│       └── vfx/           (16개)   # 4속성 × (Tier 1~3 12개 + Tier-5 오리진 신화 4개) 24f 시트(1440×960)
+│       └── vfx/           (20개)   # 4속성 × (Tier 1~3 12개 + Tier-4 5차 각성 4개 + Tier-5 오리진 신화 4개) 24f 시트(1440×960)
 ├── scripts/
 │   ├── audit_lumia_v3.mjs          # ★ 전수 자동 감사(383개 에셋·87화보·경제·세이브·15보스·오리진 수동 불변·충전 템포 검증)
 │   ├── audit_lumia_v2.mjs          # v2 레거시 감사 스크립트
@@ -122,37 +124,29 @@ lumia-magic-academy/
 - `06_icon_sheets` (`19HHDZ6kspjfwdZ1j7WFQIndHQPCKDtTE`): 패시브 6종(`sheet_passives_6_watercolor_v2.jpg`), 5차 각성·6차 오리진 8종(`sheet_v50_awakening_origin_8.jpg`), 심연 신화 장비 5종(`sheet_v50_abyss_gear_5.jpg`) 마스터 시트 백업
 - `07_docs_and_code` (`19MypmXqN3KQKpSfaIZzbvLAPmSUYIsg6`): `HANDOFF.md`, 버전별 패치 아카이브(`lumia_v4.2_world_and_pacing_patch.zip`, `lumia_v5.0_origin_awakening_patch.zip`, `lumia_v5.0.1_origin_balance_patch.zip`)
 
-## 3. `v5.0.1-origin-balance` 반영 내역 & 검증 결과
+## 3. `v5.1-origin-cinematic` 반영 내역 & 검증 결과
 
-- **수정된 코드·문서 파일 목록 (`lumia_v5.0.1_origin_balance_patch.zip` 수록 — 총 11개 파일)**:
-  1. **`src/components/BattleStage.tsx` & `src/index.css` & `src/App.tsx` (2배속 버튼 깜빡임 100% 해결 & 터치 씹힘 방지)**:
-     - 기존에는 `originReady` 조건에 `enemy.hp > 0 && waveTransitionMs <= 0`가 묶여 있어, 2배속 사냥에서 마물이 죽고 다음 마물이 나오는 0.3초마다 버튼이 `활성(금빛) → 비활성(어두움) → 활성(금빛)`으로 점멸하고 리스폰 찰나에 누른 터치가 무시되던 문제를 수정.
-     - 이제 게이지 100% 달성 시 `originCharged`가 **마물 리스폰 중에도 절대 꺼지지 않고 차분하게 상시 점등**(`softPulse` 명멸 애니메이션도 제거)되며, 리스폰 0.3초 틈에 유저가 버튼을 누르면 **`originQueued`(`🌟 발동 예약됨! · 다음 마물 조우 즉시 시전`)**로 버퍼링되어 다음 마물 등장 1프레임에 즉시 시전됨(다시 누르면 예약 취소 가능, 유저가 누르지 않으면 절대 발동 안 함).
-  2. **`src/engine/combat.ts` & `src/types/game.ts` (오리진 충전 속도 결전기화 & 고속 ATB 소프트캡)**:
-     - 오리진 발동 직후 **`originLockoutMs = 16000` (`2배속 기준 8초` 성좌 잔향 안정화)** 동안 게이지 재충전을 잠그고, 행동당 충전량을 `Tier-4 +2.2 / Tier-3 +1.85 / Tier-2 +1.5 / Tier-1 +1.2 / 해골 연쇄 +1.0 / 펫 +0.4·+0.25`(보스전 공명 `×1.35`)로 조정하여 **2배속 실측 기준 일반 사냥 `33~38초` · 시계탑/보스전 `~22초`**마다 묵직하게 1회 차오르도록 밸런싱.
-     - `SPD > 115` 구간에 하이퍼볼릭 소프트캡(`115 + sqrt(spd - 115) * 4.8`) 및 100ms 틱당 최대 ATB 상승폭 상한(`45`)을 도입하여, 1~3학년 성장 체감은 100% 그대로 유지하면서 졸업 후 초고속 스탯(`SPD 250~420+`) 2배속에서 0.1초마다 스킬이 기관총처럼 난사되던 현상을 매끄럽게 정돈.
-  3. **`src/data/spells.ts` · `src/data/monsters.ts` · `src/engine/progression.ts` (엔드게임 수치 밸런스)**:
-     - 5차 각성 대마법(Tier-4) 4종: 쿨타임 `5턴 → 6턴`, 마나 `45~48`, 총 계수 `546% ~ 580%`(`아스트랄 뇌신강림` ATB 환급 `+24 → +18`)로 3학년 궁극기(`CD 5`, `420~468%`)와 명확한 역할 분담.
-     - 6차 오리진(Tier-5) 4종: 35초급 수동 결전기에 걸맞게 총 계수 `1,060% ~ 1,170%`로 상향.
-     - 졸업생 사냥터 `4-1 별빛 심연의 서고` 마물 3종: 0.1초 원콤 방지를 위해 `HP 68,000 ~ 75,000` · `DEF 264 ~ 288`로 체급을 높이고, 처치 보상도 `EXP 4,100 ~ 4,420` · `Gold 1,380 ~ 1,490G`로 비례 상향.
-     - 무한 시계탑: `1~12층`은 기존 졸업 직후 난이도를 그대로 유지하고, `13층+`부터 심층 스케일링(`deepHpScale`, `deepStatScale`)을 적용해 엔드게임 도전 깊이 강화.
-  4. **`public/sw.js` & `scripts/audit_lumia_v3.mjs`**:
-     - SW 캐시 키 `lumia-academy-v5.0.1-static` 갱신 및 감사 스크립트에 오리진 과속 충전 방지(`6턴 이내 <35%`, 완충 최소 `22`회 이상 시전) 및 `16000ms` 안정화 락아웃 검증 추가.
+- **신규·업그레이드된 에셋 12개 WebP (신규 8개 추가 → 총 `391` WebP, 원본 4종 Google Drive `05_backgrounds` 백업 완료)**:
+  - `public/assets/backgrounds/origin_domain_{fire,ice,earth,lightning}.webp` (`1280×720` 풀스크린 2005 수채화 오리진 고유 성역 배경 4종)
+  - `public/assets/vfx/vfx_{fire,ice,earth,lightning}_t4_24f_sheet.webp` (`1440×960` 순수 투명 RGBA `6×4` 5차 각성기 전용 시트 4종 신규 분리)
+  - `public/assets/vfx/vfx_{fire,ice,earth,lightning}_origin_24f_sheet.webp` (`1440×960` 순수 투명 RGBA `6×4` 6차 오리진 천공 광선·성좌진 강화 시트 4종)
+- **수정된 코드·문서 파일 (10개, 패치 ZIP 총 22개 파일 수록)**:
+  - `src/types/game.ts`, `src/engine/assets.ts`, `src/engine/sound.ts`, `src/engine/combat.ts`, `src/components/BattleCanvasFx.tsx`, `src/components/BattleStage.tsx`, `src/App.tsx`, `src/index.css`, `public/sw.js` (`lumia-academy-v5.1-static`), `scripts/audit_lumia_v3.mjs`, `HANDOFF.md`
 - **검증 게이트 현황 (3종 모두 PASS)**:
   ```bash
-  node scripts/audit_lumia_v3.mjs   # 383개 WebP + 15보스 + 5,000틱 자동시전 0회 + 완만한 충전 템포 & 16s 락아웃 검증 0 errors
+  node scripts/audit_lumia_v3.mjs   # 391개 WebP + 15보스 + 5,000틱 자동시전 0회 + 2배속에서도 정확한 1.9초(19틱) 타임스톱 & 5~6연타 순차 HP 타격 증명 0 errors
   npm run lint                      # oxlint: 0 warnings, 0 errors (32 files)
-  npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v5.0.1-static 확인)
+  npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v5.1-static 확인)
   ```
 
 ## 4. 로컬 GitHub 저장소 배포 (`git push`)
 
 ```bash
 cd /home/antigravity/elenia2707-ux/lumia-magic-academy
-unzip -o /path/to/lumia_v5.0.1_origin_balance_patch.zip -d .
+unzip -o /path/to/lumia_v5.1_origin_cinematic_patch.zip -d .
 node scripts/audit_lumia_v3.mjs && npm run lint && npm run build
 git add -A
-git commit -m "fix(v5.0.1): eliminate 2x origin button flicker, rebalance origin charge tempo & endgame combat"
-git tag v5.0.1-origin-balance
+git commit -m "feat(v5.1): add full-screen watercolor origin domains, 1.9s time-stop & sequential multi-hit impact"
+git tag v5.1-origin-cinematic
 git push origin main --tags
 ```
