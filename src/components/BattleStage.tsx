@@ -35,6 +35,52 @@ const VFX_CELL_S = 240;
 
 const VFX_ELEMENTS: ElementType[] = ['fire', 'ice', 'earth', 'lightning'];
 
+const FLOATING_ENEMY_IDS = new Set<string>([
+  'mon_cursed_tome',
+  'mon_ink_shade',
+  'mon_glacier_mirror',
+  'mon_flare_moth',
+  'mon_star_wisp',
+  'mon_astral_mirror',
+  'mon_tide_jelly',
+  'mon_rime_gargoyle',
+  'mon_abyssal_grimoire',
+  'mon_void_prism_golem',
+  'mon_hourglass_wraith',
+  'mon_pendulum_valkyrie',
+  'mon_rift_astrologer',
+  'mon_nebula_seraph_wisp',
+  'boss_starlight_phantom',
+  'boss_chronos_archivist',
+  'boss_void_eclipse_leviathan',
+]);
+
+function getZoneAtmosphereClass(zoneId: string): string {
+  switch (zoneId) {
+    case 'coral_beach_cove':
+      return 'atmo-coastal';
+    case 'misty_forest':
+      return 'atmo-forest';
+    case 'library_depths':
+    case 'festival_lantern_street':
+    case 'clocktower_interior':
+      return 'atmo-lantern';
+    case 'frozen_lake':
+    case 'blizzard_spire_wall':
+      return 'atmo-frost';
+    case 'crystal_cave':
+    case 'starlight_observatory':
+    case 'astral_abyss_archive':
+    case 'temporal_rift_corridor':
+      return 'atmo-abyss';
+    case 'ancient_altar':
+    case 'genesis_constellation_altar':
+      return 'atmo-celestial';
+    default:
+      return 'atmo-meadow';
+  }
+}
+
 // Cumulative anime-eased timeline (ms at 1x) across all 24 hero frames
 const FRAME_DURATIONS_MS = [
   0,
@@ -675,9 +721,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     (s) => s.id === 'astral_bind' && s.turns > 0
   );
 
+  const zoneAtmoClass = getZoneAtmosphereClass(battle.zoneId);
+  const isFloatingEnemy = FLOATING_ENEMY_IDS.has(battle.enemy.monsterId);
+
   return (
     <section
-      className={`battle-stage zone-mood-${battle.zoneId} ${
+      className={`battle-stage zone-mood-${battle.zoneId} ${zoneAtmoClass} ${
         activeOriginSeq ? `origin-domain-active elem-${activeOriginSeq.element}` : ''
       }`}
       aria-label="실시간 자동 전투 스테이지"
@@ -977,8 +1026,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           )}
         </div>
 
-        {/* Enemy planted on the right road */}
-        <div className="enemy-sprite-wrap">
+        {/* Enemy planted on the right road (or hovering softly if floating unit) */}
+        <div className={`enemy-sprite-wrap ${isFloatingEnemy ? 'is-floating' : ''}`}>
           <div
             className={`ground-shadow-ambient ${
               battle.enemy.isBoss ? 'boss-shadow-wide' : 'enemy-shadow-wide'
@@ -995,7 +1044,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             castTriggerId={enemyCastId}
             battleSpeed={battleSpeed}
             baseClass={`enemy-anim-frame ${battle.enemy.isBoss ? 'is-boss' : ''}`}
-            idleClass="enemy-idle-breath"
+            idleClass={isFloatingEnemy ? 'enemy-idle-float' : 'enemy-idle-breath'}
             stateClass={
               battle.enemyAnim === 'defeated'
                 ? 'anim-defeated'

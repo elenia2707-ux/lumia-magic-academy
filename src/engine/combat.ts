@@ -78,7 +78,8 @@ function removeStatus(list: ActiveStatus[], id: StatusEffectId): ActiveStatus[] 
 
 function tickStatusesOnTurnStart(
   list: ActiveStatus[],
-  maxHp: number
+  maxHp: number,
+  heroMatkForEnemyCap?: number
 ): { nextList: ActiveStatus[]; dotDamage: number; frozen: boolean; bound: boolean } {
   let dotDamage = 0;
   let frozen = false;
@@ -86,8 +87,20 @@ function tickStatusesOnTurnStart(
   const nextList: ActiveStatus[] = [];
 
   for (const st of list) {
-    if (st.id === 'burn') dotDamage += Math.max(4, Math.round(maxHp * 0.06));
-    if (st.id === 'poison') dotDamage += Math.max(5, Math.round(maxHp * 0.07));
+    if (st.id === 'burn') {
+      const raw = Math.max(4, Math.round(maxHp * 0.06));
+      dotDamage +=
+        typeof heroMatkForEnemyCap === 'number'
+          ? Math.min(raw, Math.max(40, Math.round(heroMatkForEnemyCap * 12)))
+          : raw;
+    }
+    if (st.id === 'poison') {
+      const raw = Math.max(5, Math.round(maxHp * 0.07));
+      dotDamage +=
+        typeof heroMatkForEnemyCap === 'number'
+          ? Math.min(raw, Math.max(50, Math.round(heroMatkForEnemyCap * 14)))
+          : raw;
+    }
     if (st.id === 'freeze') frozen = true;
     if (st.id === 'astral_bind') bound = true;
     if (st.turns - 1 > 0) {
@@ -555,11 +568,16 @@ interface ReactionOutcome {
 function checkElementalReaction(
   attackEl: ElementType,
   enemyStatuses: ActiveStatus[],
-  enemyMaxHp: number
+  enemyMaxHp: number,
+  heroMatk?: number
 ): ReactionOutcome | null {
   if (attackEl === 'ice' && hasStatus(enemyStatuses, 'burn')) {
     const turnsLeft = Math.max(1, getStatusTurns(enemyStatuses, 'burn'));
-    const burst = Math.max(8, Math.round(enemyMaxHp * 0.055 * turnsLeft));
+    const rawBurst = Math.max(8, Math.round(enemyMaxHp * 0.055 * turnsLeft));
+    const burst =
+      typeof heroMatk === 'number'
+        ? Math.min(rawBurst, Math.max(80, Math.round(heroMatk * 10 * turnsLeft)))
+        : rawBurst;
     return {
       label: '❄️💥 열충격!',
       mult: 1.3,
@@ -1002,7 +1020,7 @@ export function castManualOriginSpell(
   const mult =
     baseElemMult *
     (trialId === 'trial_weakness_seal' ? (origRelation === 'advantage' ? 1.25 : 0.85) : 1.0);
-  const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
+  const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp, hero.matk);
   const enemyDef = enemy.def * 0.75; // def_down_blue guaranteed active
   const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
   const astralBindMult = 1.2 + (stats.astralBindBonusPct ?? 0) / 100;
@@ -1028,8 +1046,8 @@ export function castManualOriginSpell(
   // Build rhythmic 5~6 sequential hit packets across the 1.9-second (1900ms real-time) domain window!
   const earlyWeight = 0.93;
   const finisherWeight = 1 + (1 - earlyWeight) * (hits - 1);
-  const astralShatterFirstBonus = shatteredAstralBarrier ? Math.round(enemy.maxHp * 0.05) : 0;
-  const astralShatterFinisherBonus = shatteredAstralBarrier ? Math.round(enemy.maxHp * 0.05) : 0;
+  const astralShatterFirstBonus = shatteredAstralBarrier ? Math.round(enemy.maxHp * 0.06) : 0;
+  const astralShatterFinisherBonus = shatteredAstralBarrier ? Math.round(enemy.maxHp * 0.06) : 0;
   const bonusFinisherFlat =
     astralShatterFinisherBonus +
     (chosen.burnBonusBurst && hasStatus(enemy.statuses, 'burn')
@@ -1485,7 +1503,7 @@ export function stepBattle(
             trialId === 'trial_weakness_seal' ? (relation === 'advantage' ? 1.25 : 0.85) : 1.0;
           const trialSpellMult = trialId === 'trial_mana_squall' ? 1.22 : 1.0;
           const mult = baseElemMult * trialWeaknessMult * trialSpellMult;
-          const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
+          const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp, hero.matk);
           const enemyDef = hasStatus(enemy.statuses, 'def_down_blue')
             ? enemy.def * 0.75
             : enemy.def;
@@ -1539,8 +1557,8 @@ export function stepBattle(
             totalDmg += Math.round(reaction.extraDmg * reactionScale);
           }
           if (enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0) {
-            totalDmg = Math.max(6, Math.round(totalDmg * 0.45));
-            gainOriginGauge(6.0);
+            totalDmg = Math.max(6, Math.round(totalDmg * 0.18));
+            gainOriginGauge(6.5);
           }
 
           applyDamageToEnemy(enemy, totalDmg);
@@ -1670,10 +1688,14 @@ export function stepBattle(
         const astralBindMult = activeAstralBindMult();
         const heroGlanced = heroBlinded && Math.random() < 0.22;
         const glanceMult = heroGlanced ? 0.55 : 1.0;
-        const dmg = Math.max(
+        const rawWandDmg = Math.max(
           5,
           Math.round(hero.matk * 0.95 * mult * astralBindMult * heroAtkMod * glanceMult - enemy.def * 0.45)
         );
+        const dmg =
+          enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0
+            ? Math.max(5, Math.round(rawWandDmg * 0.18))
+            : rawWandDmg;
         applyDamageToEnemy(enemy, dmg);
         enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
         activeVfx = makeVfx(
@@ -1767,10 +1789,14 @@ export function stepBattle(
       floatingTexts = [...floatingTexts, nextFloating('hero', `${badge}보호막+${shAmt}`, 'heal')];
       lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] 보호막 전개!`;
     } else {
-      const dmg = Math.max(
+      const rawPetDmg = Math.max(
         5,
         Math.round(hero.matk * petData.skillPower * petScale * mult * astralBindMult - enemy.def * 0.35)
       );
+      const dmg =
+        enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0
+          ? Math.max(5, Math.round(rawPetDmg * 0.18))
+          : rawPetDmg;
       applyDamageToEnemy(enemy, dmg);
       enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
       activeVfx = makeVfx(petData.element, caster, 'enemy', 'pet_orb');
@@ -1842,13 +1868,18 @@ export function stepBattle(
 
     const { nextList, dotDamage, frozen, bound } = tickStatusesOnTurnStart(
       enemy.statuses,
-      enemy.maxHp
+      enemy.maxHp,
+      hero.matk
     );
     enemy.statuses = nextList;
 
     if (dotDamage > 0) {
-      enemy.hp = Math.max(0, enemy.hp - dotDamage);
-      floatingTexts = [...floatingTexts, nextFloating('enemy', `-${dotDamage}`, 'status')];
+      const effectiveDot =
+        enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0
+          ? Math.max(4, Math.round(dotDamage * 0.18))
+          : dotDamage;
+      applyDamageToEnemy(enemy, effectiveDot);
+      floatingTexts = [...floatingTexts, nextFloating('enemy', `-${effectiveDot}`, 'status')];
       if (enemy.hp <= 0) {
         return {
           battle: {

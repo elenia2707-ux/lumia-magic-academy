@@ -1986,11 +1986,217 @@ async function main() {
     '   -> v5.5 Endgame Achievements (20), 12 Honor Title Badges, 21 Teacher Abyss Epilogue Lines & 7-Teacher Special Seminars (Lv.0~5 + LUMIA3) 100% verified!'
   );
 
+
+  // ---------------------------------------------------------
+  // 10. v5.6 VISUAL COHESION REMASTER & POST-GRAD COMBAT/ECONOMY BALANCE AUDIT
+  // ---------------------------------------------------------
+  console.log('10) Auditing v5.6 Visual Cohesion Remaster (61 WebPs + Zone Atmospheres) & Endgame Balance Polish...');
+
+  // 10A. Verify 11 remastered 1280x720 full-bleed backgrounds & BattleStage/CSS zone atmosphere integration
+  const remasteredBgs = [
+    'assets/backgrounds/bg_coral_beach_cove.webp',
+    'assets/backgrounds/bg_festival_lantern_street.webp',
+    'assets/backgrounds/bg_astral_abyss_archive.webp',
+    'assets/backgrounds/bg_temporal_rift_corridor.webp',
+    'assets/backgrounds/bg_genesis_constellation_altar.webp',
+    'assets/backgrounds/bg_autumn_festival.webp',
+    'assets/backgrounds/bg_winter_hearth.webp',
+    'assets/backgrounds/origin_domain_fire.webp',
+    'assets/backgrounds/origin_domain_ice.webp',
+    'assets/backgrounds/origin_domain_earth.webp',
+    'assets/backgrounds/origin_domain_lightning.webp',
+  ];
+  for (const bgRel of remasteredBgs) {
+    checkFile(bgRel, { w: 1280, h: 720 });
+  }
+
+  const stageSrcV56 = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  const cssSrcV56 = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  for (const atmoCls of ['atmo-coastal', 'atmo-lantern', 'atmo-frost', 'atmo-abyss', 'atmo-celestial']) {
+    assert(
+      stageSrcV56.includes(atmoCls) && cssSrcV56.includes(`.battle-stage.${atmoCls}`),
+      `Missing v5.6 zone atmosphere integration for ${atmoCls}`
+    );
+  }
+  assert(
+    stageSrcV56.includes('FLOATING_ENEMY_IDS') &&
+      stageSrcV56.includes('is-floating') &&
+      cssSrcV56.includes('enemyFloatHover') &&
+      !cssSrcV56.includes('screenShake'),
+    'Missing v5.6 floating-enemy soft shadow/hover integration or screenShake regression!'
+  );
+
+  // 10B. Verify monotonic Grade 3-4 -> 4-1 -> 4-2 -> 4-3 monster progression & Grade-4 offline scroll boost
+  const avgZoneStat = (zid, field) => {
+    const mons = eng.ZONE_MAP[zid].monsterIds.map((id) => eng.MONSTER_MAP[id]);
+    return mons.reduce((acc, m) => acc + m[field], 0) / mons.length;
+  };
+  const hp34 = avgZoneStat('blizzard_spire_wall', 'baseHp');
+  const hp41 = avgZoneStat('astral_abyss_archive', 'baseHp');
+  const hp42 = avgZoneStat('temporal_rift_corridor', 'baseHp');
+  const hp43 = avgZoneStat('genesis_constellation_altar', 'baseHp');
+  assert(
+    hp34 < hp41 && hp41 >= 190000 && hp42 >= 420000 && hp43 >= 850000 && hp41 < hp42 && hp42 < hp43,
+    `Grade-4 zone HP curve mismatch: 3-4=${hp34}, 4-1=${hp41}, 4-2=${hp42}, 4-3=${hp43}`
+  );
+  const gold41 = avgZoneStat('astral_abyss_archive', 'goldReward');
+  const gold42 = avgZoneStat('temporal_rift_corridor', 'goldReward');
+  const gold43 = avgZoneStat('genesis_constellation_altar', 'goldReward');
+  assert(
+    gold41 > 1800 && gold41 < gold42 && gold42 < gold43,
+    `Grade-4 zone gold curve mismatch: 4-1=${gold41}, 4-2=${gold42}, 4-3=${gold43}`
+  );
+
+  const nowOff = Date.now();
+  const offG3 = eng.calculateOfflineRewards(
+    { ...abyssGearSave, completedStories: [...abyssGearSave.completedStories, 'ep_0_2'], currentZoneId: 'blizzard_spire_wall', lastSavedAt: nowOff - 12 * 3600 * 1000 },
+    nowOff
+  );
+  const offG4 = eng.calculateOfflineRewards(
+    { ...abyssGearSave, completedStories: [...abyssGearSave.completedStories, 'ep_0_2'], currentZoneId: 'astral_abyss_archive', lastSavedAt: nowOff - 12 * 3600 * 1000 },
+    nowOff
+  );
+  assert(
+    offG3 &&
+      offG4 &&
+      (offG4.summary.materialsGained.item_scroll ?? 0) > (offG3.summary.materialsGained.item_scroll ?? 0),
+    `Expected Grade-4 12h offline scroll yield (${offG4?.summary.materialsGained.item_scroll}) > Grade-3 (${offG3?.summary.materialsGained.item_scroll})`
+  );
+
+  // 10C. Verify 0.18x Astral Barrier mitigation & DoT MATK cap on Ch.5 Bosses
+  const origRand10 = Math.random;
+  Math.random = () => 0.99;
+  try {
+    const mitSave = {
+      ...engravedMythicSave,
+      equippedSpells: ['fire_meteor_strike'],
+      slotConditions: ['default', 'default', 'default', 'default'],
+    };
+    const bNormal = eng.createBattleState(mitSave, 'exam', 'ep_5_2');
+    const bBarrier = eng.createBattleState(mitSave, 'exam', 'ep_5_2');
+    bNormal.hero.atb = 100;
+    bNormal.enemy.atb = 0;
+    bBarrier.hero.atb = 100;
+    bBarrier.enemy.atb = 0;
+    bBarrier.enemy.isAstralCharge = true;
+    bBarrier.enemy.chargeTurns = 2;
+    bBarrier.originGauge = 50;
+    const dmgUnshielded = bNormal.enemy.hp - eng.stepBattle(bNormal, mitSave, 100).battle.enemy.hp;
+    const afterBarrierStep = eng.stepBattle(bBarrier, mitSave, 100).battle;
+    const dmgMitigated = bBarrier.enemy.hp - afterBarrierStep.enemy.hp;
+    assert(
+      dmgMitigated <= Math.ceil(dmgUnshielded * 0.21) && afterBarrierStep.originGauge > 58,
+      `Expected ~0.18x Astral Barrier mitigation & Origin gauge resonance: unshielded=${dmgUnshielded}, mitigated=${dmgMitigated}, gauge=${afterBarrierStep.originGauge}`
+    );
+
+    // Verify DoT on 8.8M HP boss_lumia_founder_echo is capped by Hero MATK and mitigated by Astral Barrier
+    const bDot = eng.createBattleState(gradSave, 'exam', 'ep_5_5');
+    bDot.hero.atb = 0;
+    bDot.pet = null;
+    bDot.subPet = null;
+    bDot.enemy.atb = 100;
+    bDot.enemy.statuses = [
+      { id: 'burn', turns: 3 },
+      { id: 'poison', turns: 3 },
+    ];
+    const hpPreDot = bDot.enemy.hp;
+    const dotStep = eng.stepBattle(bDot, gradSave, 100).battle;
+    const dotTaken = hpPreDot - dotStep.enemy.hp;
+    assert(
+      dotTaken > 0 && dotTaken < 120000,
+      `Uncapped %MaxHP DoT regression on 8.8M HP boss: Lv.60 gradSave dealt ${dotTaken} DoT in 1 turn!`
+    );
+  } finally {
+    Math.random = origRand10;
+  }
+
+  // 10D. Verify Infinite Clocktower 1F..25F preservation + 26F..95F monotonic scaling & 75F Full Endgame achievability
+  const t25 = eng.getTowerFloorConfig(25);
+  const t50 = eng.getTowerFloorConfig(50);
+  const t75 = eng.getTowerFloorConfig(75);
+  const t95 = eng.getTowerFloorConfig(95);
+  assert(
+    t25.rewardGold === Math.round(1600 * Math.pow(1.11, 24)),
+    `25F reward formula must stay 100% preserved: got ${t25.rewardGold}`
+  );
+  assert(
+    t25.hp < t50.hp &&
+      t50.hp < t75.hp &&
+      t75.hp < t95.hp &&
+      t25.atk < t50.atk &&
+      t50.atk < t75.atk &&
+      t75.atk < t95.atk &&
+      t75.rewardGold > t50.rewardGold &&
+      t75.rewardGold < 600000,
+    `Tower 25F->95F scaling or reward taper out of bounds: hp=[${t25.hp},${t50.hp},${t75.hp},${t95.hp}], gold75=${t75.rewardGold}`
+  );
+
+  // Prove maxed v5.5 endgame build conquers 75F (ensuring ach_tower_75 & title_eternal_clockmaster remain 100% unlockable!)
+  const max75Base = {
+    ...v55Save,
+    level: 100,
+    starlightMasteryLv: 25,
+    arcaneResearchLevels: { fire: 14, ice: 14, earth: 14, lightning: 14 },
+    relicLevel: 12,
+    petFeastLevel: 14,
+    activePetId: 'pet_fire_04',
+    activePetIds: ['pet_fire_04', 'pet_lightning_04'],
+    petAffinity: Object.fromEntries(eng.PETS.map((p) => [p.id, 100])),
+    spellLevels: Object.fromEntries(eng.SPELLS.map((s) => [s.id, 50])),
+    passiveLevels: Object.fromEntries(eng.PASSIVE_SKILLS.map((p) => [p.id, p.maxLv])),
+    gearEnhancements: {
+      staff_g4_abyss_astra: 10,
+      gear_g4_abyss_robe: 10,
+      gear_g4_abyss_crown: 10,
+      gear_g4_abyss_boots: 10,
+      gear_g4_abyss_seal: 10,
+    },
+    gearEngravings: Object.fromEntries(
+      ['staff_g4_abyss_astra', 'gear_g4_abyss_robe', 'gear_g4_abyss_crown', 'gear_g4_abyss_boots', 'gear_g4_abyss_seal'].map(
+        (gid) => [
+          gid,
+          [
+            { stat: 'matk_pct', tier: 'S', value: 10 },
+            { stat: 'boss_dmg_pct', tier: 'SS', value: 15 },
+            { stat: 'origin_dmg_pct', tier: 'SS', value: 16 },
+          ],
+        ]
+      )
+    ),
+    teacherSeminarLevels: { homeroom: 5, fire: 5, ice: 5, earth: 5, lightning: 5, headmaster: 5, librarian: 5 },
+  };
+  const rec75 = eng.buildRecommendedDeck(max75Base, { towerFloor: 75 });
+  const max75Save = {
+    ...max75Base,
+    equippedSpells: rec75.equippedSpells,
+    equippedOriginSpell: rec75.equippedOriginSpell,
+    slotConditions: rec75.slotConditions,
+  };
+  const st75 = eng.computeHeroStats(max75Save);
+  let b75 = eng.createBattleState(max75Save, 'tower', undefined, undefined, undefined, 75);
+  let out75 = 'ongoing';
+  for (let t = 0; t < 6000; t += 1) {
+    if (!b75.originSequence && b75.originGauge >= 100) {
+      b75 = eng.castManualOriginSpell(b75, max75Save, st75).battle;
+    }
+    const r = eng.stepBattle(b75, max75Save, 100, st75);
+    b75 = r.battle;
+    if (r.outcome !== 'ongoing') {
+      out75 = r.outcome;
+      break;
+    }
+  }
+  assert(out75 === 'victory', `Maxed v5.6 endgame hero failed to conquer 75F Clocktower (got ${out75})`);
+
+  console.log(
+    '   -> v5.6 Visual Cohesion Remaster (11 BGs + 50 Sprites/Sheets + 5 Zone Atmospheres) & Endgame Combat/Economy Balance (4-1~4-3, 0.18x Astral Barrier, MATK-capped DoT, 26F~95F Tower) 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v5.5 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v5.6 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

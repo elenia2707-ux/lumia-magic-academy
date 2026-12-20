@@ -187,10 +187,10 @@ body,
 /* Softly depth-separated watercolor backdrop */
 .stage-bg-layer {
   position: absolute;
-  inset: -4px;
+  inset: 0;
   background-size: cover;
-  background-position: center 84%;
-  filter: blur(0.45px) brightness(0.98) saturate(0.98);
+  background-position: center 88%;
+  filter: brightness(0.98) saturate(0.99);
   z-index: 0;
 }
 
@@ -245,17 +245,85 @@ body,
   );
 }
 
-/* Zone-matched watercolor atmospheric color grading on actors */
+/* Zone-matched watercolor atmospheric color grading & ground bounce across all 15 zones */
+.battle-stage.atmo-coastal .stage-ground-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(224, 192, 138, 0) 0%,
+    rgba(198, 158, 102, 0.16) 65%,
+    rgba(96, 74, 52, 0.28) 100%
+  );
+}
+
+.battle-stage.atmo-lantern .stage-ground-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(196, 132, 74, 0) 0%,
+    rgba(138, 86, 48, 0.2) 65%,
+    rgba(44, 28, 34, 0.4) 100%
+  );
+}
+
+.battle-stage.atmo-frost .stage-ground-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(164, 196, 226, 0) 0%,
+    rgba(116, 148, 188, 0.2) 65%,
+    rgba(42, 58, 88, 0.36) 100%
+  );
+}
+
+.battle-stage.atmo-abyss .stage-ground-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(78, 72, 132, 0) 0%,
+    rgba(52, 46, 98, 0.22) 65%,
+    rgba(22, 18, 48, 0.44) 100%
+  );
+}
+
+.battle-stage.atmo-celestial .stage-ground-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(212, 184, 136, 0) 0%,
+    rgba(128, 104, 146, 0.18) 65%,
+    rgba(38, 28, 62, 0.38) 100%
+  );
+}
+
+.battle-stage.atmo-meadow .stage-actor-img,
 .battle-stage.zone-mood-hill_trail .stage-actor-img {
-  filter: sepia(0.11) saturate(0.98) brightness(0.94) contrast(0.98);
+  filter: sepia(0.09) saturate(0.98) brightness(0.96) contrast(0.99);
 }
 
-.battle-stage.zone-mood-crystal_cave .stage-actor-img {
-  filter: brightness(0.89) saturate(0.92) hue-rotate(-6deg) contrast(1.01);
+.battle-stage.atmo-coastal .stage-actor-img {
+  filter: sepia(0.05) saturate(1.01) brightness(0.97) contrast(0.99);
 }
 
+.battle-stage.atmo-forest .stage-actor-img,
 .battle-stage.zone-mood-misty_forest .stage-actor-img {
-  filter: brightness(0.91) saturate(0.88) sepia(0.07) contrast(0.97);
+  filter: brightness(0.92) saturate(0.9) sepia(0.06) contrast(0.98);
+}
+
+.battle-stage.atmo-lantern .stage-actor-img {
+  filter: sepia(0.08) saturate(1.01) brightness(0.94) contrast(1.0)
+    drop-shadow(0 2px 4px rgba(34, 18, 24, 0.24));
+}
+
+.battle-stage.atmo-frost .stage-actor-img {
+  filter: brightness(0.95) saturate(0.94) hue-rotate(-4deg) contrast(1.0)
+    drop-shadow(0 2px 4px rgba(24, 38, 68, 0.22));
+}
+
+.battle-stage.atmo-abyss .stage-actor-img,
+.battle-stage.zone-mood-crystal_cave .stage-actor-img {
+  filter: brightness(0.92) saturate(0.95) hue-rotate(-4deg) contrast(1.01)
+    drop-shadow(0 2px 5px rgba(16, 14, 42, 0.3));
+}
+
+.battle-stage.atmo-celestial .stage-actor-img {
+  filter: sepia(0.04) brightness(0.95) saturate(0.99) contrast(1.01)
+    drop-shadow(0 2px 5px rgba(30, 22, 54, 0.26));
 }
 
 /* 60fps Canvas Overlay for ambient motes & physics sparks */
@@ -486,13 +554,61 @@ body,
   );
 }
 
-.battle-stage.zone-mood-misty_forest .ground-shadow {
+.battle-stage.zone-mood-misty_forest .ground-shadow,
+.battle-stage.atmo-forest .ground-shadow {
   background: radial-gradient(
     ellipse at center,
     rgba(18, 32, 20, 0.6) 0%,
     rgba(18, 32, 20, 0.26) 50%,
     transparent 74%
   );
+}
+
+.battle-stage.atmo-lantern .ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(36, 20, 28, 0.64) 0%,
+    rgba(36, 20, 28, 0.28) 50%,
+    transparent 74%
+  );
+}
+
+.battle-stage.atmo-frost .ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(24, 38, 66, 0.56) 0%,
+    rgba(24, 38, 66, 0.24) 50%,
+    transparent 74%
+  );
+}
+
+.battle-stage.atmo-abyss .ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(14, 14, 38, 0.68) 0%,
+    rgba(14, 14, 38, 0.3) 50%,
+    transparent 75%
+  );
+}
+
+.battle-stage.atmo-celestial .ground-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(28, 20, 50, 0.6) 0%,
+    rgba(28, 20, 50, 0.26) 50%,
+    transparent 75%
+  );
+}
+
+.enemy-sprite-wrap.is-floating .ground-shadow {
+  opacity: 0.72;
+  transform: translateX(-50%) scale(1.08, 0.86);
+  filter: blur(1px);
+}
+
+.enemy-sprite-wrap.is-floating .ground-shadow-ambient {
+  opacity: 0.82;
+  transform: translateX(-50%) scale(1.12, 0.92);
 }
 
 .hero-shadow { width: 52px; height: 11px; }
@@ -562,6 +678,20 @@ body,
 
 .enemy-anim-frame.enemy-idle-breath {
   animation: floatBreath 3.1s ease-in-out infinite;
+}
+
+@keyframes enemyFloatHover {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3.5px);
+  }
+}
+
+.enemy-anim-frame.enemy-idle-float {
+  animation: enemyFloatHover 3.2s ease-in-out infinite;
 }
 
 .enemy-anim-frame.anim-hit {

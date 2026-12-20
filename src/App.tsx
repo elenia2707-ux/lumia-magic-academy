@@ -411,7 +411,7 @@ export function App() {
 
       const droppedMat = Math.random() < mon.dropChance;
       const droppedTreat = Math.random() < 0.16;
-      const droppedScroll = zoneGrade >= 2 && Math.random() < 0.08;
+      const droppedScroll = zoneGrade >= 2 && Math.random() < (zoneGrade >= 4 ? 0.16 : 0.08);
 
       let levelUpNotice: string | null = null;
 

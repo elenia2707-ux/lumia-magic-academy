@@ -1415,9 +1415,25 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
   const isMilestoneBoss = floor % 5 === 0;
   const towerTrial = getTowerTrialForFloor(floor);
   const scale = Math.pow(1.11, floor - 1);
-  // Floors 1..12 stay identical for fresh Lv.60 graduates; 13F+ scales smoothly for v5.0~v5.4 Awakening/Origin/Abyss builds
-  const deepHpScale = floor > 12 ? Math.pow(1.032, floor - 12) : 1;
-  const deepStatScale = floor > 12 ? 1 + (floor - 12) * 0.015 : 1;
+  // Floors 1..25 stay 100% identical; 26F+ scales monotonically across v5.0~v5.5 Abyss/Engraving/Seminar tiers while tapering runaway gold
+  const over25 = Math.max(0, floor - 25);
+  const rewardScale =
+    floor <= 25 ? scale : Math.pow(1.11, 24) * Math.pow(1.055, over25);
+  // 1F..25F stay 100% unchanged; 26F..60F steepens moderately, and 61F+ tapers HP blowup so 75F~85F are achievable at Full Endgame
+  const deepHpScale =
+    floor <= 25
+      ? floor > 12
+        ? Math.pow(1.032, floor - 12)
+        : 1
+      : Math.pow(1.032, 13) *
+        Math.pow(1.022, Math.min(35, over25)) *
+        Math.pow(1.006, Math.max(0, floor - 60));
+  const deepStatScale =
+    floor <= 25
+      ? floor > 12
+        ? 1 + (floor - 12) * 0.015
+        : 1
+      : (1 + 13 * 0.015) * (1 + over25 * 0.016);
 
   if (isMilestoneBoss) {
     const bossIndex = Math.floor(floor / 5 - 1) % TOWER_BOSS_POOL.length;
@@ -1453,9 +1469,9 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
       atk: Math.round(atkBase),
       def: Math.round(defBase),
       spd: spdBase,
-      rewardGold: Math.round(1600 * scale * (isGrandAstral ? 1.25 : 1)),
+      rewardGold: Math.round(1600 * rewardScale * (isGrandAstral ? 1.25 : 1)),
       rewardCredits: Math.min(95, (14 + Math.floor(floor / 2)) + (isGrandAstral ? 8 : 0)),
-      rewardExp: Math.round(2400 * scale),
+      rewardExp: Math.round(2400 * rewardScale),
       rewardMaterialId: floor % 10 === 0 ? 'mat_star_crystal' : 'mat_clock_gear',
       rewardScrolls: isGrandAstral ? 1 : 0,
     };
@@ -1490,9 +1506,9 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
     atk: Math.round((260 + floor * 16) * deepStatScale),
     def: Math.round((145 + floor * 7.5) * deepStatScale * (isPrism ? 1.18 : 1)),
     spd: Math.min(115, 62 + Math.floor(floor * 2)),
-    rewardGold: Math.round(620 * scale * (isJackpot ? 2.0 : 1)),
+    rewardGold: Math.round(620 * rewardScale * (isJackpot ? 2.0 : 1)),
     rewardCredits: (4 + Math.floor(floor / 5)) * (isJackpot ? 2 : 1),
-    rewardExp: Math.round(980 * scale),
+    rewardExp: Math.round(980 * rewardScale),
     rewardMaterialId: floor % 2 === 0 ? 'mat_clock_gear' : 'mat_star_crystal',
     rewardScrolls: isJackpot ? 1 : 0,
   };
@@ -1634,7 +1650,8 @@ export function calculateOfflineRewards(
     if (i % 7 === 0) {
       petTreatsGained += 1;
     }
-    if (zone.grade >= 2 && i % 16 === 0) {
+    const scrollCadence = zone.grade >= 4 ? 10 : 16;
+    if (zone.grade >= 2 && i % scrollCadence === 0) {
       materials.item_scroll = (materials.item_scroll ?? 0) + 1;
       materialsGained.item_scroll = (materialsGained.item_scroll ?? 0) + 1;
     }
