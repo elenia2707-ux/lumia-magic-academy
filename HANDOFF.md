@@ -1,13 +1,13 @@
 # 《마법학교 루미아 (Lumia Magic Academy)》 프로젝트 인수인계서 (HANDOFF)
 
 - **작성일**: 2026-12-20 (KST)
-- **최신 버전**: **`v5.3-abyss-and-constellation`** (**Ch.5 졸업 후 본편 5부작 & 신규 사냥터 `4-2`/`4-3` + 수동 6차 오리진 카운터 전용 `성좌 초월 결계` 심연 보스 3종 + 파트너 펫 4종 성좌 초월 각성(`Lv.65`·화보 `100종` 달성!) + 신화/전설 장비 3줄 `별빛 각인`(잠금 `🔒` 0~2줄)** · 총 `432` WebP) / 직전 **`v5.1-origin-cinematic`** (`b55e994`) · **`v5.0.1-origin-balance`** (`b7af09d`) — (**2배속 수동 오리진 발동 버튼 깜빡임 완전 제거 & 웨이브 전환 터치 예약(`originQueued`)** + **6차 오리진 충전 속도 결전기 밸런싱(`2배속 기준 ~33~38초` & 발동 후 16초 성좌 잔향 안정화)** + **고속(`SPD > 115`) ATB 소프트캡 & 5차 각성기(`CD 6`)·`4-1` 심연 서고·시계탑 13층+ 엔드게임 전투 밸런스 정밀 조정**) / 이전 `v5.0` (`69ad97f`) · `v4.2` (`2253f5d`)
+- **최신 버전**: **`v5.4-tower-trials-and-bgm`** (**무한 시계탑 `11F+` 6종 성좌 시련층 개편(`30F+` 10층 단위 초월 대시련 `성좌 초월 결계`·황금 태엽 보물층·상성 결계·공명 프리즘·마력 폭풍·시침 가속, 전용 랭킹 제외) + 5층 체크포인트 직행 & 시련 맞춤 자동 덱 + 10층 최초 돌파 보너스 + 신규 2005 노스탤직 Web Audio BGM 3트랙(`심연의 시간회랑` · `창세의 성좌제단` · `시계탑 성좌시련`, 총 7트랙 2열 주크박스)**) / 직전 **`v5.3-abyss-and-constellation`** (`09a3b46`: (**Ch.5 졸업 후 본편 5부작 & 신규 사냥터 `4-2`/`4-3` + 수동 6차 오리진 카운터 전용 `성좌 초월 결계` 심연 보스 3종 + 파트너 펫 4종 성좌 초월 각성(`Lv.65`·화보 `100종` 달성!) + 신화/전설 장비 3줄 `별빛 각인`(잠금 `🔒` 0~2줄)** · 총 `432` WebP) / 직전 **`v5.1-origin-cinematic`** (`b55e994`) · **`v5.0.1-origin-balance`** (`b7af09d`) — (**2배속 수동 오리진 발동 버튼 깜빡임 완전 제거 & 웨이브 전환 터치 예약(`originQueued`)** + **6차 오리진 충전 속도 결전기 밸런싱(`2배속 기준 ~33~38초` & 발동 후 16초 성좌 잔향 안정화)** + **고속(`SPD > 115`) ATB 소프트캡 & 5차 각성기(`CD 6`)·`4-1` 심연 서고·시계탑 13층+ 엔드게임 전투 밸런스 정밀 조정**) / 이전 `v5.0` (`69ad97f`) · `v4.2` (`2253f5d`)
 - **라이브 플레이 URL (iPhone PWA)**: https://elenia2707-ux.github.io/lumia-magic-academy/
 - **GitHub 리포지토리**: https://github.com/elenia2707-ux/lumia-magic-academy
 - **Google Drive 루트 (`MagicSchool_Assets`)**: https://drive.google.com/drive/folders/1p1z7r8uMcvMgXyo3YhfadVKuW4V5yRiw
 - **기술 스택**: React 19 · TypeScript 5 · Vite 8 · `lucide-react` · `oxlint` (외부 게임 엔진/오디오/SW 라이브러리 0개 — 표준 Web API `Canvas`, `Web Audio`, `IndexedDB`, `Service Worker`로 경량 구현)
 
-## 1. 지금까지 작업한 내역 (v1.0 → v5.3)
+## 1. 지금까지 작업한 내역 (v1.0 → v5.4)
 
 ### 핵심 컨셉 & 불변 아트/UX 원칙
 - **장르**: 2000년대 마법학교 아스티넬·아르피아 감성의 **완전 세팅형 방치 RPG (방치 90% · 전략 세팅 10% + 결정적 순간의 수동 6차 오리진 발동)**
@@ -20,7 +20,7 @@
   - 입력창 `font-size >= 16px` (iOS Safari 자동 확대 방지)
   - 세이브 하위 호환 100% (`LUMIA1:` / `LUMIA2:` / `LUMIA3:` + `localStorage` & `IndexedDB` 이중 백업)
 
-### 버전별 개발 타임라인 (v1.0 → v5.3 전체 무손실 기록)
+### 버전별 개발 타임라인 (v1.0 → v5.4 전체 무손실 기록)
 | 버전 / 태그 | 커밋 | 주요 작업 내역 |
 | :--- | :---: | :--- |
 | **`v1.0-grade1-final`** | `ff5f30e` | 1학년 입학~진급시험 전체 루프, 4속성 상성 순환(`🔥>❄️>🌿>⚡>🔥`), 24프레임 주인공/펫/몬스터/VFX 애니메이션, 노스탤직 왈츠 Web Audio BGM & SFX, GitHub Pages PWA 배포 |
@@ -43,6 +43,7 @@
 | **`v5.1-origin-cinematic`** | `b55e994` | **6차 오리진 풀스크린 수채화 시네마틱 & 1.9초 실시간 다단 히트 대개편(총 `391` WebP)**: ① 화면을 가리던 인물 카드 컷인(`origin-cutin-overlay`) 및 카메라 줌인을 100% 제거(화면 흔들림 0% OFF 유지)하고, 오리진 발동 시 **1.9초(`1900ms` 실시간, 2배속에서도 동일) 전장 타임스톱**을 적용하여 평타/펫 구슬이 오리진 이펙트를 0.1초 만에 덮어쓰던 버그 원천 해결, ② 4속성 전용 2005 수채화 **풀스크린 신화 고유 영역 배경 4종(`origin_domain_{fire,ice,earth,lightning}.webp`, `1280×720`)** 전환 + 상단 슬림 연타 리본(`1/5 → 5/5 HIT · FINISHER!`), ③ 합산 1줄 대신 **1.9초 동안 `5~6연타`가 순차 타격**되며 적 HP를 단계별로 깎는 계단식 플로팅 데미지·천공 광선/빙하창/성역광/시침뇌창 캔버스 연출·상승 음계 타격음(`playOriginHitSfx`)·적 발밑 회전 황금 `🌟 성좌 결박진` 구현, ④ 5차 각성기 전용 `vfx_*_t4_24f_sheet.webp` 4종 신규 분리 및 6차 오리진 `vfx_*_origin_24f_sheet.webp` 4종 업그레이드 |
 
 | **`v5.3-abyss-and-constellation`** | `v5.3` | **Ch.5 심연 월드·오리진 카운터 보스전(`v5.2`) + 파트너 펫 성좌 초월 각성 & 신화 장비 3줄 별빛 각인(`v5.3`) 통합 풀패키지(신규 2005 수채화 원화 15종 · WebP `391→432종` · 수채화 화보 `87→100종` 달성!)**: ① 졸업 후 후반부 사냥터 2곳(`4-2 시간의 틈새 회랑` `Lv.84` · `4-3 창세의 성좌 제단` `Lv.94`, 총 `15구역`) 및 수채화 마물 6종 추가, ② Ch.5 본편 스토리 5부작(`ep_5_1~ep_5_5`, 총 `58편`) 및 일반 빙결 면역·**수동 6차 오리진 발동으로만 파쇄 가능한 `🌟 성좌 초월 결계`(`isAstralCharge`)** 기믹의 심연 토벌 보스 3종(`시간 서고의 대서기관 크로노스` · `공허 식의 성좌룡 레비아탄` · `창립 대마도사 루미아의 성좌 환영`, 총 `18보스` · `74마물`) 구현, ③ 3학년 환수(`Lv.50`+`교감 100`)를 계승 각성하는 **성좌 초월 신수 4종(`아스트랄 피닉스드래곤` · `셀레스티얼 구미호` · `세계수 신록 성수` · `크로노스 아크그리핀`, `Lv.50→65` 상한 확장 · 기존 3학년 환수 도감 유대 영구 보존 · 오리진 충전 가속/결박·보스·연쇄·치명 성좌 오라, 총 `16종` 펫)** 추가, ④ 메이플 큐브 감성의 **전설·신화 장비 3줄 `별빛 각인`(`A / S / SS` 등급, `0~2줄` 개별 잠금 `🔒` 재각인, `LUMIA3` 무손실 호환)** 신설 |
+| **`v5.4-tower-trials-and-bgm`** | `v5.4` | **무한 시계탑 6종 성좌 시련층 대개편(전용 랭킹 제외) & 신규 Web Audio BGM 3트랙(총 7트랙) 확장**: ① `1~10층` 및 `20층` 연대기 구간은 패널티 없이 보존하고 `11층+`부터 6종 성좌 시련 기믹(**`⚡ 시침 가속`** ATB `+18%`/치명피해 `+25%p`, **`🌈 공명 프리즘`** 적 방어 `+18%`/4원소 해골 연쇄 `+45%` & 상태이상 확률 `+15%p`, **`🌀 마력 폭풍`** MP 소모 `×1.2`/마법 위력 `+22%` & MP 회복 `+8`, **`🪙 황금 보물층`** `*6F` 골드·학점 `2배` + 주문서 확정, **`🎯 상성 결계`** `*5F` 약점 `+25%` / 비약점 `-15%`, **`🌟 초월 대시련`** `30F+ 10F*` 수호자 `HP 50%` 이하 시 빙결 면역 `성좌 초월 결계` 전개 & 수동 6차 오리진 파쇄 + 주문서 확정) 도입, ② 해금된 **5층 단위 체크포인트 직행 칩**·시련 규칙 브리핑·원탭 **`✨ 층별 맞춤 자동 덱`**·전투 스테이지 상단 시련 배지·**10층 단위 최초 돌파 보너스(`주문서×2 · 별결정×3 · 태엽×3`)** 추가, ③ 3성부(멜로디+대위 하프+저음 베이스 패드) Web Audio 합성 신규 BGM 3트랙(**`🌌 심연의 시간회랑`** `4-1/4-2`, **`✨ 창세의 성좌제단`** `4-3`/Ch.5 보스/`30F+` 대시련, **`⏳ 시계탑 성좌시련`** 시계탑 등반) 및 설정 모달 2열 8버튼 주크박스 확장 |
 
 ### 현재 구현된 전체 콘텐츠 규모 (`v5.3` 기준)
 - **탐험 구역**: 총 **15곳** (1학년 4 · 2학년 4 · 3학년 4 · **졸업생 심연 3곳 `4-1/4-2/4-3`**) + **무한 시계탑**(졸업 후 해금, 65F+ Ch.5 심연 보스 합류)
@@ -159,14 +160,35 @@ lumia-magic-academy/
   npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v5.3-static 확인)
   ```
 
+## 3-C. `v5.4-tower-trials-and-bgm` 반영 내역 & 검증 결과
+
+- **전용 랭킹 제외 & 무한 시계탑 6종 성좌 시련층 개편 (`src/types/game.ts`, `src/engine/progression.ts`, `src/engine/combat.ts`, `src/components/StoryAndExamsTab.tsx`, `src/components/BattleStage.tsx`, `src/App.tsx`)**:
+  - 유저 요청에 따라 인위적인 전용 랭킹/리더보드 UI는 일절 넣지 않고 순수 시계탑 전략·파밍 재미에 집중.
+  - `1F~10F` 및 `20F`(Ch.4 연대기 보스)는 초심 졸업생 온보딩을 위해 기본 회랑으로 유지하고, `11F+`부터 6종 시련(`trial_chrono_accel`, `trial_reaction_prism`, `trial_mana_squall`, `trial_golden_jackpot`, `trial_weakness_seal`, `trial_astral_sanctuary`)이 순환 적용.
+  - `30F, 40F, 50F...` 10층 단위 대시련 수호자는 진입 시 오리진 게이지 `50%` 공명으로 시작하며 `HP 50%` 이하에서 빙결 면역 **`🌟 성좌 초월 결계` (`isAstralCharge`)**를 전개하고, 수동 `[🌟 6차 오리진]`으로 완전 파쇄 가능!
+  - 해금된 `5층 단위 체크포인트 직행` 선택 칩, 층별 약점·시련 브리핑 카드, 원탭 `✨ 층별 맞춤 덱`, **10층 단위 최초 돌파 보너스(`고대 주문서×2 · 별빛 결정×3 · 시계탑 태엽×3`)** 완비.
+- **신규 Web Audio BGM 3트랙 추가 — 총 7트랙 & 2열 주크박스 (`src/engine/sound.ts`, `src/components/SettingsModal.tsx`, `src/App.tsx`, `src/index.css`)**:
+  - 외부 음원 파일 추가 없이 3성부(주선율 첼레스타 + 대위 아르페지오 하프 + 저음 베이스/성당 패드) Web Audio Lookahead 스케줄러로 합성:
+    1. **`abyss` (`🌌 심연의 시간회랑`)**: C# 단조 / E 장조 수정 오르골 녹턴 (`4-1 별빛 심연의 서고` · `4-2 시간의 틈새 회랑`)
+    2. **`genesis` (`✨ 창세의 성좌제단`)**: F# 단조 → D/A 장조 천상 성당 찬가 (`4-3 창세의 성좌 제단` · Ch.5 심연 보스 3종 · 시계탑 `30F+` 10층 대시련 보스)
+    3. **`tower_trial` (`⏳ 시계탑 성좌시련`)**: G 단조 / Bb 장조 경쾌한 태엽 크로노 왈츠 (무한 시계탑 등반 & 시련층)
+- **수정된 코드·문서 파일 (11개, 신규 이미지 0개 — 기존 `432` WebP & `100` 화보 100% 보존)**:
+  - `src/types/game.ts`, `src/engine/sound.ts`, `src/engine/progression.ts`, `src/engine/combat.ts`, `src/components/SettingsModal.tsx`, `src/components/StoryAndExamsTab.tsx`, `src/components/BattleStage.tsx`, `src/App.tsx`, `src/index.css`, `public/sw.js` (`lumia-academy-v5.4-static`), `scripts/audit_lumia_v3.mjs`, `HANDOFF.md`
+- **검증 게이트 현황 (3종 모두 에러·경고 0건 PASS)**:
+  ```bash
+  node scripts/audit_lumia_v3.mjs   # 432개 WebP + 100장 화보 + 18보스 + 5,000틱 자동시전 0회 + 시계탑 6종 성좌 시련 & 30F 초월 대시련 수동 오리진 파쇄 + 7트랙 BGM 전수 검증 0 errors
+  npm run lint                      # oxlint: 0 warnings, 0 errors (33 files)
+  npm run build                     # tsc -b && vite build 성공 (dist/sw.js lumia-academy-v5.4-static 확인)
+  ```
+
 ## 4. 로컬 GitHub 저장소 배포 (`git push`)
 
 ```bash
 cd /home/antigravity/elenia2707-ux/lumia-magic-academy
-unzip -o /path/to/lumia_v5.3_abyss_and_constellation_patch.zip -d .
+unzip -o /path/to/lumia_v5.4_tower_trials_and_bgm_patch.zip -d .
 node scripts/audit_lumia_v3.mjs && npm run lint && npm run build
 git add -A
-git commit -m "feat(v5.3): add Ch.5 post-grad zones & origin-counter abyss bosses, constellation pet awakening & 3-line starlight gear engraving"
-git tag v5.3-abyss-and-constellation
+git commit -m "feat(v5.4): overhaul infinite clocktower with 6 constellation trials & checkpoints and add 3 endgame BGM tracks"
+git tag v5.4-tower-trials-and-bgm
 git push origin main --tags
 ```

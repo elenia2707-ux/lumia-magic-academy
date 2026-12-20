@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { ELEMENTS } from '../data/elements';
 import { MATERIALS, MONSTER_MAP, ZONES } from '../data/monsters';
 import { STORIES } from '../data/stories';
 import {
   getStoryAvailability,
+  getTowerCheckpoints,
   getTowerFloorConfig,
   isZoneUnlocked,
 } from '../engine/progression';
@@ -16,10 +17,19 @@ interface StoryAndExamsTabProps {
   onLaunchStory: (story: StoryEpisodeData) => void;
   onMockBoss: (story: StoryEpisodeData) => void;
   onStartTower: (startFloor?: number) => void;
+  onAutoRecommendTowerDeck?: (floor: number) => void;
 }
 
 export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
-  ({ save, isExamRunning, onSelectZone, onLaunchStory, onMockBoss, onStartTower }) => {
+  ({
+    save,
+    isExamRunning,
+    onSelectZone,
+    onLaunchStory,
+    onMockBoss,
+    onStartTower,
+    onAutoRecommendTowerDeck,
+  }) => {
     const mainStories = STORIES.filter((s) => !s.isSideStory);
     const chronicleStories = STORIES.filter((s) => s.isSideStory && s.isChronicleStory);
     const bondStories = STORIES.filter((s) => s.isSideStory && s.isBondStory);
@@ -36,7 +46,31 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
 
     const towerUnlocked = save.grade >= 4 || save.completedStories.includes('ep_3_5');
     const nextFloor = Math.max(1, save.infiniteTowerBestFloor + 1);
-    const nextTowerCfg = getTowerFloorConfig(nextFloor);
+    const [pickedCheckpoint, setPickedCheckpoint] = useState<{
+      forBestFloor: number;
+      floor: number;
+    } | null>(null);
+    const selectedFloor =
+      pickedCheckpoint && pickedCheckpoint.forBestFloor === save.infiniteTowerBestFloor
+        ? pickedCheckpoint.floor
+        : nextFloor;
+
+    const displayCheckpoints = useMemo(() => {
+      const all = getTowerCheckpoints(save.infiniteTowerBestFloor);
+      if (all.length <= 9) return all;
+      // Compact view for deep climbers (45F+): 1F + 10F milestones + last three 5F checkpoints + nextFloor
+      const recentCutoff = Math.max(5, save.infiniteTowerBestFloor - 15);
+      return all.filter(
+        (f) => f === 1 || f === nextFloor || f % 10 === 0 || f >= recentCutoff
+      );
+    }, [save.infiniteTowerBestFloor, nextFloor]);
+
+    const clampedSelectedFloor = Math.max(1, Math.min(nextFloor, selectedFloor));
+    const selectedTowerCfg = getTowerFloorConfig(clampedSelectedFloor);
+    const selectedWeakElem = ELEMENTS[ELEMENTS[selectedTowerCfg.element].weakTo];
+    const selectedTrial = selectedTowerCfg.towerTrial;
+    const isUnclaimed10FMilestone =
+      clampedSelectedFloor > save.infiniteTowerBestFloor && clampedSelectedFloor % 10 === 0;
 
     const renderStoryCard = (story: StoryEpisodeData) => {
       const { unlocked, completed, reason } = getStoryAvailability(save, story);
@@ -125,43 +159,126 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
 
     return (
       <>
-        {/* Endgame Infinite Clocktower Card (Unlocked after Graduation ep_3_5) */}
+        {/* Endgame Infinite Clocktower & Constellation Trial Floors (Unlocked after Graduation ep_3_5) */}
         <div className={`section-card tower-card ${towerUnlocked ? 'unlocked' : ''}`}>
           <div className="section-heading">
-            <h2 className="section-title">⏳ 무한 시계탑 (졸업생 엔드게임)</h2>
+            <h2 className="section-title">⏳ 무한 시계탑 · 성좌 시련층</h2>
             <span className="grade-pill">
-              {towerUnlocked ? `최고 ${save.infiniteTowerBestFloor}층` : '🔒 졸업 시 개방'}
+              {towerUnlocked ? `최고 돌파 ${save.infiniteTowerBestFloor}층` : '🔒 졸업 시 개방'}
             </span>
           </div>
           {towerUnlocked ? (
             <>
               <p className="item-desc" style={{ margin: '0 0 8px' }}>
-                매 층 돌파마다 골드·학점·별빛 결정/시계탑 태엽을 획득하며,{' '}
-                <strong>5층마다 역대 보스</strong>가 등장합니다!
-                <br />
-                다음 도전: <strong>{nextFloor}층</strong> — {nextTowerCfg.name} (
-                {ELEMENTS[nextTowerCfg.element].emoji}
-                {ELEMENTS[nextTowerCfg.element].label})
+                <strong>5층마다 수호 보스</strong>, <strong>11층부터 6종 성좌 시련 기믹</strong>(시침 가속·공명 프리즘·마력 폭풍·황금 보물층·상성 결계·30층+ 초월 대시련)이 순환합니다!
               </p>
-              <div style={{ display: 'flex', gap: 6 }}>
+
+              {/* 5-Floor Checkpoint Direct Entry Strip */}
+              {displayCheckpoints.length > 1 && (
+                <div style={{ marginBottom: 8 }}>
+                  <div className="section-sub" style={{ marginBottom: 4 }}>
+                    체크포인트 직행 선택 (해금된 5층 단위 &amp; 최고 도전층)
+                  </div>
+                  <div className="tower-checkpoint-row">
+                    {displayCheckpoints.map((cp) => {
+                      const isNext = cp === nextFloor;
+                      const isActive = cp === clampedSelectedFloor;
+                      const cpTrial = getTowerFloorConfig(cp).towerTrial;
+                      return (
+                        <button
+                          key={cp}
+                          type="button"
+                          className={`tower-checkpoint-chip ${isActive ? 'active' : ''} ${
+                            isNext ? 'next-peak' : ''
+                          }`}
+                          disabled={isExamRunning}
+                          onClick={() => setPickedCheckpoint({ forBestFloor: save.infiniteTowerBestFloor, floor: cp })}
+                        >
+                          {isNext ? `🚩${cp}층` : `${cp}층`}
+                          {cpTrial?.id === 'trial_astral_sanctuary' ? ' 🌟' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Selected Floor & Constellation Trial Briefing Box */}
+              <div className="tower-trial-box">
+                <div className="tower-trial-header">
+                  <span style={{ fontWeight: 700, color: '#3b2814', fontSize: 12.5 }}>
+                    {selectedTowerCfg.isMilestoneBoss ? '👑 ' : '⚔️ '}
+                    {selectedTowerCfg.name}
+                  </span>
+                  <span className="section-sub" style={{ fontWeight: 700, color: '#7a4b15' }}>
+                    {ELEMENTS[selectedTowerCfg.element].emoji}
+                    {ELEMENTS[selectedTowerCfg.element].label} · 약점 {selectedWeakElem.emoji}
+                    {selectedWeakElem.label}
+                  </span>
+                </div>
+
+                {selectedTrial ? (
+                  <div className="tower-trial-rule-row">
+                    <span
+                      className="tower-trial-pill"
+                      style={{ background: selectedTrial.accentColor }}
+                    >
+                      {selectedTrial.badge}
+                    </span>
+                    <span className="tower-trial-rule-text">{selectedTrial.shortRule}</span>
+                  </div>
+                ) : (
+                  <div className="tower-trial-rule-row">
+                    <span className="tower-trial-pill" style={{ background: '#5b6f47' }}>
+                      ✨ 기본 회랑
+                    </span>
+                    <span className="tower-trial-rule-text">
+                      특수 시련 패널티 없음 (졸업생 적응 &amp; Ch.4 시계탑 연대기 구간)
+                    </span>
+                  </div>
+                )}
+
+                <div className="item-stats" style={{ marginTop: 4 }}>
+                  🎁 층 보상: {selectedTowerCfg.rewardGold.toLocaleString()}G · 학점 +
+                  {selectedTowerCfg.rewardCredits}
+                  {selectedTowerCfg.rewardMaterialId
+                    ? ` · ${
+                        MATERIALS[selectedTowerCfg.rewardMaterialId]?.name.split(' ')[0] ?? '재료'
+                      } ×${selectedTowerCfg.isMilestoneBoss ? 2 : 1}`
+                    : ''}
+                  {(selectedTowerCfg.rewardScrolls ?? 0) > 0
+                    ? ` · 📜고대 주문서 ×${selectedTowerCfg.rewardScrolls} 확정`
+                    : ''}
+                </div>
+                {isUnclaimed10FMilestone && (
+                  <div
+                    className="item-stats"
+                    style={{ color: '#6d359c', fontWeight: 700, marginTop: 2 }}
+                  >
+                    🌟 10층 단위 최초 돌파 보너스: 주문서 ×2 · 별빛 결정 ×3 · 시계탑 태엽 ×3 추가 지급!
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                 <button
                   type="button"
                   className="btn-primary"
                   style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
                   disabled={isExamRunning}
-                  onClick={() => onStartTower(nextFloor)}
+                  onClick={() => onStartTower(clampedSelectedFloor)}
                 >
-                  ⏳ {nextFloor}층 이어서 도전
+                  ⏳ {clampedSelectedFloor}층 도전 시작
                 </button>
-                {save.infiniteTowerBestFloor > 0 && (
+                {onAutoRecommendTowerDeck && (
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ fontSize: 11, padding: '8px 10px', whiteSpace: 'nowrap' }}
+                    style={{ fontSize: 11.5, padding: '8px 10px', whiteSpace: 'nowrap' }}
                     disabled={isExamRunning}
-                    onClick={() => onStartTower(1)}
+                    onClick={() => onAutoRecommendTowerDeck(clampedSelectedFloor)}
                   >
-                    1층부터
+                    ✨ {clampedSelectedFloor}층 맞춤 덱
                   </button>
                 )}
               </div>
@@ -191,10 +308,12 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           </div>
         )}
 
-        {/* Exploration Zones (Grade 1 · Grade 2 · Grade 3) */}
+        {/* Exploration Zones (Grade 1 · Grade 2 · Grade 3 · Post-Grad Abyss) */}
         <div className="section-card">
           <div className="section-heading">
-            <h2 className="section-title">🗺️ 루미아 탐험 필드 (1~3학년 &amp; 졸업 심연 · {ZONES.length}구역)</h2>
+            <h2 className="section-title">
+              🗺️ 루미아 탐험 필드 (1~3학년 &amp; 졸업 심연 · {ZONES.length}구역)
+            </h2>
             <span className="section-sub">방치 사냥터 선택</span>
           </div>
           <div className="item-list">

@@ -278,15 +278,18 @@ export function App() {
   // Shared Victory Reward & Progression Settlement (used by both auto-tick AND manual 6th-Job Origin finisher!)
   const settleBattleVictory = useCallback(
     (prevBattle: BattleState, currSave: PlayerSaveState, defeatedMonsterId: string) => {
-      // 1) Infinite Clocktower Floor Clear
+      // 1) Infinite Clocktower Floor Clear (+ v5.4 Trial Scrolls & 10F First-Clear Milestone Bonus!)
       if (prevBattle.mode === 'tower' && prevBattle.towerFloor) {
         const floor = prevBattle.towerFloor;
         const cfg = getTowerFloorConfig(floor);
         const creditsGain = applyHomeroomCreditBonus(currSave, cfg.rewardCredits);
+        const isFirst10FMilestone =
+          floor > currSave.infiniteTowerBestFloor && floor % 10 === 0;
         let levelUpNotice: string | null = null;
 
         setSave((prev) => {
           const base = ensureDailyReset(prev);
+          const first10F = floor > base.infiniteTowerBestFloor && floor % 10 === 0;
           const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
             applyExpAndLevelUp(base, cfg.rewardExp);
           if (leveledUp > 0) {
@@ -298,6 +301,15 @@ export function App() {
           if (cfg.rewardMaterialId) {
             nextMaterials[cfg.rewardMaterialId] =
               (nextMaterials[cfg.rewardMaterialId] ?? 0) + (cfg.isMilestoneBoss ? 2 : 1);
+          }
+          if ((cfg.rewardScrolls ?? 0) > 0) {
+            nextMaterials.item_scroll =
+              (nextMaterials.item_scroll ?? 0) + (cfg.rewardScrolls ?? 0);
+          }
+          if (first10F) {
+            nextMaterials.item_scroll = (nextMaterials.item_scroll ?? 0) + 2;
+            nextMaterials.mat_star_crystal = (nextMaterials.mat_star_crystal ?? 0) + 3;
+            nextMaterials.mat_clock_gear = (nextMaterials.mat_clock_gear ?? 0) + 3;
           }
           const maxPetLv = getMaxPetLevel(base.grade);
           const nextOwnedPets = { ...base.ownedPets };
@@ -350,9 +362,23 @@ export function App() {
           };
         });
 
-        if (cfg.isMilestoneBoss) {
+        if (isFirst10FMilestone) {
           soundEngine.playFanfare('victory');
-          notify(`⏳ 시계탑 ${floor}층 수호자 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점)`);
+          const totalScrolls = 2 + (cfg.rewardScrolls ?? 0);
+          notify(
+            `🌟 시계탑 ${floor}층 최초 돌파 보너스! (+${cfg.rewardGold}G · 주문서+${totalScrolls} · 별결정+3 · 태엽+3)`
+          );
+        } else if (cfg.isMilestoneBoss) {
+          soundEngine.playFanfare('victory');
+          const scrollTag = (cfg.rewardScrolls ?? 0) > 0 ? ` · 주문서+${cfg.rewardScrolls}` : '';
+          notify(
+            `⏳ 시계탑 ${floor}층 수호자 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점${scrollTag})`
+          );
+        } else if (cfg.towerTrial?.id === 'trial_golden_jackpot') {
+          soundEngine.playFanfare('victory');
+          notify(
+            `🪙 황금 태엽 보물층(${floor}층) 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점 · 주문서 +1)`
+          );
         } else if (levelUpNotice) {
           soundEngine.playFanfare('levelup');
           notify(levelUpNotice);
@@ -547,14 +573,34 @@ export function App() {
     };
   }, []);
 
-  // Dynamic BGM theme switching
+  // Dynamic 7-track BGM theme switching (v5.4: adds 'abyss', 'genesis', and 'tower_trial')
   useEffect(() => {
+    const isCh5AbyssBoss =
+      battle.enemy.bossPattern === 'chronos_archivist' ||
+      battle.enemy.bossPattern === 'eclipse_leviathan' ||
+      battle.enemy.bossPattern === 'founder_echo';
+
     if (battle.mode === 'tower') {
-      soundEngine.setTheme('astra');
+      const isGrandAltarBoss =
+        battle.towerTrial?.id === 'trial_astral_sanctuary' ||
+        isCh5AbyssBoss ||
+        ((battle.towerFloor ?? 1) >= 65 && (battle.towerFloor ?? 1) % 5 === 0);
+      soundEngine.setTheme(isGrandAltarBoss ? 'genesis' : 'tower_trial');
     } else if (battle.mode === 'exam') {
       soundEngine.setTheme(
-        battle.enemy.bossPattern === 'astra_dragon' ? 'astra' : 'boss'
+        isCh5AbyssBoss
+          ? 'genesis'
+          : battle.enemy.bossPattern === 'astra_dragon'
+            ? 'astra'
+            : 'boss'
       );
+    } else if (battle.zoneId === 'genesis_constellation_altar') {
+      soundEngine.setTheme('genesis');
+    } else if (
+      battle.zoneId === 'astral_abyss_archive' ||
+      battle.zoneId === 'temporal_rift_corridor'
+    ) {
+      soundEngine.setTheme('abyss');
     } else if ((ZONE_MAP[battle.zoneId]?.grade ?? 1) >= 3) {
       soundEngine.setTheme('astra');
     } else if ((ZONE_MAP[battle.zoneId]?.grade ?? 1) >= 2) {
@@ -562,7 +608,13 @@ export function App() {
     } else {
       soundEngine.setTheme('campus');
     }
-  }, [battle.mode, battle.zoneId, battle.enemy.bossPattern]);
+  }, [
+    battle.mode,
+    battle.zoneId,
+    battle.towerFloor,
+    battle.towerTrial?.id,
+    battle.enemy.bossPattern,
+  ]);
 
   // Boot check: IndexedDB fallback recovery -> prologue auto-start or offline rewards modal
   useEffect(() => {
@@ -1058,7 +1110,11 @@ export function App() {
         notify('🔒 3학년 졸업시험(Ch.3-5) 합격 후 무한 시계탑이 개방됩니다!');
         return;
       }
-      const floor = Math.max(1, startFloor ?? curr.infiniteTowerBestFloor + 1);
+      const maxAllowed = Math.max(1, curr.infiniteTowerBestFloor + 1);
+      const floor = Math.max(
+        1,
+        Math.min(maxAllowed, Math.floor(startFloor ?? maxAllowed))
+      );
       const towerBattle = createBattleState(
         curr,
         'tower',
@@ -1071,7 +1127,11 @@ export function App() {
       battleRef.current = towerBattle;
       setBattle(towerBattle);
       setActiveTab('battle');
-      notify(`⏳ 무한 시계탑 ${floor}층 도전 시작!`);
+      notify(
+        towerBattle.towerTrial
+          ? `⏳ 시계탑 ${floor}층 [${towerBattle.towerTrial.badge}] 도전 시작!`
+          : `⏳ 무한 시계탑 ${floor}층 도전 시작!`
+      );
     },
     [notify, setManualOriginQueue]
   );
@@ -1415,10 +1475,11 @@ export function App() {
   );
 
   const handleAutoRecommendDeck = useCallback(
-    (overrideBossId?: string) => {
+    (overrideBossId?: string, explicitTowerFloor?: number) => {
       const curr = saveRef.current;
       const towerFloor =
-        battleRef.current.mode === 'tower' ? battleRef.current.towerFloor : undefined;
+        explicitTowerFloor ??
+        (battleRef.current.mode === 'tower' ? battleRef.current.towerFloor : undefined);
       const rec = buildRecommendedDeck(curr, { overrideBossId, towerFloor });
       const [bestMain, bestSub] = rec.activePetIds;
 
@@ -2537,6 +2598,9 @@ export function App() {
                 }
                 onMockBoss={handleMockBoss}
                 onStartTower={handleStartTower}
+                onAutoRecommendTowerDeck={(floor) =>
+                  handleAutoRecommendDeck(undefined, floor)
+                }
               />
             )}
 

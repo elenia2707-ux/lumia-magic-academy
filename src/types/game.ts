@@ -291,6 +291,22 @@ export interface DeckPreset {
   accessoryId?: string;
 }
 
+export type TowerTrialId =
+  | 'trial_chrono_accel'
+  | 'trial_reaction_prism'
+  | 'trial_mana_squall'
+  | 'trial_golden_jackpot'
+  | 'trial_weakness_seal'
+  | 'trial_astral_sanctuary';
+
+export interface TowerTrialInfo {
+  id: TowerTrialId;
+  name: string;
+  badge: string;
+  shortRule: string;
+  accentColor: string;
+}
+
 export interface PlayerSaveState {
   version: number; // 3 in v3.0+
   playerName: string;
@@ -447,6 +463,7 @@ export interface BattleState {
   mode: 'farm' | 'exam' | 'tower';
   examEpisodeId?: string;
   towerFloor?: number;
+  towerTrial?: TowerTrialInfo;
   zoneId: string;
   skinGrade: 1 | 2 | 3;
   hero: BattleCombatant;
@@ -460,7 +477,9 @@ export interface BattleState {
     bossTitle?: string;
     bossPhase?: 1 | 2 | 3 | 4;
     chargeTurns?: number; // Boss charging countdown (2 -> 1 -> unleash)
-    isAstralCharge?: boolean; // Ch.5 Abyss Boss Astral Barrier: immune to normal Freeze; shattered ONLY by Manual 6th-Job Origin!
+    isAstralCharge?: boolean; // Ch.5 Abyss / Grand Trial Astral Barrier: immune to normal Freeze; shattered ONLY by Manual 6th-Job Origin!
+    hasAstralSanctuaryTrial?: boolean; // True on 30F+ 10-floor Grand Trial Bosses without native Ch.5 Astral pattern
+    astralTrialTriggered?: boolean; // Ensures 30F+ Grand Trial Sanctuary triggers once at <=50% HP
     turnCount?: number;
     elementShiftCount?: number; // Astra Dragon 4-element cycle shift counter
   };

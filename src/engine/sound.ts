@@ -2,8 +2,35 @@ import type { BattleVfxStyle, ElementType } from '../types/game';
 
 const SOUND_PREF_KEY = 'lumia_sound_prefs_v1';
 
-export type BgmTheme = 'campus' | 'dungeon' | 'boss' | 'astra';
+export type BgmTheme =
+  | 'campus'
+  | 'dungeon'
+  | 'boss'
+  | 'astra'
+  | 'abyss'
+  | 'genesis'
+  | 'tower_trial';
 export type BgmTrackMode = 'auto' | BgmTheme;
+
+export const BGM_THEMES: readonly BgmTheme[] = [
+  'campus',
+  'dungeon',
+  'boss',
+  'astra',
+  'abyss',
+  'genesis',
+  'tower_trial',
+] as const;
+
+export const BGM_THEME_LABELS: Record<BgmTheme, string> = {
+  campus: '🏫 1학년 캠퍼스',
+  dungeon: '🌙 2학년 던전',
+  boss: '⚔️ 보스 결투',
+  astra: '🌟 3학년 아스트라',
+  abyss: '🌌 심연의 시간회랑',
+  genesis: '✨ 창세의 성좌제단',
+  tower_trial: '⏳ 시계탑 성좌시련',
+};
 
 export interface SoundPrefs {
   bgmEnabled: boolean;
@@ -13,7 +40,7 @@ export interface SoundPrefs {
   bgmTrackMode: BgmTrackMode;
 }
 
-const VALID_TRACK_MODES = new Set<BgmTrackMode>(['auto', 'campus', 'dungeon', 'boss', 'astra']);
+const VALID_TRACK_MODES = new Set<BgmTrackMode>(['auto', ...BGM_THEMES]);
 
 function clampVol(v: unknown, fallback = 0.85): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
@@ -153,6 +180,128 @@ const ASTRA_HARP: (number | null)[] = [
   50, 57, 62, 65, 50, 57, 62, null,
 ];
 
+// Track 5 (v5.4 NEW): Post-Grad 4-1 & 4-2 Abyss Archive & Temporal Rift Nocturne
+// C# Minor / E Major crystalline music-box & frozen-pendulum nocturne (2005 Temple of Time nostalgia)
+const ABYSS_MELODY: (number | null)[] = [
+  73, null, 76, 80, 83, null, 80, 78,
+  76, null, 75, 73, 68, null, null, null,
+  69, null, 73, 76, 80, null, 78, 76,
+  75, null, 76, 78, 75, null, null, null,
+  76, null, 80, 83, 85, null, 83, 80,
+  81, null, 80, 76, 78, null, 75, null,
+  73, null, 76, 78, 80, null, 75, 76,
+  73, null, 68, null, 73, null, null, null,
+];
+
+const ABYSS_HARP: (number | null)[] = [
+  49, 56, 61, 64, 49, 56, 61, 64,
+  44, 51, 56, 60, 44, 51, 56, 60,
+  45, 52, 57, 61, 52, 59, 64, 68,
+  47, 54, 59, 63, 44, 51, 56, 60,
+  52, 59, 64, 68, 49, 56, 61, 64,
+  45, 52, 57, 61, 47, 54, 59, 63,
+  49, 56, 61, 64, 44, 51, 56, 60,
+  49, 56, 61, 64, 49, 56, 61, null,
+];
+
+const ABYSS_BASS: (number | null)[] = [
+  37, null, null, null, 49, null, null, null,
+  44, null, null, null, 39, null, null, null,
+  45, null, null, null, 40, null, null, null,
+  47, null, null, null, 44, null, null, null,
+  40, null, null, null, 49, null, null, null,
+  45, null, null, null, 47, null, null, null,
+  37, null, null, null, 44, null, null, null,
+  37, null, null, null, null, null, null, null,
+];
+
+// Track 6 (v5.4 NEW): Zone 4-3 Genesis Constellation Altar & Ch.5 / 30F+ Grand Trial Boss Hymn
+// F# Minor -> D Major / A Major soaring celestial cathedral hymn
+const GENESIS_MELODY: (number | null)[] = [
+  78, null, 81, 85, 86, null, 85, 81,
+  80, null, 81, 83, 78, null, 73, null,
+  74, null, 78, 81, 85, null, 83, 80,
+  81, null, 78, 76, 77, null, null, null,
+  78, 81, 85, 88, 90, null, 88, 85,
+  86, null, 85, 81, 83, null, 80, null,
+  78, null, 81, 83, 85, null, 80, 81,
+  78, null, 73, null, 78, null, null, null,
+];
+
+const GENESIS_HARP: (number | null)[] = [
+  42, 49, 54, 57, 50, 57, 62, 66,
+  40, 47, 52, 56, 42, 49, 54, 57,
+  50, 57, 62, 66, 40, 47, 52, 56,
+  45, 52, 57, 61, 49, 56, 61, 65,
+  42, 49, 54, 57, 45, 52, 57, 61,
+  50, 57, 62, 66, 40, 47, 52, 56,
+  42, 49, 54, 57, 49, 56, 61, 65,
+  42, 49, 54, 57, 42, 49, 54, null,
+];
+
+const GENESIS_BASS: (number | null)[] = [
+  42, null, null, null, 38, null, null, null,
+  40, null, null, null, 42, null, null, null,
+  38, null, null, null, 40, null, null, null,
+  45, null, null, null, 37, null, null, null,
+  42, null, null, null, 45, null, null, null,
+  38, null, null, null, 40, null, null, null,
+  42, null, null, null, 37, null, null, null,
+  42, null, null, null, null, null, null, null,
+];
+
+// Track 7 (v5.4 NEW): Infinite Clocktower Trial Ascent Waltz
+// G Minor / Bb Major brisk clockwork-gear chrono-waltz (2005 Ludibrium Clocktower energy)
+const TOWER_TRIAL_MELODY: (number | null)[] = [
+  74, 79, 82, null, 81, 79, 77, null,
+  75, null, 79, 77, 74, null, 70, null,
+  72, 75, 79, null, 77, 75, 74, 72,
+  74, null, 78, null, 74, null, null, null,
+  79, 82, 86, null, 84, 82, 81, 79,
+  77, null, 82, 79, 75, null, 74, null,
+  72, 75, 79, 81, 82, null, 78, 81,
+  79, null, 74, null, 79, null, null, null,
+];
+
+const TOWER_TRIAL_HARP: (number | null)[] = [
+  43, 50, 55, 58, 41, 48, 53, 57,
+  39, 46, 51, 55, 43, 50, 55, 58,
+  48, 55, 60, 63, 41, 48, 53, 57,
+  38, 45, 50, 54, 38, 45, 50, 54,
+  43, 50, 55, 58, 46, 53, 58, 62,
+  41, 48, 53, 57, 39, 46, 51, 55,
+  48, 55, 60, 63, 38, 45, 50, 54,
+  43, 50, 55, 58, 43, 50, 55, null,
+];
+
+const TOWER_TRIAL_BASS: (number | null)[] = [
+  43, null, null, null, 41, null, null, null,
+  39, null, null, null, 43, null, null, null,
+  48, null, null, null, 41, null, null, null,
+  38, null, null, null, 42, null, null, null,
+  43, null, null, null, 46, null, null, null,
+  41, null, null, null, 39, null, null, null,
+  36, null, null, null, 38, null, null, null,
+  43, null, null, null, null, null, null, null,
+];
+
+export const BGM_SCORE_BANK: Record<
+  BgmTheme,
+  {
+    melody: (number | null)[];
+    harp: (number | null)[];
+    bass?: (number | null)[];
+  }
+> = {
+  campus: { melody: CAMPUS_MELODY, harp: CAMPUS_HARP },
+  dungeon: { melody: DUNGEON_MELODY, harp: DUNGEON_HARP },
+  boss: { melody: BOSS_MELODY, harp: BOSS_HARP },
+  astra: { melody: ASTRA_MELODY, harp: ASTRA_HARP },
+  abyss: { melody: ABYSS_MELODY, harp: ABYSS_HARP, bass: ABYSS_BASS },
+  genesis: { melody: GENESIS_MELODY, harp: GENESIS_HARP, bass: GENESIS_BASS },
+  tower_trial: { melody: TOWER_TRIAL_MELODY, harp: TOWER_TRIAL_HARP, bass: TOWER_TRIAL_BASS },
+};
+
 class LumiaSoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -181,6 +330,14 @@ class LumiaSoundEngine {
 
   getPrefs(): SoundPrefs {
     return { ...this.prefs };
+  }
+
+  getActiveTheme(): BgmTheme {
+    return this.getEffectiveTheme();
+  }
+
+  getSystemTheme(): BgmTheme {
+    return this.theme;
   }
 
   subscribe(fn: (prefs: SoundPrefs) => void): () => void {
@@ -238,7 +395,10 @@ class LumiaSoundEngine {
   setTheme(nextTheme: BgmTheme): void {
     if (this.theme === nextTheme) return;
     this.theme = nextTheme;
-    if (this.prefs.bgmTrackMode !== 'auto') return;
+    if (this.prefs.bgmTrackMode !== 'auto') {
+      this.emit();
+      return;
+    }
     this.bgmStep = 0;
     if (this.bgmTimer !== null) {
       this.stopBgmLoop();
@@ -246,9 +406,11 @@ class LumiaSoundEngine {
         this.startBgmLoop();
       }
     }
+    this.emit();
   }
 
   setBgmTrackMode(mode: BgmTrackMode): void {
+    if (!VALID_TRACK_MODES.has(mode)) return;
     this.prefs = { ...this.prefs, bgmTrackMode: mode };
     savePrefs(this.prefs);
     this.bgmStep = 0;
@@ -311,54 +473,89 @@ class LumiaSoundEngine {
   }
 
   private getStepSec(theme: BgmTheme): number {
+    if (theme === 'tower_trial') return 0.26;
     if (theme === 'boss') return 0.275;
+    if (theme === 'genesis') return 0.285;
     if (theme === 'astra') return 0.3;
+    if (theme === 'abyss') return 0.32;
     if (theme === 'dungeon') return 0.34;
     return 0.33;
   }
 
   private scheduleBgmStep(ctx: AudioContext, playAt: number, eff: BgmTheme): void {
     const vol = this.prefs.bgmVolume;
-    const melody =
-      eff === 'astra'
-        ? ASTRA_MELODY
-        : eff === 'boss'
-          ? BOSS_MELODY
-          : eff === 'dungeon'
-            ? DUNGEON_MELODY
-            : CAMPUS_MELODY;
-    const harp =
-      eff === 'astra'
-        ? ASTRA_HARP
-        : eff === 'boss'
-          ? BOSS_HARP
-          : eff === 'dungeon'
-            ? DUNGEON_HARP
-            : CAMPUS_HARP;
+    const score = BGM_SCORE_BANK[eff] ?? BGM_SCORE_BANK.campus;
+    const { melody, harp, bass } = score;
 
     const idx = this.bgmStep % melody.length;
     this.bgmStep += 1;
 
-    const harpMidi = harp[idx];
-    if (harpMidi !== null) {
-      const harpGain = (eff === 'boss' ? 0.028 : eff === 'astra' ? 0.025 : 0.022) * vol;
-      const harpFilter = eff === 'dungeon' ? 1150 : eff === 'astra' ? 1750 : 1450;
-      this.playSoftTone(ctx, mtof(harpMidi), playAt, 0.54, harpGain, 'triangle', harpFilter);
+    // 1) Warm Low Sub-Bass / Cathedral Pad Undertone on v5.4 Endgame Themes
+    const bassMidi = bass ? bass[idx] : null;
+    if (bassMidi !== null && bassMidi !== undefined) {
+      const bassDur = eff === 'tower_trial' ? 0.85 : 1.18;
+      const bassGain = (eff === 'genesis' ? 0.026 : eff === 'tower_trial' ? 0.022 : 0.021) * vol;
+      this.playSoftTone(
+        ctx,
+        mtof(bassMidi),
+        playAt,
+        bassDur,
+        bassGain,
+        eff === 'genesis' ? 'triangle' : 'sine',
+        eff === 'genesis' ? 460 : 380
+      );
     }
 
+    // 2) Counter-Arpeggio Harp / Clockwork Chime Layer
+    const harpMidi = harp[idx];
+    if (harpMidi !== null) {
+      const harpGain =
+        (eff === 'boss' || eff === 'genesis'
+          ? 0.027
+          : eff === 'tower_trial'
+            ? 0.025
+            : eff === 'astra' || eff === 'abyss'
+              ? 0.024
+              : 0.022) * vol;
+      const harpFilter =
+        eff === 'dungeon'
+          ? 1150
+          : eff === 'abyss'
+            ? 1350
+            : eff === 'genesis'
+              ? 1850
+              : eff === 'astra' || eff === 'tower_trial'
+                ? 1750
+                : 1450;
+      const harpDur = eff === 'tower_trial' ? 0.42 : eff === 'abyss' ? 0.62 : 0.54;
+      this.playSoftTone(ctx, mtof(harpMidi), playAt, harpDur, harpGain, 'triangle', harpFilter);
+    }
+
+    // 3) Lead Celesta / Chime Melody + Celestial Shimmer Overtone
     const melMidi = melody[idx];
     if (melMidi !== null) {
-      const oscType: OscillatorType = eff === 'boss' ? 'triangle' : 'sine';
-      const melFilter = eff === 'dungeon' ? 2300 : eff === 'astra' ? 3200 : 2800;
-      this.playSoftTone(ctx, mtof(melMidi), playAt, 0.68, 0.032 * vol, oscType, melFilter);
+      const oscType: OscillatorType =
+        eff === 'boss' || eff === 'genesis' || eff === 'tower_trial' ? 'triangle' : 'sine';
+      const melFilter =
+        eff === 'dungeon'
+          ? 2300
+          : eff === 'abyss'
+            ? 2950
+            : eff === 'genesis'
+              ? 3400
+              : eff === 'astra' || eff === 'tower_trial'
+                ? 3200
+                : 2800;
+      const melDur = eff === 'tower_trial' ? 0.56 : eff === 'abyss' ? 0.78 : 0.68;
+      this.playSoftTone(ctx, mtof(melMidi), playAt, melDur, 0.032 * vol, oscType, melFilter);
       this.playSoftTone(
         ctx,
         mtof(melMidi + 12),
         playAt,
-        eff === 'astra' ? 0.42 : 0.3,
-        (eff === 'astra' ? 0.011 : 0.008) * vol,
+        eff === 'astra' || eff === 'abyss' || eff === 'genesis' ? 0.46 : 0.3,
+        (eff === 'abyss' || eff === 'genesis' ? 0.012 : eff === 'astra' ? 0.011 : 0.008) * vol,
         'sine',
-        3800
+        eff === 'abyss' ? 4200 : 3800
       );
     }
   }

@@ -35,6 +35,8 @@ import type {
   SlotCondition,
   SpellData,
   StoryEpisodeData,
+  TowerTrialId,
+  TowerTrialInfo,
 } from '../types/game';
 
 export {
@@ -1088,9 +1090,88 @@ export function applyExpAndLevelUp(
   return { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp };
 }
 
+export const TOWER_TRIAL_DEFS: Record<TowerTrialId, TowerTrialInfo> = {
+  trial_chrono_accel: {
+    id: 'trial_chrono_accel',
+    name: '가속하는 시침',
+    badge: '⚡ 시침 가속',
+    shortRule: '아군·적 행동 속도(ATB) +18% · 주인공 치명타 피해 +25%p',
+    accentColor: '#c9821e',
+  },
+  trial_reaction_prism: {
+    id: 'trial_reaction_prism',
+    name: '원소 공명 프리즘',
+    badge: '🌈 공명 프리즘',
+    shortRule: '적 방어력 +18% · 4원소 해골 연쇄 반응 위력 +45% & 상태이상 확률 +15%p',
+    accentColor: '#2d7a8c',
+  },
+  trial_mana_squall: {
+    id: 'trial_mana_squall',
+    name: '마력 역류 폭풍',
+    badge: '🌀 마력 폭풍',
+    shortRule: '마법 MP 소모 ×1.2 · 액티브 마법 위력 +22% & 턴당 MP 회복 +8',
+    accentColor: '#5b449c',
+  },
+  trial_golden_jackpot: {
+    id: 'trial_golden_jackpot',
+    name: '황금 태엽 보물층',
+    badge: '🪙 황금 보물층',
+    shortRule: '돌파 시 골드·학점 보상 2배 & 고대 주문서 조각 1개 확정 드롭!',
+    accentColor: '#b57b14',
+  },
+  trial_weakness_seal: {
+    id: 'trial_weakness_seal',
+    name: '상성 각인 결계',
+    badge: '🎯 상성 결계',
+    shortRule: '약점 유리 속성 피해 +25% 증폭 · 비약점 속성 피해 -15%',
+    accentColor: '#9e3a2b',
+  },
+  trial_astral_sanctuary: {
+    id: 'trial_astral_sanctuary',
+    name: '성좌 초월 대시련',
+    badge: '🌟 초월 대시련',
+    shortRule: '수호자 HP 50% 이하 시 [성좌 초월 결계(빙결 면역)] 전개 · 수동 6차 오리진으로 파쇄! (주문서 확정)',
+    accentColor: '#6d359c',
+  },
+};
+
+/**
+ * Assigns rotating Constellation Trial Modifiers starting on Floors 11F+
+ * - 1F..10F & 20F stay pure onboarding / Ch.4 Chronicle lore floors.
+ * - 30F, 40F, 50F, 60F... (10-floor Grand Trial Bosses): trial_astral_sanctuary
+ * - 15F, 25F, 35F, 45F... (odd-5 Milestone Bosses): trial_weakness_seal
+ * - 16F, 26F, 36F, 46F... (*6F Golden Vault Floors): trial_golden_jackpot
+ * - Other 11F+ floors rotate cleanly across chrono_accel / reaction_prism / mana_squall!
+ */
+export function getTowerTrialForFloor(rawFloor: number): TowerTrialInfo | undefined {
+  const floor = Math.max(1, Math.floor(rawFloor));
+  if (floor <= 10 || floor === 20) return undefined;
+  if (floor >= 30 && floor % 10 === 0) return TOWER_TRIAL_DEFS.trial_astral_sanctuary;
+  if (floor >= 15 && floor % 10 === 5) return TOWER_TRIAL_DEFS.trial_weakness_seal;
+  if (floor >= 16 && floor % 10 === 6) return TOWER_TRIAL_DEFS.trial_golden_jackpot;
+  const mod = floor % 3;
+  if (mod === 0) return TOWER_TRIAL_DEFS.trial_chrono_accel;
+  if (mod === 1) return TOWER_TRIAL_DEFS.trial_reaction_prism;
+  return TOWER_TRIAL_DEFS.trial_mana_squall;
+}
+
+/**
+ * Returns unlocked direct-entry floor checkpoints (1F, unlocked 5F milestones <= bestFloor, and bestFloor + 1).
+ */
+export function getTowerCheckpoints(bestFloor: number): number[] {
+  const cleanBest = Math.max(0, Math.floor(bestFloor));
+  const set = new Set<number>([1]);
+  for (let f = 5; f <= cleanBest; f += 5) {
+    set.add(f);
+  }
+  set.add(cleanBest + 1);
+  return Array.from(set).sort((a, b) => a - b);
+}
+
 export interface TowerFloorConfig {
   floor: number;
   isMilestoneBoss: boolean;
+  towerTrial?: TowerTrialInfo;
   monsterId: string;
   name: string;
   element: ElementType;
@@ -1107,6 +1188,7 @@ export interface TowerFloorConfig {
   rewardCredits: number;
   rewardExp: number;
   rewardMaterialId?: string;
+  rewardScrolls?: number;
 }
 
 const TOWER_MOB_POOL = [
@@ -1159,8 +1241,9 @@ const TOWER_BOSS_POOL = [
 export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
   const floor = Math.max(1, Math.floor(rawFloor));
   const isMilestoneBoss = floor % 5 === 0;
+  const towerTrial = getTowerTrialForFloor(floor);
   const scale = Math.pow(1.11, floor - 1);
-  // Floors 1..12 stay identical for fresh Lv.60 graduates; 13F+ scales smoothly for v5.0~v5.3 Awakening/Origin/Abyss builds
+  // Floors 1..12 stay identical for fresh Lv.60 graduates; 13F+ scales smoothly for v5.0~v5.4 Awakening/Origin/Abyss builds
   const deepHpScale = floor > 12 ? Math.pow(1.032, floor - 12) : 1;
   const deepStatScale = floor > 12 ? 1 + (floor - 12) * 0.015 : 1;
 
@@ -1172,40 +1255,50 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
     const atkBase = (310 + floor * 20) * deepStatScale;
     const defBase = (182 + floor * 10) * deepStatScale;
     const spdBase = Math.min(135, 74 + Math.floor(floor * 2.5));
+    const isGrandAstral = towerTrial?.id === 'trial_astral_sanctuary';
     return {
       floor,
       isMilestoneBoss: true,
+      towerTrial,
       monsterId: base.id,
-      name: `[시계탑 ${floor}층 수호자] ${base.name}`,
+      name: isGrandAstral
+        ? `[${floor}층 대시련 수호자] ${base.name}`
+        : `[시계탑 ${floor}층 수호자] ${base.name}`,
       element: base.element,
       sprite: base.sprite,
       artbook: base.artbook,
       bossTitle: base.bossTitle,
       zoneId:
-        floor >= 65
+        floor >= 50 && floor % 10 === 0
           ? 'genesis_constellation_altar'
-          : floor % 10 === 0
-            ? 'ancient_altar'
-            : 'clocktower_interior',
+          : floor >= 65
+            ? 'genesis_constellation_altar'
+            : floor % 10 === 0
+              ? 'ancient_altar'
+              : 'clocktower_interior',
       bossPattern: base.bossPattern,
       hp: Math.round(hpBase * Math.pow(1.05, Math.max(0, floor - 5)) * deepHpScale),
       atk: Math.round(atkBase),
       def: Math.round(defBase),
       spd: spdBase,
-      rewardGold: Math.round(1600 * scale),
-      rewardCredits: Math.min(80, 14 + Math.floor(floor / 2)),
+      rewardGold: Math.round(1600 * scale * (isGrandAstral ? 1.25 : 1)),
+      rewardCredits: Math.min(95, (14 + Math.floor(floor / 2)) + (isGrandAstral ? 8 : 0)),
       rewardExp: Math.round(2400 * scale),
       rewardMaterialId: floor % 10 === 0 ? 'mat_star_crystal' : 'mat_clock_gear',
+      rewardScrolls: isGrandAstral ? 1 : 0,
     };
   }
 
   const mobId = TOWER_MOB_POOL[(floor - 1) % TOWER_MOB_POOL.length];
   const base = MONSTER_MAP[mobId] ?? MONSTER_MAP.mon_clockwork_knight;
+  const isJackpot = towerTrial?.id === 'trial_golden_jackpot';
+  const isPrism = towerTrial?.id === 'trial_reaction_prism';
   return {
     floor,
     isMilestoneBoss: false,
+    towerTrial,
     monsterId: base.id,
-    name: `[${floor}층] ${base.name}`,
+    name: isJackpot ? `[${floor}층 · 황금태엽] ${base.name}` : `[${floor}층] ${base.name}`,
     element: base.element,
     sprite: base.sprite,
     zoneId:
@@ -1216,14 +1309,20 @@ export function getTowerFloorConfig(rawFloor: number): TowerFloorConfig {
           : floor % 2 === 0
             ? 'clocktower_interior'
             : 'starlight_observatory',
-    hp: Math.round((17800 + floor * 2300) * Math.pow(1.045, Math.max(0, floor - 1)) * deepHpScale),
+    hp: Math.round(
+      (17800 + floor * 2300) *
+        Math.pow(1.045, Math.max(0, floor - 1)) *
+        deepHpScale *
+        (isJackpot ? 1.12 : 1)
+    ),
     atk: Math.round((260 + floor * 16) * deepStatScale),
-    def: Math.round((145 + floor * 7.5) * deepStatScale),
+    def: Math.round((145 + floor * 7.5) * deepStatScale * (isPrism ? 1.18 : 1)),
     spd: Math.min(115, 62 + Math.floor(floor * 2)),
-    rewardGold: Math.round(620 * scale),
-    rewardCredits: 4 + Math.floor(floor / 5),
+    rewardGold: Math.round(620 * scale * (isJackpot ? 2.0 : 1)),
+    rewardCredits: (4 + Math.floor(floor / 5)) * (isJackpot ? 2 : 1),
     rewardExp: Math.round(980 * scale),
     rewardMaterialId: floor % 2 === 0 ? 'mat_clock_gear' : 'mat_star_crystal',
+    rewardScrolls: isJackpot ? 1 : 0,
   };
 }
 
@@ -1527,6 +1626,7 @@ export function buildRecommendedDeck(
   let targetBossId: string | undefined = options?.overrideBossId;
   let targetEl: ElementType;
   let targetLabel = '';
+  let activeTrialId: TowerTrialId | undefined;
 
   if (targetBossId && MONSTER_MAP[targetBossId]) {
     targetEl = MONSTER_MAP[targetBossId].element;
@@ -1535,7 +1635,10 @@ export function buildRecommendedDeck(
     const cfg = getTowerFloorConfig(options.towerFloor);
     targetBossId = cfg.isMilestoneBoss ? cfg.monsterId : undefined;
     targetEl = cfg.element;
-    targetLabel = `무한 시계탑 ${cfg.floor}층`;
+    activeTrialId = cfg.towerTrial?.id;
+    targetLabel = cfg.towerTrial
+      ? `시계탑 ${cfg.floor}층 (${cfg.towerTrial.badge})`
+      : `무한 시계탑 ${cfg.floor}층`;
   } else {
     const readyExam = STORIES.find((st) => {
       if (!st.examBossId) return false;
@@ -1559,11 +1662,23 @@ export function buildRecommendedDeck(
   const utils = unlocked.filter((s) => s.kind === 'heal' || s.kind === 'shield' || s.kind === 'buff');
 
   const scoreAttack = (sp: (typeof attacks)[number], preferredEl: ElementType) => {
-    const elBonus = sp.element === preferredEl ? 2.25 : sp.element === targetEl ? 1.0 : 0.78;
+    const weakBonus = activeTrialId === 'trial_weakness_seal' ? 2.75 : 2.25;
+    const elBonus = sp.element === preferredEl ? weakBonus : sp.element === targetEl ? 1.0 : 0.78;
     const lv = save.spellLevels[sp.id] ?? 1;
     const tierMult =
       sp.tier === 4 ? 1.34 : sp.tier === 3 ? 1.24 : sp.tier === 2 ? 1.12 : 1.0;
-    return sp.basePower * (sp.hits ?? 1) * getSpellLevelMultiplier(lv) * elBonus * tierMult;
+    const statusReactionMult =
+      activeTrialId === 'trial_reaction_prism' && (sp.statusEffect || sp.secondaryStatusEffect)
+        ? 1.22
+        : 1.0;
+    return (
+      sp.basePower *
+      (sp.hits ?? 1) *
+      getSpellLevelMultiplier(lv) *
+      elBonus *
+      tierMult *
+      statusReactionMult
+    );
   };
 
   const sortedByCounter = [...attacks].sort(

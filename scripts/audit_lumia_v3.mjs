@@ -71,6 +71,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/engine/assets.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/storage.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/progression.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/combat.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/engine/sound.ts'))};
 `
   );
 
@@ -1548,11 +1549,264 @@ async function main() {
     '   -> v5.2+v5.3 Ch.5 Zones (4-2/4-3), 3 Origin-Counter Abyss Bosses (Freeze-Immune Astral Barrier + Manual Origin Shatter), 4 Constellation Awakened Mythic Pets (Lv.65), & 3-Line Starlight Engraving (0-2 locks + LUMIA3) 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 8. v5.4 INFINITE CLOCKTOWER 6 CONSTELLATION TRIALS, CHECKPOINTS & 7-TRACK BGM AUDIT
+  // ---------------------------------------------------------
+  console.log('8) Auditing v5.4 Tower Constellation Trials (6 types, no ranking), 5F Checkpoints & 7 BGM Tracks...');
+
+  // 8A. Verify dedicated ranking / leaderboard UI was strictly excluded per user request
+  const storyTabSrc = fs.readFileSync(path.join(ROOT, 'src/components/StoryAndExamsTab.tsx'), 'utf8');
+  assert(
+    !storyTabSrc.includes('leaderboard') && !storyTabSrc.includes('랭킹전') && !storyTabSrc.includes('명예의 전당'),
+    'Dedicated ranking/leaderboard UI must NOT be present in StoryAndExamsTab.tsx'
+  );
+
+  // 8B. Verify 5-Floor Checkpoint generator & onboarding clean floors (1..10 & 20)
+  const cp0 = eng.getTowerCheckpoints(0);
+  const cp17 = eng.getTowerCheckpoints(17);
+  assert(
+    JSON.stringify(cp0) === JSON.stringify([1]) &&
+      JSON.stringify(cp17) === JSON.stringify([1, 5, 10, 15, 18]),
+    `Unexpected tower checkpoints: cp0=${JSON.stringify(cp0)}, cp17=${JSON.stringify(cp17)}`
+  );
+  for (const cleanF of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20]) {
+    assert(
+      eng.getTowerTrialForFloor(cleanF) === undefined,
+      `Floor ${cleanF} must remain untrialed for onboarding / Ch.4 lore`
+    );
+  }
+
+  // Verify all 6 trial types appear across Floors 11..30
+  const seenTrials = new Set();
+  for (let f = 11; f <= 30; f += 1) {
+    const tr = eng.getTowerTrialForFloor(f);
+    if (f !== 20) {
+      assert(Boolean(tr), `Expected active Constellation Trial on floor ${f}`);
+      if (tr) seenTrials.add(tr.id);
+    }
+  }
+  assert(
+    seenTrials.size === 6,
+    `Expected all 6 Constellation Trial types across 11F..30F, got ${seenTrials.size}: ${[...seenTrials].join(',')}`
+  );
+
+  // 8C. Verify trial_golden_jackpot (16F) rewards (2x Gold/Credits + guaranteed item_scroll)
+  const cfg16 = eng.getTowerFloorConfig(16);
+  const expectedBaseGold16 = Math.round(620 * Math.pow(1.11, 15));
+  assert(
+    cfg16.towerTrial?.id === 'trial_golden_jackpot' &&
+      cfg16.rewardScrolls === 1 &&
+      Math.abs(cfg16.rewardGold - expectedBaseGold16 * 2) <= 2,
+    `16F Golden Jackpot reward mismatch: gold=${cfg16.rewardGold}, scrolls=${cfg16.rewardScrolls}`
+  );
+
+  // 8D. Verify trial_chrono_accel (12F) ATB +18%, trial_mana_squall (14F) MP x1.2 & +22% spell dmg, trial_weakness_seal (15F) +25%/-15%, trial_reaction_prism (13F) +45% reaction
+  const b8Clean = eng.createBattleState(gradSave, 'tower', undefined, undefined, undefined, 9);
+  const b8Accel = eng.createBattleState(gradSave, 'tower', undefined, undefined, undefined, 12);
+  b8Clean.hero.atb = 10;
+  b8Accel.hero.atb = 10;
+  const atbGainClean = eng.stepBattle(b8Clean, gradSave, 100).battle.hero.atb - 10;
+  const atbGainAccel = eng.stepBattle(b8Accel, gradSave, 100).battle.hero.atb - 10;
+  assert(
+    Math.abs(atbGainAccel / atbGainClean - 1.18) < 0.02,
+    `trial_chrono_accel ATB speed expected 1.18x, got ${(atbGainAccel / atbGainClean).toFixed(3)}`
+  );
+
+  const sampleSp = eng.SPELL_MAP.fire_meteor_strike;
+  assert(
+    eng.getEffectiveSpellMpCost(sampleSp, 'trial_mana_squall') === Math.ceil(sampleSp.mpCost * 1.2) &&
+      eng.getEffectiveSpellMpCost(sampleSp, undefined) === sampleSp.mpCost,
+    'trial_mana_squall MP cost x1.2 helper mismatch'
+  );
+
+  const origRand8 = Math.random;
+  Math.random = () => 0.99; // Disable random crits for exact deterministic multiplier proofs
+  try {
+    const singleSpellSave = {
+      ...gradSave,
+      equippedSpells: ['fire_meteor_strike'],
+      slotConditions: ['default', 'default', 'default', 'default'],
+    };
+
+    // Mana Squall +22% active spell power proof
+    const bSquallOff = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 9);
+    const bSquallOn = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 14);
+    bSquallOff.enemy.element = 'fire';
+    bSquallOff.enemy.def = 100;
+    bSquallOff.enemy.hp = 99999;
+    bSquallOff.enemy.maxHp = 99999;
+    bSquallOff.hero.atb = 100;
+    bSquallOn.enemy.element = 'fire';
+    bSquallOn.enemy.def = 100;
+    bSquallOn.enemy.hp = 99999;
+    bSquallOn.enemy.maxHp = 99999;
+    bSquallOn.hero.atb = 100;
+    const dmgSquallOff = 99999 - eng.stepBattle(bSquallOff, singleSpellSave, 100).battle.enemy.hp;
+    const dmgSquallOn = 99999 - eng.stepBattle(bSquallOn, singleSpellSave, 100).battle.enemy.hp;
+    assert(
+      dmgSquallOn > dmgSquallOff * 1.2,
+      `trial_mana_squall failed to boost spell power by +22%: off=${dmgSquallOff}, on=${dmgSquallOn}`
+    );
+
+    // Weakness Seal (15F): Advantage +25% vs Untrialed Advantage, Non-weakness -15%
+    const bWeakBase = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 10);
+    const bWeakSealAdv = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 15);
+    const bWeakSealNeu = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 15);
+    const bNeuBase = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 10);
+    for (const bx of [bWeakBase, bWeakSealAdv]) {
+      bx.enemy.element = 'ice'; // Fire -> Ice advantage!
+      bx.enemy.def = 100;
+      bx.enemy.hp = 99999;
+      bx.enemy.maxHp = 99999;
+      bx.hero.atb = 100;
+    }
+    for (const bx of [bNeuBase, bWeakSealNeu]) {
+      bx.enemy.element = 'fire'; // Fire -> Fire neutral!
+      bx.enemy.def = 100;
+      bx.enemy.hp = 99999;
+      bx.enemy.maxHp = 99999;
+      bx.hero.atb = 100;
+    }
+    const dAdvBase = 99999 - eng.stepBattle(bWeakBase, singleSpellSave, 100).battle.enemy.hp;
+    const dAdvSeal = 99999 - eng.stepBattle(bWeakSealAdv, singleSpellSave, 100).battle.enemy.hp;
+    const dNeuBase = 99999 - eng.stepBattle(bNeuBase, singleSpellSave, 100).battle.enemy.hp;
+    const dNeuSeal = 99999 - eng.stepBattle(bWeakSealNeu, singleSpellSave, 100).battle.enemy.hp;
+    assert(
+      dAdvSeal > dAdvBase * 1.22 && dNeuSeal < dNeuBase * 0.88,
+      `trial_weakness_seal ratio mismatch: adv=${dAdvSeal}/${dAdvBase}, neu=${dNeuSeal}/${dNeuBase}`
+    );
+
+    // Reaction Prism (13F): Skull reaction (shock + fire -> Overload) boosted +45%!
+    const bPrismOff = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 9);
+    const bPrismOn = eng.createBattleState(singleSpellSave, 'tower', undefined, undefined, undefined, 13);
+    for (const bx of [bPrismOff, bPrismOn]) {
+      bx.enemy.element = 'fire';
+      bx.enemy.def = 100;
+      bx.enemy.hp = 99999;
+      bx.enemy.maxHp = 99999;
+      bx.enemy.statuses = [{ id: 'shock', turns: 2 }];
+      bx.hero.atb = 100;
+    }
+    const dReactOff = 99999 - eng.stepBattle(bPrismOff, singleSpellSave, 100).battle.enemy.hp;
+    const dReactOn = 99999 - eng.stepBattle(bPrismOn, singleSpellSave, 100).battle.enemy.hp;
+    assert(
+      dReactOn > dReactOff * 1.09,
+      `trial_reaction_prism failed to amplify elemental reaction damage: off=${dReactOff}, on=${dReactOn}`
+    );
+  } finally {
+    Math.random = origRand8;
+  }
+
+  // 8E. Verify 30F Grand Trial Astral Sanctuary (originGauge=50 start, 48% phase gate -> Freeze-immune isAstralCharge -> Manual Origin Shatter!)
+  const grand30Cfg = eng.getTowerFloorConfig(30);
+  assert(
+    grand30Cfg.towerTrial?.id === 'trial_astral_sanctuary' && grand30Cfg.rewardScrolls === 1,
+    `30F Grand Trial config mismatch: trial=${grand30Cfg.towerTrial?.id}, scrolls=${grand30Cfg.rewardScrolls}`
+  );
+  const rec30 = eng.buildRecommendedDeck(abyssGearSave, { towerFloor: 30 });
+  assert(
+    rec30.equippedSpells.every((id) => !eng.SPELL_MAP[id]?.isOrigin) &&
+      Boolean(rec30.equippedOriginSpell),
+    'buildRecommendedDeck for 30F must equip counter Origin in 5th slot and 0 Origins in slots 1..4'
+  );
+  const grandSave = {
+    ...abyssGearSave,
+    level: 90,
+    starlightMasteryLv: 20,
+    equippedSpells: ['ice_absolute_zero', 'fire_crimson_cataclysm', 'lightning_thunder_judgment', 'earth_heal'],
+    equippedOriginSpell: rec30.equippedOriginSpell,
+    spellLevels: Object.fromEntries(eng.SPELLS.map((s) => [s.id, 42])),
+  };
+  let b30 = eng.createBattleState(grandSave, 'tower', undefined, undefined, undefined, 30);
+  assert(
+    b30.originGauge === 50 && b30.enemy.hasAstralSanctuaryTrial === true,
+    `30F fresh start expected originGauge=50 & hasAstralSanctuaryTrial=true, got gauge=${b30.originGauge}`
+  );
+  // Drop enemy below 50% on a hero attack to trigger Grand Trial Astral Sanctuary + test Freeze immunity + Manual Origin Shatter
+  b30.enemy.hp = Math.floor(b30.enemy.maxHp * 0.49);
+  b30.hero.atb = 100;
+  b30.enemy.atb = 0;
+  b30 = eng.stepBattle(b30, grandSave, 100).battle;
+  assert(
+    b30.enemy.isAstralCharge === true && (b30.enemy.chargeTurns ?? 0) === 2 && b30.enemy.shield > 0,
+    `30F Grand Trial boss failed to deploy Astral Sanctuary at <=50% HP (isAstral=${b30.enemy.isAstralCharge})`
+  );
+  // Confirm normal Freeze spell cannot cancel Grand Trial Astral Sanctuary
+  const freezeOnlySave = { ...grandSave, equippedSpells: ['ice_absolute_zero'] };
+  const origRandFreeze = Math.random;
+  Math.random = () => 0.01;
+  try {
+    b30.hero.atb = 100;
+    b30 = eng.stepBattle(b30, freezeOnlySave, 100).battle;
+    assert(
+      b30.enemy.isAstralCharge === true && !b30.enemy.statuses.some((s) => s.id === 'freeze'),
+      '30F Grand Trial Astral Sanctuary must resist normal Freeze!'
+    );
+  } finally {
+    Math.random = origRandFreeze;
+  }
+  // Shatter with Manual 6th-Job Origin!
+  b30.originGauge = 100;
+  const shatter30 = eng.castManualOriginSpell(b30, grandSave).battle;
+  assert(
+    shatter30.enemy.isAstralCharge === false &&
+      shatter30.enemy.chargeTurns === 0 &&
+      shatter30.enemy.shield === 0 &&
+      shatter30.enemy.statuses.some((s) => s.id === 'astral_bind') &&
+      shatter30.floatingTexts.some((f) => f.text.includes('초월 결계 완전 파쇄')),
+    'Manual 6th-Job Origin failed to shatter 30F Grand Trial Astral Sanctuary!'
+  );
+
+  // 8F. Verify 7-Track Web Audio BGM Score Bank & Jukebox Switching
+  assert(
+    eng.BGM_THEMES.length === 7 &&
+      eng.BGM_THEMES.includes('abyss') &&
+      eng.BGM_THEMES.includes('genesis') &&
+      eng.BGM_THEMES.includes('tower_trial'),
+    `Expected 7 BGM themes including abyss/genesis/tower_trial, got ${eng.BGM_THEMES.join(',')}`
+  );
+  for (const themeId of eng.BGM_THEMES) {
+    assert(Boolean(eng.BGM_THEME_LABELS[themeId]), `Missing label for BGM theme ${themeId}`);
+    const sc = eng.BGM_SCORE_BANK[themeId];
+    assert(
+      sc && sc.melody.length === 64 && sc.harp.length === 64,
+      `BGM theme ${themeId} must have 64-step melody & harp`
+    );
+    if (themeId === 'abyss' || themeId === 'genesis' || themeId === 'tower_trial') {
+      assert(sc.bass && sc.bass.length === 64, `New BGM theme ${themeId} must have 64-step bass layer`);
+    }
+    for (const arr of [sc.melody, sc.harp, sc.bass ?? []]) {
+      for (const note of arr) {
+        assert(
+          note === null || (Number.isInteger(note) && note >= 30 && note <= 108),
+          `Invalid MIDI note ${note} in BGM theme ${themeId}`
+        );
+      }
+    }
+    eng.soundEngine.setBgmTrackMode('auto');
+    eng.soundEngine.setTheme(themeId);
+    assert(
+      eng.soundEngine.getActiveTheme() === themeId,
+      `soundEngine auto theme switch failed for ${themeId}`
+    );
+    eng.soundEngine.setBgmTrackMode(themeId);
+    assert(
+      eng.soundEngine.getPrefs().bgmTrackMode === themeId &&
+        eng.soundEngine.getActiveTheme() === themeId,
+      `soundEngine Jukebox lock failed for ${themeId}`
+    );
+  }
+  eng.soundEngine.setBgmTrackMode('auto');
+
+  console.log(
+    '   -> v5.4 Tower Constellation Trials (6 types, 30F+ Astral Sanctuary, 5F Checkpoints, zero ranking) & 7-Track Web Audio BGM 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v5.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v5.4 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

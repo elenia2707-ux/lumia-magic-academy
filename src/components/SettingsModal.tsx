@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
-import { soundEngine, type BgmTrackMode } from '../engine/sound';
+import React, { useEffect, useState } from 'react';
+import {
+  BGM_THEMES,
+  BGM_THEME_LABELS,
+  soundEngine,
+  type BgmTrackMode,
+} from '../engine/sound';
 import { decodeSaveCode, encodeSaveCode } from '../engine/storage';
 import type { PlayerSaveState } from '../types/game';
 
@@ -13,11 +18,8 @@ interface SettingsModalProps {
 }
 
 const JUKEBOX_TRACKS: { id: BgmTrackMode; label: string }[] = [
-  { id: 'auto', label: '🔄 자동 전환' },
-  { id: 'campus', label: '🏫 1학년 캠퍼스' },
-  { id: 'dungeon', label: '🌙 2학년 던전' },
-  { id: 'boss', label: '⚔️ 보스 결투' },
-  { id: 'astra', label: '🌟 3학년 아스트라' },
+  { id: 'auto', label: '🔄 상황별 자동 전환' },
+  ...BGM_THEMES.map((id) => ({ id, label: BGM_THEME_LABELS[id] })),
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -32,6 +34,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [importText, setImportText] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [soundPrefs, setSoundPrefs] = useState(() => soundEngine.getPrefs());
+  const [activeTheme, setActiveTheme] = useState(() => soundEngine.getActiveTheme());
+
+  useEffect(() => {
+    return soundEngine.subscribe((prefs) => {
+      setSoundPrefs(prefs);
+      setActiveTheme(soundEngine.getActiveTheme());
+    });
+  }, []);
 
   const handleCopyCode = async () => {
     const code = encodeSaveCode(save);
@@ -65,10 +75,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="item-list">
-          {/* Audio Controls, Volume Sliders & Campus BGM Jukebox */}
+          {/* Audio Controls, Volume Sliders & 7-Track Campus/Abyss/Tower BGM Jukebox */}
           <div className="section-card" style={{ padding: 10 }}>
             <div className="item-name-line" style={{ marginBottom: 6 }}>
-              🎵 사운드 &amp; BGM 주크박스
+              <span>🎵 사운드 &amp; BGM 주크박스</span>
+              <span className="section-sub">7트랙</span>
             </div>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               <button
@@ -124,8 +135,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </div>
 
-            <div className="section-sub" style={{ marginBottom: 5 }}>
-              BGM 테마 고정 (주크박스)
+            <div
+              className="section-sub"
+              style={{
+                marginBottom: 6,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <span>BGM 테마 선택 (주크박스)</span>
+              <span style={{ color: '#6b4917', fontWeight: 700 }}>
+                재생 중: {BGM_THEME_LABELS[activeTheme]}
+              </span>
             </div>
             <div className="jukebox-grid">
               {JUKEBOX_TRACKS.map((tr) => (
@@ -133,10 +156,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   key={tr.id}
                   type="button"
                   className={`btn-secondary ${soundPrefs.bgmTrackMode === tr.id ? 'active' : ''}`}
-                  style={{ fontSize: 10.5, padding: '5px 4px' }}
+                  style={{ fontSize: 11, padding: '6px 6px' }}
                   onClick={() => {
+                    soundEngine.unlock();
                     soundEngine.setBgmTrackMode(tr.id);
                     setSoundPrefs(soundEngine.getPrefs());
+                    setActiveTheme(soundEngine.getActiveTheme());
                   }}
                 >
                   {tr.label}

@@ -780,6 +780,19 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       </div>
 
+      {/* 1.5. Active Infinite Clocktower Constellation Trial Banner (11F+) */}
+      {battle.mode === 'tower' && battle.towerTrial && (
+        <div className="stage-trial-strip">
+          <span
+            className="stage-trial-badge"
+            style={{ background: battle.towerTrial.accentColor }}
+          >
+            {battle.towerTrial.badge}
+          </span>
+          <span className="stage-trial-rule">{battle.towerTrial.shortRule}</span>
+        </div>
+      )}
+
       {/* 2. Sleek Top Dual-HUD */}
       <div className="stage-hud-row">
         <div className="unit-hud compact">

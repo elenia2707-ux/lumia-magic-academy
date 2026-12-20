@@ -14,6 +14,8 @@ import type {
   SlotCondition,
   SpellData,
   StatusEffectId,
+  TowerTrialId,
+  TowerTrialInfo,
 } from '../types/game';
 import { getHeroPortraitSrc } from './assets';
 import {
@@ -127,6 +129,13 @@ function computeEffectiveCombatSpd(rawSpd: number): number {
   return 115 + Math.sqrt(s - 115) * 4.8;
 }
 
+export function getEffectiveSpellMpCost(spell: SpellData, trialId?: TowerTrialId): number {
+  if (trialId === 'trial_mana_squall') {
+    return Math.ceil(spell.mpCost * 1.2);
+  }
+  return spell.mpCost;
+}
+
 export function createBattleState(
   save: PlayerSaveState,
   mode: 'farm' | 'exam' | 'tower',
@@ -138,6 +147,7 @@ export function createBattleState(
   const stats = computeHeroStats(save);
   let zoneId = save.currentZoneId;
   const activeTowerFloor = mode === 'tower' ? Math.max(1, Math.floor(towerFloor ?? 1)) : undefined;
+  let towerTrial: TowerTrialInfo | undefined;
 
   let enemyConfig: {
     monsterId: string;
@@ -158,6 +168,8 @@ export function createBattleState(
   if (mode === 'tower' && activeTowerFloor) {
     const cfg = getTowerFloorConfig(activeTowerFloor);
     zoneId = cfg.zoneId;
+    towerTrial = cfg.towerTrial;
+    const trialTag = cfg.towerTrial ? ` · [${cfg.towerTrial.badge}]` : '';
     enemyConfig = {
       monsterId: cfg.monsterId,
       isBoss: cfg.isMilestoneBoss,
@@ -172,8 +184,8 @@ export function createBattleState(
       def: cfg.def,
       spd: cfg.spd,
       introText: cfg.isMilestoneBoss
-        ? `⏳ 무한 시계탑 ${cfg.floor}층 수호 보스 [${cfg.name}] 등장! (${ELEMENTS[cfg.element].emoji}${ELEMENTS[cfg.element].label})`
-        : `⏳ 무한 시계탑 ${cfg.floor}층 — ${cfg.name} 출현!`,
+        ? `⏳ 무한 시계탑 ${cfg.floor}층 수호 보스 [${cfg.name}] 등장! (${ELEMENTS[cfg.element].emoji}${ELEMENTS[cfg.element].label})${trialTag}`
+        : `⏳ 무한 시계탑 ${cfg.floor}층 — ${cfg.name} 출현!${trialTag}`,
     };
   } else {
     let monsterId: string;
@@ -245,12 +257,24 @@ export function createBattleState(
       enemyConfig.bossPattern === 'founder_echo')
   ) {
     originGauge = 65;
+  } else if (
+    mode === 'tower' &&
+    towerTrial?.id === 'trial_astral_sanctuary' &&
+    isOriginSystemUnlocked(save)
+  ) {
+    originGauge = 50;
   }
+
+  const isNativeCh5Astral =
+    enemyConfig.bossPattern === 'chronos_archivist' ||
+    enemyConfig.bossPattern === 'eclipse_leviathan' ||
+    enemyConfig.bossPattern === 'founder_echo';
 
   return {
     mode,
     examEpisodeId,
     towerFloor: activeTowerFloor,
+    towerTrial,
     zoneId,
     skinGrade,
     hero: {
@@ -295,6 +319,9 @@ export function createBattleState(
       bossPhase: 1,
       chargeTurns: 0,
       isAstralCharge: false,
+      hasAstralSanctuaryTrial:
+        towerTrial?.id === 'trial_astral_sanctuary' && enemyConfig.isBoss && !isNativeCh5Astral,
+      astralTrialTriggered: false,
       turnCount: 0,
       elementShiftCount: 0,
       name: enemyConfig.name,
@@ -349,7 +376,7 @@ function chooseAutoSpell(
     // CRITICAL INVARIANT: 6th-Job Origin skills MUST NEVER auto-cast!
     if (!sp || sp.isOrigin) continue;
     if ((battle.spellCooldowns[sp.id] ?? 0) > 0) continue;
-    if (battle.hero.mp < sp.mpCost) continue;
+    if (battle.hero.mp < getEffectiveSpellMpCost(sp, battle.towerTrial?.id)) continue;
     const cond: SlotCondition = save.slotConditions[i] ?? 'default';
 
     // Evaluate explicit slot gate conditions
@@ -642,6 +669,10 @@ function applyDamageToEnemy(
       if (nextHp < gate) nextHp = gate;
     }
   }
+  if (enemy.hasAstralSanctuaryTrial && !enemy.astralTrialTriggered) {
+    const gate = Math.floor(enemy.maxHp * 0.48);
+    if (nextHp < gate) nextHp = gate;
+  }
   enemy.hp = nextHp;
   return { hpDamage: remaining, shieldAbsorbed };
 }
@@ -684,6 +715,31 @@ function checkRavenPhase2(
   floatingTexts: FloatingText[],
   inOriginDomain = false
 ): string | null {
+  // 30F+ 10-Floor Grand Trial Astral Sanctuary takes precedence at <=50% HP (outside active Origin shatter domain)
+  if (
+    !inOriginDomain &&
+    enemy.hasAstralSanctuaryTrial &&
+    !enemy.astralTrialTriggered &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.astralTrialTriggered = true;
+    if ((enemy.bossPhase ?? 1) < 2) {
+      enemy.bossPhase = 2;
+    }
+    if (enemy.bossPattern === 'astra_dragon' && enemy.element === 'fire') {
+      enemy.element = 'earth';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+    }
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = true;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.2));
+    enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '🌟대시련 초월 결계!', 'reaction'));
+    return `🌟 [${enemy.name}] 성좌 초월 대시련 결계 전개! (빙결 면역 · 수동 [6차 오리진]으로 완전 파쇄!)`;
+  }
+
   if (
     enemy.bossPattern === 'masked_raven' &&
     enemy.bossPhase === 1 &&
@@ -938,13 +994,21 @@ export function castManualOriginSpell(
   floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟성좌 결박!', 'reaction')];
 
   // 3) Mythic 5~6 Hit Origin Burst Calculation (scales with v5.3 originDamagePct & astralBindBonusPct!)
-  const { mult } = getElementMultiplier(chosen.element, enemy.element);
+  const trialId = prev.towerTrial?.id;
+  const { mult: baseElemMult, relation: origRelation } = getElementMultiplier(
+    chosen.element,
+    enemy.element
+  );
+  const mult =
+    baseElemMult *
+    (trialId === 'trial_weakness_seal' ? (origRelation === 'advantage' ? 1.25 : 0.85) : 1.0);
   const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
   const enemyDef = enemy.def * 0.75; // def_down_blue guaranteed active
   const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
   const astralBindMult = 1.2 + (stats.astralBindBonusPct ?? 0) / 100;
   const originBonusMult = 1 + (stats.originDamagePct ?? 0) / 100;
-  const reactionScale = 1 + (stats.reactionBonusPct ?? 0) / 100;
+  const reactionScale =
+    1 + ((stats.reactionBonusPct ?? 0) + (trialId === 'trial_reaction_prism' ? 45 : 0)) / 100;
   const reactionMult = reaction ? 1 + (reaction.mult - 1) * reactionScale : 1.0;
   const bossMult = enemy.isBoss ? 1 + (stats.bossDamagePct ?? 0) / 100 : 1.0;
   const hits = chosen.hits ?? 5;
@@ -952,7 +1016,11 @@ export function castManualOriginSpell(
     0.95,
     0.18 + (chosen.critBonus ?? 0) + (stats.critRateBonus ?? 0) + mastery.critRateBonus
   );
-  const baseCritMult = 1.48 + (stats.critDmgBonus ?? 0) + mastery.critDmgBonus;
+  const baseCritMult =
+    1.48 +
+    (stats.critDmgBonus ?? 0) +
+    mastery.critDmgBonus +
+    (trialId === 'trial_chrono_accel' ? 0.25 : 0);
   const originDefPen = Math.min(0.65, mastery.defPen + 0.2);
   const effectiveDef = enemyDef * (1 - originDefPen);
   const perHitDef = (effectiveDef * 0.42) / hits;
@@ -1292,13 +1360,18 @@ export function stepBattle(
       ? 1.2 + (stats.astralBindBonusPct ?? 0) / 100
       : 1.0;
 
+  const trialId = prev.towerTrial?.id;
+  const trialAtbMult = trialId === 'trial_chrono_accel' ? 1.18 : 1.0;
+
   // Advance ATB gauges (with smooth >115 SPD soft-cap & per-tick cadence guard for crisp 2x playback)
   const heroSpdMod =
     (hasStatus(hero.statuses, 'haste') ? 1.25 : 1) *
-    (hasStatus(hero.statuses, 'slow_yellow') ? 0.75 : 1);
+    (hasStatus(hero.statuses, 'slow_yellow') ? 0.75 : 1) *
+    trialAtbMult;
   const enemySpdMod =
     (hasStatus(enemy.statuses, 'haste') ? 1.2 : 1) *
-    (hasStatus(enemy.statuses, 'slow_yellow') ? 0.72 : 1);
+    (hasStatus(enemy.statuses, 'slow_yellow') ? 0.72 : 1) *
+    trialAtbMult;
 
   const effHeroSpd = computeEffectiveCombatSpd(hero.spd);
   const effEnemySpd = computeEffectiveCombatSpd(enemy.spd);
@@ -1319,7 +1392,10 @@ export function stepBattle(
     for (const k of Object.keys(cooldowns)) {
       if (cooldowns[k] > 0) cooldowns[k] -= 1;
     }
-    const mpRegen = Math.max(5, Math.round(hero.maxMp * 0.045)) + (stats.mpRegenPerTurn ?? 0);
+    const mpRegen =
+      Math.max(5, Math.round(hero.maxMp * 0.045)) +
+      (stats.mpRegenPerTurn ?? 0) +
+      (trialId === 'trial_mana_squall' ? 8 : 0);
     hero.mp = Math.min(hero.maxMp, hero.mp + mpRegen);
 
     // Snapshot offensive debuffs active for this hero turn before turn-start tick decrements durations
@@ -1347,7 +1423,7 @@ export function stepBattle(
       const heroAtkMod = (heroAtkDown ? 0.8 : 1.0) * (heroBlinded ? 0.9 : 1.0);
 
       if (chosen) {
-        hero.mp = Math.max(0, hero.mp - chosen.mpCost);
+        hero.mp = Math.max(0, hero.mp - getEffectiveSpellMpCost(chosen, trialId));
         if (chosen.mpRefund && chosen.mpRefund > 0) {
           hero.mp = Math.min(hero.maxMp, hero.mp + chosen.mpRefund);
         }
@@ -1401,14 +1477,23 @@ export function stepBattle(
           lastActionText = `⚡ [${chosen.name} Lv.${spellLv}] 행동 속도 25% 가속 (${buffTurns}턴)!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', '신속 UP!', 'status')];
         } else {
-          const { mult, relation } = getElementMultiplier(chosen.element, enemy.element);
+          const { mult: baseElemMult, relation } = getElementMultiplier(
+            chosen.element,
+            enemy.element
+          );
+          const trialWeaknessMult =
+            trialId === 'trial_weakness_seal' ? (relation === 'advantage' ? 1.25 : 0.85) : 1.0;
+          const trialSpellMult = trialId === 'trial_mana_squall' ? 1.22 : 1.0;
+          const mult = baseElemMult * trialWeaknessMult * trialSpellMult;
           const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp);
           const enemyDef = hasStatus(enemy.statuses, 'def_down_blue')
             ? enemy.def * 0.75
             : enemy.def;
           const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
           const astralBindMult = activeAstralBindMult();
-          const reactionScale = 1 + (stats.reactionBonusPct ?? 0) / 100;
+          const reactionScale =
+            1 +
+            ((stats.reactionBonusPct ?? 0) + (trialId === 'trial_reaction_prism' ? 45 : 0)) / 100;
           const reactionMult = reaction ? 1 + (reaction.mult - 1) * reactionScale : 1.0;
           const bossMult = enemy.isBoss ? 1 + (stats.bossDamagePct ?? 0) / 100 : 1.0;
           const hits = chosen.hits ?? 1;
@@ -1416,7 +1501,11 @@ export function stepBattle(
             0.85,
             0.14 + (chosen.critBonus ?? 0) + (stats.critRateBonus ?? 0) + mastery.critRateBonus
           );
-          const baseCritMult = 1.42 + (stats.critDmgBonus ?? 0) + mastery.critDmgBonus;
+          const baseCritMult =
+            1.42 +
+            (stats.critDmgBonus ?? 0) +
+            mastery.critDmgBonus +
+            (trialId === 'trial_chrono_accel' ? 0.25 : 0);
           const heroGlanced = heroBlinded && Math.random() < 0.22;
           const glanceMult = heroGlanced ? 0.55 : 1.0;
           const effectiveDef = enemyDef * (1 - mastery.defPen);
@@ -1532,7 +1621,10 @@ export function stepBattle(
             ),
           ];
 
-          const chanceBonus = (relation === 'advantage' ? 0.15 : 0) + mastery.statusChanceBonus;
+          const chanceBonus =
+            (relation === 'advantage' ? 0.15 : 0) +
+            mastery.statusChanceBonus +
+            (trialId === 'trial_reaction_prism' ? 0.15 : 0);
           if (chosen.statusEffect && enemy.hp > 0) {
             if (Math.random() < Math.min(1, chosen.statusEffect.chance + chanceBonus)) {
               const { cancelledCharge, resistedAstralFreeze } = tryApplyEnemyStatus(
@@ -1571,7 +1663,10 @@ export function stepBattle(
         }
       } else {
         gainOriginGauge(0.8);
-        const { mult, relation } = getElementMultiplier(hero.element, enemy.element);
+        const { mult: baseWandMult, relation } = getElementMultiplier(hero.element, enemy.element);
+        const wandTrialWeakMult =
+          trialId === 'trial_weakness_seal' ? (relation === 'advantage' ? 1.25 : 0.85) : 1.0;
+        const mult = baseWandMult * wandTrialWeakMult;
         const astralBindMult = activeAstralBindMult();
         const heroGlanced = heroBlinded && Math.random() < 0.22;
         const glanceMult = heroGlanced ? 0.55 : 1.0;
@@ -1868,7 +1963,9 @@ export function stepBattle(
               ? '🌟 창립자 루미아의 [창세 12궁 성좌 대폭발]!'
               : enemy.bossPattern === 'eclipse_leviathan'
                 ? '🌟 성좌룡 레비아탄의 [개기일식 초신성 브레스]!'
-                : '🌟 대서기관 크로노스의 [영원 서고 시공간 붕괴]!';
+                : enemy.bossPattern === 'chronos_archivist'
+                  ? '🌟 대서기관 크로노스의 [영원 서고 시공간 붕괴]!'
+                  : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
         } else if (enemy.bossPattern === 'chronos_archivist') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
@@ -2137,7 +2234,9 @@ export function stepBattle(
             ? '창세 12궁 성좌 대폭발'
             : enemy.bossPattern === 'eclipse_leviathan'
               ? '개기일식 초신성 브레스'
-              : '영원 서고 시공간 붕괴'
+              : enemy.bossPattern === 'chronos_archivist'
+                ? '영원 서고 시공간 붕괴'
+                : '성좌 대시련 초월 폭발'
           : isAstraUnleash
             ? '별빛 성좌 브레스'
             : isRavenUnleash
