@@ -80,7 +80,7 @@ export const HONOR_TITLES: HonorTitleDef[] = [
     badge: '🌌 영원회랑 초월자',
     name: '영원 회랑의 초월자',
     accentColor: '#56318c',
-    bonusLabel: '전속성 피해 +10% · 6차 오리진 피해 +12%',
+    bonusLabel: '전속성 피해 +10% · Tier-5 오리진 피해 +12%',
     allElemPct: 10,
     originDmgPct: 12,
   },
@@ -143,6 +143,17 @@ export const HONOR_TITLES: HonorTitleDef[] = [
     bonusLabel: '전체 마력 +4% · 턴당 MP 회복 +6',
     matkPct: 4,
     mpRegenFlat: 6,
+  },
+  {
+    id: 'title_demon_king_slayer',
+    achievementId: 'ach_demon_king_slayer',
+    badge: '👑 마왕 토벌 대영웅',
+    name: '루미아의 구원자 · 마왕 토벌자',
+    accentColor: '#7b1fa2',
+    bonusLabel: '전체 마력 +8% · 전속성 피해 +12% · Tier-5 오리진 피해 +15%',
+    matkPct: 8,
+    allElemPct: 12,
+    originDmgPct: 15,
   },
 ];
 

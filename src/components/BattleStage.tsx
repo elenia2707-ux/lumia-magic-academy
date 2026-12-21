@@ -55,6 +55,8 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'boss_void_eclipse_leviathan',
   'boss_mirror_archmage',
   'boss_abyssal_glacier_wyrm',
+  'mon_demonic_imp_scholar',
+  'mon_frost_lich_chancellor',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
@@ -74,9 +76,11 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'starlight_observatory':
     case 'astral_abyss_archive':
     case 'temporal_rift_corridor':
+    case 'demon_obsidian_frontier':
       return 'atmo-abyss';
     case 'ancient_altar':
     case 'genesis_constellation_altar':
+    case 'demon_king_citadel':
       return 'atmo-celestial';
     default:
       return 'atmo-meadow';
@@ -582,9 +586,9 @@ const SpellVfx24f: React.FC<{
           ) : (
             <>
               {spellTier >= 5
-                ? '🌟 6차 오리진 · '
+                ? '🌟 T5 오리진 · '
                 : spellTier >= 4
-                  ? '✦ 5차 각성 · '
+                  ? '✦ T4 각성 · '
                   : spellTier >= 3
                     ? '✦ 궁극 · '
                     : spellTier >= 2
@@ -955,7 +959,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {!activeOriginSeq && (battle.enemy.chargeTurns ?? 0) > 0 && (
         <div className={`boss-charge-banner ${battle.enemy.isAstralCharge ? 'astral' : ''}`}>
           {battle.enemy.isAstralCharge
-            ? `🌟 성좌 초월 결계 차징! (${battle.enemy.chargeTurns}턴 · 빙결 면역) — [🌟 6차 오리진] 수동 파쇄!`
+            ? `🌟 성좌 초월 결계 차징! (${battle.enemy.chargeTurns}턴 · 빙결 면역) — [🌟 T5 오리진] 수동 파쇄!`
             : battle.enemy.bossPattern === 'astra_dragon'
               ? `✦ [${enemyElem.emoji}${enemyElem.label}] 별빛 성좌 브레스 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
               : battle.enemy.bossPattern === 'mirror_archmage'
@@ -1132,9 +1136,9 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             aria-label={
               originCharged
                 ? originQueued
-                  ? `6차 오리진 ${originSpell.name} 다음 마물 등장 시 발동 예약됨`
-                  : `6차 오리진 ${originSpell.name} 수동 발동`
-                : `6차 오리진 게이지 충전 중 ${originGaugePct}%`
+                  ? `Tier-5 오리진 ${originSpell.name} 다음 마물 등장 시 발동 예약됨`
+                  : `Tier-5 오리진 ${originSpell.name} 수동 발동`
+                : `Tier-5 오리진 게이지 충전 중 ${originGaugePct}%`
             }
           >
             <div

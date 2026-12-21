@@ -121,12 +121,12 @@ export const TEACHERS: Record<TeacherId, TeacherData> = {
     graduationPs:
       'P.S. 올겨울 첫눈이 내리면, 차가운 설탕꽃을 띄운 홍차를 준비해 기다리고 있을게요. 꼭 다시 들러주세요.',
     abyssEpilogueLines: [
-      '시간 서고의 대서기관 크로노스가 펼치는 초월 결계는 일반 빙결을 튕겨내지요. 오직 당신의 6차 성좌 영역만이 그 멈춘 시간을 깨뜨릴 수 있어요.',
+      '시간 서고의 대서기관 크로노스가 펼치는 초월 결계는 일반 빙결을 튕겨내지요. 오직 당신의 Tier-5 오리진 성좌 영역만이 그 멈춘 시간을 깨뜨릴 수 있어요.',
       '셀레스티얼 구미호의 맑은 성좌 서리 기운이 당신 곁에서 은은하게 감도는군요. 정말 아름다운 공명이에요.',
       '마음을 고요한 거울처럼 비워 보세요. 오리진 성역의 빙하창 하나하나에 별빛의 무게를 싣는 비법을 전해드릴게요.',
     ],
     seminarTitle: '영원 빙하 성역 & 오리진 응축 특강',
-    seminarBonusSummary: '레벨당 ❄️얼음 피해 +5% · 6차 오리진 피해 +4% · 최대 MP +24',
+    seminarBonusSummary: '레벨당 ❄️얼음 피해 +5% · Tier-5 오리진 피해 +4% · 최대 MP +24',
     seminarMaterialId: 'mat_star_crystal',
     favoriteGiftId: 'mat_crystal',
   },
@@ -259,7 +259,7 @@ export const TEACHERS: Record<TeacherId, TeacherData> = {
   librarian: {
     id: 'librarian',
     name: '미리암 사서',
-    title: '고대 도서관 사서 · 도감 & 주문서',
+    title: '고대 도서관 수석 사서 · 금서 해독 & 성식 봉인 기록관',
     sprite: './assets/teachers/teacher_librarian.webp',
     artbook: './assets/artbook/teacher_librarian.webp',
     accentColor: '#6b4c7a',
@@ -287,7 +287,7 @@ export const TEACHERS: Record<TeacherId, TeacherData> = {
     abyssEpilogueLines: [
       '별빛 심연의 서고에서 잠들어 있던 금서들이 당신의 발소리를 기억하고 조용히 빛나더군요. 사서로서 정말 경이로운 광경이었어요.',
       '신화 장비에 새기는 3줄 별빛 각인은 고대 성좌 문자의 배열과 똑같답니다. SS등급 성좌 문양이 뜰 때의 별빛은 정말 영롱하죠.',
-      '시계탑 원소 공명 프리즘 층에서도 막힘없이 해골 연쇄를 일으킬 수 있도록, 고대 문헌의 원소 공명 주석을 함께 읽어볼까요?',
+      '제0서가에서 해독한 초대 사서님의 은빛 연대기 덕분에 마왕 말레우스의 천 년 성식 결계 구조가 모두 밝혀졌어요. 마왕성 원정도 제가 끝까지 보좌할게요!',
     ],
     seminarTitle: '심연 금서 주석 & 원소 연쇄 공명 특강',
     seminarBonusSummary: '레벨당 4원소 해골 연쇄 +6% · 치명타 확률 +1.2%p · 턴당 MP 회복 +2',

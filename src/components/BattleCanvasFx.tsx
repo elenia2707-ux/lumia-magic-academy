@@ -102,6 +102,8 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
     zoneId === 'astral_abyss_archive' ||
     zoneId === 'temporal_rift_corridor' ||
     zoneId === 'genesis_constellation_altar' ||
+    zoneId === 'demon_obsidian_frontier' ||
+    zoneId === 'demon_king_citadel' ||
     zoneId === 'festival_lantern_street' ||
     zoneId === 'misty_forest' ||
     zoneId === 'starlight_observatory' ||
@@ -117,8 +119,12 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
           ? ['rgba(235,248,255,0.88)', 'rgba(185,225,255,0.78)', 'rgba(255,255,255,0.9)']
           : zoneId === 'temporal_rift_corridor'
             ? ['rgba(255,228,150,0.88)', 'rgba(168,235,255,0.84)', 'rgba(210,185,255,0.8)']
-            : zoneId === 'genesis_constellation_altar'
-              ? ['rgba(255,244,185,0.92)', 'rgba(255,210,140,0.85)', 'rgba(195,228,255,0.85)']
+            : zoneId === 'demon_obsidian_frontier'
+              ? ['rgba(255,156,96,0.86)', 'rgba(196,148,255,0.8)', 'rgba(255,218,155,0.82)']
+              : zoneId === 'demon_king_citadel'
+                ? ['rgba(255,214,132,0.9)', 'rgba(198,142,255,0.86)', 'rgba(255,124,118,0.8)']
+                : zoneId === 'genesis_constellation_altar'
+                  ? ['rgba(255,244,185,0.92)', 'rgba(255,210,140,0.85)', 'rgba(195,228,255,0.85)']
               : zoneId === 'astral_abyss_archive'
                 ? ['rgba(255,235,165,0.85)', 'rgba(195,175,255,0.8)', 'rgba(165,228,255,0.78)']
             : zoneId === 'starlight_observatory'

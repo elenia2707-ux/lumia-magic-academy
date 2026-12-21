@@ -68,7 +68,7 @@ export interface SpellData {
   element: ElementType;
   icon: string;
   kind: 'single' | 'aoe' | 'heal' | 'shield' | 'buff';
-  tier?: 1 | 2 | 3 | 4 | 5; // 1=G1, 2=G2 Arcane, 3=G3 Ultimate, 4=5th-Job Awakening, 5=6th-Job Origin
+  tier?: 1 | 2 | 3 | 4 | 5; // 1=T1 Basic, 2=T2 Arcane, 3=T3 Ultimate, 4=T4 Transcendent Awakening, 5=T5 Origin Mythic
   isOrigin?: boolean; // Dedicated 5th manual slot ONLY — NEVER auto-cast!
   requiresHeroLv?: number; // Optional hero level requirement (e.g. Lv.52 for Tier-4 Awakening)
   hits?: number; // Multi-hit count (e.g. 2..6)
@@ -162,7 +162,12 @@ export type BossPatternId =
   | 'founder_echo'
   | 'mirror_archmage'
   | 'marionette_queen'
-  | 'glacier_wyrm';
+  | 'glacier_wyrm'
+  | 'vellum_gargoyle'
+  | 'shadow_inquisitor'
+  | 'abyss_vanguard'
+  | 'archduke_balor'
+  | 'demon_king_malleus';
 
 export interface MonsterData {
   id: string;

@@ -268,7 +268,9 @@ export function createBattleState(
     (enemyConfig.bossPattern === 'chronos_archivist' ||
       enemyConfig.bossPattern === 'eclipse_leviathan' ||
       enemyConfig.bossPattern === 'founder_echo' ||
-      enemyConfig.bossPattern === 'glacier_wyrm')
+      enemyConfig.bossPattern === 'glacier_wyrm' ||
+      enemyConfig.bossPattern === 'archduke_balor' ||
+      enemyConfig.bossPattern === 'demon_king_malleus')
   ) {
     originGauge = 65;
   } else if (
@@ -283,7 +285,9 @@ export function createBattleState(
     enemyConfig.bossPattern === 'chronos_archivist' ||
     enemyConfig.bossPattern === 'eclipse_leviathan' ||
     enemyConfig.bossPattern === 'founder_echo' ||
-    enemyConfig.bossPattern === 'glacier_wyrm';
+    enemyConfig.bossPattern === 'glacier_wyrm' ||
+    enemyConfig.bossPattern === 'archduke_balor' ||
+    enemyConfig.bossPattern === 'demon_king_malleus';
 
   return {
     mode,
@@ -640,7 +644,17 @@ function applyDamageToEnemy(
   let nextHp = Math.max(0, enemy.hp - remaining);
   // Guarantee Raven & Night Crow Phase 2 transition cannot be skipped by a single overkill burst
   if (
-    (enemy.bossPattern === 'masked_raven' || enemy.bossPattern === 'night_crow') &&
+    (enemy.bossPattern === 'masked_raven' ||
+      enemy.bossPattern === 'night_crow' ||
+      enemy.bossPattern === 'owl' ||
+      enemy.bossPattern === 'vellum_gargoyle' ||
+      enemy.bossPattern === 'shadow_inquisitor' ||
+      enemy.bossPattern === 'abyss_vanguard' ||
+      enemy.bossPattern === 'frost_colossus' ||
+      enemy.bossPattern === 'grimoire_archon' ||
+      enemy.bossPattern === 'mandragora_queen' ||
+      enemy.bossPattern === 'solar_lion' ||
+      enemy.bossPattern === 'clockwork_warden') &&
     enemy.bossPhase === 1
   ) {
     const phaseGate = Math.floor(enemy.maxHp * 0.48);
@@ -697,12 +711,21 @@ function applyDamageToEnemy(
     const gate = Math.floor(enemy.maxHp * 0.5);
     if (nextHp < gate) nextHp = gate;
   }
-  if (enemy.bossPattern === 'glacier_wyrm') {
+  if (enemy.bossPattern === 'glacier_wyrm' || enemy.bossPattern === 'archduke_balor') {
     if (enemy.bossPhase === 1) {
-      const gate = Math.floor(enemy.maxHp * 0.56);
+      const gate = Math.floor(enemy.maxHp * 0.58);
       if (nextHp < gate) nextHp = gate;
     } else if (enemy.bossPhase === 2) {
-      const gate = Math.floor(enemy.maxHp * 0.24);
+      const gate = Math.floor(enemy.maxHp * 0.26);
+      if (nextHp < gate) nextHp = gate;
+    }
+  }
+  if (enemy.bossPattern === 'demon_king_malleus') {
+    if (enemy.bossPhase === 1) {
+      const gate = Math.floor(enemy.maxHp * 0.64);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 2) {
+      const gate = Math.floor(enemy.maxHp * 0.31);
       if (nextHp < gate) nextHp = gate;
     }
   }
@@ -774,7 +797,7 @@ function checkRavenPhase2(
     enemy.statuses = removeStatus(enemy.statuses, 'freeze');
     enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
     floatingTexts.push(nextFloating('enemy', '🌟대시련 초월 결계!', 'reaction'));
-    return `🌟 [${enemy.name}] 성좌 초월 대시련 결계 전개! (빙결 면역 · 수동 [6차 오리진]으로 완전 파쇄!)`;
+    return `🌟 [${enemy.name}] 성좌 초월 대시련 결계 전개! (빙결 면역 · 수동 [Tier-5 오리진]으로 완전 파쇄!)`;
   }
 
   if (
@@ -874,6 +897,72 @@ function checkRavenPhase2(
     return '🎭 코펠리아: "마지막 막이 올랐어요… 황금 태엽의 그랑 피날레를 추어 볼까요?" (🎭그랑 피날레 2턴 차징 · ❄️빙결·🌟오리진 캔슬!)';
   }
 
+  // v6.0 School Bosses & School-Arc Demon Scout Phase-2 Transitions!
+  if (
+    (enemy.bossPattern === 'scarecrow' ||
+      enemy.bossPattern === 'coral_turtle' ||
+      enemy.bossPattern === 'vellum_gargoyle' ||
+      enemy.bossPattern === 'owl' ||
+      enemy.bossPattern === 'grimoire_archon' ||
+      enemy.bossPattern === 'frost_colossus' ||
+      enemy.bossPattern === 'mandragora_queen' ||
+      enemy.bossPattern === 'solar_lion' ||
+      enemy.bossPattern === 'clockwork_warden') &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    const barrier = Math.round(enemy.maxHp * 0.12);
+    enemy.shield = Math.max(enemy.shield, barrier);
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    if (enemy.bossPattern === 'owl') {
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'haste', 2);
+      floatingTexts.push(nextFloating('enemy', '🦉황금 성좌안 개안!', 'reaction'));
+      return `🦉 고대 올빼미 수호상: "대현자 루미아의 이름으로… 네 진정한 지팡이를 보이거라!" (2페이즈 성좌 방벽 +${barrier}!)`;
+    }
+    if (enemy.bossPattern === 'vellum_gargoyle') {
+      floatingTexts.push(nextFloating('enemy', '📜초대 사서 봉인진!', 'reaction'));
+      return `📜 양피지 봉인 가고일이 금서고 제0서가 방어 결계를 펼칩니다! (양피지 방벽 +${barrier} · ❄️얼음 약점!)`;
+    }
+    if (enemy.bossPattern === 'clockwork_warden') {
+      floatingTexts.push(nextFloating('enemy', '⚙️중심 태엽 과열!', 'reaction'));
+      return `⚙️ 황금 태엽 수호기사의 중심 태엽이 붉게 달아오릅니다! (황금 방벽 +${barrier} · ❄️얼음 약점!)`;
+    }
+    floatingTexts.push(nextFloating('enemy', `🛡️2페이즈 결계 +${barrier}!`, 'reaction'));
+    return `⚔️ [${enemy.name}] 2페이즈 돌입! 마력을 끌어올려 수호 방벽(+${barrier})을 전개합니다!`;
+  }
+
+  if (
+    enemy.bossPattern === 'shadow_inquisitor' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.14));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '🌑칠흑 성식 단검 차징!', 'reaction'));
+    return '🌑 심문관 녹스: "호오, 2학년치고는 제법이군… 마왕 폐하의 성식 그림자를 받아 봐라!" (2턴 차징 · ❄️빙결로 캔슬 가능!)';
+  }
+
+  if (
+    enemy.bossPattern === 'abyss_vanguard' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.15));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '⚔️성식 파성격 차징!', 'reaction'));
+    return '⚔️ 마장기병 두라한: "시계탑의 낡은 봉인 따위… 이 마창으로 꿰뚫어 주마!" (2턴 차징 · ❄️빙결·🌟오리진 캔슬 가능!)';
+  }
+
   // Ch.5 & EX-4 Origin-Counter Abyss Raid Bosses: deploy Astral Barrier (never re-raises mid-Origin shatter domain!)
   if (inOriginDomain) {
     return null;
@@ -888,7 +977,7 @@ function checkRavenPhase2(
       enemy.statuses = removeStatus(enemy.statuses, 'freeze');
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌟성좌 초월 결계!', 'reaction'));
-      return '⏳ 크로노스: "멈춘 시간의 금서 결계여, 열려라!" (🌟초월 결계 차징 · 빙결 면역 · 수동 [6차 오리진]으로 파쇄!)';
+      return '⏳ 크로노스: "멈춘 시간의 금서 결계여, 열려라!" (🌟초월 결계 차징 · 빙결 면역 · 수동 [Tier-5 오리진]으로 파쇄!)';
     }
     if (enemy.bossPhase === 2 && ratio <= 0.25) {
       enemy.bossPhase = 3;
@@ -912,7 +1001,7 @@ function checkRavenPhase2(
       enemy.statuses = removeStatus(enemy.statuses, 'freeze');
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌟개기일식 초월 결계!', 'reaction'));
-      return '🐉 레비아탄: "개기일식의 코로나여, 시공간을 집어삼켜라!" (🌟초월 결계 차징 · 수동 [6차 오리진]으로 파쇄!)';
+      return '🐉 레비아탄: "개기일식의 코로나여, 시공간을 집어삼켜라!" (🌟초월 결계 차징 · 수동 [Tier-5 오리진]으로 파쇄!)';
     }
     if (enemy.bossPhase === 2 && ratio <= 0.28) {
       enemy.bossPhase = 3;
@@ -936,7 +1025,7 @@ function checkRavenPhase2(
       enemy.statuses = removeStatus(enemy.statuses, 'freeze');
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌟창세 12궁 초월 결계!', 'reaction'));
-      return '✨ 창립자 루미아: "열두 별자리의 혼천의여, 나의 후배를 시험하라!" (🌟창세 초월 결계 차징 · 수동 [6차 오리진]으로 파쇄!)';
+      return '✨ 창립자 루미아: "열두 별자리의 혼천의여, 나의 후배를 시험하라!" (🌟창세 초월 결계 차징 · 수동 [Tier-5 오리진]으로 파쇄!)';
     }
     if (enemy.bossPhase === 2 && ratio <= 0.3) {
       enemy.bossPhase = 3;
@@ -960,7 +1049,7 @@ function checkRavenPhase2(
       enemy.statuses = removeStatus(enemy.statuses, 'freeze');
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌟절대영도 초월 결계!', 'reaction'));
-      return '❄️ 베르글라: "시계탑 만년설의 심연이여, 영원히 얼어붙어라!" (🌟절대영도 초월 결계 차징 · 빙결 면역 · 수동 [6차 오리진]으로 파쇄!)';
+      return '❄️ 베르글라: "시계탑 만년설의 심연이여, 영원히 얼어붙어라!" (🌟절대영도 초월 결계 차징 · 빙결 면역 · 수동 [Tier-5 오리진]으로 파쇄!)';
     }
     if (enemy.bossPhase === 2 && ratio <= 0.26) {
       enemy.bossPhase = 3;
@@ -971,6 +1060,58 @@ function checkRavenPhase2(
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌟종언 만년빙 결계!', 'reaction'));
       return '❄️ 베르글라: "이것이 북방 성좌의 마지막 빙하 숨결이다!" (🌟2차 초월 결계 차징!)';
+    }
+  }
+
+  if (enemy.bossPattern === 'archduke_balor' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.6) {
+      enemy.bossPhase = 2;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟홍련 마갑 초월 결계!', 'reaction'));
+      return '🔥 홍련대공 발로르: "루미아의 애송이들이 마왕성 성문을 넘보느냐! 지옥의 홍련이여, 타올라라!" (🌟초월 결계 · 수동 [Tier-5 오리진] 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.28) {
+      enemy.bossPhase = 3;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟멸화의 대공 결계!', 'reaction'));
+      return '🔥 홍련대공 발로르: "내 용린 갑주가 부서지더라도 말레우스 폐하께는 한 걸음도 못 간다!" (🌟2차 초월 결계 차징!)';
+    }
+  }
+
+  if (enemy.bossPattern === 'demon_king_malleus' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.66) {
+      enemy.bossPhase = 2;
+      enemy.element = 'fire';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.24));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟제1성식 · 홍련 일식!', 'reaction'));
+      return '👑 마왕 말레우스: "천 년 전 루미아의 봉인을 넘어 여기까지 왔는가… 좋다, 홍련의 일식을 견뎌 보아라!" (🔥불꽃 전환 · 수동 [Tier-5 오리진] 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.33) {
+      enemy.bossPhase = 3;
+      enemy.element = 'lightning';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.25));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟종언 성식 · 천년 마왕 결계!', 'reaction'));
+      return '👑 마왕 말레우스: "미리암 사서의 은빛 서판과 네 원소의 지팡이라니… 이 마지막 천 년 성식을 깨뜨려 보아라!" (⚡번개 전환 · 최종 초월 결계!)';
     }
   }
 
@@ -1727,7 +1868,7 @@ export function stepBattle(
               if (cancelledCharge) {
                 lastActionText = `❄️ 빙결로 [${enemy.name}]의 과부하 차징을 캔슬하고 방어력을 무너뜨렸습니다!`;
               } else if (resistedAstralFreeze) {
-                lastActionText = `🌟 [${enemy.name}]의 성좌 초월 결계가 빙결을 튕겨냈습니다! ([🌟 6차 오리진] 수동 발동으로 파쇄 가능!)`;
+                lastActionText = `🌟 [${enemy.name}]의 성좌 초월 결계가 빙결을 튕겨냈습니다! ([🌟 Tier-5 오리진] 수동 발동으로 파쇄 가능!)`;
               }
             }
           }
@@ -1985,7 +2126,9 @@ export function stepBattle(
       enemy.bossPattern === 'chronos_archivist' ||
       enemy.bossPattern === 'eclipse_leviathan' ||
       enemy.bossPattern === 'founder_echo' ||
-      enemy.bossPattern === 'glacier_wyrm';
+      enemy.bossPattern === 'glacier_wyrm' ||
+      enemy.bossPattern === 'archduke_balor' ||
+      enemy.bossPattern === 'demon_king_malleus';
 
     if (bound) {
       lastActionText = `🌟 ${enemy.name}은(는) 성좌 결박에 묶여 행동할 수 없습니다!`;
@@ -1998,6 +2141,8 @@ export function stepBattle(
         enemy.bossPattern === 'astra_dragon' ||
         enemy.bossPattern === 'mirror_archmage' ||
         enemy.bossPattern === 'marionette_queen' ||
+        enemy.bossPattern === 'shadow_inquisitor' ||
+        enemy.bossPattern === 'abyss_vanguard' ||
         isCh5AstralBoss ||
         enemy.isAstralCharge) &&
       (enemy.chargeTurns ?? 0) > 1
@@ -2029,14 +2174,18 @@ export function stepBattle(
         ),
       ];
       lastActionText = isAstral
-        ? `🌟 ${enemy.name}이(가) 성좌 초월 결계를 응축합니다! (빙결 면역 · [🌟 6차 오리진] 수동 발동으로 파쇄!)`
+        ? `🌟 ${enemy.name}이(가) 성좌 초월 결계를 응축합니다! (빙결 면역 · [🌟 Tier-5 오리진] 수동 발동으로 파쇄!)`
         : isAstra
           ? `🐉 아스트라가 [${ELEMENTS[enemy.element].label}] 별빛 브레스를 응축합니다! (❄️빙결·🌟오리진 캔슬 가능!)`
           : enemy.bossPattern === 'mirror_archmage'
             ? '🪞 아스텔이 거울 프리즘 광선을 모으고 있습니다! (❄️빙결·🌟오리진 캔슬 가능!)'
             : enemy.bossPattern === 'marionette_queen'
               ? '🎭 코펠리아가 황금 태엽 그랑 피날레를 준비합니다! (❄️빙결·🌟오리진 캔슬 가능!)'
-              : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
+              : enemy.bossPattern === 'shadow_inquisitor'
+                ? '🌑 심문관 녹스가 칠흑 성식 단검에 냉기를 응축합니다! (❄️빙결로 차징 캔슬 가능!)'
+                : enemy.bossPattern === 'abyss_vanguard'
+                  ? '⚔️ 마장기병 두라한이 성식 마창 파성격을 겨눕니다! (❄️빙결·🌟오리진 캔슬 가능!)'
+                  : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
     } else {
       // Blind (검은 해골): -22% accuracy & -10% ATK
       const blinded = hasStatus(enemy.statuses, 'blind_black');
@@ -2045,6 +2194,10 @@ export function stepBattle(
       const isMirrorUnleash = enemy.bossPattern === 'mirror_archmage' && enemy.chargeTurns === 1;
       const isMarionetteUnleash =
         enemy.bossPattern === 'marionette_queen' && enemy.chargeTurns === 1;
+      const isInquisitorUnleash =
+        enemy.bossPattern === 'shadow_inquisitor' && enemy.chargeTurns === 1;
+      const isVanguardUnleash =
+        enemy.bossPattern === 'abyss_vanguard' && enemy.chargeTurns === 1;
       const isAstralUnleash =
         (isCh5AstralBoss || Boolean(enemy.isAstralCharge)) && enemy.chargeTurns === 1;
       const isBigUnleash =
@@ -2052,6 +2205,8 @@ export function stepBattle(
         isAstraUnleash ||
         isMirrorUnleash ||
         isMarionetteUnleash ||
+        isInquisitorUnleash ||
+        isVanguardUnleash ||
         isAstralUnleash;
 
       if (blinded && !isBigUnleash && Math.random() < 0.22) {
@@ -2086,7 +2241,11 @@ export function stepBattle(
                   ? '🌟 대서기관 크로노스의 [영원 서고 시공간 붕괴]!'
                   : enemy.bossPattern === 'glacier_wyrm'
                     ? '🌟 성좌백룡 베르글라의 [만년빙하 절대영도 대폭발]!'
-                    : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
+                    : enemy.bossPattern === 'archduke_balor'
+                      ? '🌟 홍련대공 발로르의 [지옥염 마갑 초신성 참격]!'
+                      : enemy.bossPattern === 'demon_king_malleus'
+                        ? '👑 마왕 말레우스의 [천년 칠흑 성식 · 종언의 심판검]!'
+                        : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
         } else if (isMirrorUnleash) {
           enemy.chargeTurns = 0;
           atkMod *= 1.6;
@@ -2095,6 +2254,104 @@ export function stepBattle(
           enemy.chargeTurns = 0;
           atkMod *= 1.7;
           skillLabel = '🎭 태엽 여왕 코펠리아의 [종막의 그랑 피날레]!';
+        } else if (isInquisitorUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.58;
+          skillLabel = '🌑 그림자 심문관 녹스의 [칠흑 성식 단검 난무]!';
+        } else if (isVanguardUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.62;
+          skillLabel = '⚔️ 칠흑 마장기병 두라한의 [성식 마장 파성격]!';
+        } else if (enemy.bossPattern === 'vellum_gargoyle') {
+          if (enemy.turnCount % 3 === 0) {
+            const barrier = Math.round(enemy.maxHp * 0.11);
+            enemy.shield = Math.max(enemy.shield, barrier);
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `양피지 방벽 +${barrier}`, 'status'),
+              nextFloating('hero', '🟡둔화', 'status'),
+            ];
+            atkMod *= 1.12;
+            skillLabel = '📜 양피지 봉인 가고일의 [금서 봉인 사슬진]!';
+          } else {
+            skillLabel = '📜 양피지 봉인 가고일의 [고문서 석상 강타]!';
+          }
+        } else if (enemy.bossPattern === 'shadow_inquisitor') {
+          if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.2;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', '⚫실명', 'status'),
+              nextFloating('hero', '🟡둔화', 'status'),
+            ];
+            skillLabel = '🌑 심문관 녹스의 [성식 그림자 등불]!';
+          } else {
+            skillLabel = '❄️ 심문관 녹스의 [서리 그림자 세검]!';
+          }
+        } else if (enemy.bossPattern === 'abyss_vanguard') {
+          if (enemy.turnCount % 3 === 0) {
+            const barrier = Math.round(enemy.maxHp * 0.11);
+            enemy.shield = Math.max(enemy.shield, barrier);
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `마갑 방벽 +${barrier}`, 'status'),
+              nextFloating('hero', '⚡감전', 'status'),
+              nextFloating('hero', '🔵방어 약화', 'status'),
+            ];
+            atkMod *= 1.22;
+            skillLabel = '⚔️ 마장기병 두라한의 [칠흑 마창 돌격]!';
+          } else {
+            skillLabel = '⚡ 두라한의 [영혼불 마창 베기]!';
+          }
+        } else if (enemy.bossPattern === 'archduke_balor') {
+          if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟홍련 마갑 재차징!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.26;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', '🔥화상', 'status'),
+              nextFloating('hero', '🔵방어 약화', 'status'),
+            ];
+            skillLabel = '🔥 홍련대공 발로르의 [홍련 지옥화 미늘창]!';
+          } else {
+            skillLabel = '🔥 발로르의 [용린 화염 참격]!';
+          }
+        } else if (enemy.bossPattern === 'demon_king_malleus') {
+          if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.18));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟천년 성식 재전개!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.3;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', '⚡감전', 'status'),
+              nextFloating('hero', '⚫실명', 'status'),
+              nextFloating('hero', '🔴공격 약화', 'status'),
+            ];
+            skillLabel = '👑 마왕 말레우스의 [칠흑 성식 왕권 검기]!';
+          } else {
+            skillLabel = `👑 마왕 말레우스의 [${ELEMENTS[enemy.element].emoji} 성식 흑광참]!`;
+          }
         } else if (enemy.bossPattern === 'chronos_archivist') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
@@ -2215,6 +2472,29 @@ export function stepBattle(
           } else {
             skillLabel = '🌹 코펠리아의 [장미 태엽 론도]!';
           }
+        } else if (
+          enemy.bossPattern === 'scarecrow' &&
+          enemy.turnCount % 3 === 0
+        ) {
+          atkMod *= 1.15;
+          const debuff: StatusEffectId = enemy.element === 'lightning' ? 'shock' : 'burn';
+          hero.statuses = addOrRefreshStatus(hero.statuses, debuff, 2);
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('hero', debuff === 'shock' ? '⚡감전' : '🔥화상', 'status'),
+          ];
+          skillLabel =
+            enemy.element === 'lightning'
+              ? '⚡ 과부하 허수아비 골렘의 [제논 코어 스파크 방전]!'
+              : '🔥 허수아비 골렘의 [짚단 회오리 불꽃]!';
+        } else if (
+          enemy.bossPattern === 'owl' &&
+          enemy.turnCount % 3 === 0
+        ) {
+          atkMod *= 1.18;
+          hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+          floatingTexts = [...floatingTexts, nextFloating('hero', '⚡감전', 'status')];
+          skillLabel = '🦉 고대 올빼미 수호상의 [별빛 심판의 뇌성 날개]!';
         } else if (
           enemy.bossPattern === 'frost_colossus' &&
           enemy.turnCount % 3 === 0

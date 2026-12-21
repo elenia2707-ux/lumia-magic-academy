@@ -45,7 +45,7 @@ export const ENGRAVING_STAT_DEFS: EngravingStatDefinition[] = [
   },
   {
     stat: 'origin_dmg_pct',
-    label: '6차 오리진 피해',
+    label: 'Tier-5 오리진 피해',
     shortLabel: '오리진 피해',
     unit: '%',
     ranges: { A: [6, 8], S: [9, 13], SS: [14, 20] },

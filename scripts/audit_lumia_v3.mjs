@@ -169,11 +169,11 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount === 103, `Expected all 103 artbook plates (incl. EX-2~EX-4), got ${artbookCount}`);
+  assert(artbookCount === 114, `Expected all 114 artbook plates (incl. v6.0 11 new monsters/bosses), got ${artbookCount}`);
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 21 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 21/21 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 26 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 26/26 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -190,7 +190,7 @@ async function main() {
   for (const rel of eng.FOUNDING_RELICS) checkFile(rel.icon, { w: 160, h: 160 });
   for (const st of eng.STORIES) checkFile(st.background);
 
-  assert(checkedPaths.size === 454, `Expected 454 unique WebP assets in v5.7, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 489, `Expected 489 unique WebP assets in v6.0, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -201,8 +201,8 @@ async function main() {
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
   assert(eng.GEAR_ITEMS.length === 31, `Expected 31 gear items (26 G1~G3 + 5 G4 Abyss Mythic), got ${eng.GEAR_ITEMS.length}`);
   assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 15, `Expected 15 zones (G1:4+G2:4+G3:4+Grad:3), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 77, `Expected 77 monsters (56 regular + 21 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.ZONES.length === 17, `Expected 17 zones (G1:4+G2:4+G3:4+Grad:5), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 88, `Expected 88 monsters (62 regular + 26 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -300,7 +300,7 @@ async function main() {
     'LUMIA3 missing Track D quest/achievement fields'
   );
   assert(eng.DAILY_QUESTS.length === 4, `Expected 4 daily quests, got ${eng.DAILY_QUESTS.length}`);
-  assert(eng.ACHIEVEMENTS.length === 20, `Expected 20 achievements (11 classic + 9 endgame), got ${eng.ACHIEVEMENTS.length}`);
+  assert(eng.ACHIEVEMENTS.length === 21, `Expected 21 achievements (11 classic + 10 endgame), got ${eng.ACHIEVEMENTS.length}`);
   const yesterdaySave = {
     ...rt3,
     dailyDateKey: '2020-01-01',
@@ -815,11 +815,11 @@ async function main() {
   const chronicleStories = eng.STORIES.filter((s) => s.isChronicleStory);
   const mainStoryCount = eng.STORIES.filter((s) => !s.isSideStory).length;
   assert(
-    mainStoryCount === 33 &&
+    mainStoryCount === 48 &&
       bondStories.length === 7 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 61,
-    `Expected 33 main (incl. Ch.5 x5) + 7 bond + 5 chronicle + 16 side = 61 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 76,
+    `Expected 48 main (incl. 9 new School + Ch.5 x5 + Ch.6 x6) + 7 bond + 5 chronicle + 16 side = 76 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -1817,19 +1817,19 @@ async function main() {
   // 9A. Verify 20 Achievements (9 Endgame) & 12 Honor Title Badges 1-to-1 linkage
   const endgameAchs = eng.ACHIEVEMENTS.filter((a) => a.isEndgame);
   assert(
-    eng.ACHIEVEMENTS.length === 20 && endgameAchs.length === 9,
-    `Expected 20 achievements (9 endgame), got total=${eng.ACHIEVEMENTS.length}, endgame=${endgameAchs.length}`
+    eng.ACHIEVEMENTS.length === 21 && endgameAchs.length === 10,
+    `Expected 21 achievements (10 endgame), got total=${eng.ACHIEVEMENTS.length}, endgame=${endgameAchs.length}`
   );
   assert(
-    eng.HONOR_TITLES.length === 12,
-    `Expected 12 equippable Honor Title Badges, got ${eng.HONOR_TITLES.length}`
+    eng.HONOR_TITLES.length === 13,
+    `Expected 13 equippable Honor Title Badges, got ${eng.HONOR_TITLES.length}`
   );
 
   const init = eng.createInitialSave();
   const fullEndgameSave = eng.migrateSave({
     ...abyssGearSave,
     infiniteTowerBestFloor: 80,
-    completedStories: [...abyssGearSave.completedStories, 'ep_5_5'],
+    completedStories: [...abyssGearSave.completedStories, 'ep_5_5', 'ep_6_5'],
     ownedPets: Object.fromEntries(eng.PETS.map((p) => [p.id, { level: 65, exp: 0 }])),
     ownedGearIds: eng.GEAR_ITEMS.map((g) => g.id),
     gearEnhancements: { staff_g4_abyss_astra: 10 },
@@ -2526,11 +2526,239 @@ async function main() {
     '   -> v5.8 Golden Astral Mana Furnace (3 tracks Lv.0~100, 0-credit/0-material bulk +1/+5/MAX + LUMIA3), x10/x50 & Royal Gold Boutique, and Pure-Gold Starlight Engraving 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 13. v6.0 SCHOOL CHRONICLES, MIRIAM EXPANSION, TIER 1~5 UNIFICATION & CH.6 DEMON KING MALLEUS AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '13) Auditing v6.0 Tier 1~5 unification, School Boss tactical durability, Miriam expansion (9 school chapters) & Ch.6 Demon King Malleus Finale...'
+  );
+
+  // 13A. Zero '5차' / '6차' legacy slang anywhere in src/ (.ts/.tsx)
+  const walkSrcFiles = (dir) => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) out.push(...walkSrcFiles(p));
+      else if (ent.name.endsWith('.ts') || ent.name.endsWith('.tsx')) out.push(p);
+    }
+    return out;
+  };
+  let legacyJobSlangHits = 0;
+  for (const fp of walkSrcFiles(path.join(ROOT, 'src'))) {
+    const raw = fs.readFileSync(fp, 'utf8');
+    if (raw.includes('5차') || raw.includes('6차')) {
+      console.error(`  [FAIL] Legacy 5차/6차 string found in ${path.relative(ROOT, fp)}`);
+      legacyJobSlangHits += 1;
+    }
+  }
+  assert(legacyJobSlangHits === 0, `Expected 0 legacy 5차/6차 strings in src/, found ${legacyJobSlangHits}`);
+
+  // 13B. School Bosses Durability & Phase-2 Verification + 3 New School-Arc Demon-Seal Bosses
+  assert(
+    eng.MONSTER_MAP.boss_scarecrow_golem.baseHp >= 450 &&
+      eng.MONSTER_MAP.boss_scarecrow_overcharged.baseHp >= 1500 &&
+      eng.MONSTER_MAP.boss_owl_guardian.baseHp >= 5500 &&
+      eng.MONSTER_MAP.boss_masked_raven.baseHp >= 35000 &&
+      eng.MONSTER_MAP.boss_clockwork_warden.baseHp >= 85000 &&
+      eng.MONSTER_MAP.boss_astra_dragon.baseHp >= 165000,
+    'Grade 1~3 school bosses must have rebalanced v6.0 tactical HP pools'
+  );
+  // Prove G1 Owl Guardian enters Phase 2 (no 1-shot skip!) and takes >= 5 hero/pet actions
+  let bOwlP2Check = eng.createBattleState(g1Save, 'exam', 'ep_1_5');
+  let owlSawP2 = false;
+  let owlTicks = 0;
+  for (let t = 0; t < 2500; t += 1) {
+    const r = eng.stepBattle(bOwlP2Check, g1Save, 100);
+    bOwlP2Check = r.battle;
+    owlTicks += 1;
+    if (bOwlP2Check.enemy.bossPhase === 2) owlSawP2 = true;
+    if (r.outcome !== 'ongoing') break;
+  }
+  assert(
+    owlSawP2 && owlTicks >= 45,
+    `G1 Owl Guardian should trigger Phase 2 and last >=45 ticks (sawP2=${owlSawP2}, ticks=${owlTicks})`
+  );
+
+  // Verify all 5 new v6.0 bosses are in ExamTipModal.tsx
+  for (const newBid of [
+    'boss_vellum_gargoyle',
+    'boss_shadow_inquisitor',
+    'boss_abyss_vanguard_knight',
+    'boss_demon_archduke_balor',
+    'boss_demon_king_malleus',
+  ]) {
+    assert(
+      Boolean(eng.MONSTER_MAP[newBid]) && tipModalSrc.includes(newBid),
+      `Missing v6.0 boss ${newBid} in MONSTER_MAP or ExamTipModal.tsx`
+    );
+  }
+
+  // Simulate all 3 new School-Arc Bosses (ep_1_vel, ep_2_nox, ep_3_dullahan) with appropriate student saves!
+  const schoolBossRuns = [
+    { ep: 'ep_1_vel', baseSave: g1Save, bossId: 'boss_vellum_gargoyle' },
+    { ep: 'ep_2_nox', baseSave: g2Save, bossId: 'boss_shadow_inquisitor' },
+    { ep: 'ep_3_dullahan', baseSave: g3AstraSave, bossId: 'boss_abyss_vanguard_knight' },
+  ];
+  for (const item of schoolBossRuns) {
+    const rec = eng.buildRecommendedDeck(item.baseSave, { overrideBossId: item.bossId });
+    const sSave = {
+      ...item.baseSave,
+      equippedSpells: rec.equippedSpells,
+      slotConditions: rec.slotConditions,
+      activePetIds: rec.activePetIds,
+    };
+    let bS = eng.createBattleState(sSave, 'exam', item.ep);
+    assert(bS.enemy.monsterId === item.bossId, `Expected ${item.bossId} on ${item.ep}`);
+    let sawP2 = false;
+    let out = 'ongoing';
+    for (let t = 0; t < 4500; t += 1) {
+      const step = eng.stepBattle(bS, sSave, 100);
+      bS = step.battle;
+      assertFiniteBattle(bS, item.bossId);
+      if (bS.enemy.bossPhase === 2) sawP2 = true;
+      if (step.outcome !== 'ongoing') {
+        out = step.outcome;
+        break;
+      }
+    }
+    assert(
+      out === 'victory' && sawP2,
+      `School-arc boss ${item.bossId} (${item.ep}) expected victory & P2, got outcome=${out}, sawP2=${sawP2}`
+    );
+  }
+
+  // 13C. Miriam Librarian Narrative Presence & Existing Graduate Non-Softlock Verification
+  let miriamEpisodes = 0;
+  let miriamLineCount = 0;
+  for (const st of eng.STORIES) {
+    const allLines = [...st.lines, ...(st.clearLines ?? [])];
+    const mLines = allLines.filter((ln) => ln.speakerId === 'librarian').length;
+    if (mLines > 0) {
+      miriamEpisodes += 1;
+      miriamLineCount += mLines;
+    }
+  }
+  assert(
+    miriamEpisodes >= 25 && miriamLineCount >= 75,
+    `Expected Miriam Librarian to appear in >=25 episodes & >=75 lines, got episodes=${miriamEpisodes}, lines=${miriamLineCount}`
+  );
+
+  // Prove an existing pre-v6.0 Graduate (who cleared prior G1~G3 + Ch.5 without the 9 new school IDs) immediately unlocks all 9 new school chapters AND ep_6_1!
+  const legacyGradCompleted = [
+    'ep_0_1', 'ep_0_2', 'ep_0_3',
+    'ep_1_1', 'ep_1_2', 'ep_1_3', 'ep_1_summer', 'ep_1_4', 'ep_1_autumn', 'ep_1_winter', 'ep_1_5',
+    'ep_2_1', 'ep_2_mid', 'ep_2_2', 'ep_2_summer', 'ep_2_3', 'ep_2_autumn', 'ep_2_winter', 'ep_2_4',
+    'ep_3_1', 'ep_3_mid1', 'ep_3_summer', 'ep_3_autumn', 'ep_3_2', 'ep_3_3', 'ep_3_winter', 'ep_3_4', 'ep_3_5',
+    'ep_5_1', 'ep_5_2', 'ep_5_3', 'ep_5_4', 'ep_5_5',
+  ];
+  const legacyGradSave = eng.migrateSave({
+    ...v58Save,
+    level: 99,
+    completedStories: legacyGradCompleted,
+    zoneKills: Object.fromEntries(eng.ZONES.map((z) => [z.id, 160])),
+  });
+  for (const newEpId of [
+    'ep_1_lib', 'ep_1_camp', 'ep_1_vel',
+    'ep_2_archive', 'ep_2_club', 'ep_2_nox',
+    'ep_3_thesis', 'ep_3_tourney', 'ep_3_dullahan',
+    'ep_6_1',
+  ]) {
+    const av = eng.getStoryAvailability(legacyGradSave, eng.STORY_MAP[newEpId]);
+    assert(av.unlocked === true, `Legacy graduate save failed to unlock ${newEpId}: ${av.reason}`);
+  }
+
+  // 13D. Ch.6 Demon Realm Zones (4-4 & 4-5), Archduke Balor & Final Boss Demon King Malleus Eclipse Shifts + Manual Tier-5 Origin Shatter!
+  assert(
+    !eng.isZoneUnlocked(legacyGradSave, 'demon_obsidian_frontier') &&
+      eng.isZoneUnlocked(
+        { ...legacyGradSave, completedStories: [...legacyGradCompleted, 'ep_6_1'] },
+        'demon_obsidian_frontier'
+      ) &&
+      !eng.isZoneUnlocked(
+        { ...legacyGradSave, completedStories: [...legacyGradCompleted, 'ep_6_1'] },
+        'demon_king_citadel'
+      ) &&
+      eng.isZoneUnlocked(
+        { ...legacyGradSave, completedStories: [...legacyGradCompleted, 'ep_6_1', 'ep_6_3'] },
+        'demon_king_citadel'
+      ),
+    'Demon Realm zones 4-4 / 4-5 unlock gating mismatch!'
+  );
+
+  // Verify Demon King Malleus Phase 1 (lightning) -> Phase 2 (fire + Astral Charge) -> Manual Tier-5 Origin Shatter -> Phase 3 (lightning + Astral Charge) -> Victory!
+  const ch6HeroSave = eng.migrateSave({
+    ...v58Save,
+    level: 100,
+    starlightMasteryLv: 25,
+    completedStories: [
+      ...legacyGradCompleted,
+      'ep_6_1',
+      'ep_6_2',
+      'ep_6_3',
+      'ep_6_4',
+    ],
+    goldFurnaceLevels: { solar: 28, aegis: 24, chrono: 26 },
+  });
+
+  for (const ch6BossEp of ['ep_6_3', 'ep_6_5']) {
+    const bid = eng.STORY_MAP[ch6BossEp].examBossId;
+    const rec = eng.buildRecommendedDeck(ch6HeroSave, { overrideBossId: bid });
+    const runSave = {
+      ...ch6HeroSave,
+      equippedSpells: rec.equippedSpells,
+      equippedOriginSpell: rec.equippedOriginSpell,
+      slotConditions: rec.slotConditions,
+      activePetIds: rec.activePetIds,
+    };
+    const runStats = eng.computeHeroStats(runSave);
+    let bCh6 = eng.createBattleState(runSave, 'exam', ch6BossEp);
+    assert(bCh6.originGauge === 65, `${bid} must start exam at originGauge=65`);
+    const seenEls = new Set([bCh6.enemy.element]);
+    let maxPhaseSeen = 1;
+    let shatteredCount = 0;
+    let outcome = 'ongoing';
+
+    for (let t = 0; t < 5500; t += 1) {
+      if (
+        !bCh6.originSequence &&
+        bCh6.originGauge >= 100 &&
+        (bCh6.enemy.isAstralCharge || bCh6.enemy.hp <= bCh6.enemy.maxHp * 0.25)
+      ) {
+        const wasAstral = Boolean(bCh6.enemy.isAstralCharge);
+        bCh6 = eng.castManualOriginSpell(bCh6, runSave, runStats).battle;
+        if (wasAstral && !bCh6.enemy.isAstralCharge) shatteredCount += 1;
+      }
+      const step = eng.stepBattle(bCh6, runSave, 100, runStats);
+      bCh6 = step.battle;
+      assertFiniteBattle(bCh6, bid);
+      seenEls.add(bCh6.enemy.element);
+      if ((bCh6.enemy.bossPhase ?? 1) > maxPhaseSeen) maxPhaseSeen = bCh6.enemy.bossPhase;
+      if (step.outcome !== 'ongoing') {
+        outcome = step.outcome;
+        break;
+      }
+    }
+    assert(
+      outcome === 'victory' && maxPhaseSeen >= 3 && shatteredCount >= 1,
+      `Ch.6 Boss ${bid} (${ch6BossEp}) failed victory/phase/shatter check: outcome=${outcome}, maxPhase=${maxPhaseSeen}, shatters=${shatteredCount}`
+    );
+    if (bid === 'boss_demon_king_malleus') {
+      assert(
+        seenEls.has('lightning') && seenEls.has('fire'),
+        `Demon King Malleus must shift between lightning & fire Eclipse Crown phases (seen=${[...seenEls].join(',')})`
+      );
+    }
+  }
+
+  console.log(
+    `   -> v6.0 Tier 1~5 unification (0 legacy 5차/6차 strings), rebalanced G1~G3 bosses + 3 new School Bosses, Miriam (${miriamEpisodes} episodes / ${miriamLineCount} lines), and Ch.6 Archduke Balor & Demon King Malleus Finale 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v5.8 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v6.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

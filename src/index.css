@@ -2749,6 +2749,12 @@ body,
 .zone-mood-genesis_constellation_altar .stage-ground-veil {
   background: linear-gradient(180deg, transparent 0%, rgba(74, 48, 108, 0.28) 100%);
 }
+.zone-mood-demon_obsidian_frontier .stage-ground-veil {
+  background: linear-gradient(180deg, transparent 0%, rgba(56, 24, 48, 0.3) 100%);
+}
+.zone-mood-demon_king_citadel .stage-ground-veil {
+  background: linear-gradient(180deg, transparent 0%, rgba(38, 22, 68, 0.3) 100%);
+}
 
 .boss-charge-banner.astral {
   background: linear-gradient(90deg, rgba(44, 18, 88, 0.96), rgba(142, 86, 18, 0.96), rgba(44, 18, 88, 0.96));

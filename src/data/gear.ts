@@ -468,7 +468,7 @@ export const GEAR_ITEMS: GearItemData[] = [
     costMaterialId: 'mat_star_crystal',
     costMaterialQty: 16,
     description:
-      '별빛 심연의 서고 최심부에서 벼려낸 졸업생 전용 신화 지팡이. 4원소 모든 마법과 6차 오리진 위력을 +44% 동시에 증폭한다.',
+      '별빛 심연의 서고 최심부에서 벼려낸 졸업생 전용 신화 지팡이. 4원소 모든 마법과 Tier-5 오리진 위력을 +44% 동시에 증폭한다.',
   },
   {
     id: 'gear_g4_abyss_robe',

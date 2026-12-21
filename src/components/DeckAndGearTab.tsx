@@ -417,7 +417,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             {/* Dedicated 5th Manual Slot: 6th-Job Origin Mythic Skill (NEVER auto-casts!) */}
             <div className="section-card origin-slot-card">
               <div className="section-heading">
-                <h2 className="section-title">🌟 제5슬롯 · 6차 오리진 신화 스킬</h2>
+                <h2 className="section-title">🌟 제5슬롯 · Tier-5 오리진 신화 마법</h2>
                 <span className="tier-pill t5">수동 발동 전용 · 자동 OFF</span>
               </div>
 
@@ -435,7 +435,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     ))}
                   </div>
                   <div className="item-desc" style={{ color: '#5c3b14', fontWeight: 600 }}>
-                    🔒 <strong>3학년 졸업시험(Lv.60 · 아스트라)</strong> 합격 시 4속성 6차 오리진 신화
+                    🔒 <strong>3학년 졸업시험(Lv.60 · 아스트라)</strong> 합격 시 4속성 Tier-5 오리진 신화
                     스킬이 모두 해금됩니다! 오리진 게이지 100% 달성 시 자동 시전되지 않고 전투 화면의{' '}
                     <strong>[🌟 오리진 발동]</strong> 버튼을 직접 눌러 원하는 타이밍에 터뜨립니다.
                   </div>
@@ -746,7 +746,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       <div className="item-info">
                         <div className="item-name-line">
                           <span>{sp.name}</span>
-                          {sp.tier === 4 && <span className="tier-pill t4">✦ 5차각성</span>}
+                          {sp.tier === 4 && <span className="tier-pill t4">✦ T4 각성</span>}
                           {sp.tier === 3 && <span className="tier-pill t3">✦ T3</span>}
                           {sp.tier === 2 && <span className="tier-pill">T2</span>}
                           <span
@@ -1941,7 +1941,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       : `🌟 12종 전종 복원 대공명 (${relicBonuses.restoredCount}/12)`}
                   </div>
                   <div style={{ fontSize: 11, opacity: 0.92, marginTop: 2 }}>
-                    12종 모두 Lv.1 이상 복원 시: <strong>마력 +10% · 전 속성 +8% · 보스 피해 +8% · 6차 오리진 +10%</strong>
+                    12종 모두 Lv.1 이상 복원 시: <strong>마력 +10% · 전 속성 +8% · 보스 피해 +8% · Tier-5 오리진 +10%</strong>
                   </div>
                 </div>
 

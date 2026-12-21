@@ -56,6 +56,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) return 'vendor';
+          if (id.includes('/src/data/stories')) return 'stories-data';
           return undefined;
         },
       },

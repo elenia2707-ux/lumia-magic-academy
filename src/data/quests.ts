@@ -345,6 +345,17 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     getProgress: (save) => MONSTERS.filter((m) => (save.monsterKills[m.id] ?? 0) > 0).length,
     reward: { gold: 40000, credits: 350, materialId: 'item_scroll', materialQty: 8 },
   },
+  {
+    id: 'ach_demon_king_slayer',
+    icon: '👑',
+    title: '칠흑 성식의 마왕 토벌 대영웅',
+    description: 'Ch.6 대단원(칠흑 성식의 마왕 말레우스) 완벽 토벌',
+    target: 1,
+    isEndgame: true,
+    honorTitleId: 'title_demon_king_slayer',
+    getProgress: (save) => (save.completedStories.includes('ep_6_5') ? 1 : 0),
+    reward: { gold: 80000, credits: 300, materialId: 'mat_relic_dust', materialQty: 15 },
+  },
 ];
 
 export function isHonorTitleUnlocked(save: PlayerSaveState, titleId: string): boolean {

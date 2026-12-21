@@ -278,7 +278,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
         {selectedId === 'librarian' && (
           <div className="section-card">
             <div className="section-heading">
-              <h3 className="section-title">📜 고대 도서관 · 비기 · 궁극 · 5차 각성 해독</h3>
+              <h3 className="section-title">📜 고대 도서관 · Tier-2 비기 ~ Tier-4 초월 각성 해독</h3>
               <span className="section-sub">
                 주문서 {save.materials.item_scroll ?? 0}개 보유
               </span>
@@ -286,7 +286,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
             <p className="item-desc" style={{ margin: '0 0 8px' }}>
               2학년 수업 Lv.11에서 <strong>Tier-2 비기</strong>, 3학년 수업 Lv.21에서{' '}
               <strong>Tier-3 궁극기</strong>, Lv.52 &amp; 수업 Lv.28에서{' '}
-              <strong>5차 각성 대마법(Tier-4)</strong>을 미리암 사서와 함께 해독합니다.
+              <strong>Tier-4 초월 각성 대마법</strong>을 미리암 사서 선생님과 함께 해독합니다.
             </p>
             <div className="item-list">
               {scrollSpells.map((sp) => {
@@ -312,7 +312,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                             tierNum >= 4 ? 't4' : tierNum >= 3 ? 't3' : ''
                           }`}
                         >
-                          {tierNum >= 4 ? '✦ 5차 각성' : tierNum >= 3 ? '✦ T3 궁극' : 'T2 비기'}
+                          {tierNum >= 4 ? '✦ T4 각성' : tierNum >= 3 ? '✦ T3 궁극' : 'T2 비기'}
                         </span>
                         <span
                           className="elem-pill"
@@ -523,8 +523,8 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     <div className="item-info">
                       <div className="item-name-line">
                         <span>{sp.name}</span>
-                        {sp.tier === 5 && <span className="tier-pill t5">🌟 6차오리진</span>}
-                        {sp.tier === 4 && <span className="tier-pill t4">✦ 5차각성</span>}
+                        {sp.tier === 5 && <span className="tier-pill t5">🌟 T5 오리진</span>}
+                        {sp.tier === 4 && <span className="tier-pill t4">✦ T4 각성</span>}
                         {sp.tier === 3 && <span className="tier-pill t3">✦ T3</span>}
                         {sp.tier === 2 && <span className="tier-pill">T2</span>}
                         {unlocked ? (

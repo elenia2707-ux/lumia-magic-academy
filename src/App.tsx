@@ -618,7 +618,9 @@ export function App() {
       battle.enemy.bossPattern === 'chronos_archivist' ||
       battle.enemy.bossPattern === 'eclipse_leviathan' ||
       battle.enemy.bossPattern === 'founder_echo' ||
-      battle.enemy.bossPattern === 'glacier_wyrm';
+      battle.enemy.bossPattern === 'glacier_wyrm' ||
+      battle.enemy.bossPattern === 'archduke_balor' ||
+      battle.enemy.bossPattern === 'demon_king_malleus';
 
     if (battle.mode === 'tower') {
       const isGrandAltarBoss =
@@ -634,11 +636,15 @@ export function App() {
             ? 'astra'
             : 'boss'
       );
-    } else if (battle.zoneId === 'genesis_constellation_altar') {
+    } else if (
+      battle.zoneId === 'genesis_constellation_altar' ||
+      battle.zoneId === 'demon_king_citadel'
+    ) {
       soundEngine.setTheme('genesis');
     } else if (
       battle.zoneId === 'astral_abyss_archive' ||
-      battle.zoneId === 'temporal_rift_corridor'
+      battle.zoneId === 'temporal_rift_corridor' ||
+      battle.zoneId === 'demon_obsidian_frontier'
     ) {
       soundEngine.setTheme('abyss');
     } else if ((ZONE_MAP[battle.zoneId]?.grade ?? 1) >= 3) {
@@ -1330,7 +1336,7 @@ export function App() {
       soundEngine.playFanfare('victory');
       notify(
         sp.tier === 4
-          ? `✦ 5차 각성 대마법 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
+          ? `✦ Tier-4 초월 각성 대마법 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
           : sp.tier === 3
             ? `✦ Tier-3 대마법 궁극기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`
             : `📜 Tier-2 고대 비기 [${sp.name}] 해독 완료! 마법 덱에 장착해 보세요!`

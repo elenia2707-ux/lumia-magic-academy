@@ -490,7 +490,7 @@ export function formatTeacherSeminarActiveEffect(teacherId: TeacherId, lv: numbe
     case 'fire':
       return `🔥불꽃 +${n * 5}% · 치명타 피해 +${n * 6}%p · 마력 +${n * 8}`;
     case 'ice':
-      return `❄️얼음 +${n * 5}% · 6차 오리진 피해 +${n * 4}% · MP +${n * 24}`;
+      return `❄️얼음 +${n * 5}% · Tier-5 오리진 피해 +${n * 4}% · MP +${n * 24}`;
     case 'earth':
       return `🌿대지 +${n * 5}% · 성좌 결박 피해 +${n * 4}% · HP +${n * 120}`;
     case 'lightning':
@@ -688,6 +688,15 @@ export const ABYSS_CHAPTER_STORY_IDS = [
   'ep_5_3',
   'ep_5_4',
   'ep_5_5',
+] as const;
+
+export const DEMON_EXPEDITION_STORY_IDS = [
+  'ep_6_1',
+  'ep_6_2',
+  'ep_6_3',
+  'ep_6_4',
+  'ep_6_5',
+  'ep_6_6',
 ] as const;
 
 export function getCompletedChronicleCount(completedStories?: string[]): number {
@@ -1009,6 +1018,41 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       originDamagePct += 15;
       matk += 35;
       maxHp += 280;
+    }
+    // Permanent Ch.6 Demon King Expedition & Grand Homecoming Blessings (v6.0)
+    if (doneStories.includes('ep_6_1')) {
+      matk += 28;
+      maxHp += 220;
+    }
+    if (doneStories.includes('ep_6_2')) {
+      extraReactionPct += 10;
+      maxMp += 50;
+      def += 22;
+    }
+    if (doneStories.includes('ep_6_3')) {
+      extraBossDmgPct += 10;
+      elementBonusPct.lightning += 10;
+      elementBonusPct.fire += 10;
+    }
+    if (doneStories.includes('ep_6_4')) {
+      originChargeBonusPct += 10;
+      astralBindBonusPct += 10;
+      spd += 6;
+    }
+    if (doneStories.includes('ep_6_5')) {
+      elementBonusPct.fire += 14;
+      elementBonusPct.ice += 14;
+      elementBonusPct.earth += 14;
+      elementBonusPct.lightning += 14;
+      originDamagePct += 18;
+      matk += 45;
+      maxHp += 360;
+    }
+    if (doneStories.includes('ep_6_6')) {
+      extraBossDmgPct += 8;
+      originDamagePct += 10;
+      matk += 30;
+      maxHp += 240;
     }
   }
 
@@ -1399,7 +1443,7 @@ export const TOWER_TRIAL_DEFS: Record<TowerTrialId, TowerTrialInfo> = {
     id: 'trial_astral_sanctuary',
     name: '성좌 초월 대시련',
     badge: '🌟 초월 대시련',
-    shortRule: '수호자 HP 50% 이하 시 [성좌 초월 결계(빙결 면역)] 전개 · 수동 6차 오리진으로 파쇄! (주문서 확정)',
+    shortRule: '수호자 HP 50% 이하 시 [성좌 초월 결계(빙결 면역)] 전개 · 수동 Tier-5 오리진으로 파쇄! (주문서 확정)',
     accentColor: '#6d359c',
   },
 };
@@ -2010,7 +2054,7 @@ export function buildRecommendedDeck(
     }
   };
 
-  if (targetBossId === 'boss_masked_raven') {
+  if (targetBossId === 'boss_masked_raven' || targetBossId === 'boss_abyss_vanguard_knight') {
     const earthHeavy = sortedByCounter.find((s) => s.element === 'earth');
     addSpell(earthHeavy?.id ?? sortedByCounter[0]?.id, 'default');
     addSpell(bestFreeze?.id, 'default');
@@ -2021,7 +2065,18 @@ export function buildRecommendedDeck(
     for (const sp of sortedByCounter) {
       if (chosenIds.length < 4) addSpell(sp.id, 'default');
     }
-  } else if (targetBossId === 'boss_astra_dragon') {
+  } else if (targetBossId === 'boss_shadow_inquisitor') {
+    const fireHeavy = sortedByCounter.find((s) => s.element === 'fire');
+    addSpell(fireHeavy?.id ?? sortedByCounter[0]?.id, 'default');
+    addSpell(bestFreeze?.id, 'default');
+    ensureLowCdAttack('fire');
+    if (survivalSpell && chosenIds.length < 4) {
+      addSpell(survivalSpell.id, 'low_hp_60');
+    }
+    for (const sp of sortedByCounter) {
+      if (chosenIds.length < 4) addSpell(sp.id, 'default');
+    }
+  } else if (targetBossId === 'boss_astra_dragon' || targetBossId === 'boss_demon_king_malleus') {
     addSpell(bestFreeze?.id, 'default');
     const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
     const heavyDistinct = sortedByRawPower.find((s) => !usedEls.has(s.element));

@@ -163,7 +163,7 @@ export const FOUNDING_RELIC_SCHOOLS: FoundingRelicSchoolMeta[] = [
     school: 'ice',
     title: '❄️ 만년 빙하 학파 성유물',
     setBonusTitle: '만년 빙하의 정적 (3종 복원)',
-    setBonusDesc: '6차 오리진 피해 +10% · 방어력 +35',
+    setBonusDesc: 'Tier-5 오리진 피해 +10% · 방어력 +35',
   },
   {
     school: 'earth',
@@ -231,7 +231,7 @@ export const FOUNDING_RELICS: FoundingRelicData[] = [
     school: 'ice',
     icon: './assets/icons/items/relic_ice_hourglass.webp',
     lore: '만년설 싸락눈이 중력을 거슬러 반짝이는 은세공 모래시계. 오리진 영역의 공명을 깊게 한다.',
-    bonusSummaryPerLv: '레벨당 6차 오리진 피해 +4% · ❄️얼음 피해 +3%',
+    bonusSummaryPerLv: '레벨당 Tier-5 오리진 피해 +4% · ❄️얼음 피해 +3%',
     catalystMaterialId: 'mat_moon_dew',
     baseGoldCost: 2400,
     baseDustCost: 2,

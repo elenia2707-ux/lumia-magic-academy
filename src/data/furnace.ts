@@ -38,7 +38,7 @@ export const GOLD_FURNACE_TRACKS: GoldFurnaceTrackDef[] = [
     icon: '⏳',
     name: '황금 시침 공명로',
     subtitle: '순수 골드로 시계탑 태엽과 오리진 코어를 윤활해 보스·결계 파쇄력을 높입니다.',
-    perLvSummary: '레벨당 보스 피해 +1.5% · 6차 오리진 +2% · 속도 +2',
+    perLvSummary: '레벨당 보스 피해 +1.5% · Tier-5 오리진 +2% · 속도 +2',
     breakthroughSummary: '10단위 돌파마다 오리진 충전 +2% · 결박 피해 +2%',
     accentColor: '#7a4b9e',
   },

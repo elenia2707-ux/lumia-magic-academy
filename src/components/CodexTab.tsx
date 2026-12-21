@@ -391,7 +391,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           <div className="section-card">
             <div className="section-heading">
               <h2 className="section-title">✨ 4속성 마법서(32종) &amp; 파트너 펫 도감</h2>
-              <span className="section-sub">5차 각성기·6차 오리진 수록</span>
+              <span className="section-sub">Tier-4 초월 각성·Tier-5 오리진 수록</span>
             </div>
             <div
               style={{
