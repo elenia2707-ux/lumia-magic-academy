@@ -1868,10 +1868,10 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   if (!zone) return false;
   if (!zone.unlockStoryId) return true;
   if (save.completedStories.includes(zone.unlockStoryId)) return true;
-  // Safe fallback for legacy saves that promoted before v3.9/v4.2 added mid-semester zones
-  if (zoneId === 'coral_beach_cove' && save.grade >= 2) return true;
-  if (zoneId === 'festival_lantern_street' && save.grade >= 3) return true;
-  if (zoneId === 'blizzard_spire_wall' && save.grade >= 4) return true;
+  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5 added mid-semester zones
+  if ((zoneId === 'coral_beach_cove' || zoneId === 'fairy_herb_pond') && save.grade >= 2) return true;
+  if ((zoneId === 'festival_lantern_street' || zoneId === 'moonlight_alchemy_attic') && save.grade >= 3) return true;
+  if ((zoneId === 'blizzard_spire_wall' || zoneId === 'sky_floating_garden') && save.grade >= 4) return true;
   if (zoneId === 'astral_abyss_archive' && save.grade >= 4) return true;
   return false;
 }

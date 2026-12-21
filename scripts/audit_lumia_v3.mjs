@@ -184,8 +184,8 @@ async function main() {
     }
   }
   assert(
-    artbookCount === 131,
-    `Expected all 131 artbook plates (92 monsters/bosses + 16 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
+    artbookCount === 155,
+    `Expected all 155 artbook plates (116 monsters/bosses + 16 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
   );
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
@@ -212,7 +212,7 @@ async function main() {
     }
   }
 
-  assert(checkedPaths.size === 538, `Expected 538 unique WebP assets in v6.3, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 615, `Expected 615 unique WebP assets in v6.5, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -223,8 +223,8 @@ async function main() {
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
   assert(eng.GEAR_ITEMS.length === 31, `Expected 31 gear items (26 G1~G3 + 5 G4 Abyss Mythic), got ${eng.GEAR_ITEMS.length}`);
   assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 17, `Expected 17 zones (G1:4+G2:4+G3:4+Grad:5), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 92, `Expected 92 monsters (62 regular + 30 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.ZONES.length === 22, `Expected 22 zones (G1:5+G2:5+G3:5+Grad:7), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 116, `Expected 116 monsters (86 regular + 30 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -890,7 +890,7 @@ async function main() {
   assert(eng.MAX_HERO_LEVEL === 100, `Expected MAX_HERO_LEVEL=100, got ${eng.MAX_HERO_LEVEL}`);
   for (const zid of ['coral_beach_cove', 'festival_lantern_street', 'blizzard_spire_wall', 'astral_abyss_archive']) {
     const z = eng.ZONE_MAP[zid];
-    assert(Boolean(z && z.monsterIds.length === 3), `Missing or malformed v4.2 zone ${zid}`);
+    assert(Boolean(z && z.monsterIds.length >= 3), `Missing or malformed v4.2 zone ${zid}`);
   }
 
   // ---------------------------------------------------------
@@ -3314,11 +3314,127 @@ async function main() {
     '   -> v6.4 50ms (20Hz) Simulation Parity, GPU 60/120fps scaleX + Ghost Bars, High-DPI Sub-Frame VFX, & All 32 Spells Dedicated 60fps Choreography (0 Face Cut-In) 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 17. v6.5 HUNTING GROUNDS (17 -> 22 ZONES) & 24-MONSTER BESTIARY / CODEX EXPANSION AUDIT
+  // ---------------------------------------------------------
+  console.log('17) Auditing v6.5 22 Hunting Grounds, 24 new watercolor monsters (14 cute + 10 Demon Army grunts) & Codex stat growth...');
+  const v65NewZones = [
+    { id: 'fairy_herb_pond', grade: 1, story: 'ep_1_4', legacyGrade: 2 },
+    { id: 'moonlight_alchemy_attic', grade: 2, story: 'ep_2_3', legacyGrade: 3 },
+    { id: 'sky_floating_garden', grade: 3, story: 'ep_3_4', legacyGrade: 4 },
+    { id: 'demon_lava_forge', grade: 4, story: 'ep_6_1', legacyGrade: null },
+    { id: 'demon_eclipse_barracks', grade: 4, story: 'ep_6_3', legacyGrade: null },
+  ];
+  const zoneOrders = eng.ZONES.map((z) => z.order);
+  assert(
+    new Set(zoneOrders).size === 22 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 22,
+    `Expected unique sequential zone orders 1..22, got ${zoneOrders.join(',')}`
+  );
+
+  for (const nz of v65NewZones) {
+    const z = eng.ZONE_MAP[nz.id];
+    assert(Boolean(z && z.grade === nz.grade && z.monsterIds.length === 4), `New zone ${nz.id} missing or invalid`);
+    const bgFull = path.join(PUBLIC_DIR, z.background.replace(/^\.\//, ''));
+    const bgDim = readWebpDimensions(bgFull);
+    assert(bgDim.width === 1280 && bgDim.height === 720, `Zone ${nz.id} BG must be 1280x720, got ${bgDim.width}x${bgDim.height}`);
+
+    const lockedFresh = eng.createInitialSave();
+    assert(!eng.isZoneUnlocked(lockedFresh, nz.id), `Zone ${nz.id} must start locked on fresh save`);
+    const unlockedByStory = { ...lockedFresh, completedStories: [...lockedFresh.completedStories, nz.story] };
+    assert(eng.isZoneUnlocked(unlockedByStory, nz.id), `Zone ${nz.id} must unlock upon completing ${nz.story}`);
+    if (nz.legacyGrade) {
+      const legacyPromoted = { ...lockedFresh, grade: nz.legacyGrade };
+      assert(eng.isZoneUnlocked(legacyPromoted, nz.id), `Zone ${nz.id} must unlock via legacy grade >= ${nz.legacyGrade}`);
+    }
+
+    // Run live 50ms farm combat simulation inside each new zone!
+    const farmTestSave = eng.migrateSave({ ...graduated, currentZoneId: nz.id, completedStories: [...graduated.completedStories, nz.story] });
+    let bz = eng.createBattleState(farmTestSave, 'farm');
+    assert(bz.zoneId === nz.id && z.monsterIds.includes(bz.enemy.monsterId), `Farm battle failed to spawn monster from ${nz.id}`);
+    const fStats = eng.computeHeroStats(farmTestSave);
+    for (let stepIdx = 0; stepIdx < 40; stepIdx += 1) {
+      bz = eng.stepBattle(bz, farmTestSave, 50, fStats).battle;
+      assertFiniteBattle(bz, `v65_${nz.id}`);
+    }
+  }
+
+  for (const reinforcedId of [
+    'coral_beach_cove',
+    'festival_lantern_street',
+    'demon_obsidian_frontier',
+    'demon_king_citadel',
+  ]) {
+    assert(
+      eng.ZONE_MAP[reinforcedId]?.monsterIds.length === 4,
+      `Expected reinforced zone ${reinforcedId} to have 4 monsters, got ${eng.ZONE_MAP[reinforcedId]?.monsterIds.length}`
+    );
+  }
+
+  const v65NewMonsterIds = [
+    'mon_puffer_pirate',
+    'mon_teacup_slime',
+    'mon_clover_bunny',
+    'mon_honeybee_pixie',
+    'mon_cinnamon_foxkit',
+    'mon_cotton_candy_sheep',
+    'mon_potion_mimic',
+    'mon_origami_griffin',
+    'mon_candle_ghost',
+    'mon_mandrake_sprout',
+    'mon_cloud_sheep',
+    'mon_prism_peacock',
+    'mon_sundial_tortoise',
+    'mon_solar_cherub_harp',
+    'mon_hellhound_pup',
+    'mon_throne_banner_imp',
+    'mon_demon_goblin_sapper',
+    'mon_lava_anvil_imp',
+    'mon_magma_slime_helm',
+    'mon_cursed_mimic_chest',
+    'mon_demon_foot_skeleton',
+    'mon_eclipse_eye_bat',
+    'mon_demon_kobold_pikeman',
+    'mon_phantom_living_armor',
+  ];
+  assert(v65NewMonsterIds.length === 24, 'Expected 24 new monster IDs');
+  for (const mid of v65NewMonsterIds) {
+    const m = eng.MONSTER_MAP[mid];
+    assert(Boolean(m && !m.isBoss && m.codexBonusValue > 0 && eng.MATERIALS[m.dropMaterialId]), `Invalid v6.5 monster entry: ${mid}`);
+    const spDim = readWebpDimensions(path.join(PUBLIC_DIR, m.sprite.replace(/^\.\//, '')));
+    assert(spDim.width === 440 && spDim.height === 440, `Sprite ${mid} expected 440x440, got ${spDim.width}x${spDim.height}`);
+  }
+
+  // Verify permanent Codex Research stat growth from the 24 new monsters across Tiers 0 -> 1 -> 2 -> 3
+  const codexZeroSave = eng.migrateSave({ ...init, monsterKills: {} });
+  const codexTier1Save = eng.migrateSave({
+    ...codexZeroSave,
+    monsterKills: Object.fromEntries(v65NewMonsterIds.map((id) => [id, 10])),
+  });
+  const codexTier3Save = eng.migrateSave({
+    ...codexZeroSave,
+    monsterKills: Object.fromEntries(v65NewMonsterIds.map((id) => [id, 150])),
+  });
+  const st0 = eng.computeHeroStats(codexZeroSave);
+  const st1 = eng.computeHeroStats(codexTier1Save);
+  const st3 = eng.computeHeroStats(codexTier3Save);
+  assert(
+    st3.matk === st0.matk + 255 &&
+      st3.maxHp === st0.maxHp + 2118 &&
+      st3.def === st0.def + 147 &&
+      st3.spd === st0.spd + 60 &&
+      st3.powerScore > st1.powerScore &&
+      st1.powerScore > st0.powerScore,
+    `v6.5 24-monster Tier-3 Codex bonus mismatch: dMatk=${st3.matk - st0.matk}, dHp=${st3.maxHp - st0.maxHp}, dDef=${st3.def - st0.def}, dSpd=${st3.spd - st0.spd}`
+  );
+  console.log(
+    '   -> v6.5 22 Hunting Grounds (+5 New Watercolor Zones) & 116 Bestiary Monsters (+24 Cute/Demon-Army Monsters: +255 MATK / +2,118 HP / +147 DEF / +60 SPD Codex Growth) 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v6.4 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v6.5 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

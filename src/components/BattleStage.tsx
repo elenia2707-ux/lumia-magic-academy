@@ -61,6 +61,14 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'mon_frost_lich_chancellor',
   'boss_cult_lucian',
   'boss_archbishop_malakai',
+  'mon_honeybee_pixie',
+  'mon_puffer_pirate',
+  'mon_potion_mimic',
+  'mon_origami_griffin',
+  'mon_cloud_sheep',
+  'mon_solar_cherub_harp',
+  'mon_eclipse_eye_bat',
+  'mon_phantom_living_armor',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
@@ -68,9 +76,11 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'coral_beach_cove':
       return 'atmo-coastal';
     case 'misty_forest':
+    case 'fairy_herb_pond':
       return 'atmo-forest';
     case 'library_depths':
     case 'festival_lantern_street':
+    case 'moonlight_alchemy_attic':
     case 'clocktower_interior':
       return 'atmo-lantern';
     case 'frozen_lake':
@@ -81,8 +91,11 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'astral_abyss_archive':
     case 'temporal_rift_corridor':
     case 'demon_obsidian_frontier':
+    case 'demon_lava_forge':
+    case 'demon_eclipse_barracks':
       return 'atmo-abyss';
     case 'ancient_altar':
+    case 'sky_floating_garden':
     case 'genesis_constellation_altar':
     case 'demon_king_citadel':
       return 'atmo-celestial';

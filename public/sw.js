@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumia-academy-v6.4-static';
+const CACHE_NAME = 'lumia-academy-v6.5-static';
 const CORE_URLS = ['./', './index.html', './manifest.webmanifest'/*__LUMIA_PRECACHE_URLS__*/];
 
 self.addEventListener('install', (event) => {

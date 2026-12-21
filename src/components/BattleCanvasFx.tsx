@@ -188,10 +188,15 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
   const count =
     zoneId === 'frozen_lake' ||
     zoneId === 'blizzard_spire_wall' ||
+    zoneId === 'sky_floating_garden' ||
+    zoneId === 'moonlight_alchemy_attic' ||
+    zoneId === 'fairy_herb_pond' ||
     zoneId === 'astral_abyss_archive' ||
     zoneId === 'temporal_rift_corridor' ||
     zoneId === 'genesis_constellation_altar' ||
     zoneId === 'demon_obsidian_frontier' ||
+    zoneId === 'demon_lava_forge' ||
+    zoneId === 'demon_eclipse_barracks' ||
     zoneId === 'demon_king_citadel' ||
     zoneId === 'festival_lantern_street' ||
     zoneId === 'misty_forest' ||
@@ -200,8 +205,18 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
       ? 24
       : 18;
   const colors =
-    zoneId === 'coral_beach_cove'
-      ? ['rgba(185,245,255,0.82)', 'rgba(255,205,225,0.75)', 'rgba(255,248,215,0.78)']
+    zoneId === 'fairy_herb_pond'
+      ? ['rgba(255,244,185,0.85)', 'rgba(185,248,210,0.8)', 'rgba(255,205,228,0.78)']
+      : zoneId === 'moonlight_alchemy_attic'
+        ? ['rgba(175,232,255,0.84)', 'rgba(255,222,145,0.82)', 'rgba(218,188,255,0.76)']
+        : zoneId === 'sky_floating_garden'
+          ? ['rgba(255,248,205,0.9)', 'rgba(195,236,255,0.85)', 'rgba(255,212,175,0.82)']
+          : zoneId === 'demon_lava_forge'
+            ? ['rgba(255,132,64,0.9)', 'rgba(255,206,112,0.86)', 'rgba(255,92,68,0.8)']
+            : zoneId === 'demon_eclipse_barracks'
+              ? ['rgba(255,118,108,0.86)', 'rgba(192,142,255,0.84)', 'rgba(255,210,138,0.8)']
+              : zoneId === 'coral_beach_cove'
+                ? ['rgba(185,245,255,0.82)', 'rgba(255,205,225,0.75)', 'rgba(255,248,215,0.78)']
       : zoneId === 'festival_lantern_street'
         ? ['rgba(255,214,125,0.86)', 'rgba(255,168,120,0.76)', 'rgba(255,242,195,0.8)']
         : zoneId === 'blizzard_spire_wall'
@@ -248,6 +263,9 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
     vy:
       zoneId === 'crystal_cave' ||
       zoneId === 'library_depths' ||
+      zoneId === 'moonlight_alchemy_attic' ||
+      zoneId === 'demon_lava_forge' ||
+      zoneId === 'demon_eclipse_barracks' ||
       zoneId === 'ancient_altar' ||
       zoneId === 'starlight_observatory'
         ? -(4 + Math.random() * 8)
