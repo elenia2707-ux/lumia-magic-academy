@@ -3,6 +3,7 @@ import { ELEMENTS } from '../data/elements';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELL_MAP, SPELLS } from '../data/spells';
+import { ALL_CLASSMATE_IDS, CLASSMATES, formatClassmateActiveEffect } from '../data/classmates';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
 import { MAX_HERO_LEVEL } from '../engine/progression';
@@ -200,7 +201,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         const affPts = save.teacherAffinity[tid] ?? 0;
         const affLv = getAffinityLevel(affPts);
         const lessonLv = t.element ? save.lessonLevels[t.element] ?? 0 : 0;
-        const unlocked = tid === 'homeroom' || enrolled || affPts > 0 || lessonLv > 0;
+        const unlocked =
+          tid === 'tactics'
+            ? save.grade >= 3 || save.completedStories.includes('ep_2_4') || affPts > 5
+            : tid === 'homeroom' || enrolled || affPts > 0 || lessonLv > 0;
         const elemBadge = t.element ? ELEMENTS[t.element].emoji : '🏫';
         items.push({
           key: `teacher:${tid}`,
@@ -211,15 +215,40 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           badge: `🏫 교직원 · ${elemBadge}`,
           artbookSrc: t.artbook,
           unlocked,
-          unlockHint: '입학식 완료 또는 교실 수업·선물 시 해금',
+          unlockHint: tid === 'tactics' ? '2학년 진급 실기(Ch.2-4) 완료 후 정식 부임 시 해금' : '입학식 완료 또는 교실 수업·선물 시 해금',
           lore:
             isGraduated && t.graduationLetter
               ? `"${t.graduationLetter}"`
               : `${t.passiveDesc} — "${t.greetings[0]}"`,
           metaItems: [
             `호감도 Lv.${affLv}/5`,
-            t.element ? `${t.lessonName} Lv.${lessonLv}` : '학사·도감 멘토',
+            t.element ? `${t.lessonName} Lv.${lessonLv}` : '학사·전술 멘토',
             isGraduated ? '💌 졸업 편지 수록' : '교실 상주',
+          ],
+        });
+      }
+
+      for (const cid of ALL_CLASSMATE_IDS) {
+        const cm = CLASSMATES[cid];
+        const cmMeta = ELEMENTS[cm.element];
+        const bondLv = save.classmateBondLevels?.[cid] ?? 0;
+        const gradeKey: 1 | 2 | 3 | 4 =
+          save.grade >= 4 ? 4 : save.grade === 3 ? 3 : save.grade === 2 ? 2 : 1;
+        items.push({
+          key: `classmate:${cid}`,
+          category: 'character',
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${cmMeta.emoji} 우리 반 단짝 동기`,
+          title: `${cm.name} (${cm.personalityTag})`,
+          subtitle: cm.title,
+          badge: `🧑‍🎓 동기 · ${cmMeta.emoji}${cmMeta.label}`,
+          artbookSrc: cm.artbook,
+          unlocked: enrolled || bondLv > 0,
+          unlockHint: '입학식(Ch.0-1) 완료 시 우리 반 동기 원화 해금',
+          lore: `${cm.lore} — "${cm.gradeLines[gradeKey][0]}"`,
+          metaItems: [
+            `우정 스터디 Lv.${bondLv}/5`,
+            `${cmMeta.emoji} ${cmMeta.label} 학파`,
+            isGraduated ? '⚔️ 마왕성 원정대 합류' : `${Math.min(3, save.grade)}학년 같은 반`,
           ],
         });
       }
@@ -824,7 +853,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             <div className="section-card">
               <div className="section-heading">
                 <h2 className="section-title">
-                  {isGraduated ? '💌 7인 선생님의 졸업 편지함' : '🏫 루미아 7인 교직원 기록 & 편지함'}
+                  {isGraduated ? '💌 11인 선생님의 졸업 편지함' : '🏫 루미아 11인 교직원 기록 & 편지함'}
                 </h2>
                 <span className="section-sub">
                   {isGraduated ? '졸업 편지 & 원화 화보' : '원화 감상 · 편지는 졸업 시 개봉'}
@@ -899,6 +928,68 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                           🔒 3학년 졸업시험(Ch.3-5) 합격 후 {t.name}의 친필 졸업 축하 편지가 개봉됩니다.
                         </div>
                       )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* v6.1 4-Classmate Yearbook & Artbook Box */}
+            <div className="section-card">
+              <div className="section-heading">
+                <h2 className="section-title">🧑‍🎓 우리 반 동기 4인방 우정록 &amp; 화보</h2>
+                <span className="section-sub">교실 탭에서 합동 스터디 가능</span>
+              </div>
+              <div className="item-list">
+                {ALL_CLASSMATE_IDS.map((cid) => {
+                  const cm = CLASSMATES[cid];
+                  const cmMeta = ELEMENTS[cm.element];
+                  const bondLv = save.classmateBondLevels?.[cid] ?? 0;
+                  const cmArtUnlocked = Boolean(artbookMap[`classmate:${cid}`]?.unlocked);
+                  return (
+                    <div key={cid} className="grad-letter-card">
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          marginBottom: 5,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <img
+                            src={cm.sprite}
+                            alt={cm.name}
+                            style={{
+                              width: 38,
+                              height: 46,
+                              objectFit: 'contain',
+                              objectPosition: 'top center',
+                            }}
+                          />
+                          <div>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: cm.accentColor }}>
+                              {cmMeta.emoji} {cm.name} ({cm.personalityTag})
+                            </div>
+                            <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                              {cm.title} · 우정 스터디 Lv.{bondLv}/5
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="artbook-inline-btn"
+                          disabled={!cmArtUnlocked}
+                          onClick={() => setSelectedArtbookKey(`classmate:${cid}`)}
+                        >
+                          {cmArtUnlocked ? '🎨 동기 화보' : '🔒 미해금'}
+                        </button>
+                      </div>
+                      <div className="grad-letter-body">{cm.lore}</div>
+                      <div className={`grad-letter-ps ${bondLv > 0 ? 'unlocked' : ''}`}>
+                        ✨ {formatClassmateActiveEffect(cid, bondLv)}
+                      </div>
                     </div>
                   );
                 })}

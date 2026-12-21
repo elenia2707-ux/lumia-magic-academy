@@ -3,7 +3,6 @@ import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import {
   GEAR_ITEMS,
   GEAR_SLOT_LABEL,
-  getGearEnhanceCost,
   getMaxGearEnhanceLevel,
 } from '../data/gear';
 import { MATERIALS } from '../data/monsters';
@@ -14,7 +13,8 @@ import {
   computeBulkGoldFurnaceUpgrade,
   computeGoldFurnaceBonuses,
   getGoldFurnaceUpgradeCost,
-  getPureGoldEngravingCost,
+  getDiscountedGearEnhanceCost,
+  getDiscountedPureGoldEngravingCost,
   GOLD_FURNACE_TRACKS,
   GRADUATE_ROYAL_SHOP_ITEMS,
   isGoldFurnaceUnlocked,
@@ -1545,7 +1545,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 const enhMult = 1 + enhLv * 0.1;
                 const nextEnhMult = 1 + (enhLv + 1) * 0.1;
                 const enhCost =
-                  owned && enhLv < maxEnhLv ? getGearEnhanceCost(item, enhLv) : null;
+                  owned && enhLv < maxEnhLv ? getDiscountedGearEnhanceCost(save, item, enhLv) : null;
                 const canEnhance =
                   Boolean(enhCost) &&
                   save.gold >= enhCost!.gold &&
@@ -1644,10 +1644,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           (save.materials.mat_star_crystal ?? 0) >= eCost.starCrystals &&
                           (save.materials.mat_clock_gear ?? 0) >= eCost.clockGears &&
                           (save.materials.item_scroll ?? 0) >= eCost.scrolls;
-                        const pureGoldEngraveCost = getPureGoldEngravingCost(
+                        const pureGoldEngraveCost = getDiscountedPureGoldEngravingCost(
+                          save,
                           item.grade ?? 3,
                           activeLocks.length
-                        );
+                        ).gold;
                         const canPureGoldEngrave = save.gold >= pureGoldEngraveCost;
                         return (
                           <div className="engraving-box">

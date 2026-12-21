@@ -57,6 +57,8 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'boss_abyssal_glacier_wyrm',
   'mon_demonic_imp_scholar',
   'mon_frost_lich_chancellor',
+  'boss_cult_lucian',
+  'boss_archbishop_malakai',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
@@ -697,8 +699,11 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const enemyElem = ELEMENTS[battle.enemy.element];
   const heroElem = ELEMENTS[battle.hero.element];
 
-  const heroFloaters = battle.floatingTexts.filter((f) => f.target === 'hero');
-  const enemyFloaters = battle.floatingTexts.filter((f) => f.target === 'enemy');
+  const activeOriginForCap = Boolean(battle.originSequence);
+  const heroFloaters = battle.floatingTexts.filter((f) => f.target === 'hero').slice(-4);
+  const enemyFloaters = battle.floatingTexts
+    .filter((f) => f.target === 'enemy')
+    .slice(activeOriginForCap ? -7 : -5);
   const isSpecialRun = battle.mode === 'exam' || battle.mode === 'tower';
 
   const originGaugePct = Math.max(0, Math.min(100, Math.floor(battle.originGauge ?? 0)));
@@ -966,7 +971,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 ? `🪞 수경 프리즘 대폭발 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
                 : battle.enemy.bossPattern === 'marionette_queen'
                   ? `🎭 태엽 그랑 피날레 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
-                  : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
+                  : battle.enemy.bossPattern === 'cult_lucian'
+                    ? `📖 금서 환영 일식 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 차징 캔슬!`
+                    : battle.enemy.bossPattern === 'cult_gideon'
+                      ? `⚖️ 이단 심판의 흑염창 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 차징 캔슬!`
+                      : battle.enemy.bossPattern === 'archbishop_malakai'
+                        ? `🌑 대주교 칠흑 성식진 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬!`
+                        : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
         </div>
       )}
 
@@ -1003,18 +1014,23 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               paused={paused}
             />
             <div className="floating-layer">
-              {heroFloaters.map((f, idx) => (
-                <div
-                  key={f.id}
-                  className={`floating-text ${f.kind}`}
-                  style={{
-                    top: `${-4 + (idx % 4) * 16}px`,
-                    left: `${50 + ((idx % 2 === 0 ? -1 : 1) * (idx > 0 ? 7 : 0))}%`,
-                  }}
-                >
-                  {f.text}
-                </div>
-              ))}
+              {heroFloaters.map((f) => {
+                const lane = f.id % 3;
+                const topPx = f.kind === 'heal' ? -8 + lane * 14 : 2 + lane * 15;
+                const leftPct = 50 + (lane === 0 ? 0 : lane === 1 ? -9 : 9);
+                return (
+                  <div
+                    key={f.id}
+                    className={`floating-text ${f.kind}`}
+                    style={{
+                      top: `${topPx}px`,
+                      left: `${leftPct}%`,
+                    }}
+                  >
+                    {f.text}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -1066,24 +1082,32 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             ariaLabel={battle.enemy.name}
           />
           <div className="floating-layer">
-            {enemyFloaters.map((f, idx) => {
+            {enemyFloaters.map((f) => {
               const isOriginHit =
                 f.kind === 'origin_hit' || f.kind === 'origin_finisher';
-              const slot = f.hitSlot ?? idx;
+              const slot = f.hitSlot ?? f.id;
+              const lane = f.id % 3;
+              const petLane = f.id % 2;
               const topPx =
                 f.kind === 'origin_finisher'
-                  ? -24
+                  ? -26
                   : isOriginHit
-                    ? -8 + (slot % 5) * 15
+                    ? -10 + (slot % 5) * 15
                     : f.kind === 'reaction'
-                      ? -18
-                      : -2 + (idx % 4) * 16;
+                      ? -22
+                      : f.kind === 'pet_damage'
+                        ? 26 + petLane * 14
+                        : f.kind === 'status'
+                          ? 42
+                          : -4 + lane * 16;
               const leftPct =
-                f.kind === 'origin_finisher'
+                f.kind === 'origin_finisher' || f.kind === 'reaction'
                   ? 50
                   : isOriginHit
-                    ? 46 + (slot % 2 === 0 ? -12 : 12)
-                    : 50 + (idx % 2 === 0 ? -1 : 1) * (idx > 0 ? 8 : 0);
+                    ? 48 + (slot % 2 === 0 ? -11 : 11)
+                    : f.kind === 'pet_damage'
+                      ? 73 + petLane * 6
+                      : 46 + (lane === 0 ? 0 : lane === 1 ? -10 : 10);
               return (
                 <div
                   key={f.id}

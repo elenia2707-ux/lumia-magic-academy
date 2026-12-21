@@ -20,9 +20,12 @@ import type {
 import { getHeroPortraitSrc } from './assets';
 import {
   computeHeroStats,
+  getBestiaryPetBonusMult,
+  getInfirmaryElixirHealPct,
   getPetAffinityMultiplier,
   getSpellLevelMultiplier,
   getSpellMasteryBonuses,
+  getTacticsCombatBonuses,
   getTowerFloorConfig,
   isSpellUnlocked,
   type ComputedHeroStats,
@@ -41,6 +44,17 @@ const NEGATIVE_HERO_DEBUFFS = new Set<StatusEffectId>([
   'poison',
   'shock',
 ]);
+
+export function formatCombatNumber(raw: number): string {
+  const n = Math.round(Math.abs(raw));
+  if (n >= 100_000_000) {
+    return `${(n / 100_000_000).toFixed(2).replace(/\.?0+$/, '')}억`;
+  }
+  if (n >= 10_000_000) {
+    return `${Math.round(n / 10_000).toLocaleString('en-US')}만`;
+  }
+  return n.toLocaleString('en-US');
+}
 
 function nextFloating(
   target: FloatingText['target'],
@@ -211,22 +225,31 @@ export function createBattleState(
       monsterId = pickRandomZoneMonsterId(zoneId, prevMonsterId);
     }
     const mon = MONSTER_MAP[monsterId] ?? MONSTER_MAP.mon_leaf_sprite;
+    const isCh6MalakaiRematch =
+      mode === 'exam' && examEpisodeId === 'ep_6_cult_gate' && mon.id === 'boss_archbishop_malakai';
+    if (isCh6MalakaiRematch) {
+      zoneId = 'demon_king_citadel';
+    }
     enemyConfig = {
       monsterId: mon.id,
       isBoss: Boolean(mon.isBoss),
       bossPattern: mon.bossPattern,
       artbook: mon.artbook,
-      bossTitle: mon.bossTitle,
-      name: mon.name,
+      bossTitle: isCh6MalakaiRematch
+        ? 'Ch.6 마계 성문 숙적 · 마왕혈 각성 일식회 대주교'
+        : mon.bossTitle,
+      name: isCh6MalakaiRematch ? '각성 대주교 말라카이' : mon.name,
       element: mon.element,
       sprite: mon.sprite,
-      hp: mon.baseHp,
-      atk: mon.baseAtk,
-      def: mon.baseDef,
-      spd: mon.baseSpd,
-      introText: mon.isBoss
-        ? `🎓 시험 보스 [${mon.name}] 등장! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
-        : `${mon.name}과(와) 조우했습니다!`,
+      hp: isCh6MalakaiRematch ? 14400000 : mon.baseHp,
+      atk: isCh6MalakaiRematch ? 2340 : mon.baseAtk,
+      def: isCh6MalakaiRematch ? 655 : mon.baseDef,
+      spd: isCh6MalakaiRematch ? 126 : mon.baseSpd,
+      introText: isCh6MalakaiRematch
+        ? `🌑 마계 성문 숙적 [각성 대주교 말라카이] 강림! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
+        : mon.isBoss
+          ? `🎓 시험 보스 [${mon.name}] 등장! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
+          : `${mon.name}과(와) 조우했습니다!`,
     };
   }
 
@@ -270,7 +293,8 @@ export function createBattleState(
       enemyConfig.bossPattern === 'founder_echo' ||
       enemyConfig.bossPattern === 'glacier_wyrm' ||
       enemyConfig.bossPattern === 'archduke_balor' ||
-      enemyConfig.bossPattern === 'demon_king_malleus')
+      enemyConfig.bossPattern === 'demon_king_malleus' ||
+      examEpisodeId === 'ep_6_cult_gate')
   ) {
     originGauge = 65;
   } else if (
@@ -287,7 +311,8 @@ export function createBattleState(
     enemyConfig.bossPattern === 'founder_echo' ||
     enemyConfig.bossPattern === 'glacier_wyrm' ||
     enemyConfig.bossPattern === 'archduke_balor' ||
-    enemyConfig.bossPattern === 'demon_king_malleus';
+    enemyConfig.bossPattern === 'demon_king_malleus' ||
+    (enemyConfig.bossPattern === 'archbishop_malakai' && enemyConfig.hp >= 1000000);
 
   return {
     mode,
@@ -307,9 +332,10 @@ export function createBattleState(
       matk: stats.matk,
       def: stats.def,
       spd: stats.spd,
-      atb: 30,
+      atb: Math.min(80, 30 + getTacticsCombatBonuses(save).startAtbBonus),
       shield: 0,
       statuses: [],
+      infirmaryElixirUsed: false,
     },
     pet: petData
       ? {
@@ -755,8 +781,10 @@ function tryApplyEnemyStatus(
   }
 
   enemy.statuses = addOrRefreshStatus(enemy.statuses, statusId, turns);
-  const meta = STATUS_META[statusId];
-  floatingTexts.push(nextFloating('enemy', `${meta.badge}${meta.label}`, 'status'));
+  if (statusId === 'freeze' || statusId === 'astral_bind') {
+    const meta = STATUS_META[statusId];
+    floatingTexts.push(nextFloating('enemy', `${meta.badge}${meta.label}`, 'status'));
+  }
 
   // Strategic Boss Counterplay: Freeze cancels Raven / Astra charging!
   if (statusId === 'freeze' && (enemy.chargeTurns ?? 0) > 0 && !enemy.isAstralCharge) {
@@ -963,6 +991,77 @@ function checkRavenPhase2(
     return '⚔️ 마장기병 두라한: "시계탑의 낡은 봉인 따위… 이 마창으로 꿰뚫어 주마!" (2턴 차징 · ❄️빙결·🌟오리진 캔슬 가능!)';
   }
 
+  // v6.1 Eclipse Order 4 Sleeper Cultist Bosses Phase Transitions!
+  if (
+    enemy.bossPattern === 'cult_veronica' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    const barrier = Math.round(enemy.maxHp * 0.13);
+    enemy.shield = Math.max(enemy.shield, barrier);
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', `🎎저주 실타래 +${formatCombatNumber(barrier)}`, 'reaction'));
+    return `🎎 베로니카: "어머, 단골 학생한테 본색을 들켜버렸네? 일식회의 저주 인형들이여, 춤춰라!" (방벽 +${formatCombatNumber(barrier)} · ❄️얼음 약점!)`;
+  }
+
+  if (
+    enemy.bossPattern === 'cult_lucian' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.14));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '📖금서 환영 일식 차징!', 'reaction'));
+    return '📖 루시안: "도서부의 얌전한 동기 노릇도 오늘로 끝이야… 금서 환영 일식에 잠겨라!" (2턴 차징 · ❄️빙결로 캔슬 가능!)';
+  }
+
+  if (
+    enemy.bossPattern === 'cult_gideon' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.15));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '⚖️이단 심판창 차징!', 'reaction'));
+    return '⚖️ 기드온: "감찰을 방해하는 건방진 애송이들! 칠흑 일식회의 흑염 심판창으로 태워 주마!" (2턴 차징 · ❄️빙결로 캔슬 가능!)';
+  }
+
+  if (
+    enemy.bossPattern === 'archbishop_malakai' &&
+    enemy.maxHp < 1000000 &&
+    enemy.hp > 0
+  ) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.55) {
+      enemy.bossPhase = 2;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = false;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.15));
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌑칠흑 대주교 성식진!', 'reaction'));
+      return '🌑 대주교 말라카이: "3년 동안 행정실에서 너희 성적표를 매기던 보람이 있군… 일식회의 본진을 맛보아라!" (2턴 차징 · ❄️빙결로 캔슬 가능!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.25) {
+      enemy.bossPhase = 3;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = false;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.15));
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌑최후의 성식 역류진!', 'reaction'));
+      return '🌑 대주교 말라카이: "시계탑 봉인축이여, 마왕 폐하를 위해 열려라!" (2차 차징 · ❄️빙결로 캔슬 가능!)';
+    }
+  }
+
   // Ch.5 & EX-4 Origin-Counter Abyss Raid Bosses: deploy Astral Barrier (never re-raises mid-Origin shatter domain!)
   if (inOriginDomain) {
     return null;
@@ -1017,7 +1116,7 @@ function checkRavenPhase2(
 
   if (enemy.bossPattern === 'founder_echo' && enemy.hp > 0) {
     const ratio = enemy.hp / Math.max(1, enemy.maxHp);
-    if (enemy.bossPhase === 1 && ratio <= 0.65) {
+    if (enemy.bossPhase === 1 && ratio <= 0.68) {
       enemy.bossPhase = 2;
       enemy.chargeTurns = 2;
       enemy.isAstralCharge = true;
@@ -1084,6 +1183,38 @@ function checkRavenPhase2(
       enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
       floatingTexts.push(nextFloating('enemy', '🌟멸화의 대공 결계!', 'reaction'));
       return '🔥 홍련대공 발로르: "내 용린 갑주가 부서지더라도 말레우스 폐하께는 한 걸음도 못 간다!" (🌟2차 초월 결계 차징!)';
+    }
+  }
+
+  if (
+    enemy.bossPattern === 'archbishop_malakai' &&
+    enemy.maxHp >= 1000000 &&
+    enemy.hp > 0
+  ) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.68) {
+      enemy.bossPhase = 2;
+      enemy.element = 'fire';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟마계 성식 초월 결계!', 'reaction'));
+      return '🌑 각성 말라카이: "학원에선 미처 다 쓰지 못한 마왕혈의 성식 권능이다! 홍련의 어둠 속에 무릎 꿇어라!" (🔥불꽃 전환 · 수동 [Tier-5 오리진] 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.4) {
+      enemy.bossPhase = 3;
+      enemy.element = 'lightning';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟종언 대주교 성식 결계!', 'reaction'));
+      return '🌑 각성 말라카이: "네놈들과 루미아 교직원들 때문에 내 7년 대계가…! 이 성문만큼은 절대 못 넘는다!!" (⚡번개 전환 · 2차 초월 결계!)';
     }
   }
 
@@ -1339,7 +1470,9 @@ export function castManualOriginSpell(
     ...floatingTexts,
     nextFloating(
       'enemy',
-      firstHit.isCrit ? `💥1타 ${firstHit.damage}!` : `🌟1타 ${firstHit.damage}!`,
+      firstHit.isCrit
+        ? `💥1타 ${formatCombatNumber(firstHit.damage)}!`
+        : `🌟1타 ${formatCombatNumber(firstHit.damage)}`,
       'origin_hit',
       0
     ),
@@ -1431,13 +1564,14 @@ export function stepBattle(
         applyDamageToEnemy(enemy, pkt.damage);
         const phaseMsg = checkRavenPhase2(enemy, floatingTexts, true);
 
+        const fmtPkt = formatCombatNumber(pkt.damage);
         const label = pkt.isFinisher
           ? pkt.isCrit
-            ? `🌟피니시 치명 ${pkt.damage}!!`
-            : `🌟피니시 ${pkt.damage}!!`
+            ? `💥피니시 ${fmtPkt}!!`
+            : `🌟피니시 ${fmtPkt}!`
           : pkt.isCrit
-            ? `💥${idx + 1}타 ${pkt.damage}!`
-            : `🌟${idx + 1}타 ${pkt.damage}!`;
+            ? `💥${idx + 1}타 ${fmtPkt}!`
+            : `🌟${idx + 1}타 ${fmtPkt}`;
 
         floatingTexts = [
           ...floatingTexts,
@@ -1492,13 +1626,16 @@ export function stepBattle(
           defeatedMonsterId: enemy.monsterId,
         };
       }
+      const postOriginPhaseMsg = checkRavenPhase2(enemy, floatingTexts, false);
       return {
         battle: {
           ...prev,
           enemy,
           originLockoutMs,
           originSequence: undefined,
-          lastActionText: `🌟 [${seq.spellName} Lv.${seq.spellLevel}] ${nextHits.length}연타 총 ${totalDealt} 신화 피해 & 성좌 결박 완료!`,
+          lastActionText:
+            postOriginPhaseMsg ??
+            `🌟 [${seq.spellName} Lv.${seq.spellLevel}] ${nextHits.length}연타 총 ${formatCombatNumber(totalDealt)} 신화 피해 & 성좌 결박 완료!`,
           activeVfx,
           heroAnim: 'idle',
           enemyAnim: 'idle',
@@ -1641,7 +1778,7 @@ export function stepBattle(
     hero.statuses = nextList;
     if (dotDamage > 0) {
       hero.hp = Math.max(1, hero.hp - dotDamage);
-      floatingTexts = [...floatingTexts, nextFloating('hero', `-${dotDamage}`, 'damage')];
+      floatingTexts = [...floatingTexts, nextFloating('hero', `-${formatCombatNumber(dotDamage)}`, 'damage')];
     }
 
     if (frozen) {
@@ -1687,7 +1824,7 @@ export function stepBattle(
           hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
           activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name, spellTier);
           lastActionText = `🌿 [${chosen.name} Lv.${spellLv}] HP +${healAmt} 회복!`;
-          floatingTexts = [...floatingTexts, nextFloating('hero', `+${healAmt}`, 'heal')];
+          floatingTexts = [...floatingTexts, nextFloating('hero', `+${formatCombatNumber(healAmt)}`, 'heal')];
         } else if (chosen.kind === 'shield') {
           const shieldAmt = Math.round(
             hero.matk * chosen.basePower * lvMult * mastery.healShieldMult * elemPct
@@ -1696,7 +1833,7 @@ export function stepBattle(
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
           activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name, spellTier);
           lastActionText = `🛡️ [${chosen.name} Lv.${spellLv}] 보호막 ${shieldAmt} 전개!`;
-          floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${shieldAmt}`, 'heal')];
+          floatingTexts = [...floatingTexts, nextFloating('hero', `🛡️+${formatCombatNumber(shieldAmt)}`, 'heal')];
         } else if (chosen.kind === 'buff') {
           const buffTurns = 4 + mastery.buffBonusTurns;
           hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', buffTurns);
@@ -1815,13 +1952,13 @@ export function stepBattle(
           if (chosen.lifestealRatio && totalDmg > 0) {
             const drained = Math.max(6, Math.round(totalDmg * chosen.lifestealRatio));
             hero.hp = Math.min(hero.maxHp, hero.hp + drained);
-            floatingTexts = [...floatingTexts, nextFloating('hero', `+${drained}`, 'heal')];
+            floatingTexts = [...floatingTexts, nextFloating('hero', `+${formatCombatNumber(drained)}`, 'heal')];
           }
           if (chosen.bonusShieldRatio) {
             const bonusShield = Math.round(hero.matk * chosen.bonusShieldRatio * lvMult);
             hero.shield = Math.max(hero.shield, bonusShield);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
-            floatingTexts = [...floatingTexts, nextFloating('hero', `보호막 +${bonusShield}`, 'heal')];
+            floatingTexts = [...floatingTexts, nextFloating('hero', `🛡️+${formatCombatNumber(bonusShield)}`, 'heal')];
           }
           if (chosen.atbRefund) {
             hero.atb = Math.min(95, hero.atb + chosen.atbRefund);
@@ -1837,12 +1974,13 @@ export function stepBattle(
                 : '';
           const reactTag = reaction ? ` ${reaction.label}` : '';
           const glanceTag = heroGlanced ? ' (빗맞음!)' : '';
-          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}]${hitTag} ${totalDmg} 피해!${relTag}${reactTag}${glanceTag}`;
+          const fmtTotal = formatCombatNumber(totalDmg);
+          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}]${hitTag} ${fmtTotal} 피해!${relTag}${reactTag}${glanceTag}`;
           floatingTexts = [
             ...floatingTexts,
             nextFloating(
               'enemy',
-              anyCrit ? `치명 ${totalDmg}!` : relation === 'advantage' ? `${totalDmg} 유리!` : `${totalDmg}`,
+              anyCrit ? `💥 ${fmtTotal}!` : relation === 'advantage' ? `✦ ${fmtTotal}` : fmtTotal,
               anyCrit
                 ? 'crit'
                 : relation === 'advantage'
@@ -1924,14 +2062,15 @@ export function stepBattle(
         if (heroGlanced) {
           floatingTexts = [...floatingTexts, nextFloating('enemy', '빗맞음!', 'disadvantage')];
         }
+        const fmtWand = formatCombatNumber(dmg);
         lastActionText = heroGlanced
-          ? `✨ 지팡이 마탄! ${dmg} 피해 (빗맞음!)`
-          : `✨ 지팡이 마탄! ${dmg} 피해`;
+          ? `✨ 지팡이 마탄! ${fmtWand} 피해 (빗맞음!)`
+          : `✨ 지팡이 마탄! ${fmtWand} 피해`;
         floatingTexts = [
           ...floatingTexts,
           nextFloating(
             'enemy',
-            `${dmg}`,
+            relation === 'advantage' ? `✦ ${fmtWand}` : fmtWand,
             relation === 'advantage' ? 'advantage' : 'damage'
           ),
         ];
@@ -1984,7 +2123,8 @@ export function stepBattle(
 
     const affMult = getPetAffinityMultiplier(save.petAffinity?.[unit.id] ?? 0);
     const feastMult = 1 + Math.max(0, save.petFeastLevel ?? 0) * 0.02;
-    const petScale = (1 + (petLv - 1) * 0.14) * powerRatio * affMult * feastMult;
+    const bestiaryMult = getBestiaryPetBonusMult(save);
+    const petScale = (1 + (petLv - 1) * 0.14) * powerRatio * affMult * feastMult * bestiaryMult;
     const { mult } = getElementMultiplier(petData.element, enemy.element);
     const astralBindMult = activeAstralBindMult();
     const badge = caster === 'subPet' ? '🐾[보조]' : '🐾';
@@ -1993,14 +2133,14 @@ export function stepBattle(
       const healAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
       hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
       activeVfx = makeVfx(petData.element, caster, 'hero', 'heal_aura');
-      floatingTexts = [...floatingTexts, nextFloating('hero', `${badge}+${healAmt}`, 'heal')];
-      lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] HP +${healAmt}!`;
+      floatingTexts = [...floatingTexts, nextFloating('hero', `🐾 +${formatCombatNumber(healAmt)}`, 'heal')];
+      lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] HP +${formatCombatNumber(healAmt)}!`;
     } else if (petData.skillKind === 'shield') {
       const shAmt = Math.round(hero.matk * petData.skillPower * petScale * 0.85);
       hero.shield = Math.max(hero.shield, shAmt);
       hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
       activeVfx = makeVfx(petData.element, caster, 'hero', 'shield_aura');
-      floatingTexts = [...floatingTexts, nextFloating('hero', `${badge}보호막+${shAmt}`, 'heal')];
+      floatingTexts = [...floatingTexts, nextFloating('hero', `🐾 🛡️+${formatCombatNumber(shAmt)}`, 'heal')];
       lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] 보호막 전개!`;
     } else {
       const rawPetDmg = Math.max(
@@ -2014,8 +2154,9 @@ export function stepBattle(
       applyDamageToEnemy(enemy, dmg);
       enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
       activeVfx = makeVfx(petData.element, caster, 'enemy', 'pet_orb');
-      floatingTexts = [...floatingTexts, nextFloating('enemy', `${badge}${dmg}`, 'damage')];
-      lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] ${dmg} 피해!`;
+      const fmtPet = formatCombatNumber(dmg);
+      floatingTexts = [...floatingTexts, nextFloating('enemy', `🐾 ${fmtPet}`, 'pet_damage')];
+      lastActionText = `${badge} ${petData.name}의 [${petData.skillName}] ${fmtPet} 피해!`;
       if (petData.skillKind === 'haste') {
         hero.statuses = addOrRefreshStatus(hero.statuses, 'haste', 2);
       }
@@ -2093,7 +2234,7 @@ export function stepBattle(
           ? Math.max(4, Math.round(dotDamage * 0.18))
           : dotDamage;
       applyDamageToEnemy(enemy, effectiveDot);
-      floatingTexts = [...floatingTexts, nextFloating('enemy', `-${effectiveDot}`, 'status')];
+      floatingTexts = [...floatingTexts, nextFloating('enemy', `-${formatCombatNumber(effectiveDot)}`, 'status')];
       if (enemy.hp <= 0) {
         return {
           battle: {
@@ -2122,13 +2263,16 @@ export function stepBattle(
       if (phaseMsg) lastActionText = phaseMsg;
     }
 
+    const isCh6AwakenedMalakai =
+      enemy.bossPattern === 'archbishop_malakai' && enemy.maxHp >= 1000000;
     const isCh5AstralBoss =
       enemy.bossPattern === 'chronos_archivist' ||
       enemy.bossPattern === 'eclipse_leviathan' ||
       enemy.bossPattern === 'founder_echo' ||
       enemy.bossPattern === 'glacier_wyrm' ||
       enemy.bossPattern === 'archduke_balor' ||
-      enemy.bossPattern === 'demon_king_malleus';
+      enemy.bossPattern === 'demon_king_malleus' ||
+      isCh6AwakenedMalakai;
 
     if (bound) {
       lastActionText = `🌟 ${enemy.name}은(는) 성좌 결박에 묶여 행동할 수 없습니다!`;
@@ -2143,6 +2287,9 @@ export function stepBattle(
         enemy.bossPattern === 'marionette_queen' ||
         enemy.bossPattern === 'shadow_inquisitor' ||
         enemy.bossPattern === 'abyss_vanguard' ||
+        enemy.bossPattern === 'cult_lucian' ||
+        enemy.bossPattern === 'cult_gideon' ||
+        enemy.bossPattern === 'archbishop_malakai' ||
         isCh5AstralBoss ||
         enemy.isAstralCharge) &&
       (enemy.chargeTurns ?? 0) > 1
@@ -2185,7 +2332,13 @@ export function stepBattle(
                 ? '🌑 심문관 녹스가 칠흑 성식 단검에 냉기를 응축합니다! (❄️빙결로 차징 캔슬 가능!)'
                 : enemy.bossPattern === 'abyss_vanguard'
                   ? '⚔️ 마장기병 두라한이 성식 마창 파성격을 겨눕니다! (❄️빙결·🌟오리진 캔슬 가능!)'
-                  : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
+                  : enemy.bossPattern === 'cult_lucian'
+                    ? '📖 루시안이 금서 환영 일식을 응축합니다! (❄️빙결로 차징 캔슬 가능!)'
+                    : enemy.bossPattern === 'cult_gideon'
+                      ? '⚖️ 기드온이 이단 심판의 흑염창을 모읍니다! (❄️빙결로 차징 캔슬 가능!)'
+                      : enemy.bossPattern === 'archbishop_malakai'
+                        ? '🌑 대주교 말라카이가 칠흑 성식진을 응축합니다! (❄️빙결·🌟오리진 캔슬 가능!)'
+                        : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
     } else {
       // Blind (검은 해골): -22% accuracy & -10% ATK
       const blinded = hasStatus(enemy.statuses, 'blind_black');
@@ -2198,6 +2351,14 @@ export function stepBattle(
         enemy.bossPattern === 'shadow_inquisitor' && enemy.chargeTurns === 1;
       const isVanguardUnleash =
         enemy.bossPattern === 'abyss_vanguard' && enemy.chargeTurns === 1;
+      const isLucianUnleash =
+        enemy.bossPattern === 'cult_lucian' && enemy.chargeTurns === 1;
+      const isGideonUnleash =
+        enemy.bossPattern === 'cult_gideon' && enemy.chargeTurns === 1;
+      const isSchoolMalakaiUnleash =
+        enemy.bossPattern === 'archbishop_malakai' &&
+        !isCh6AwakenedMalakai &&
+        enemy.chargeTurns === 1;
       const isAstralUnleash =
         (isCh5AstralBoss || Boolean(enemy.isAstralCharge)) && enemy.chargeTurns === 1;
       const isBigUnleash =
@@ -2207,6 +2368,9 @@ export function stepBattle(
         isMarionetteUnleash ||
         isInquisitorUnleash ||
         isVanguardUnleash ||
+        isLucianUnleash ||
+        isGideonUnleash ||
+        isSchoolMalakaiUnleash ||
         isAstralUnleash;
 
       if (blinded && !isBigUnleash && Math.random() < 0.22) {
@@ -2245,7 +2409,9 @@ export function stepBattle(
                       ? '🌟 홍련대공 발로르의 [지옥염 마갑 초신성 참격]!'
                       : enemy.bossPattern === 'demon_king_malleus'
                         ? '👑 마왕 말레우스의 [천년 칠흑 성식 · 종언의 심판검]!'
-                        : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
+                        : enemy.bossPattern === 'archbishop_malakai'
+                          ? '🌑 각성 대주교 말라카이의 [마왕혈 개기일식 대붕괴]!'
+                          : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
         } else if (isMirrorUnleash) {
           enemy.chargeTurns = 0;
           atkMod *= 1.6;
@@ -2262,6 +2428,67 @@ export function stepBattle(
           enemy.chargeTurns = 0;
           atkMod *= 1.62;
           skillLabel = '⚔️ 칠흑 마장기병 두라한의 [성식 마장 파성격]!';
+        } else if (isLucianUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.56;
+          skillLabel = '📖 환영 흑마술사 루시안의 [금서 환영 개기일식]!';
+        } else if (isGideonUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.6;
+          skillLabel = '⚖️ 성식 심판관 기드온의 [이단 심판의 흑염창]!';
+        } else if (isSchoolMalakaiUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.64;
+          skillLabel = '🌑 일식회 대주교 말라카이의 [칠흑 성식 대붕괴진]!';
+        } else if (enemy.bossPattern === 'cult_veronica') {
+          if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.16;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'poison', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+            skillLabel = '🎎 저주인형 마녀 베로니카의 [칠흑 저주인형 가시실]!';
+          } else {
+            skillLabel = '🎎 베로니카의 [흑마술 바늘 마탄]!';
+          }
+        } else if (enemy.bossPattern === 'cult_lucian') {
+          if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.18;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            skillLabel = '📖 환영 흑마술사 루시안의 [거짓 서고의 칠흑 환영진]!';
+          } else {
+            skillLabel = '❄️ 루시안의 [빙영 흑마탄]!';
+          }
+        } else if (enemy.bossPattern === 'cult_gideon') {
+          if (enemy.turnCount % 3 === 0) {
+            const barrier = Math.round(enemy.maxHp * 0.11);
+            enemy.shield = Math.max(enemy.shield, barrier);
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `심판 방벽 +${formatCombatNumber(barrier)}`, 'status'),
+            ];
+            atkMod *= 1.2;
+            skillLabel = '⚖️ 성식 심판관 기드온의 [성식 감찰 봉인령]!';
+          } else {
+            skillLabel = '🔥 기드온의 [흑염 심판장]!';
+          }
+        } else if (enemy.bossPattern === 'archbishop_malakai') {
+          if (isCh6AwakenedMalakai && (enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.17));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟마계 성식 재전개!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.24;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+            skillLabel = '🌑 대주교 말라카이의 [일식회 대주교의 흑뢰 심판]!';
+          } else {
+            skillLabel = `🌑 말라카이의 [${ELEMENTS[enemy.element].emoji} 성식 마탄]!`;
+          }
         } else if (enemy.bossPattern === 'vellum_gargoyle') {
           if (enemy.turnCount % 3 === 0) {
             const barrier = Math.round(enemy.maxHp * 0.11);
@@ -2271,7 +2498,6 @@ export function stepBattle(
             floatingTexts = [
               ...floatingTexts,
               nextFloating('enemy', `양피지 방벽 +${barrier}`, 'status'),
-              nextFloating('hero', '🟡둔화', 'status'),
             ];
             atkMod *= 1.12;
             skillLabel = '📜 양피지 봉인 가고일의 [금서 봉인 사슬진]!';
@@ -2283,11 +2509,7 @@ export function stepBattle(
             atkMod *= 1.2;
             hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
-            floatingTexts = [
-              ...floatingTexts,
-              nextFloating('hero', '⚫실명', 'status'),
-              nextFloating('hero', '🟡둔화', 'status'),
-            ];
+            
             skillLabel = '🌑 심문관 녹스의 [성식 그림자 등불]!';
           } else {
             skillLabel = '❄️ 심문관 녹스의 [서리 그림자 세검]!';
@@ -2302,8 +2524,6 @@ export function stepBattle(
             floatingTexts = [
               ...floatingTexts,
               nextFloating('enemy', `마갑 방벽 +${barrier}`, 'status'),
-              nextFloating('hero', '⚡감전', 'status'),
-              nextFloating('hero', '🔵방어 약화', 'status'),
             ];
             atkMod *= 1.22;
             skillLabel = '⚔️ 마장기병 두라한의 [칠흑 마창 돌격]!';
@@ -2321,11 +2541,7 @@ export function stepBattle(
             atkMod *= 1.26;
             hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
-            floatingTexts = [
-              ...floatingTexts,
-              nextFloating('hero', '🔥화상', 'status'),
-              nextFloating('hero', '🔵방어 약화', 'status'),
-            ];
+            
             skillLabel = '🔥 홍련대공 발로르의 [홍련 지옥화 미늘창]!';
           } else {
             skillLabel = '🔥 발로르의 [용린 화염 참격]!';
@@ -2342,12 +2558,7 @@ export function stepBattle(
             hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
-            floatingTexts = [
-              ...floatingTexts,
-              nextFloating('hero', '⚡감전', 'status'),
-              nextFloating('hero', '⚫실명', 'status'),
-              nextFloating('hero', '🔴공격 약화', 'status'),
-            ];
+            
             skillLabel = '👑 마왕 말레우스의 [칠흑 성식 왕권 검기]!';
           } else {
             skillLabel = `👑 마왕 말레우스의 [${ELEMENTS[enemy.element].emoji} 성식 흑광참]!`;
@@ -2363,11 +2574,7 @@ export function stepBattle(
             atkMod *= 1.22;
             hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
-            floatingTexts = [
-              ...floatingTexts,
-              nextFloating('hero', '🟡둔화', 'status'),
-              nextFloating('hero', '🔵방어 약화', 'status'),
-            ];
+            
             skillLabel = '⏳ 대서기관 크로노스의 [역행의 모래시계]!';
           } else {
             skillLabel = '❄️ 크로노스의 [금서 빙결 룬탄]!';
@@ -2383,11 +2590,7 @@ export function stepBattle(
             atkMod *= 1.25;
             hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
-            floatingTexts = [
-              ...floatingTexts,
-              nextFloating('hero', '🔥화상', 'status'),
-              nextFloating('hero', '⚫실명', 'status'),
-            ];
+            
             skillLabel = '☄️ 성좌룡 레비아탄의 [개기일식 코로나 숨결]!';
           } else {
             skillLabel = '🔥 레비아탄의 [성좌 흑염 발톱]!';
@@ -2403,11 +2606,7 @@ export function stepBattle(
             atkMod *= 1.28;
             hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
-            floatingTexts = [
-              ...floatingTexts,
-              nextFloating('hero', '⚡감전', 'status'),
-              nextFloating('hero', '🔴공격 약화', 'status'),
-            ];
+            
             skillLabel = '✨ 창립자 루미아의 [창세 성좌의 심판광]!';
           } else {
             skillLabel = '⚡ 창립자 루미아의 [은하 혼천의 마탄]!';
@@ -2429,8 +2628,6 @@ export function stepBattle(
             floatingTexts = [
               ...floatingTexts,
               nextFloating('enemy', `만년빙 장벽 +${barrier}`, 'status'),
-              nextFloating('hero', '🟡둔화', 'status'),
-              nextFloating('hero', '🔵방어 약화', 'status'),
             ];
             skillLabel = '❄️ 성좌백룡 베르글라의 [영구동토의 성좌 빙람]!';
           } else {
@@ -2449,7 +2646,6 @@ export function stepBattle(
             floatingTexts = [
               ...floatingTexts,
               nextFloating('enemy', `🪞수경 반전(${ELEMENTS[nextEl].emoji})`, 'reaction'),
-              nextFloating('hero', '⚫실명', 'status'),
             ];
             atkMod *= 1.15;
             skillLabel = `🪞 아스텔의 [환영 수경 반전 · ${ELEMENTS[nextEl].label}]!`;
@@ -2465,8 +2661,6 @@ export function stepBattle(
             floatingTexts = [
               ...floatingTexts,
               nextFloating('enemy', '⚡태엽 가속!', 'status'),
-              nextFloating('hero', '🟡둔화', 'status'),
-              nextFloating('hero', '🔴공격 약화', 'status'),
             ];
             skillLabel = '🧵 코펠리아의 [황금 태엽실 구속 왈츠]!';
           } else {
@@ -2493,7 +2687,7 @@ export function stepBattle(
         ) {
           atkMod *= 1.18;
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
-          floatingTexts = [...floatingTexts, nextFloating('hero', '⚡감전', 'status')];
+          
           skillLabel = '🦉 고대 올빼미 수호상의 [별빛 심판의 뇌성 날개]!';
         } else if (
           enemy.bossPattern === 'frost_colossus' &&
@@ -2506,7 +2700,6 @@ export function stepBattle(
           floatingTexts = [
             ...floatingTexts,
             nextFloating('enemy', `빙결 장벽 +${barrier}`, 'status'),
-            nextFloating('hero', '🟡둔화', 'status'),
           ];
           atkMod *= 0.85;
           skillLabel = '❄️ 얼음 호수 결계 거수의 [서리 결계파]!';
@@ -2521,7 +2714,6 @@ export function stepBattle(
           floatingTexts = [
             ...floatingTexts,
             nextFloating('enemy', `황금 태엽장벽 +${barrier}`, 'status'),
-            nextFloating('hero', '🔴공격 약화', 'status'),
           ];
           atkMod *= 0.9;
           skillLabel = '⚙️ 황금 태엽 수호기사의 [시침 결계 충격]!';
@@ -2583,11 +2775,7 @@ export function stepBattle(
           atkMod *= 1.28;
           hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
-          floatingTexts = [
-            ...floatingTexts,
-            nextFloating('hero', '⚫실명', 'status'),
-            nextFloating('hero', '🔴공격 약화', 'status'),
-          ];
+          
           skillLabel = '💀 밤의 사신 크로우의 [사신의 낫 베기]!';
         } else if (enemy.bossPattern === 'night_crow') {
           if (Math.random() < 0.3) {
@@ -2602,14 +2790,13 @@ export function stepBattle(
           floatingTexts = [
             ...floatingTexts,
             nextFloating('enemy', `수정 방벽 +${barrier}`, 'status'),
-            nextFloating('hero', '🟡둔화', 'status'),
           ];
           atkMod *= 0.9;
           skillLabel = '💎 수정 슬라임 킹의 [수정 광선 방벽]!';
         } else if (isCometDrakeBreath) {
           atkMod *= 1.24;
           hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
-          floatingTexts = [...floatingTexts, nextFloating('hero', '🔥화상', 'status')];
+          
           skillLabel = '☄️ 성좌 혜성 비룡의 [성좌 혜성 브레스]!';
         } else if (isChronoHoundRush) {
           atkMod *= 1.22;
@@ -2618,7 +2805,6 @@ export function stepBattle(
           floatingTexts = [
             ...floatingTexts,
             nextFloating('enemy', '⚡시침 가속!', 'status'),
-            nextFloating('hero', '⚡감전', 'status'),
           ];
           skillLabel = '⚙️ 시간 사냥개의 [시침 가속 돌진]!';
         } else if (isCoralTurtleTide) {
@@ -2629,7 +2815,6 @@ export function stepBattle(
           floatingTexts = [
             ...floatingTexts,
             nextFloating('enemy', `산호 방벽 +${barrier}`, 'status'),
-            nextFloating('hero', '🟡둔화', 'status'),
           ];
           atkMod *= 0.94;
           skillLabel = '🐚 산호초 제왕 거북의 [산호 해류 방벽]!';
@@ -2637,11 +2822,7 @@ export function stepBattle(
           atkMod *= 1.2;
           hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
-          floatingTexts = [
-            ...floatingTexts,
-            nextFloating('hero', '⚫실명', 'status'),
-            nextFloating('hero', '⚡감전', 'status'),
-          ];
+          
           skillLabel = '📖 금서고 마도서 군주의 [금서 룬 폭뢰]!';
         } else if (isMandragoraSpore) {
           const barrier = Math.round(enemy.maxHp * 0.1);
@@ -2652,7 +2833,6 @@ export function stepBattle(
           floatingTexts = [
             ...floatingTexts,
             nextFloating('enemy', `가시 방벽 +${barrier}`, 'status'),
-            nextFloating('hero', '☠️중독', 'status'),
           ];
           atkMod *= 1.08;
           skillLabel = '🌹 만드라고라 여왕의 [달빛 가시 포자진]!';
@@ -2660,11 +2840,7 @@ export function stepBattle(
           atkMod *= 1.24;
           hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
-          floatingTexts = [
-            ...floatingTexts,
-            nextFloating('hero', '🔥화상', 'status'),
-            nextFloating('hero', '🔵방어 약화', 'status'),
-          ];
+          
           skillLabel = '☀️ 태양로 성수 레오니스의 [백양의 성염 포효]!';
         }
 
@@ -2746,14 +2922,35 @@ export function stepBattle(
           ...floatingTexts,
           nextFloating(
             'hero',
-            remaining === 0 ? '방어!' : `-${remaining}`,
+            remaining === 0 ? '방어!' : `-${formatCombatNumber(remaining)}`,
             remaining === 0 ? 'status' : 'damage'
           ),
         ];
         lastActionText =
           remaining === 0
             ? `🛡️ ${enemy.name}의 공격을 보호막으로 완벽히 막아냈습니다!`
-            : `✨ ${skillLabel} ${remaining} 피해`;
+            : `✨ ${skillLabel} ${formatCombatNumber(remaining)} 피해`;
+
+        // v6.1 Nurse Clara's Once-Per-Battle Emergency Elixir (HP <= 32% while alive -> instant heal + 1 debuff cleanse!)
+        if (
+          hero.hp > 0 &&
+          hero.hp <= Math.round(hero.maxHp * 0.32) &&
+          !hero.infirmaryElixirUsed
+        ) {
+          hero.infirmaryElixirUsed = true;
+          const healPct = getInfirmaryElixirHealPct(save);
+          const elixirHeal = Math.max(18, Math.round(hero.maxHp * healPct));
+          hero.hp = Math.min(hero.maxHp, hero.hp + elixirHeal);
+          const negIdx = hero.statuses.findIndex((s) => NEGATIVE_HERO_DEBUFFS.has(s.id));
+          if (negIdx >= 0) {
+            hero.statuses = hero.statuses.filter((_, i) => i !== negIdx);
+          }
+          floatingTexts = [
+            ...floatingTexts,
+            nextFloating('hero', `💖 비약 +${formatCombatNumber(elixirHeal)}`, 'heal'),
+          ];
+          lastActionText = `💖 클라라 선생님의 [응급 비약] 발동! HP +${formatCombatNumber(elixirHeal)} 회복 & 상태이상 정화!`;
+        }
 
         // After Raven, Astra, or Ch.5 Abyss Boss unleashes charged blast, recoil exposes a defensive opening
         if (isBigUnleash && hero.hp > 0) {

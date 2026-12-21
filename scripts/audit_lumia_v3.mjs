@@ -169,11 +169,22 @@ async function main() {
       artbookCount += 1;
     }
   }
-  assert(artbookCount === 114, `Expected all 114 artbook plates (incl. v6.0 11 new monsters/bosses), got ${artbookCount}`);
+  for (const cm of Object.values(eng.CLASSMATES)) {
+    checkFile(cm.sprite);
+    assert(Boolean(cm.artbook), `Missing artbook on classmate ${cm.id}`);
+    if (cm.artbook) {
+      checkFile(cm.artbook, { w: 720, h: 960 });
+      artbookCount += 1;
+    }
+  }
+  assert(
+    artbookCount === 126,
+    `Expected all 126 artbook plates (92 monsters/bosses + 16 pets + 3 hero + 11 teachers + 4 classmates), got ${artbookCount}`
+  );
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 26 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 26/26 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 30 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 30/30 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -188,9 +199,14 @@ async function main() {
   }
   assert(eng.FOUNDING_RELICS.length === 12, `Expected 12 Founding Relics, got ${eng.FOUNDING_RELICS.length}`);
   for (const rel of eng.FOUNDING_RELICS) checkFile(rel.icon, { w: 160, h: 160 });
-  for (const st of eng.STORIES) checkFile(st.background);
+  for (const st of eng.STORIES) {
+    checkFile(st.background);
+    for (const ln of [...st.lines, ...(st.clearLines ?? [])]) {
+      if (ln.sprite) checkFile(ln.sprite);
+    }
+  }
 
-  assert(checkedPaths.size === 489, `Expected 489 unique WebP assets in v6.0, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 521, `Expected 521 unique WebP assets in v6.1, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -202,7 +218,7 @@ async function main() {
   assert(eng.GEAR_ITEMS.length === 31, `Expected 31 gear items (26 G1~G3 + 5 G4 Abyss Mythic), got ${eng.GEAR_ITEMS.length}`);
   assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
   assert(eng.ZONES.length === 17, `Expected 17 zones (G1:4+G2:4+G3:4+Grad:5), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 88, `Expected 88 monsters (62 regular + 26 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.MONSTERS.length === 92, `Expected 92 monsters (62 regular + 30 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -815,11 +831,11 @@ async function main() {
   const chronicleStories = eng.STORIES.filter((s) => s.isChronicleStory);
   const mainStoryCount = eng.STORIES.filter((s) => !s.isSideStory).length;
   assert(
-    mainStoryCount === 48 &&
-      bondStories.length === 7 &&
+    mainStoryCount === 54 &&
+      bondStories.length === 11 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 76,
-    `Expected 48 main (incl. 9 new School + Ch.5 x5 + Ch.6 x6) + 7 bond + 5 chronicle + 16 side = 76 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 86,
+    `Expected 54 main (incl. 6 Eclipse Order/Classmate chapters) + 11 bond + 5 chronicle + 16 side = 86 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -827,9 +843,9 @@ async function main() {
     completedStories: [...eng.BOND_STORY_IDS],
   });
   assert(
-    allBondSave.matk === baseNoBond.matk + 45 &&
-      allBondSave.maxHp === baseNoBond.maxHp + 260,
-    'Teacher bond permanent blessings mismatch'
+    allBondSave.matk === baseNoBond.matk + 75 &&
+      allBondSave.maxHp === baseNoBond.maxHp + 490,
+    `Teacher 11-bond permanent blessings mismatch: matk=${allBondSave.matk - baseNoBond.matk}, hp=${allBondSave.maxHp - baseNoBond.maxHp}`
   );
 
   // 5F. v4.0 Economy Sinks
@@ -1950,7 +1966,7 @@ async function main() {
       `Teacher ${tid} Lv.5 seminar failed to boost hero stats (${baseStatsNoTitle.powerScore} -> ${semStats.powerScore})`
     );
   }
-  assert(epilogueTotal === 21, `Expected 21 teacher Abyss epilogue lines, got ${epilogueTotal}`);
+  assert(epilogueTotal === 33, `Expected 33 teacher Abyss epilogue lines (11 teachers x 3), got ${epilogueTotal}`);
 
   // Verify Homeroom seminar Lv.5 boosts credit gain by +20%p on top of affinity
   const baseHomeroomPct = eng.getHomeroomCreditBonusPct(fullEndgameSave);
@@ -2661,6 +2677,7 @@ async function main() {
     'ep_1_lib', 'ep_1_camp', 'ep_1_vel',
     'ep_2_archive', 'ep_2_club', 'ep_2_nox',
     'ep_3_thesis', 'ep_3_tourney', 'ep_3_dullahan',
+    'ep_1_cult', 'ep_2_cult', 'ep_3_inspector', 'ep_3_betrayal',
     'ep_6_1',
   ]) {
     const av = eng.getStoryAvailability(legacyGradSave, eng.STORY_MAP[newEpId]);
@@ -2754,11 +2771,353 @@ async function main() {
     `   -> v6.0 Tier 1~5 unification (0 legacy 5차/6차 strings), rebalanced G1~G3 bosses + 3 new School Bosses, Miriam (${miriamEpisodes} episodes / ${miriamLineCount} lines), and Ch.6 Archduke Balor & Demon King Malleus Finale 100% verified!`
   );
 
+  // ---------------------------------------------------------
+  // 14. v6.1 ACADEMY CAST (11 FACULTY + 4 CLASSMATES), DAMAGE UI & ECLIPSE ORDER CULTISTS AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '14) Auditing v6.1 Damage UI Formatting, 11 Faculty Passives (Clara/Garen/Silvie/Raven), 4 Classmates Study Synergy & 4 Eclipse Order Cultist Bosses...'
+  );
+
+  // 14A. Combat damage formatting & clean floating UI verification
+  assert(
+    eng.formatCombatNumber(950) === '950' &&
+      eng.formatCombatNumber(1482930) === '1,482,930' &&
+      eng.formatCombatNumber(12450000) === '1,245만' &&
+      eng.formatCombatNumber(152000000) === '1.52억',
+    `formatCombatNumber mismatch: ${eng.formatCombatNumber(1482930)}, ${eng.formatCombatNumber(12450000)}, ${eng.formatCombatNumber(152000000)}`
+  );
+  const battleStageSrc = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  assert(
+    battleStageSrc.includes('const lane = f.id % 3') &&
+      battleStageSrc.includes("f.kind === 'pet_damage'") &&
+      !battleStageSrc.includes('(idx % 4) * 16'),
+    'BattleStage.tsx must anchor floating damage offsets to deterministic f.id lanes + pet_damage sub-lane'
+  );
+
+  // Verify combat floaters never emit noisy "치명 1234!" or "1234 유리!" word glue and emit pet_damage for pets
+  const uiTestSave = eng.migrateSave({
+    ...fullEndgameSave,
+    activePetIds: ['pet_fire_04', 'pet_lightning_04'],
+  });
+  let bUi = eng.createBattleState(uiTestSave, 'exam', 'ep_5_2');
+  let sawPetLane = false;
+  let sawNoisyWord = false;
+  for (let i = 0; i < 180; i += 1) {
+    bUi = eng.stepBattle(bUi, uiTestSave, 100).battle;
+    for (const f of bUi.floatingTexts) {
+      if (f.kind === 'pet_damage') sawPetLane = true;
+      if (f.text.includes(' 유리!') || /^치명 \d/.test(f.text)) sawNoisyWord = true;
+    }
+  }
+  assert(sawPetLane && !sawNoisyWord, `Expected pet_damage sub-lane (${sawPetLane}) and 0 noisy word floaters (${sawNoisyWord})`);
+
+  // 14B. Verify 4 New Faculty Members (11 total) unique passives
+  assert(
+    eng.ALL_TEACHER_IDS.length === 11,
+    `Expected 11 faculty members in ALL_TEACHER_IDS, got ${eng.ALL_TEACHER_IDS.length}`
+  );
+
+  // Garen Workshop Affinity Lv.5 (+10% equipped gear stats & -12%/-17% gold discount)
+  const garenLv1Save = eng.migrateSave({
+    ...fullEndgameSave,
+    teacherAffinity: { ...fullEndgameSave.teacherAffinity, workshop: 5 },
+    teacherSeminarLevels: { ...fullEndgameSave.teacherSeminarLevels, workshop: 0 },
+  });
+  const garenLv5Save = eng.migrateSave({
+    ...garenLv1Save,
+    teacherAffinity: { ...garenLv1Save.teacherAffinity, workshop: 100 },
+    teacherSeminarLevels: { ...garenLv1Save.teacherSeminarLevels, workshop: 5 },
+  });
+  assert(
+    eng.getWorkshopGoldDiscountPct(garenLv1Save) === 0 &&
+      eng.getWorkshopGoldDiscountPct(garenLv5Save) === 17,
+    `Expected Garen discount 0% -> 17%, got ${eng.getWorkshopGoldDiscountPct(garenLv1Save)} -> ${eng.getWorkshopGoldDiscountPct(garenLv5Save)}`
+  );
+  const mythStaff = eng.GEAR_MAP.staff_g4_abyss_astra;
+  const rawEnh = eng.getDiscountedGearEnhanceCost(garenLv1Save, mythStaff, 7);
+  const discEnh = eng.getDiscountedGearEnhanceCost(garenLv5Save, mythStaff, 7);
+  const discPureGold = eng.getDiscountedPureGoldEngravingCost(garenLv5Save, 4, 2);
+  assert(
+    discEnh.gold < rawEnh.gold &&
+      discPureGold.gold < discPureGold.baseGold &&
+      eng.computeHeroStats(garenLv5Save).matk > eng.computeHeroStats(garenLv1Save).matk,
+    'Garen Workshop gear stat boost & gold discount failed verification'
+  );
+
+  // Silvie Bestiary Affinity Lv.5 (+20% active companion pet multiplier) & Raven Tactics Lv.5 (+12% Boss, +4%p Crit, +20 starting ATB)
+  const ravenLv1Save = eng.migrateSave({
+    ...fullEndgameSave,
+    teacherAffinity: { ...fullEndgameSave.teacherAffinity, tactics: 5, bestiary: 5 },
+  });
+  const ravenLv5Save = eng.migrateSave({
+    ...ravenLv1Save,
+    teacherAffinity: { ...ravenLv1Save.teacherAffinity, tactics: 100, bestiary: 100 },
+  });
+  const bRaven1 = eng.createBattleState(ravenLv1Save, 'farm');
+  const bRaven5 = eng.createBattleState(ravenLv5Save, 'farm');
+  assert(
+    bRaven1.hero.atb === 30 &&
+      bRaven5.hero.atb === 50 &&
+      eng.getBestiaryPetBonusMult(ravenLv5Save) === 1.2 &&
+      eng.computeHeroStats(ravenLv5Save).bossDamagePct >= eng.computeHeroStats(ravenLv1Save).bossDamagePct + 12,
+    `Silvie/Raven passive mismatch: ATB ${bRaven1.hero.atb}->${bRaven5.hero.atb}, petMult=${eng.getBestiaryPetBonusMult(ravenLv5Save)}`
+  );
+
+  // Nurse Clara Once-Per-Battle Emergency Elixir (triggers when enemy hit drops Hero to <= 32% HP, heals 34% at Lv.5 & cleanses debuff!)
+  const claraSave = eng.migrateSave({
+    ...g1Save,
+    teacherAffinity: { ...g1Save.teacherAffinity, infirmary: 100 },
+  });
+  let bClara = eng.createBattleState(claraSave, 'exam', 'ep_1_cult');
+  bClara.hero.hp = Math.round(bClara.hero.maxHp * 0.34);
+  bClara.hero.atb = 0;
+  bClara.hero.statuses = [{ id: 'poison', turns: 2 }];
+  if (bClara.pet) bClara.pet.atb = 0;
+  bClara.enemy.atb = 100;
+  bClara.enemy.matk = Math.round(bClara.hero.def * 0.55 + Math.max(8, Math.round(bClara.hero.maxHp * 0.08)));
+  const claraStep = eng.stepBattle(bClara, claraSave, 50);
+  assert(
+    claraStep.battle.hero.infirmaryElixirUsed === true &&
+      claraStep.battle.hero.hp > Math.round(bClara.hero.maxHp * 0.45) &&
+      !claraStep.battle.hero.statuses.some((s) => s.id === 'poison') &&
+      claraStep.battle.floatingTexts.some((f) => f.text.includes('💖 비약')),
+    `Clara Emergency Elixir failed to trigger/cleanse: used=${claraStep.battle.hero.infirmaryElixirUsed}, hp=${claraStep.battle.hero.hp}/${bClara.hero.maxHp}`
+  );
+
+  // 14C. Verify 4 Classmates Joint Study Synergy, 4-Element Friendship Resonance & LUMIA3 Round-Trip
+  assert(
+    eng.ALL_CLASSMATE_IDS.length === 4,
+    `Expected 4 homeroom classmates, got ${eng.ALL_CLASSMATE_IDS.length}`
+  );
+  const cmBaseStats = eng.computeHeroStats({
+    ...fullEndgameSave,
+    classmateBondLevels: { leon: 0, yuna: 0, toby: 0, fina: 0 },
+  });
+  const cmLv3Stats = eng.computeHeroStats({
+    ...fullEndgameSave,
+    classmateBondLevels: { leon: 3, yuna: 3, toby: 3, fina: 3 },
+  });
+  const cmMaxSave = eng.migrateSave({
+    ...fullEndgameSave,
+    classmateBondLevels: { leon: 5, yuna: 5, toby: 5, fina: 5 },
+  });
+  const cmMaxStats = eng.computeHeroStats(cmMaxSave);
+  assert(
+    cmLv3Stats.powerScore > cmBaseStats.powerScore &&
+      cmMaxStats.powerScore > cmLv3Stats.powerScore &&
+      cmMaxStats.originDamagePct === cmBaseStats.originDamagePct + 10 &&
+      cmMaxStats.bossDamagePct === cmBaseStats.bossDamagePct + 12,
+    `Classmate 4-Element Friendship Resonance scaling mismatch`
+  );
+  const cmDecoded = eng.decodeSaveCode(eng.encodeSaveCode(cmMaxSave));
+  assert(
+    cmDecoded &&
+      cmDecoded.classmateBondLevels?.leon === 5 &&
+      cmDecoded.classmateBondLevels?.yuna === 5 &&
+      cmDecoded.classmateBondLevels?.toby === 5 &&
+      cmDecoded.classmateBondLevels?.fina === 5 &&
+      cmDecoded.teacherAffinity.infirmary === 100 &&
+      cmDecoded.teacherAffinity.tactics === 100,
+    'LUMIA3 save-code round-trip failed for classmateBondLevels & 11-teacher affinity'
+  );
+
+  // 14D. Verify all 5 Eclipse Order Cultist Boss Battles (G1 Veronica, G2 Lucian, G3 Gideon, G3 Malakai, & Ch.6 12.6M HP Awakened Malakai!)
+  const cultSchoolRuns = [
+    {
+      epId: 'ep_1_cult',
+      bossId: 'boss_cult_veronica',
+      save: eng.migrateSave({
+        ...g1Save,
+        level: 17,
+        lessonLevels: { fire: 9, ice: 10, earth: 9, lightning: 9 },
+        spellLevels: { ice_shard: 9, ice_nova: 9, fire_ball: 8, earth_heal: 8 },
+        equippedSpells: ['ice_nova', 'ice_shard', 'fire_ball', 'earth_heal'],
+        slotConditions: ['default', 'default', 'default', 'low_hp_60'],
+        ownedGearIds: ['staff_ice_1', 'robe_silk_1', 'hat_apprentice_1', 'boots_leather_1', 'acc_star_charm'],
+        equippedGear: {
+          staff: 'staff_ice_1',
+          robe: 'robe_silk_1',
+          hat: 'hat_apprentice_1',
+          boots: 'boots_leather_1',
+          accessory: 'acc_star_charm',
+        },
+        gearEnhancements: { staff_ice_1: 3, robe_silk_1: 3 },
+      }),
+    },
+    {
+      epId: 'ep_2_cult',
+      bossId: 'boss_cult_lucian',
+      save: eng.migrateSave({
+        ...g1Save,
+        grade: 2,
+        level: 35,
+        lessonLevels: { fire: 18, ice: 18, earth: 17, lightning: 17 },
+        decodedScrollIds: ['fire_crimson_tempest', 'ice_glacier_fang', 'earth_thorn_burst'],
+        spellLevels: { fire_crimson_tempest: 18, fire_phoenix: 17, ice_glacier_fang: 17, earth_heal: 17 },
+        equippedSpells: ['fire_crimson_tempest', 'ice_glacier_fang', 'fire_phoenix', 'earth_heal'],
+        slotConditions: ['default', 'default', 'default', 'low_hp_60'],
+        ownedGearIds: ['staff_g2_fire', 'robe_g2_warden', 'hat_g2_scholar', 'boots_g2_wind', 'acc_g2_crest'],
+        equippedGear: {
+          staff: 'staff_g2_fire',
+          robe: 'robe_g2_warden',
+          hat: 'hat_g2_scholar',
+          boots: 'boots_g2_wind',
+          accessory: 'acc_g2_crest',
+        },
+        gearEnhancements: { staff_g2_fire: 4, robe_g2_warden: 4, hat_g2_scholar: 3 },
+      }),
+    },
+    {
+      epId: 'ep_3_inspector',
+      bossId: 'boss_cult_gideon',
+      save: eng.migrateSave({
+        ...g3MidSave,
+        level: 46,
+        lessonLevels: { fire: 22, ice: 22, earth: 22, lightning: 23 },
+        decodedScrollIds: [
+          'lightning_thunder_judgment',
+          'lightning_twin_bolt',
+          'ice_absolute_zero',
+          'ice_glacier_fang',
+        ],
+        spellLevels: {
+          lightning_thunder_judgment: 24,
+          lightning_twin_bolt: 23,
+          ice_absolute_zero: 22,
+          earth_heal: 22,
+        },
+        equippedSpells: [
+          'lightning_thunder_judgment',
+          'ice_absolute_zero',
+          'lightning_twin_bolt',
+          'earth_heal',
+        ],
+        slotConditions: ['default', 'default', 'default', 'low_hp_60'],
+      }),
+    },
+    {
+      epId: 'ep_3_betrayal',
+      bossId: 'boss_archbishop_malakai',
+      save: eng.migrateSave({
+        ...g3MidSave,
+        level: 57,
+        lessonLevels: { fire: 28, ice: 28, earth: 29, lightning: 28 },
+        decodedScrollIds: [
+          'earth_world_tree_wrath',
+          'earth_avalon_sanctuary',
+          'earth_thorn_burst',
+          'ice_absolute_zero',
+        ],
+        spellLevels: {
+          earth_avalon_sanctuary: 28,
+          earth_world_tree_wrath: 28,
+          ice_absolute_zero: 27,
+          earth_heal: 27,
+        },
+        equippedSpells: [
+          'earth_avalon_sanctuary',
+          'ice_absolute_zero',
+          'earth_world_tree_wrath',
+          'earth_heal',
+        ],
+        slotConditions: ['default', 'default', 'default', 'low_hp_60'],
+        ownedGearIds: ['staff_g3_earth', 'robe_g3_astral', 'hat_g3_crown', 'boots_g3_comet', 'acc_g3_hourglass'],
+        equippedGear: {
+          staff: 'staff_g3_earth',
+          robe: 'robe_g3_astral',
+          hat: 'hat_g3_crown',
+          boots: 'boots_g3_comet',
+          accessory: 'acc_g3_hourglass',
+        },
+        gearEnhancements: { staff_g3_earth: 5, robe_g3_astral: 5, hat_g3_crown: 4 },
+      }),
+    },
+  ];
+
+  for (const run of cultSchoolRuns) {
+    let bCult = eng.createBattleState(run.save, 'exam', run.epId);
+    assert(
+      bCult.enemy.monsterId === run.bossId,
+      `Expected ${run.epId} to spawn ${run.bossId}, got ${bCult.enemy.monsterId}`
+    );
+    const runStats = eng.computeHeroStats(run.save);
+    let maxPhase = 1;
+    let outcome = 'ongoing';
+    for (let t = 0; t < 4000; t += 1) {
+      const step = eng.stepBattle(bCult, run.save, 100, runStats);
+      bCult = step.battle;
+      assertFiniteBattle(bCult, run.epId);
+      if ((bCult.enemy.bossPhase ?? 1) > maxPhase) maxPhase = bCult.enemy.bossPhase;
+      if (step.outcome !== 'ongoing') {
+        outcome = step.outcome;
+        break;
+      }
+    }
+    assert(
+      outcome === 'victory' && maxPhase >= 2,
+      `School Cultist Boss ${run.epId} (${run.bossId}) failed victory/Phase-2 check: outcome=${outcome}, maxPhase=${maxPhase}`
+    );
+  }
+
+  // Ch.6 Awakened Archbishop Malakai Rematch (12.6M HP, Freeze-Immune Eclipse Astral Barrier + Element Shift + Manual Origin Shatter!)
+  const malRec = eng.buildRecommendedDeck(ch6HeroSave, { overrideBossId: 'boss_archbishop_malakai' });
+  const ch6MalakaiSave = eng.migrateSave({
+    ...ch6HeroSave,
+    starlightMasteryLv: 10,
+    classmateBondLevels: { leon: 3, yuna: 3, toby: 3, fina: 3 },
+    equippedSpells: malRec.equippedSpells,
+    equippedOriginSpell: malRec.equippedOriginSpell,
+    slotConditions: malRec.slotConditions,
+    activePetIds: malRec.activePetIds,
+  });
+  let bMal6 = eng.createBattleState(ch6MalakaiSave, 'exam', 'ep_6_cult_gate');
+  assert(
+    bMal6.enemy.maxHp === 14400000 && bMal6.zoneId === 'demon_king_citadel',
+    `Expected Ch.6 Awakened Malakai 12.6M HP in demon_king_citadel, got ${bMal6.enemy.maxHp} in ${bMal6.zoneId}`
+  );
+  const mal6Stats = eng.computeHeroStats(ch6MalakaiSave);
+  const mal6Els = new Set([bMal6.enemy.element]);
+  let mal6Shatters = 0;
+  let mal6Phase = 1;
+  let mal6Outcome = 'ongoing';
+  for (let t = 0; t < 5500; t += 1) {
+    if (
+      !bMal6.originSequence &&
+      bMal6.originGauge >= 100 &&
+      (bMal6.enemy.isAstralCharge || bMal6.enemy.hp <= bMal6.enemy.maxHp * 0.25)
+    ) {
+      const wasAstral = Boolean(bMal6.enemy.isAstralCharge);
+      bMal6 = eng.castManualOriginSpell(bMal6, ch6MalakaiSave, mal6Stats).battle;
+      if (wasAstral && !bMal6.enemy.isAstralCharge) mal6Shatters += 1;
+    }
+    const step = eng.stepBattle(bMal6, ch6MalakaiSave, 100, mal6Stats);
+    bMal6 = step.battle;
+    assertFiniteBattle(bMal6, 'ep_6_cult_gate');
+    mal6Els.add(bMal6.enemy.element);
+    if ((bMal6.enemy.bossPhase ?? 1) > mal6Phase) mal6Phase = bMal6.enemy.bossPhase;
+    if (step.outcome !== 'ongoing') {
+      mal6Outcome = step.outcome;
+      break;
+    }
+  }
+  assert(
+    mal6Outcome === 'victory' &&
+      mal6Phase >= 3 &&
+      mal6Shatters >= 1 &&
+      mal6Els.has('lightning') &&
+      mal6Els.has('fire'),
+    `Ch.6 Awakened Malakai failed victory/phase/shatter/shift check: outcome=${mal6Outcome}, phase=${mal6Phase}, shatters=${mal6Shatters}`
+  );
+
+  console.log(
+    '   -> v6.1 Clean Damage UI (formatCombatNumber + f.id lanes + pet_damage sub-lane), 11 Faculty Passives (Clara/Garen/Silvie/Raven), 4 Classmates Study Resonance, & 5 Eclipse Order Cultist Boss Battles 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v6.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v6.1 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

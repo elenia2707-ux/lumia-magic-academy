@@ -1,3 +1,4 @@
+import { normalizeClassmateBondLevels } from '../data/classmates';
 import { normalizeGearEngravingsMap } from '../data/engravings';
 import { normalizeGoldFurnaceLevels } from '../data/furnace';
 import { normalizeFoundingRelicsMap } from '../data/relics';
@@ -106,6 +107,10 @@ export function createInitialSave(): PlayerSaveState {
       lightning: 5,
       headmaster: 5,
       librarian: 5,
+      infirmary: 5,
+      workshop: 5,
+      bestiary: 5,
+      tactics: 5,
     },
     completedStories: [],
     monsterKills: {},
@@ -123,9 +128,14 @@ export function createInitialSave(): PlayerSaveState {
       lightning: 0,
       headmaster: 0,
       librarian: 0,
+      infirmary: 0,
+      workshop: 0,
+      bestiary: 0,
+      tactics: 0,
     },
     foundingRelicLevels: {},
     goldFurnaceLevels: { solar: 0, aegis: 0, chrono: 0 },
+    classmateBondLevels: { leon: 0, yuna: 0, toby: 0, fina: 0 },
     lastSavedAt: now,
     createdAt: now,
   };
@@ -420,7 +430,19 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       element: activeLessonElem,
       progressSec: lessonProgressByElement[activeLessonElem],
     },
-    teacherAffinity: { ...base.teacherAffinity, ...(parsed.teacherAffinity ?? {}) },
+    teacherAffinity: (() => {
+      const clean: Record<TeacherId, number> = { ...base.teacherAffinity };
+      const rawAff = parsed.teacherAffinity;
+      if (rawAff && typeof rawAff === 'object') {
+        for (const tid of ALL_TEACHER_IDS) {
+          const val = (rawAff as Partial<Record<TeacherId, unknown>>)[tid];
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            clean[tid] = Math.max(0, Math.min(100, Math.floor(val)));
+          }
+        }
+      }
+      return clean;
+    })(),
     materials: { ...base.materials, ...(parsed.materials ?? {}) },
     spellCoreMigrated: true,
     spellLevels: (() => {
@@ -478,6 +500,10 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         lightning: 0,
         headmaster: 0,
         librarian: 0,
+        infirmary: 0,
+        workshop: 0,
+        bestiary: 0,
+        tactics: 0,
       };
       const rawSem = parsed.teacherSeminarLevels;
       if (rawSem && typeof rawSem === 'object') {
@@ -492,6 +518,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     })(),
     foundingRelicLevels: normalizeFoundingRelicsMap(parsed.foundingRelicLevels),
     goldFurnaceLevels: normalizeGoldFurnaceLevels(parsed.goldFurnaceLevels),
+    classmateBondLevels: normalizeClassmateBondLevels(parsed.classmateBondLevels),
   };
 }
 

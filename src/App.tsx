@@ -38,7 +38,7 @@ const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
 import { ELEMENTS } from './data/elements';
-import { GEAR_MAP, getGearEnhanceCost, getMaxGearEnhanceLevel } from './data/gear';
+import { GEAR_MAP, getMaxGearEnhanceLevel } from './data/gear';
 import { MATERIALS, MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from './data/pets';
 import {
@@ -76,7 +76,11 @@ import {
   formatTeacherSeminarActiveEffect,
   CAMPUS_SHOP_ITEMS,
   computeBulkGoldFurnaceUpgrade,
-  getPureGoldEngravingCost,
+  canStudyWithClassmate,
+  CLASSMATES,
+  getClassmateStudyCost,
+  getDiscountedGearEnhanceCost,
+  getDiscountedPureGoldEngravingCost,
   GOLD_FURNACE_MAP,
   GRADUATE_ROYAL_SHOP_ITEMS,
   getGearEngravingCost,
@@ -125,6 +129,7 @@ import type {
   PlayerSaveState,
   SlotCondition,
   StoryEpisodeData,
+  ClassmateId,
   TeacherId,
 } from './types/game';
 
@@ -1805,7 +1810,7 @@ export function App() {
           ? Array.from(new Set(lockedIndices.filter((i) => i === 0 || i === 1 || i === 2))).slice(0, 2)
           : [];
       const cost = getGearEngravingCost(item.grade ?? 3, cleanLocks.length);
-      const pureGoldCost = getPureGoldEngravingCost(item.grade ?? 3, cleanLocks.length);
+      const pureGoldCost = getDiscountedPureGoldEngravingCost(curr, item.grade ?? 3, cleanLocks.length).gold;
       if (usePureGold) {
         if (curr.gold < pureGoldCost) return;
       } else if (
@@ -1901,7 +1906,7 @@ export function App() {
       const enhLv = curr.gearEnhancements[gearId] ?? 0;
       const maxEnhLv = getMaxGearEnhanceLevel(curr.grade);
       if (enhLv >= maxEnhLv) return;
-      const cost = getGearEnhanceCost(item, enhLv);
+      const cost = getDiscountedGearEnhanceCost(curr, item, enhLv);
       if (curr.gold < cost.gold || (curr.materials[cost.materialId] ?? 0) < cost.materialQty) {
         return;
       }
@@ -2021,6 +2026,44 @@ export function App() {
     [notify]
   );
 
+  const handleStudyWithClassmate = useCallback(
+    (classmateId: ClassmateId) => {
+      const curr = saveRef.current;
+      const check = canStudyWithClassmate(curr, classmateId);
+      if (!check.ok) return;
+      const curLv = curr.classmateBondLevels?.[classmateId] ?? 0;
+      const cost = getClassmateStudyCost(curLv);
+      const nextLv = curLv + 1;
+      setSave((prev) => {
+        const base = ensureDailyReset(prev);
+        return {
+          ...base,
+          credits: Math.max(0, base.credits - cost.credits),
+          gold: Math.max(0, base.gold - cost.gold),
+          materials: {
+            ...base.materials,
+            item_pet_treat: Math.max(0, (base.materials.item_pet_treat ?? 0) - cost.treats),
+          },
+          classmateBondLevels: {
+            leon: 0,
+            yuna: 0,
+            toby: 0,
+            fina: 0,
+            ...(base.classmateBondLevels ?? {}),
+            [classmateId]: nextLv,
+          },
+          dailyStats: {
+            ...base.dailyStats,
+            enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+          },
+        };
+      });
+      soundEngine.playFanfare('lesson');
+      notify(`🤝 ${CLASSMATES[classmateId].name}와(과) 합동 스터디 Lv.${nextLv} 달성!`);
+    },
+    [notify]
+  );
+
   const handleAttendTeacherSeminar = useCallback(
     (teacherId: TeacherId) => {
       const curr = saveRef.current;
@@ -2048,6 +2091,10 @@ export function App() {
           lightning: 0,
           headmaster: 0,
           librarian: 0,
+          infirmary: 0,
+          workshop: 0,
+          bestiary: 0,
+          tactics: 0,
           ...(curr.teacherSeminarLevels ?? {}),
           [teacherId]: nextLv,
         },
@@ -2830,6 +2877,7 @@ export function App() {
                 onDecodeScroll={handleDecodeScroll}
                 onResearchArcane={handleResearchArcane}
                 onAttendSeminar={handleAttendTeacherSeminar}
+                onStudyWithClassmate={handleStudyWithClassmate}
                 onLaunchStory={(story) =>
                   setActiveDialogue({
                     story,

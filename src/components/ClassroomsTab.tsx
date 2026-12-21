@@ -3,12 +3,22 @@ import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { MATERIALS } from '../data/monsters';
 import { SPELLS } from '../data/spells';
 import { BOND_STORY_BY_TEACHER } from '../data/stories';
+import { ALL_CLASSMATE_IDS, CLASSMATES } from '../data/classmates';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import {
   applyHomeroomCreditBonus,
   canAttendTeacherSeminar,
   canDecodeScroll,
+  canStudyWithClassmate,
+  computeClassmateSynergyBonuses,
+  formatClassmateActiveEffect,
   formatTeacherSeminarActiveEffect,
+  getBestiaryPetBonusMult,
+  getClassmateStudyCost,
+  getInfirmaryElixirHealPct,
+  getTacticsCombatBonuses,
+  getWorkshopGoldDiscountPct,
+  MAX_CLASSMATE_BOND_LEVEL,
   getAffinityLevel,
   getArcaneResearchCost,
   getHomeroomCreditBonusPct,
@@ -25,7 +35,7 @@ import {
   isSpellUnlocked,
   MAX_TEACHER_SEMINAR_LEVEL,
 } from '../engine/progression';
-import type { ElementType, PlayerSaveState, StoryEpisodeData, TeacherId } from '../types/game';
+import type { ClassmateId, ElementType, PlayerSaveState, StoryEpisodeData, TeacherId } from '../types/game';
 
 interface ClassroomsTabProps {
   save: PlayerSaveState;
@@ -37,6 +47,7 @@ interface ClassroomsTabProps {
   onResearchArcane?: (element: ElementType) => void;
   onLaunchStory?: (story: StoryEpisodeData) => void;
   onAttendSeminar?: (teacherId: TeacherId) => void;
+  onStudyWithClassmate?: (classmateId: ClassmateId) => void;
 }
 
 function formatSec(sec: number): string {
@@ -57,11 +68,14 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     onResearchArcane,
     onLaunchStory,
     onAttendSeminar,
+    onStudyWithClassmate,
   }) => {
     const [selectedId, setSelectedId] = useState<TeacherId>(save.activeLesson.element);
     const [greetingIdx, setGreetingIdx] = useState(0);
     const [speechMode, setSpeechMode] = useState<'normal' | 'abyss'>('normal');
     const [abyssIdx, setAbyssIdx] = useState(0);
+    const [selectedClassmateId, setSelectedClassmateId] = useState<ClassmateId>('leon');
+    const [classmateLineIdx, setClassmateLineIdx] = useState(0);
 
     const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
@@ -117,7 +131,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
         {/* Teacher Selector Strip */}
         <div className="section-card">
           <div className="section-heading">
-            <h2 className="section-title">🏫 루미아 교직원 (7인)</h2>
+            <h2 className="section-title">🏫 루미아 교직원 (11인)</h2>
             <span className="section-sub">
               학점 {save.credits}점
               {homeroomBonusPct > 0 ? ` (리나 +${homeroomBonusPct}%)` : ''}
@@ -143,8 +157,21 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         ? '⭐'
                         : id === 'headmaster'
                           ? '🎩'
-                          : '📚'}{' '}
-                    {t.name.replace(' 선생님', '').replace(' 교장', '').replace(' 사서', '')}
+                          : id === 'librarian'
+                            ? '📚'
+                            : id === 'infirmary'
+                              ? '🏥'
+                              : id === 'workshop'
+                                ? '⚒️'
+                                : id === 'bestiary'
+                                  ? '🐾'
+                                  : '⚔️'}{' '}
+                    {t.name
+                      .replace(' 선생님', '')
+                      .replace(' 교장', '')
+                      .replace(' 사서', '')
+                      .replace(' 주임', '')
+                      .replace(' 교관', '')}
                   </span>
                   {studying && (
                     <span style={{ fontSize: 9, color: '#9c6817' }}>수강중</span>
@@ -180,9 +207,13 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
             backgroundImage: `url(${
               selectedId === 'librarian' && save.grade >= 2
                 ? './assets/backgrounds/bg_library_depths.webp'
-                : selectedId === 'headmaster' || selectedId === 'homeroom'
-                  ? './assets/backgrounds/bg_courtyard.webp'
-                  : './assets/backgrounds/bg_classroom.webp'
+                : selectedId === 'bestiary'
+                  ? './assets/backgrounds/bg_misty_forest.webp'
+                  : selectedId === 'tactics'
+                    ? './assets/backgrounds/bg_clocktower_interior.webp'
+                    : selectedId === 'headmaster' || selectedId === 'homeroom' || selectedId === 'workshop'
+                      ? './assets/backgrounds/bg_courtyard.webp'
+                      : './assets/backgrounds/bg_classroom.webp'
             })`,
           }}
         >
@@ -204,6 +235,27 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               <div style={{ fontSize: 10, color: '#6b4785', fontWeight: 700, marginTop: 3 }}>
                 ⭐ 현재 담임 보너스: 학점 +{homeroomBonusPct}% · 오프라인 효율 +
                 {(affinityLv - 1) * 8}%
+              </div>
+            )}
+            {selectedId === 'infirmary' && (
+              <div style={{ fontSize: 10, color: '#2b755f', fontWeight: 700, marginTop: 3 }}>
+                💖 현재 보건실 효과: 위기(HP≤32%) 1회 응급 비약 +{Math.round(getInfirmaryElixirHealPct(save) * 100)}% 회복+정화 · 영구 HP +{(affinityLv - 1) * 45}
+              </div>
+            )}
+            {selectedId === 'workshop' && (
+              <div style={{ fontSize: 10, color: '#8f4f1c', fontWeight: 700, marginTop: 3 }}>
+                ⚒️ 현재 공방 단골 효과: 장착 장비 능력치 +{(affinityLv - 1) * 2.5}% · 세공/순수골드각인 -{getWorkshopGoldDiscountPct(save)}% 할인
+              </div>
+            )}
+            {selectedId === 'bestiary' && (
+              <div style={{ fontSize: 10, color: '#45702d', fontWeight: 700, marginTop: 3 }}>
+                🐾 현재 사육장 교감 효과: 동행 파트너 펫 패시브·스킬 위력 +{Math.round((getBestiaryPetBonusMult(save) - 1) * 100)}% · 속도 +{affinityLv - 1}
+              </div>
+            )}
+            {selectedId === 'tactics' && (
+              <div style={{ fontSize: 10, color: '#334266', fontWeight: 700, marginTop: 3 }}>
+                ⚔️ 현재 실전교관 효과: 보스 피해 +{getTacticsCombatBonuses(save).bossDmgPct}% · 치명타 +{getTacticsCombatBonuses(save).critRatePct}%p · 초기 ATB +{getTacticsCombatBonuses(save).startAtbBonus}
+                {save.grade < 3 && !save.completedStories.includes('ep_2_4') ? ' (Ch.2-4 이후 정식 부임)' : ''}
               </div>
             )}
             <div
@@ -762,6 +814,150 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
             })}
           </div>
         </div>
+
+        {/* v6.1 Homeroom 4 Classmates Joint Study & Cheer Squad Panel */}
+        {(() => {
+          const cm = CLASSMATES[selectedClassmateId];
+          const cmElem = ELEMENTS[cm.element];
+          const gradeKey: 1 | 2 | 3 | 4 =
+            save.grade >= 4 ? 4 : save.grade === 3 ? 3 : save.grade === 2 ? 2 : 1;
+          const cmLines = cm.gradeLines[gradeKey];
+          const cmText = cmLines[classmateLineIdx % cmLines.length];
+          const bondLv = save.classmateBondLevels?.[selectedClassmateId] ?? 0;
+          const studyCost = getClassmateStudyCost(bondLv);
+          const studyCheck = canStudyWithClassmate(save, selectedClassmateId);
+          const synergy = computeClassmateSynergyBonuses(save.classmateBondLevels);
+
+          return (
+            <div className="section-card">
+              <div className="section-heading">
+                <h3 className="section-title">🧑‍🎓 우리 반 단짝 동기 4인방 · 합동 스터디</h3>
+                <span className="section-sub">
+                  결속 합계 Lv.{synergy.totalLevels}/20
+                </span>
+              </div>
+
+              <div className="teacher-chip-grid" style={{ marginBottom: 8 }}>
+                {ALL_CLASSMATE_IDS.map((cid) => {
+                  const friend = CLASSMATES[cid];
+                  const fLv = save.classmateBondLevels?.[cid] ?? 0;
+                  const fElem = ELEMENTS[friend.element];
+                  const active = cid === selectedClassmateId;
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      className={`teacher-chip ${active ? 'active' : ''}`}
+                      onClick={() => {
+                        setSelectedClassmateId(cid);
+                        setClassmateLineIdx((prev) => prev + 1);
+                      }}
+                    >
+                      <img src={friend.sprite} alt={friend.name} />
+                      <span>
+                        {fElem.emoji} {friend.name}
+                      </span>
+                      <span style={{ fontSize: 9, color: fLv >= 5 ? '#6d359c' : '#8a5d1b', fontWeight: 700 }}>
+                        우정 Lv.{fLv}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                className="teacher-hero-banner"
+                style={{
+                  backgroundImage: `url(${
+                    gradeKey >= 4
+                      ? './assets/backgrounds/bg_demon_obsidian_frontier.webp'
+                      : './assets/backgrounds/bg_courtyard.webp'
+                  })`,
+                  marginBottom: 8,
+                }}
+              >
+                <img src={cm.sprite} alt={cm.name} className="teacher-portrait-lg" />
+                <div className="teacher-speech-box">
+                  <div className="teacher-speech-name" style={{ color: cm.accentColor }}>
+                    {cmElem.emoji} {cm.name} ·{' '}
+                    <span style={{ fontSize: 11, fontWeight: 600 }}>{cm.personalityTag}</span>
+                  </div>
+                  <div className="teacher-speech-text">"{cmText}"</div>
+                  <div style={{ fontSize: 10, color: cm.accentColor, fontWeight: 700, marginTop: 4 }}>
+                    ✨ {formatClassmateActiveEffect(selectedClassmateId, bondLv)}
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 6,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 5,
+                      fontSize: 11,
+                      color: 'var(--ink-muted)',
+                    }}
+                  >
+                    <span>
+                      합동 스터디 Lv.{bondLv}/{MAX_CLASSMATE_BOND_LEVEL}
+                    </span>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ padding: '4px 8px', fontSize: 11 }}
+                        onClick={() => setClassmateLineIdx((prev) => prev + 1)}
+                      >
+                        💬 수다 떨기
+                      </button>
+                      {onStudyWithClassmate && bondLv < MAX_CLASSMATE_BOND_LEVEL && (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ padding: '4px 9px', fontSize: 11 }}
+                          disabled={!studyCheck.ok}
+                          title={studyCheck.reason}
+                          onClick={() => onStudyWithClassmate(selectedClassmateId)}
+                        >
+                          📖 스터디 +1
+                        </button>
+                      )}
+                      {bondLv >= MAX_CLASSMATE_BOND_LEVEL && (
+                        <span className="tier-pill t5">단짝 MASTER</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="item-row equipped">
+                <div className="item-info">
+                  <div className="item-name-line">
+                    <span>🤝 {cm.name}의 스터디 시너지 ({cm.title})</span>
+                  </div>
+                  <div className="item-desc">{cm.studyBonusSummary}</div>
+                  {bondLv < MAX_CLASSMATE_BOND_LEVEL && (
+                    <div className="item-stats">
+                      다음 합동 스터디 비용: 학점 {studyCost.credits} · {studyCost.gold.toLocaleString()}G · 간식 비스킷 ×{studyCost.treats} (보유 {save.materials.item_pet_treat ?? 0})
+                    </div>
+                  )}
+                  <div
+                    className="item-stats"
+                    style={{
+                      marginTop: 3,
+                      color: synergy.resonanceLabel ? '#3e7a48' : '#7c5821',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {synergy.resonanceLabel
+                      ? synergy.resonanceLabel
+                      : `🎯 동기 4인 전원 우정 Lv.3 달성 시 [우리 반 4원소 우정 공명(전속성 +8% · 보스 +6%)] 발동! (현재 최저 Lv.${synergy.minLevel})`}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </>
     );
   }

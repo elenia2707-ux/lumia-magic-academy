@@ -28,7 +28,13 @@ export type TeacherId =
   | 'earth'
   | 'lightning'
   | 'headmaster'
-  | 'librarian';
+  | 'librarian'
+  | 'infirmary'
+  | 'workshop'
+  | 'bestiary'
+  | 'tactics';
+
+export type ClassmateId = 'leon' | 'yuna' | 'toby' | 'fina';
 
 export interface TeacherData {
   id: TeacherId;
@@ -167,7 +173,11 @@ export type BossPatternId =
   | 'shadow_inquisitor'
   | 'abyss_vanguard'
   | 'archduke_balor'
-  | 'demon_king_malleus';
+  | 'demon_king_malleus'
+  | 'cult_veronica'
+  | 'cult_lucian'
+  | 'cult_gideon'
+  | 'archbishop_malakai';
 
 export interface MonsterData {
   id: string;
@@ -254,7 +264,7 @@ export interface MaterialData {
 }
 
 export interface DialogueLine {
-  speakerId: TeacherId | 'hero' | 'pet' | 'narrator' | 'mystery' | 'raven' | 'astra' | 'crow';
+  speakerId: TeacherId | ClassmateId | 'hero' | 'pet' | 'narrator' | 'mystery' | 'raven' | 'astra' | 'crow';
   speakerName: string;
   text: string;
   sprite?: string;
@@ -389,6 +399,8 @@ export interface PlayerSaveState {
   foundingRelicLevels?: Record<string, number>;
   // v5.8 Pure-Gold Golden Astral Mana Furnace (0..100 per track, 0 credits / 0 materials)
   goldFurnaceLevels?: Record<GoldFurnaceTrackId, number>;
+  // v6.1 Homeroom Classmates Joint Study & 4-Element Friendship Synergy (0..5 per classmate)
+  classmateBondLevels?: Record<ClassmateId, number>;
   // Timestamps
   lastSavedAt: number;
   createdAt: number;
@@ -400,6 +412,7 @@ export interface FloatingText {
   text: string;
   kind:
     | 'damage'
+    | 'pet_damage'
     | 'advantage'
     | 'disadvantage'
     | 'crit'
@@ -426,6 +439,7 @@ export interface BattleCombatant {
   atb: number; // 0..100
   shield: number;
   statuses: ActiveStatus[];
+  infirmaryElixirUsed?: boolean; // v6.1 Nurse Clara's once-per-battle emergency elixir trigger
 }
 
 export interface BattlePetUnit {

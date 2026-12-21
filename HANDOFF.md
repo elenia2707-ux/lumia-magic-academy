@@ -321,15 +321,76 @@ lumia-magic-academy/
   npm run build                     # tsc -b && vite build (stories-data 청크 분리로 경고 0건, dist/sw.js lumia-academy-v6.0-static 확인)
   ```
 
+
+## 3.24. `v6.1-academy-cast-and-eclipse-order` 업데이트 상세 명세 (교직원 11인 확장 · 우리 반 동기 4인방 · 마왕 숭배 비밀결사 『칠흑 일식회』 잠입 서사 · 전투 데미지 UI 개편)
+
+### A. 몬스터 타격 플로팅 데미지 UI 전면 개편 (`src/engine/combat.ts`, `src/components/BattleStage.tsx`, `src/index.css`)
+- **가독성 높은 숫자 포맷팅 (`formatCombatNumber`)**:
+  - `10,000,000` 미만은 세 자리 콤마(`1,482,930`), `1,000만` 이상은 `1,245만`, `1억` 이상은 `1.52억` 한국형 판타지 RPG 표기로 일원화(`font-variant-numeric: tabular-nums` + 다중 외곽선 텍스트 섀도).
+  - 숫자에 다닥다닥 붙어 시야를 어지럽히던 한글 단어(`"치명 1482930!"`, `"842100 유리!"`)를 제거하고 직관적인 RPG 타격 등급(`💥 1,482,930!` 치명타 / `✦ 842,100` 상성 유리 / `482,910` 일반)으로 개편.
+- **공중 줄바뀜(순간이동) 지터 100% 해소 & 보조 레인 분리**:
+  - 기존 배열 인덱스(`idx`) 기반 좌표 대신 불변 `f.id` 고정 레인(`f.id % 3`)에 앵커링해 선행 팝업이 사라질 때 후행 숫자가 공중에서 튕기던 현상을 원천 제거.
+  - 메인·보조 파트너 펫의 타격(`kind: 'pet_damage'`)을 우측 하단 컴팩트 보조 레인(`12px`, `#ffe3a8`)으로 완전히 분리하고, 적·아군 HUD 상태바에 이미 실시간 표시되는 일반 디버프(`화상/중독/둔화/감전/약화/실명`) 중복 스프라이트 팝업을 생략해 전투 연출 시야를 확보(`❄️ 차징 캔슬!`, `🌟 초월 결계 완전 파쇄!!`, `🌟성좌 결박!`, 4원소 해골 연쇄 배지는 100% 보존).
+
+### B. 루미아 교직원 `7인 → 11인` 확장 (`src/data/teachers.ts`, `src/engine/progression.ts`, `src/engine/combat.ts`)
+1. **🏥 클라라 선생님 (`infirmary`, 양호실 보건교사 — 나른한 누님형 연금 치유사)**:
+   - 호감도 상승 시 영구 최대 HP·방어력 증가 + 전투 중 위기(`0 < HP ≤ 32%`) 시 전투당 1회 **`[💖 클라라의 응급 비약]`** 자동 발동(최대 HP의 `18%~34%` 즉시 회복 + 해로운 상태이상 1종 즉시 정화).
+   - 인연 에피소드 `Bond 8`(`bond_infirmary`), 졸업 편지 & 비밀 추신, 심연 후일담 3종, 졸업생 특별 세미나(`생명 연금 비약 & 성식 정화 연금 특강`, `Lv.0~5`) 수록.
+2. **⚒️ 가렌 주임 (`workshop`, 마도공방 수석 세공장인 — 호탕한 단조 장인)**:
+   - 호감도 상승 시 장착 중인 모든 장비의 기본 능력치(`MATK/HP/DEF/SPD`) 최대 **`+10%`** 증폭 + **장비 마력 세공 및 순수 골드 별빛 각인 비용 최대 `-12%` 할인**(졸업 특강 `Lv.5` 합산 시 최대 **`-17%`** 영구 할인).
+   - 인연 에피소드 `Bond 9`(`bond_workshop`), 졸업 편지, 심연 후일담 3종, 졸업생 특별 세미나(`신화 성유물 단조 & 별빛 각인 세공 특강`) 수록.
+3. **🐾 실비 선생님 (`bestiary`, 환수사육장 사감 — 포근한 마법생물 사육사)**:
+   - 호감도 상승 시 동행 중인 메인·보조 파트너 펫의 장착 패시브 및 전투 스킬 위력을 최대 **`+20%`** 증폭 + 행동 속도 증가.
+   - 인연 에피소드 `Bond 10`(`bond_bestiary`), 졸업 편지, 심연 후일담 3종, 졸업생 특별 세미나(`성좌 신수 교감 & 쌍둥이 공명 특강`) 수록.
+4. **⚔️ 레이븐 교관 (`tactics`, 실전 전술 · 대(對)흑마법 방어학 정식 교관)**:
+   - 2학년 진급 실기(`Ch.2-4`) 이후 7년 전 시계탑 사고의 오해를 풀고 복면을 벗은 정식 교관 제복으로 교직원 로스터에 정식 합류!
+   - 호감도 상승 시 보스 피해(최대 **`+12%`**) · 치명타 확률(최대 **`+4%p`**) · 전투 개시 초기 ATB(최대 **`+20`**, `30 → 50`) 증가.
+   - 인연 에피소드 `Bond 11`(`bond_tactics`), 졸업 편지, 심연 후일담 3종, 졸업생 특별 세미나(`대(對)일식회 실전 파훼 & 성좌 참격 특강`) 수록.
+
+### C. 우리 반 단짝 동기 4인방 & 합동 스터디 시스템 (`src/data/classmates.ts`, `ClassroomsTab.tsx`, `CodexTab.tsx`)
+- **4원소 학파 동기 4인방**: **🔥 레온**(열혈 실기 라이벌), **❄️ 유나**(이론 수석 학급 반장), **🌿 토비**(방패·약선 요리 단짝), **⚡ 피나**(제논·가렌 애제자 엉뚱 발명 소녀).
+- 교실 탭 하단 **`🧑‍🎓 우리 반 단짝 동기 4인방 · 합동 스터디`** 패널에서 학년별(`1학년 → 2학년 → 3학년 → 졸업 후 마왕성 원정대`)로 달라지는 동기들의 살아 있는 대화를 감상하고, 남는 **학점 + 골드 + 간식 비스킷**으로 합동 스터디(`Lv.0~5`)를 진행해 4원소 영구 능력치와 **동기 4인 전원 `Lv.3+` / `Lv.5` [우리 반 4원소 완전체 결속(전속성 +16% · 보스 +12% · Tier-5 오리진 +10%)]** 공명을 해금(`LUMIA3` 세이브 코드 100% 무손실 호환).
+
+### D. 마왕 숭배 흑마법 비밀결사 『칠흑 일식회 (Eclipse Order)』 잠입 4인방 & 학원~마왕성 숙적 대립 서사 (`76편 → 86편`)
+- 평소 학교 안팎에서 친절한 일반인으로 코스프레하며 암약하다가 학년별 클라이맥스에서 본색을 드러내는 잠입 흑마도사 4인(위장 스탠딩 4종 + 본색 보스 `720×960` 화보 & `440×440` & `1680×1120` 24f 시트 완비):
+  1. **1학년 (`ep_1_cult`, `Ch.1-일식`)**: 친절한 순회 잡화상인 베로니카(`npc_veronica_merchant.webp`) → **`저주인형 마녀 베로니카` (`boss_cult_veronica`, 🌿대지, `5,150 HP`)**.
+  2. **2학년 (`ep_2_cult`, `Ch.2-배신`)**: 얌전한 도서부 5번째 동기생 루시안(`npc_lucian_student.webp`) → **`환영 흑마술사 루시안` (`boss_cult_lucian`, ❄️얼음, `29,600 HP`, 2페이즈 금서 환영 일식 차징)**.
+  3. **3학년 1학기 (`ep_3_inspector`, `Ch.3-감찰`)**: 왕립 마탑 파견 안전 장학관 기드온(`npc_gideon_inspector.webp`) → **`성식 심판관 기드온` (`boss_cult_gideon`, 🔥불꽃, `56,500 HP`, 레이븐 교관 첫 실전 지휘)**.
+  4. **3학년 졸업 전야 (`ep_3_betrayal`, `Ch.3-총책`) & 제6장 마왕성 내성 재결전 (`ep_6_cult_gate`, `Ch.6-숙적`)**: 입학식 첫날부터 원서에 도장을 찍어 주던 사람 좋은 학사 행정서기 에드거(`npc_edgar_clerk.webp`) → 학원 잠입 흑막 총책 **`일식회 대주교 말라카이` (`boss_archbishop_malakai`, 3학년 `154,000 HP` 빙결 캔슬 결전 → 제6장 마왕혈 각성 `14,400,000 HP` ⚡↔🔥 원소 전환 & 빙결 면역 초월 결계 수동 Tier-5 오리진 파쇄 숙적 완결전!)** + 졸업 동기 원정대 합류 에피소드(`ep_6_classmates`, `Ch.6-원군`).
+
+### E. 신규 2005 수채화 에셋 매니페스트 (`+32` WebP → 총 `521` WebP · 원화 화보 `126장`) & Google Drive 백업
+- `02_teachers` (`14tcIhEaBT7iGhiEmv-UTKDsT669QVQ_y`) 원본 마스터 백업:
+  - `v61_teacher_infirmary_clara_master.jpg`: `1lS1iHbJBwjH_QgUpgPBz8Kv030DJWEEk`
+  - `v61_teacher_workshop_garen_master.jpg`: `1PCQzDAoGo5f76_euWlMBc_Q94zJ_lQdC`
+  - `v61_teacher_bestiary_silvie_master.jpg`: `1q76U_3KqcUL15XB6nlpHZ5s8FEtaKybY`
+  - `v61_teacher_tactics_raven_master.jpg`: `1BBikdcuT6OYfInOWxx_JSbZrGIU7VjtM`
+  - `v61_classmate_leon_master.jpg`: `1u9ADUOy6ha0Iq4yUGXxWQszMHU79DHwE`
+  - `v61_classmate_yuna_master.jpg`: `1kqPO2Y4mDeY7v_UMVxITwbJ0GU3Bi8nP`
+  - `v61_classmate_toby_master.jpg`: `1maZUf8Dm5WY7Ch42ZybVkHDalL54A9fk`
+  - `v61_classmate_fina_master.jpg`: `19lnHmVLNcFFGFw_7QIBXFDkkdfcdb1Eu`
+  - `v61_npc_disguises_veronica_lucian_master.jpg`: `1wwn90fEh_eoowEnXXRZLQQxG3ddjNIfN`
+  - `v61_npc_disguises_gideon_edgar_master.jpg`: `1aTMuxlk1xVDwf5RZOMRe66p71UMPdb3-`
+- `04_monsters` (`17x7-mN3C6urdhQ3iAoVjtRvxcUyfRCBs`) 흑막 보스 4종 마스터 백업:
+  - `v61_boss_cult_veronica_master.jpg`: `1fQdDVhPtjcER3KaIYpd0ZAxAApC7SYNJ`
+  - `v61_boss_cult_lucian_master.jpg`: `1K9TCxnFsYNnyZLu6SAKU2ksD42ArXRk7`
+  - `v61_boss_cult_gideon_master.jpg`: `1FH_PgPslgHBiI7aa9KNl0vVp3HNSnK9H`
+  - `v61_boss_archbishop_malakai_master.jpg`: `1cWhnLDRPm3NY36_-U6maUi-xzfNsoMZf`
+- **3종 검증 게이트 (에러·경고 0건 PASS)**:
+  ```bash
+  node scripts/audit_lumia_v3.mjs   # 521개 WebP + 126장 화보 + 11교사(33후일담) + 4동기 + 92마물(30보스) + 86스토리(54메인+11인연) + 데미지 UI + 일식회 보스 5전 전수 검증 0 errors
+  npm run lint                      # oxlint: 0 warnings, 0 errors
+  npm run build                     # tsc -b && vite build (청크 경고 0건, lumia-academy-v6.1-static)
+  ```
+
 ## 4. 로컬 GitHub 저장소 배포 (`git push`)
 
 ```bash
 cd /home/antigravity/elenia2707-ux/lumia-magic-academy
-unzip -o /path/to/lumia_v6.0_school_chronicles_and_demon_king_patch.zip -d .
+unzip -o /path/to/lumia_v6.1_academy_cast_and_eclipse_order_patch.zip -d .
 node scripts/audit_lumia_v3.mjs && npm run lint && npm run build
 git add -A
-git commit -m "feat(v6.0): expand school life & Miriam story, unify Tier 1-5 skills, rebalance school bosses & add Ch.6 Demon King finale"
-git tag v6.0-school-chronicles-and-demon-king
+git commit -m "feat(v6.1): add 4 new faculty & 4 classmates, Eclipse Order undercover cult arc, damage UI overhaul & Ch.6 Demon King finale"
+git tag v6.1-academy-cast-and-eclipse-order
 git push origin main --tags
 ```
 

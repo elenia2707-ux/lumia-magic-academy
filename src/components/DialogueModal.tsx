@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from '../data/pets';
+import { CLASSMATES } from '../data/classmates';
 import { TEACHERS } from '../data/teachers';
 import { getHeroPortraitSrc } from '../engine/assets';
 import type { DialogueLine, ElementType, StoryEpisodeData } from '../types/game';
@@ -61,7 +62,10 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
       return './assets/monsters/boss_night_crow.webp';
     }
     if (line.speakerId === 'narrator') return null;
-    return TEACHERS[line.speakerId]?.sprite ?? null;
+    if (line.speakerId in CLASSMATES) {
+      return CLASSMATES[line.speakerId as keyof typeof CLASSMATES].sprite;
+    }
+    return TEACHERS[line.speakerId as keyof typeof TEACHERS]?.sprite ?? null;
   };
 
   const portrait = current ? getPortrait(current) : null;

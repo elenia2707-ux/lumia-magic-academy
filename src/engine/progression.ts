@@ -12,6 +12,20 @@ export {
 } from '../data/furnace';
 import { computeGoldFurnaceBonuses } from '../data/furnace';
 export {
+  ALL_CLASSMATE_IDS,
+  canStudyWithClassmate,
+  CLASSMATES,
+  type ClassmateData,
+  type ClassmateStudyCost,
+  type ClassmateSynergyBonuses,
+  computeClassmateSynergyBonuses,
+  formatClassmateActiveEffect,
+  getClassmateStudyCost,
+  MAX_CLASSMATE_BOND_LEVEL,
+  normalizeClassmateBondLevels,
+} from '../data/classmates';
+import { computeClassmateSynergyBonuses } from '../data/classmates';
+export {
   ALCHEMY_RECIPE_MAP,
   ALCHEMY_RECIPES,
   canTransmuteAlchemy,
@@ -39,7 +53,7 @@ import {
   type EngravingStatDefinition,
   type GearEngravingCost,
 } from '../data/engravings';
-import { GEAR_MAP, getMaxGearEnhanceLevel } from '../data/gear';
+import { GEAR_MAP, getGearEnhanceCost, getMaxGearEnhanceLevel } from '../data/gear';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
 import {
   getPassiveGradeCap,
@@ -57,6 +71,8 @@ import { TEACHERS } from '../data/teachers';
 import { HONOR_TITLE_MAP, HONOR_TITLES, type HonorTitleDef } from '../data/titles';
 import type {
   BossPatternId,
+  ClassmateId,
+  GearItemData,
   ElementType,
   GearEngravingLine,
   GoldFurnaceTrackId,
@@ -499,7 +515,87 @@ export function formatTeacherSeminarActiveEffect(teacherId: TeacherId, lv: numbe
       return `보스 피해 +${n * 4}% · 전속성 +${n * 2}% · 마력 +${n * 10}`;
     case 'librarian':
       return `4원소 연쇄 +${n * 6}% · 치명타 확률 +${(n * 1.2).toFixed(1).replace(/\.0$/, '')}%p · MP회복 +${n * 2}`;
+    case 'infirmary':
+      return `HP +${n * 140} · 방어 +${n * 10} · MP회복 +${n * 2}`;
+    case 'workshop':
+      return `마력 +${n * 11} · 방어 +${n * 9} · 치명타 피해 +${n * 5}%p · 세공할인 +${n}%p`;
+    case 'bestiary':
+      return `오리진 충전 +${n * 3}% · 성좌 결박 피해 +${n * 4}% · 마력 +${n * 8} · 속도 +${n}`;
+    case 'tactics':
+      return `보스 피해 +${n * 4}% · Tier-5 오리진 피해 +${n * 4}% · 치명타 확률 +${n}%p`;
   }
+}
+
+export function getInfirmaryElixirHealPct(
+  save: Pick<PlayerSaveState, 'teacherAffinity'> | { teacherAffinity?: Partial<Record<TeacherId, number>> }
+): number {
+  const tier = Math.max(0, getAffinityLevel(save.teacherAffinity?.infirmary ?? 5) - 1);
+  return Number((0.18 + tier * 0.04).toFixed(4));
+}
+
+export function getWorkshopGoldDiscountPct(
+  save: {
+    teacherAffinity?: Partial<Record<TeacherId, number>>;
+    teacherSeminarLevels?: Partial<Record<TeacherId, number>>;
+  }
+): number {
+  const tier = Math.max(0, getAffinityLevel(save.teacherAffinity?.workshop ?? 5) - 1);
+  const semLv = Math.max(0, Math.min(5, Math.floor(save.teacherSeminarLevels?.workshop ?? 0)));
+  return Math.min(25, tier * 3 + semLv);
+}
+
+export function getDiscountedGearEnhanceCost(
+  save: {
+    teacherAffinity?: Partial<Record<TeacherId, number>>;
+    teacherSeminarLevels?: Partial<Record<TeacherId, number>>;
+  },
+  item: GearItemData,
+  currentLevel: number
+): { gold: number; baseGold: number; discountPct: number; materialId: string; materialQty: number } {
+  const raw = getGearEnhanceCost(item, currentLevel);
+  const discountPct = getWorkshopGoldDiscountPct(save);
+  const gold =
+    discountPct > 0 ? Math.max(10, Math.round(raw.gold * (1 - discountPct / 100))) : raw.gold;
+  return {
+    gold,
+    baseGold: raw.gold,
+    discountPct,
+    materialId: raw.materialId,
+    materialQty: raw.materialQty,
+  };
+}
+
+export function getDiscountedPureGoldEngravingCost(
+  save: {
+    teacherAffinity?: Partial<Record<TeacherId, number>>;
+    teacherSeminarLevels?: Partial<Record<TeacherId, number>>;
+  },
+  gearGrade: number,
+  lockedCount: number
+): { gold: number; baseGold: number; discountPct: number } {
+  const baseGold = getPureGoldEngravingCost(gearGrade, lockedCount);
+  const discountPct = getWorkshopGoldDiscountPct(save);
+  const gold =
+    discountPct > 0 ? Math.max(100, Math.round(baseGold * (1 - discountPct / 100))) : baseGold;
+  return { gold, baseGold, discountPct };
+}
+
+export function getBestiaryPetBonusMult(
+  save: { teacherAffinity?: Partial<Record<TeacherId, number>> }
+): number {
+  const tier = Math.max(0, getAffinityLevel(save.teacherAffinity?.bestiary ?? 5) - 1);
+  return Number((1 + tier * 0.05).toFixed(4));
+}
+
+export function getTacticsCombatBonuses(
+  save: { teacherAffinity?: Partial<Record<TeacherId, number>> }
+): { bossDmgPct: number; critRatePct: number; startAtbBonus: number } {
+  const tier = Math.max(0, getAffinityLevel(save.teacherAffinity?.tactics ?? 5) - 1);
+  return {
+    bossDmgPct: tier * 3,
+    critRatePct: tier * 1.0,
+    startAtbBonus: tier * 5,
+  };
 }
 
 export function getHomeroomCreditBonusPct(save: PlayerSaveState): number {
@@ -541,7 +637,9 @@ export type HeroStatInput = Pick<
   passiveLevels?: Record<string, number>;
   gearEngravings?: Record<string, GearEngravingLine[]>;
   equippedTitleId?: string | null;
+  teacherAffinity?: Partial<Record<TeacherId, number>>;
   teacherSeminarLevels?: Partial<Record<TeacherId, number>>;
+  classmateBondLevels?: Partial<Record<ClassmateId, number>>;
 };
 
 export interface CampusShopItem {
@@ -693,7 +791,9 @@ export const ABYSS_CHAPTER_STORY_IDS = [
 export const DEMON_EXPEDITION_STORY_IDS = [
   'ep_6_1',
   'ep_6_2',
+  'ep_6_classmates',
   'ep_6_3',
+  'ep_6_cult_gate',
   'ep_6_4',
   'ep_6_5',
   'ep_6_6',
@@ -716,6 +816,10 @@ export const BOND_STORY_IDS = [
   'bond_lightning',
   'bond_librarian',
   'bond_headmaster',
+  'bond_infirmary',
+  'bond_workshop',
+  'bond_bestiary',
+  'bond_tactics',
 ] as const;
 
 export function getCompletedBondCount(completedStories?: string[]): number {
@@ -811,14 +915,16 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   elementBonusPct.lightning += lightningLv * 6;
   spd += lightningLv * 2;
 
-  // Equipped gear + enhancement (+10% base stats per +1..+5, up to +10 for Graduates!) + v5.3 3-Line Starlight Engravings
+  // Equipped gear + enhancement (+10% base stats per +1..+5, up to +10 for Graduates!) + Garen Workshop Affinity (+2.5%~+10%)
+  const workshopTier = Math.max(0, getAffinityLevel(save.teacherAffinity?.workshop ?? 5) - 1);
+  const workshopGearMult = 1 + workshopTier * 0.025;
   const maxEnh = getMaxGearEnhanceLevel(save.grade);
   for (const gearId of Object.values(save.equippedGear)) {
     if (!gearId) continue;
     const item = GEAR_MAP[gearId];
     if (!item) continue;
     const enhLv = Math.max(0, Math.min(maxEnh, save.gearEnhancements[gearId] ?? 0));
-    const enhMult = 1 + enhLv * 0.1;
+    const enhMult = (1 + enhLv * 0.1) * workshopGearMult;
     matk += Math.round(item.matk * enhMult);
     maxHp += Math.round(item.hp * enhMult);
     def += Math.round(item.def * enhMult);
@@ -866,13 +972,14 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     }
   };
 
-  // Main companion pet passive (100% * Pet Affinity companionMult up to +20%)
+  // Main companion pet passive (100% * Pet Affinity companionMult * Silvie Bestiary Affinity mult)
+  const bestiaryMult = getBestiaryPetBonusMult(save);
   const mainPetId = save.activePetIds[0] ?? save.activePetId;
   if (mainPetId && save.ownedPets[mainPetId]) {
     const petData = PET_MAP[mainPetId];
     const petLv = save.ownedPets[mainPetId].level;
     if (petData) {
-      const mult = getPetAffinityMultiplier(save.petAffinity?.[mainPetId] ?? 0);
+      const mult = getPetAffinityMultiplier(save.petAffinity?.[mainPetId] ?? 0) * bestiaryMult;
       const gain = Math.round(petData.passivePerLv * petLv * mult);
       if (petData.passiveStat === 'matk') matk += gain;
       if (petData.passiveStat === 'def') def += gain;
@@ -888,7 +995,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     const subData = PET_MAP[subPetId];
     const subLv = save.ownedPets[subPetId].level;
     if (subData) {
-      const mult = getPetAffinityMultiplier(save.petAffinity?.[subPetId] ?? 0);
+      const mult = getPetAffinityMultiplier(save.petAffinity?.[subPetId] ?? 0) * bestiaryMult;
       const gain = Math.round(subData.passivePerLv * subLv * 0.5 * mult);
       if (subData.passiveStat === 'matk') matk += gain;
       if (subData.passiveStat === 'def') def += gain;
@@ -962,6 +1069,27 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       elementBonusPct.lightning += 6;
       matk += 15;
       maxHp += 90;
+    }
+    if (doneStories.includes('bond_infirmary')) {
+      maxHp += 130;
+      def += 10;
+      extraMpRegenFlat += 2;
+    }
+    if (doneStories.includes('bond_workshop')) {
+      matk += 14;
+      def += 12;
+      extraBossDmgPct += 4;
+    }
+    if (doneStories.includes('bond_bestiary')) {
+      maxHp += 100;
+      spd += 5;
+      originChargeBonusPct += 5;
+    }
+    if (doneStories.includes('bond_tactics')) {
+      matk += 16;
+      spd += 4;
+      extraBossDmgPct += 6;
+      extraCritRatePct += 2;
     }
     // Permanent Ch.4 Post-Graduation & Infinite Clocktower Chronicle Blessings (v3.8)
     if (doneStories.includes('ep_4_1')) {
@@ -1048,11 +1176,64 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       matk += 45;
       maxHp += 360;
     }
+    if (doneStories.includes('ep_6_classmates')) {
+      elementBonusPct.fire += 8;
+      elementBonusPct.ice += 8;
+      elementBonusPct.earth += 8;
+      elementBonusPct.lightning += 8;
+      matk += 22;
+      maxHp += 180;
+    }
+    if (doneStories.includes('ep_6_cult_gate')) {
+      extraBossDmgPct += 8;
+      originDamagePct += 8;
+      matk += 26;
+      def += 18;
+    }
     if (doneStories.includes('ep_6_6')) {
       extraBossDmgPct += 8;
       originDamagePct += 10;
       matk += 30;
       maxHp += 240;
+    }
+  }
+
+  // v6.1 New Faculty Affinity Passives (Clara HP/DEF, Silvie SPD, Raven Boss/Crit; Lv.1 = +0 to preserve legacy baselines)
+  if (save.teacherAffinity) {
+    const infTier = Math.max(0, getAffinityLevel(save.teacherAffinity.infirmary ?? 5) - 1);
+    const bestTier = Math.max(0, getAffinityLevel(save.teacherAffinity.bestiary ?? 5) - 1);
+    const tacBonus = getTacticsCombatBonuses(save);
+    if (infTier > 0) {
+      maxHp += infTier * 45;
+      def += infTier * 3;
+    }
+    if (bestTier > 0) {
+      spd += bestTier;
+    }
+    if (tacBonus.bossDmgPct > 0) {
+      extraBossDmgPct += tacBonus.bossDmgPct;
+      extraCritRatePct += tacBonus.critRatePct;
+    }
+  }
+
+  // v6.1 Homeroom 4 Classmates Joint Study & 4-Element Friendship Resonance
+  if (save.classmateBondLevels) {
+    const cb = computeClassmateSynergyBonuses(save.classmateBondLevels);
+    if (cb.totalLevels > 0) {
+      matk += cb.matkFlat;
+      maxHp += cb.hpFlat;
+      def += cb.defFlat;
+      maxMp += cb.mpFlat;
+      spd += cb.spdFlat;
+      elementBonusPct.fire += cb.elemPct.fire;
+      elementBonusPct.ice += cb.elemPct.ice;
+      elementBonusPct.earth += cb.elemPct.earth;
+      elementBonusPct.lightning += cb.elemPct.lightning;
+      extraCritRatePct += cb.critRatePct;
+      extraCritDmgPct += cb.critDmgPct;
+      extraReactionPct += cb.reactionPct;
+      extraBossDmgPct += cb.bossDmgPct;
+      originDamagePct += cb.originDmgPct;
     }
   }
 
@@ -1184,6 +1365,31 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       extraReactionPct += sLib * 6;
       extraCritRatePct += sLib * 1.2;
       extraMpRegenFlat += sLib * 2;
+    }
+    const sInf = Math.max(0, Math.min(5, Math.floor(sem.infirmary ?? 0)));
+    const sWork = Math.max(0, Math.min(5, Math.floor(sem.workshop ?? 0)));
+    const sBest = Math.max(0, Math.min(5, Math.floor(sem.bestiary ?? 0)));
+    const sTac = Math.max(0, Math.min(5, Math.floor(sem.tactics ?? 0)));
+    if (sInf > 0) {
+      maxHp += sInf * 140;
+      def += sInf * 10;
+      extraMpRegenFlat += sInf * 2;
+    }
+    if (sWork > 0) {
+      matk += sWork * 11;
+      def += sWork * 9;
+      extraCritDmgPct += sWork * 5;
+    }
+    if (sBest > 0) {
+      originChargeBonusPct += sBest * 3;
+      astralBindBonusPct += sBest * 4;
+      matk += sBest * 8;
+      spd += sBest * 1;
+    }
+    if (sTac > 0) {
+      extraBossDmgPct += sTac * 4;
+      originDamagePct += sTac * 4;
+      extraCritRatePct += sTac * 1;
     }
   }
 
@@ -1676,12 +1882,16 @@ export function getStoryAvailability(
   if (completed) return { unlocked: true, completed: true };
 
   if (story.requiresStoryId && !save.completedStories.includes(story.requiresStoryId)) {
-    const prev = STORY_MAP[story.requiresStoryId];
-    return {
-      unlocked: false,
-      completed: false,
-      reason: `선행 스토리 [${prev?.code ?? ''}] 완료 필요`,
-    };
+    const bypassedByHigherGrade =
+      !story.isSideStory && story.grade >= 1 && story.grade <= 3 && save.grade > story.grade;
+    if (!bypassedByHigherGrade) {
+      const prev = STORY_MAP[story.requiresStoryId];
+      return {
+        unlocked: false,
+        completed: false,
+        reason: `선행 스토리 [${prev?.code ?? ''}] 완료 필요`,
+      };
+    }
   }
   if (story.requiresZoneKills) {
     const have = save.zoneKills[story.requiresZoneKills.zoneId] ?? 0;
@@ -2054,7 +2264,7 @@ export function buildRecommendedDeck(
     }
   };
 
-  if (targetBossId === 'boss_masked_raven' || targetBossId === 'boss_abyss_vanguard_knight') {
+  if (targetBossId === 'boss_masked_raven' || targetBossId === 'boss_abyss_vanguard_knight' || targetBossId === 'boss_archbishop_malakai') {
     const earthHeavy = sortedByCounter.find((s) => s.element === 'earth');
     addSpell(earthHeavy?.id ?? sortedByCounter[0]?.id, 'default');
     addSpell(bestFreeze?.id, 'default');
@@ -2065,7 +2275,7 @@ export function buildRecommendedDeck(
     for (const sp of sortedByCounter) {
       if (chosenIds.length < 4) addSpell(sp.id, 'default');
     }
-  } else if (targetBossId === 'boss_shadow_inquisitor') {
+  } else if (targetBossId === 'boss_shadow_inquisitor' || targetBossId === 'boss_cult_lucian') {
     const fireHeavy = sortedByCounter.find((s) => s.element === 'fire');
     addSpell(fireHeavy?.id ?? sortedByCounter[0]?.id, 'default');
     addSpell(bestFreeze?.id, 'default');
