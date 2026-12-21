@@ -935,7 +935,7 @@ export function App() {
         return;
       }
 
-      const res = stepBattle(prevBattle, currSave, 100, statsRef.current);
+      const res = stepBattle(prevBattle, currSave, 50, statsRef.current);
       battleRef.current = res.battle;
       setBattle(res.battle);
 
@@ -954,7 +954,7 @@ export function App() {
           );
         }
       }
-    }, 100);
+    }, 50);
 
     return () => window.clearInterval(timer);
   }, [paused, notify, settleBattleVictory, setManualOriginQueue]);

@@ -562,6 +562,10 @@ function makeVfx(
   spellName?: string,
   spellTier = 1,
   originExtras?: {
+    spellId?: string;
+    hits?: number;
+    isCrit?: boolean;
+    reactionLabel?: string;
     originHitIndex?: number;
     originTotalHits?: number;
     isOriginFinisher?: boolean;
@@ -1488,6 +1492,9 @@ export function castManualOriginSpell(
     chosen.name,
     5,
     {
+      spellId: chosen.id,
+      hits,
+      isCrit: firstHit.isCrit,
       originHitIndex: 1,
       originTotalHits: hits,
       isOriginFinisher: false,
@@ -1588,6 +1595,9 @@ export function stepBattle(
           seq.spellName,
           5,
           {
+            spellId: seq.spellId,
+            hits: nextHits.length,
+            isCrit: pkt.isCrit,
             originHitIndex: idx + 1,
             originTotalHits: nextHits.length,
             isOriginFinisher: pkt.isFinisher,
@@ -1745,16 +1755,23 @@ export function stepBattle(
 
   const effHeroSpd = computeEffectiveCombatSpd(hero.spd);
   const effEnemySpd = computeEffectiveCombatSpd(enemy.spd);
-  hero.atb = Math.min(100, hero.atb + Math.min(45, (effHeroSpd * heroSpdMod * speedDt) / 520));
+  const dtCapScale = Math.max(0.1, dtMs / 100);
+  hero.atb = Math.min(
+    100,
+    hero.atb + Math.min(45 * dtCapScale, (effHeroSpd * heroSpdMod * speedDt) / 520)
+  );
   if (pet) {
     const petSpd = Math.max(17, effHeroSpd * 0.44);
-    pet.atb = Math.min(100, pet.atb + Math.min(34, (petSpd * speedDt) / 520));
+    pet.atb = Math.min(100, pet.atb + Math.min(34 * dtCapScale, (petSpd * speedDt) / 520));
   }
   if (subPet) {
     const subPetSpd = Math.max(13.5, effHeroSpd * 0.35);
-    subPet.atb = Math.min(100, subPet.atb + Math.min(28, (subPetSpd * speedDt) / 520));
+    subPet.atb = Math.min(100, subPet.atb + Math.min(28 * dtCapScale, (subPetSpd * speedDt) / 520));
   }
-  enemy.atb = Math.min(100, enemy.atb + Math.min(42, (effEnemySpd * enemySpdMod * speedDt) / 560));
+  enemy.atb = Math.min(
+    100,
+    enemy.atb + Math.min(42 * dtCapScale, (effEnemySpd * enemySpdMod * speedDt) / 560)
+  );
 
   // 1) HERO TURN
   if (hero.atb >= 100) {
@@ -1823,7 +1840,7 @@ export function stepBattle(
             hero.matk * chosen.basePower * lvMult * mastery.healShieldMult * elemPct
           );
           hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name, spellTier);
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name, spellTier, { spellId: chosen.id });
           lastActionText = `🌿 [${chosen.name} Lv.${spellLv}] HP +${healAmt} 회복!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `+${formatCombatNumber(healAmt)}`, 'heal')];
         } else if (chosen.kind === 'shield') {
@@ -1832,7 +1849,7 @@ export function stepBattle(
           );
           hero.shield = Math.max(hero.shield, shieldAmt);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name, spellTier);
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name, spellTier, { spellId: chosen.id });
           lastActionText = `🛡️ [${chosen.name} Lv.${spellLv}] 보호막 ${shieldAmt} 전개!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `🛡️+${formatCombatNumber(shieldAmt)}`, 'heal')];
         } else if (chosen.kind === 'buff') {
@@ -1843,7 +1860,7 @@ export function stepBattle(
             hero.shield = Math.max(hero.shield, windShield);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
           }
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura', spellLv, chosen.name, spellTier);
+          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura', spellLv, chosen.name, spellTier, { spellId: chosen.id });
           lastActionText = `⚡ [${chosen.name} Lv.${spellLv}] 행동 속도 25% 가속 (${buffTurns}턴)!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', '신속 UP!', 'status')];
         } else {
@@ -1922,7 +1939,13 @@ export function stepBattle(
             elementAttackVfxStyle(chosen.element),
             spellLv,
             chosen.name,
-            spellTier
+            spellTier,
+            {
+              spellId: chosen.id,
+              hits,
+              isCrit: anyCrit,
+              reactionLabel: reaction?.label,
+            }
           );
 
           if (heroGlanced) {

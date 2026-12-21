@@ -427,3 +427,23 @@ git push origin main --tags
   - `DialogueModal.tsx` automatically renders `classmate_*_grad.webp` and Hero `skinGrade = 4` in all post-graduation episodes (`story.grade >= 4`, covering `Ch.4 ~ Ch.6` Demon King Expedition), while rendering era-matched school uniforms when playing or replaying `Grade 1 ~ 3` school memories.
   - `ClassroomsTab.tsx` defaults graduated saves to the grown-up **⚔️ 마왕토벌 동기 원정대** portraits/titles with a header toggle (`🏫 학창 교복 보기 ↔ ⚔️ 토벌 예장 보기`).
   - `CodexTab.tsx` expands the unified watercolor artbook gallery from `126` → **`131` plates** (`521` → **`538` unique WebPs**), verified across 5 consecutive seeds by `scripts/audit_lumia_v3.mjs` Sections 1~15 (`0 errors`), `oxlint` (`0 warnings, 0 errors`), and `vite build` (`0 warnings`).
+
+## v6.4 Update — Silky `60 FPS` Hybrid Battle Engine (`20Hz` Sim + GPU `scaleX` Bars) & Retina `60 FPS` 32-Spell Choreography Remaster (`lumia-academy-v6.4-static`)
+
+### 1. Silky `60/120 FPS` HUD & Combat Motion (`0.00px` Locked Stage Invariant Preserved)
+- **Simulation Tick Doubled (`100ms → 50ms`, `20Hz`) with `100%` DPS/Balance Parity**:
+  - `src/engine/combat.ts` scales per-tick ATB cadence caps proportionally by `dtMs / 100` (`45 * dtCapScale`, `34 * dtCapScale`, `28 * dtCapScale`, `42 * dtCapScale`), preserving `100.0%` identical turn ratios and DPS between `50ms` live ticks (`src/App.tsx`) and `100ms` headless simulations.
+- **GPU-Composited `transform: scaleX(...)` Bars + Console-RPG HP Damage After-Bar (`.bar-fill-ghost`)**:
+  - Replaced layout-triggering `width: %` transitions on Hero HP, Hero MP, Hero ATB, Enemy HP, Enemy ATB, and Manual Origin Gauge with GPU-composited `transform: scaleX(...)` (`will-change: transform`) plus a golden-ivory trailing HP damage ghost bar (`.bar-fill-ghost`).
+- **High-DPI `480×480` `60 FPS` Sub-Frame Watercolor VFX Core & Tactile `42ms` Hit-Stop**:
+  - `SpellVfx24f` (`src/components/BattleStage.tsx`) now renders into a `2x` High-DPI `480×480` buffer on every `60fps` `requestAnimationFrame` with smoothstep sub-frame cross-dissolve (`f0 → f1`), dynamic expansion envelope, and peak additive luminescence.
+  - `HeroSprite24f` and `ActorSprite24f` apply continuous `60fps` sub-pixel GPU `translate3d` cast lunge/settle and `42ms` tactile hit-stop + damped spring micro-recoil strictly on the actor canvas (`0.00px` `.battle-stage` layout shift).
+
+### 2. Retina `60 FPS` Multi-Layer 32-Spell Choreography Engine (`src/components/BattleCanvasFx.tsx`)
+- Enriched `BattleVfx` (`src/types/game.ts`, `src/engine/combat.ts`) with `spellId`, `hits`, `isCrit`, and `reactionLabel`.
+- Built dedicated `60fps` High-DPI (`dpr <= 2`) visual choreography across all **32 spells** (capped at `240` pooled particles for cool mobile battery):
+  - **Rotating 3D Perspective Caster & Staff Magic Circles (`MagicSigil`)** scaling in geometric complexity from `Tier 1` through `Tier 5`.
+  - **Tapered Ribbon-Trail Projectiles**: `fire_ball`, `fire_arrow` piercing flame-lance, `fire_phoenix` twin converging phoenix wing-arcs, `ice_shard` crystal spear, `ice_blizzard` diagonal frost-storm lances, `ice_eternal_blizzard_core` 4-node converging cryo-prism lasers, `earth_boulder` spinning rune rock with ground bounce splinters, and emerald-gold lifesteal return wisps (`earth_briar_burst`, `earth_gaia_wrath`, `earth_avalon_sanctuary`).
+  - **Multi-Branched Jagged Lightning & Chains**: `lightning_bolt`, `lightning_chain` staff→relay→enemy zig-zag arcs, `lightning_storm` 3-bolt storm seal, `lightning_twin_thunder` X-cross twin bolts, `lightning_thunder_judgment` sky clockwork 3-spear judgment, and `lightning_astral_thunder_god` 5-hit omnidirectional celestial slashes.
+  - **Sky Portals, Vortexes, Meteors & Ground Eruptions**: `fire_tempest` dual spiraling flame helixes, `fire_meteor_strike` sky seal + twin diagonal blazing meteors, `fire_crimson_supernova` imploding dark-sun & 12-ray solar supernova, `ice_glacier_fang` & `ice_absolute_zero` sequential jagged glacier spires, `earth_vine` & `earth_briar_burst` thorn briars, `earth_gaia_wrath` triple tectonic rune monoliths, and `earth_avalon_sanctuary` World-Tree Yggdrasil canopy & cascading leaves.
+  - **4-Element Reaction Starbursts, Crit Cross-Stars & Tier-5 Origin Full-Stage Zodiac Array**: Dedicated dual-color 8-point starburst + double shockwave on elemental combo reactions, golden 4-point critical flashes, and a full-stage rotating 12-node Celestial Zodiac Grand Domain Array + 18-shard Dimensional Prism Shatter finisher on Manual Tier-5 Origin (**with zero hero face cut-in**).

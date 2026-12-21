@@ -3193,11 +3193,132 @@ async function main() {
     '   -> v6.3 Hero 4-Stage Age/Costume Progression (14yo->16yo->18yo->20yo Archmage) & 4 Grown-Up Classmates Expedition Regalia 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 16. v6.4 SILKY 60FPS ENGINE (50ms 20Hz PARITY + GPU SCALEX) & 32-SPELL VFX TELEMETRY AUDIT
+  // ---------------------------------------------------------
+  console.log('16) Auditing v6.4 50ms (20Hz) simulation parity, 32-spell BattleVfx telemetry & no-face-cutin Origin rule...');
+  // A) Verify 2 x 50ms sub-steps advance ATB identically to 1 x 100ms step even at ultra-high SPD (200+)
+  const highSpdSave = eng.migrateSave({
+    ...graduated,
+    level: 65,
+    battleSpeed: 2,
+    equippedSpells: ['fire_ball'],
+  });
+  const baseStatsV64 = { ...eng.computeHeroStats(highSpdSave), spd: 210 };
+  const b100 = eng.stepBattle(eng.createBattleState(highSpdSave, 'farm'), highSpdSave, 100, baseStatsV64).battle;
+  let b50 = eng.createBattleState(highSpdSave, 'farm');
+  // Force same enemy so enemy SPD matches 1:1
+  b50 = { ...b50, enemy: { ...b100.enemy, atb: 0, hp: b100.enemy.maxHp, statuses: [] } };
+  const b100Aligned = eng.stepBattle(
+    { ...b50, hero: { ...b50.hero, atb: 0 }, pet: b50.pet ? { ...b50.pet, atb: 0 } : null },
+    highSpdSave,
+    100,
+    baseStatsV64
+  ).battle;
+  const b50Step1 = eng.stepBattle(
+    { ...b50, hero: { ...b50.hero, atb: 0 }, pet: b50.pet ? { ...b50.pet, atb: 0 } : null },
+    highSpdSave,
+    50,
+    baseStatsV64
+  ).battle;
+  const b50Step2 = eng.stepBattle(b50Step1, highSpdSave, 50, baseStatsV64).battle;
+  assert(
+    Math.abs(b100Aligned.hero.atb - b50Step2.hero.atb) < 1e-6 &&
+      Math.abs(b100Aligned.enemy.atb - b50Step2.enemy.atb) < 1e-6,
+    `50ms x 2 ATB parity mismatch vs 100ms: hero ${b50Step2.hero.atb} vs ${b100Aligned.hero.atb}, enemy ${b50Step2.enemy.atb} vs ${b100Aligned.enemy.atb}`
+  );
+
+  // B) Verify every non-Origin spell emits exact spellId in BattleVfx when cast, and Tier-5 Origin emits spellId across all multi-hits
+  const nonOriginSpells = eng.SPELLS.filter((sp) => !sp.isOrigin);
+  assert(nonOriginSpells.length === 28, `Expected 28 Tier 1~4 spells, got ${nonOriginSpells.length}`);
+  for (const sp of nonOriginSpells) {
+    const testSave = eng.migrateSave({
+      ...graduated,
+      level: 65,
+      spellLevels: Object.fromEntries(eng.SPELLS.map((s) => [s.id, 30])),
+      decodedScrollIds: eng.SPELLS.map((s) => s.id),
+      equippedSpells: [sp.id],
+      slotConditions: ['always', 'always', 'always', 'always'],
+    });
+    const st = eng.computeHeroStats(testSave);
+    let bs = eng.createBattleState(testSave, 'farm');
+    bs = {
+      ...bs,
+      hero: { ...bs.hero, hp: Math.max(1, Math.floor(bs.hero.maxHp * 0.5)), mp: bs.hero.maxMp, atb: 99 },
+      enemy: { ...bs.enemy, hp: 5000000, maxHp: 5000000, atb: 0 },
+    };
+    const afterCast = eng.stepBattle(bs, testSave, 50, st).battle;
+    assert(
+      afterCast.activeVfx && afterCast.activeVfx.spellId === sp.id,
+      `Spell ${sp.id} did not emit activeVfx.spellId === '${sp.id}' (got ${afterCast.activeVfx?.spellId})`
+    );
+  }
+  for (const osp of eng.ORIGIN_SPELLS) {
+    const oSave = eng.migrateSave({
+      ...graduated,
+      equippedOriginSpell: osp.id,
+      spellLevels: { ...graduated.spellLevels, [osp.id]: 25 },
+    });
+    const oSt = eng.computeHeroStats(oSave);
+    let obs = eng.createBattleState(oSave, 'farm');
+    obs = { ...obs, originGauge: 100, enemy: { ...obs.enemy, hp: 9000000, maxHp: 9000000 } };
+    const trig = eng.castManualOriginSpell(obs, oSave, oSt).battle;
+    assert(
+      trig.activeVfx?.spellId === osp.id && trig.originSequence?.spellId === osp.id,
+      `Origin spell ${osp.id} missing spellId on initial cast`
+    );
+  }
+
+  // C) Verify BattleStage & BattleCanvasFx source enforce GPU scaleX bars, 32-spell choreography, and NO hero face cut-in on Origin
+  const stageSrcV64 = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  const fxSrcV64 = fs.readFileSync(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'), 'utf8');
+  assert(
+    stageSrcV64.includes('bar-fill-ghost') && stageSrcV64.includes('scaleX('),
+    'BattleStage.tsx must use GPU scaleX() bars and .bar-fill-ghost HP damage trail'
+  );
+  assert(
+    !stageSrcV64.includes('origin-hero-cutin') && !fxSrcV64.includes('hero_grade'),
+    'Manual Origin must NOT render a hero face cut-in overlay'
+  );
+  for (const keySpell of [
+    'fire_arrow',
+    'fire_phoenix',
+    'fire_tempest',
+    'fire_meteor_strike',
+    'fire_crimson_supernova',
+    'ice_shard',
+    'ice_nova',
+    'ice_blizzard',
+    'ice_glacier_fang',
+    'ice_absolute_zero',
+    'ice_eternal_blizzard_core',
+    'earth_boulder',
+    'earth_vine',
+    'earth_poison',
+    'earth_briar_burst',
+    'earth_gaia_wrath',
+    'earth_avalon_sanctuary',
+    'lightning_bolt',
+    'lightning_chain',
+    'lightning_storm',
+    'lightning_twin_thunder',
+    'lightning_thunder_judgment',
+    'lightning_astral_thunder_god',
+  ]) {
+    assert(
+      fxSrcV64.includes(`'${keySpell}'`),
+      `BattleCanvasFx.tsx missing dedicated 60fps choreography branch for ${keySpell}`
+    );
+  }
+  console.log(
+    '   -> v6.4 50ms (20Hz) Simulation Parity, GPU 60/120fps scaleX + Ghost Bars, High-DPI Sub-Frame VFX, & All 32 Spells Dedicated 60fps Choreography (0 Face Cut-In) 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v6.3 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v6.4 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

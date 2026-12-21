@@ -33,6 +33,7 @@ const SHEET_COLS = 6;
 const HERO_CELL_W = 320;
 const HERO_CELL_H = 280;
 const VFX_CELL_S = 240;
+const VFX_RENDER_S = 480; // 2x Retina High-DPI buffer for silky 60fps sub-frame cross-dissolve
 
 const VFX_ELEMENTS: ElementType[] = ['fire', 'ice', 'earth', 'lightning'];
 
@@ -177,6 +178,12 @@ const HeroSprite24f: React.FC<{
     let lastDrawn = -1;
     let startedFlag = false;
 
+    const resetTransform = () => {
+      if (canvasRef.current) {
+        canvasRef.current.style.transform = '';
+      }
+    };
+
     const tick = (now: number) => {
       if (!startedFlag) {
         startedFlag = true;
@@ -184,6 +191,7 @@ const HeroSprite24f: React.FC<{
       }
       const elapsed = (now - startTime) * speedDiv;
       if (elapsed >= TOTAL_CAST_MS) {
+        resetTransform();
         drawFrame(0);
         setIsCasting(false);
         return;
@@ -201,12 +209,28 @@ const HeroSprite24f: React.FC<{
         lastDrawn = frameIdx;
         drawFrame(frameIdx);
       }
+
+      // 60fps continuous sub-pixel GPU cast lunge & smooth settle (0.00px stage layout shift!)
+      if (canvasRef.current) {
+        const norm = Math.max(0, Math.min(1, elapsed / TOTAL_CAST_MS));
+        let dx = 0;
+        if (norm < 0.18) {
+          dx = -2.2 * Math.sin((norm / 0.18) * (Math.PI * 0.5));
+        } else if (norm < 0.36) {
+          dx = -2.2 + 7.2 * Math.sin(((norm - 0.18) / 0.18) * (Math.PI * 0.5));
+        } else {
+          dx = 5.0 * 0.5 * (1 + Math.cos(((norm - 0.36) / 0.64) * Math.PI));
+        }
+        canvasRef.current.style.transform = `translate3d(${dx.toFixed(2)}px, 0, 0)`;
+      }
+
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
+      resetTransform();
     };
   }, [castTriggerId, battleSpeed, paused, drawFrame]);
 
@@ -245,6 +269,7 @@ const ActorSprite24f: React.FC<{
   sheetSrc: string;
   cellSize: number;
   castTriggerId: number;
+  hitTriggerId?: number;
   battleSpeed: 1 | 1.5 | 2;
   baseClass: string;
   idleClass: string;
@@ -255,6 +280,7 @@ const ActorSprite24f: React.FC<{
   sheetSrc,
   cellSize,
   castTriggerId,
+  hitTriggerId = 0,
   battleSpeed,
   baseClass,
   idleClass,
@@ -265,6 +291,7 @@ const ActorSprite24f: React.FC<{
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sheetRef = useRef<HTMLImageElement | null>(null);
   const lastTriggerRef = useRef<number>(0);
+  const lastHitRef = useRef<number>(0);
   const [isActing, setIsActing] = useState(false);
 
   const drawFrame = useCallback(
@@ -359,6 +386,49 @@ const ActorSprite24f: React.FC<{
     };
   }, [castTriggerId, battleSpeed, paused, drawFrame]);
 
+  // 60fps tactile 42ms Hit-Stop + damped spring micro-recoil on struck target (0.00px stage shake!)
+  useEffect(() => {
+    if (paused || hitTriggerId === 0 || hitTriggerId === lastHitRef.current) return;
+    lastHitRef.current = hitTriggerId;
+    const start = performance.now();
+    let rafId = 0;
+
+    const resetHitStyle = () => {
+      if (canvasRef.current) {
+        canvasRef.current.style.transform = '';
+        canvasRef.current.style.filter = '';
+      }
+    };
+
+    const stepHit = (now: number) => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const ms = now - start;
+      if (ms >= 210) {
+        resetHitStyle();
+        return;
+      }
+      if (ms < 42) {
+        // Tactile Hit-Stop freeze & white-gold flash
+        el.style.transform = 'translate3d(4.5px, -1px, 0) scale(1.024, 0.978)';
+        el.style.filter = 'brightness(1.36) saturate(1.14)';
+      } else {
+        const t = ms - 42;
+        const decay = Math.exp(-t / 48);
+        const rx = Math.cos(t / 15) * 5.2 * decay;
+        el.style.transform = `translate3d(${rx.toFixed(2)}px, 0, 0)`;
+        el.style.filter = t < 36 ? 'brightness(1.15)' : '';
+      }
+      rafId = window.requestAnimationFrame(stepHit);
+    };
+
+    rafId = window.requestAnimationFrame(stepHit);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resetHitStyle();
+    };
+  }, [hitTriggerId, paused]);
+
   return (
     <canvas
       ref={canvasRef}
@@ -370,7 +440,7 @@ const ActorSprite24f: React.FC<{
   );
 };
 
-// Preload all Tier-1, Tier-2, Tier-3/4 AND Tier-5 Origin true-RGBA 24-frame elemental VFX sheets once
+// High-DPI 480x480 60fps optical sub-frame cross-dissolve watercolor spell core renderer
 const SpellVfx24f: React.FC<{
   vfx: BattleVfx | null;
   battleSpeed: 1 | 1.5 | 2;
@@ -466,31 +536,30 @@ const SpellVfx24f: React.FC<{
     const onsetDelayMs = isOriginMultiHit
       ? 0
       : vfx.caster === 'hero'
-        ? 210 / speedDiv
+        ? 185 / speedDiv
         : vfx.caster === 'pet' || vfx.caster === 'subPet'
-          ? 200 / speedDiv
-          : 230 / speedDiv;
+          ? 180 / speedDiv
+          : 200 / speedDiv;
     const totalAnimMs = isOriginMultiHit
       ? vfx.isOriginFinisher
         ? 640
         : 420
       : (spellTier >= 5
-          ? 1180
+          ? 1140
           : spellTier >= 4
-            ? 1020
+            ? 980
             : spellTier >= 3
-              ? 920
+              ? 880
               : spellTier >= 2
-                ? 820
+                ? 790
                 : vfx.style === 'lightning_strike'
-                  ? 660
+                  ? 640
                   : vfx.style === 'enemy_bolt'
-                    ? 560
-                    : 760) / speedDiv;
+                    ? 540
+                    : 720) / speedDiv;
 
     const startTime = performance.now();
     let rafId = 0;
-    let lastDrawn = -1;
     let sfxPlayed = false;
 
     const clearCanvas = () => {
@@ -526,33 +595,84 @@ const SpellVfx24f: React.FC<{
         return;
       }
 
-      const frameIdx = Math.min(23, Math.floor((elapsed / totalAnimMs) * 24));
-      if (frameIdx !== lastDrawn) {
-        const primary = sheetsRef.current[sheetKey];
-        const img =
-          primary && primary.complete && primary.naturalWidth > 0
-            ? primary
-            : sheetsRef.current[fallbackKey];
-        const ctx = canvas.getContext('2d');
-        if (ctx && img && img.complete && img.naturalWidth > 0) {
-          lastDrawn = frameIdx;
-          const col = frameIdx % SHEET_COLS;
-          const row = Math.floor(frameIdx / SHEET_COLS);
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
+      const primary = sheetsRef.current[sheetKey];
+      const img =
+        primary && primary.complete && primary.naturalWidth > 0
+          ? primary
+          : sheetsRef.current[fallbackKey];
+      const ctx = canvas.getContext('2d');
+      if (ctx && img && img.complete && img.naturalWidth > 0) {
+        const prog = Math.max(0, Math.min(0.9999, elapsed / totalAnimMs));
+        const exactF = prog * 23.99;
+        const f0 = Math.min(23, Math.floor(exactF));
+        const f1 = Math.min(23, f0 + 1);
+        const frac = exactF - f0;
+        const smoothFrac = frac * frac * (3 - 2 * frac);
+
+        // Smooth 60fps dynamic expansion & fade envelope
+        const dynScale = 0.9 + 0.14 * Math.sin(Math.min(1, prog * 1.3) * Math.PI);
+        const fadeOut = prog > 0.84 ? Math.max(0, (1 - prog) / 0.16) : 1;
+        const dw = canvas.width * dynScale;
+        const dh = canvas.height * dynScale;
+        const dx = (canvas.width - dw) * 0.5;
+        const dy = (canvas.height - dh) * 0.5;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        const c0 = f0 % SHEET_COLS;
+        const r0 = Math.floor(f0 / SHEET_COLS);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = (1 - smoothFrac * 0.45) * fadeOut;
+        ctx.drawImage(
+          img,
+          c0 * VFX_CELL_S,
+          r0 * VFX_CELL_S,
+          VFX_CELL_S,
+          VFX_CELL_S,
+          dx,
+          dy,
+          dw,
+          dh
+        );
+
+        if (f1 !== f0 && smoothFrac > 0.01) {
+          const c1 = f1 % SHEET_COLS;
+          const r1 = Math.floor(f1 / SHEET_COLS);
+          ctx.globalAlpha = smoothFrac * fadeOut;
           ctx.drawImage(
             img,
-            col * VFX_CELL_S,
-            row * VFX_CELL_S,
+            c1 * VFX_CELL_S,
+            r1 * VFX_CELL_S,
             VFX_CELL_S,
             VFX_CELL_S,
-            0,
-            0,
-            canvas.width,
-            canvas.height
+            dx,
+            dy,
+            dw,
+            dh
           );
         }
+
+        // Subtle Retina additive luminescence pulse at peak impact
+        const glowAlpha = Math.sin(prog * Math.PI) * (spellTier >= 3 ? 0.28 : 0.18) * fadeOut;
+        if (glowAlpha > 0.02) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = glowAlpha;
+          ctx.drawImage(
+            img,
+            c0 * VFX_CELL_S,
+            r0 * VFX_CELL_S,
+            VFX_CELL_S,
+            VFX_CELL_S,
+            dx,
+            dy,
+            dw,
+            dh
+          );
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -604,8 +724,8 @@ const SpellVfx24f: React.FC<{
       )}
       <canvas
         ref={canvasRef}
-        width={VFX_CELL_S}
-        height={VFX_CELL_S}
+        width={VFX_RENDER_S}
+        height={VFX_RENDER_S}
         className={`vfx-24f-canvas ${placementClass} ${lvClass}`}
       />
     </div>
@@ -632,7 +752,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const zonePickerRef = useRef<HTMLDivElement | null>(null);
   const [dismissedCutinKey, setDismissedCutinKey] = useState<string>('');
 
-  // Preload 4 full-screen 2005-watercolor Origin Domain illustrations once Origin unlocks (0ms flash on first cast!)
+  // Preload 4 full-screen 2005-watercolor Origin Domain illustrations once Origin unlocks
   useEffect(() => {
     if (!originUnlocked) return;
     VFX_ELEMENTS.forEach((el) => {
@@ -659,7 +779,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     return () => window.clearTimeout(timer);
   }, [showBossCutin, bossEncounterKey]);
 
-  // Close zone quick-switcher smoothly when tapping anywhere outside on mobile
   useEffect(() => {
     if (!zoneMenuOpen) return;
     const handleOutside = (e: PointerEvent) => {
@@ -679,24 +798,24 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     battle.activeVfx && battle.activeVfx.caster === 'subPet' ? battle.activeVfx.id : 0;
   const enemyCastId =
     battle.activeVfx && battle.activeVfx.caster === 'enemy' ? battle.activeVfx.id : 0;
+  const enemyHitId =
+    battle.activeVfx &&
+    battle.activeVfx.target === 'enemy' &&
+    battle.activeVfx.caster !== 'enemy' &&
+    battle.enemy.hp > 0
+      ? battle.activeVfx.id
+      : 0;
 
   const petSheetSrc = battle.pet ? getActorSheetSrc(battle.pet.sprite) : '';
   const subPetSheetSrc = battle.subPet ? getActorSheetSrc(battle.subPet.sprite) : '';
   const enemySheetSrc = getActorSheetSrc(battle.enemy.sprite);
 
   const zone = ZONE_MAP[battle.zoneId] ?? ZONE_MAP.hill_trail;
-  const heroHpPct = Math.max(
-    0,
-    Math.min(100, (battle.hero.hp / Math.max(1, battle.hero.maxHp)) * 100)
-  );
-  const heroMpPct = Math.max(
-    0,
-    Math.min(100, (battle.hero.mp / Math.max(1, battle.hero.maxMp)) * 100)
-  );
-  const enemyHpPct = Math.max(
-    0,
-    Math.min(100, (battle.enemy.hp / Math.max(1, battle.enemy.maxHp)) * 100)
-  );
+  const heroHpRatio = Math.max(0, Math.min(1, battle.hero.hp / Math.max(1, battle.hero.maxHp)));
+  const heroMpRatio = Math.max(0, Math.min(1, battle.hero.mp / Math.max(1, battle.hero.maxMp)));
+  const heroAtbRatio = Math.max(0, Math.min(1, battle.hero.atb / 100));
+  const enemyHpRatio = Math.max(0, Math.min(1, battle.enemy.hp / Math.max(1, battle.enemy.maxHp)));
+  const enemyAtbRatio = Math.max(0, Math.min(1, battle.enemy.atb / 100));
   const enemyElem = ELEMENTS[battle.enemy.element];
   const heroElem = ELEMENTS[battle.hero.element];
 
@@ -707,8 +826,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     .slice(activeOriginForCap ? -7 : -5);
   const isSpecialRun = battle.mode === 'exam' || battle.mode === 'tower';
 
-  const originGaugePct = Math.max(0, Math.min(100, Math.floor(battle.originGauge ?? 0)));
-  // Decoupled from enemy.hp / waveTransitionMs so the button NEVER strobes ON/OFF between 2x-speed mob kills!
+  const originGaugeExact = Math.max(0, Math.min(100, battle.originGauge ?? 0));
+  const originGaugePct = Math.floor(originGaugeExact);
   const originCharged =
     originUnlocked &&
     Boolean(originSpell) &&
@@ -757,7 +876,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         style={{ backgroundImage: `url(${zone.background})` }}
       />
 
-      {/* 1.9s Full-Screen 2005-Watercolor Mythic Origin Domain Backdrop (NO character zoom-in, ZERO screen shake!) */}
+      {/* 1.9s Full-Screen 2005-Watercolor Mythic Origin Domain Backdrop (NO hero face cut-in, ZERO screen shake!) */}
       {activeOriginSeq && (
         <div
           key={`origin-domain-${activeOriginSeq.spellId}`}
@@ -862,7 +981,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
-      {/* 2. Sleek Top Dual-HUD */}
+      {/* 2. Sleek Top Dual-HUD (60/120fps GPU scaleX bars + console-RPG damage after-bar) */}
       <div className="stage-hud-row">
         <div className="unit-hud compact">
           <div className="unit-hud-top">
@@ -870,17 +989,31 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               {heroElem.emoji} {battle.hero.name}
             </span>
             <span>
-              {battle.hero.hp}/{battle.hero.maxHp}
+              {formatCombatNumber(battle.hero.hp)}/{formatCombatNumber(battle.hero.maxHp)}
             </span>
           </div>
           <div className="bar-track">
-            <div className="bar-fill hp" style={{ width: `${heroHpPct}%` }} />
+            <div
+              className="bar-fill-ghost"
+              style={{ transform: `scaleX(${heroHpRatio})` }}
+              aria-hidden="true"
+            />
+            <div
+              className="bar-fill hp"
+              style={{ transform: `scaleX(${heroHpRatio})` }}
+            />
           </div>
           <div className="bar-track thin" style={{ marginBottom: 2 }}>
-            <div className="bar-fill mp" style={{ width: `${heroMpPct}%` }} />
+            <div
+              className="bar-fill mp"
+              style={{ transform: `scaleX(${heroMpRatio})` }}
+            />
           </div>
           <div className="bar-track thin">
-            <div className="bar-fill atb" style={{ width: `${battle.hero.atb}%` }} />
+            <div
+              className="bar-fill atb"
+              style={{ transform: `scaleX(${heroAtbRatio})` }}
+            />
           </div>
           <div className="status-row" aria-live="off">
             {battle.hero.shield > 0 && (
@@ -913,14 +1046,28 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               )}
             </span>
             <span>
-              {battle.enemy.hp}/{battle.enemy.maxHp}
+              {formatCombatNumber(battle.enemy.hp)}/{formatCombatNumber(battle.enemy.maxHp)}
             </span>
           </div>
-          <div className="bar-track">
-            <div className="bar-fill hp" style={{ width: `${enemyHpPct}%` }} />
+          <div
+            key={`ehp-${battle.enemy.monsterId}-${battle.enemy.maxHp}`}
+            className="bar-track"
+          >
+            <div
+              className="bar-fill-ghost"
+              style={{ transform: `scaleX(${enemyHpRatio})` }}
+              aria-hidden="true"
+            />
+            <div
+              className="bar-fill hp"
+              style={{ transform: `scaleX(${enemyHpRatio})` }}
+            />
           </div>
           <div className="bar-track thin">
-            <div className="bar-fill atb" style={{ width: `${battle.enemy.atb}%` }} />
+            <div
+              className="bar-fill atb"
+              style={{ transform: `scaleX(${enemyAtbRatio})` }}
+            />
           </div>
           <div className="status-row" aria-live="off">
             {battle.enemy.shield > 0 && (
@@ -943,7 +1090,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       </div>
 
-      {/* Sleek Top Arcana Hit-Combo Ribbon during 1.9s Origin Domain (never blocks arena actors!) */}
+      {/* Sleek Top Arcana Hit-Combo Ribbon during 1.9s Origin Domain (NO hero face cut-in!) */}
       {activeOriginSeq && (
         <div className={`origin-domain-ribbon elem-${activeOriginSeq.element}`} role="status">
           <span className="origin-ribbon-title">
@@ -961,7 +1108,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
-      {/* Boss Charging Warning Banner (Raven / Astra Dragon / Ch.5 Astral Barrier) */}
+      {/* Boss Charging Warning Banner */}
       {!activeOriginSeq && (battle.enemy.chargeTurns ?? 0) > 0 && (
         <div className={`boss-charge-banner ${battle.enemy.isAstralCharge ? 'astral' : ''}`}>
           {battle.enemy.isAstralCharge
@@ -984,7 +1131,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       {/* 3. Grounded Foreground Watercolor Arena */}
       <div className="stage-arena grounded">
-        {/* Hero + Dual Companion Pets (Triangular Formation on iPhone) */}
         <div className={`hero-group grounded-actors ${battle.subPet ? 'has-subpet' : ''}`}>
           {battle.subPet && (
             <div className="subpet-sprite-wrap">
@@ -1053,7 +1199,6 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           )}
         </div>
 
-        {/* Enemy planted on the right road (or hovering softly if floating unit) */}
         <div className={`enemy-sprite-wrap ${isFloatingEnemy ? 'is-floating' : ''}`}>
           <div
             className={`ground-shadow-ambient ${
@@ -1069,6 +1214,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             sheetSrc={enemySheetSrc}
             cellSize={battle.enemy.isBoss ? 280 : 220}
             castTriggerId={enemyCastId}
+            hitTriggerId={enemyHitId}
             battleSpeed={battleSpeed}
             baseClass={`enemy-anim-frame ${battle.enemy.isBoss ? 'is-boss' : ''}`}
             idleClass={isFloatingEnemy ? 'enemy-idle-float' : 'enemy-idle-breath'}
@@ -1125,7 +1271,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           </div>
         </div>
 
-        {/* True RGBA 24-frame animated spell VFX (Tier-1 ~ Tier-5 Origin, NO black boxes!) */}
+        {/* High-DPI 480x480 60fps sub-frame cross-dissolved watercolor spell VFX core */}
         <SpellVfx24f
           vfx={battle.activeVfx}
           battleSpeed={battleSpeed}
@@ -1137,16 +1283,17 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* Subtle foreground ground-bounce veil */}
       <div className="stage-ground-veil" aria-hidden="true" />
 
-      {/* Living 60fps Canvas Particles, Origin Sky-Beams & Rotating Constellation Bind Seal */}
+      {/* Retina 60fps Multi-Layer 32-Spell Choreography, Magic Circles, Reactions & Tier-5 Zodiac Domain */}
       <BattleCanvasFx
         zoneId={battle.zoneId}
         activeVfx={battle.activeVfx}
+        battleSpeed={battleSpeed}
         originSequence={activeOriginSeq}
         enemyBound={enemyBound}
         paused={paused}
       />
 
-      {/* 3.8. MANUAL-ONLY 6th-Job Origin Skill Activation Dock (Graduates ONLY — NEVER auto-casts!) */}
+      {/* 3.8. MANUAL-ONLY Tier-5 Origin Skill Activation Dock */}
       {originUnlocked && originSpell && (
         <div className="origin-manual-dock">
           <button
@@ -1168,7 +1315,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           >
             <div
               className="origin-gauge-fill"
-              style={{ width: `${originGaugePct}%` }}
+              style={{ transform: `scaleX(${originGaugeExact / 100})` }}
               aria-hidden="true"
             />
             <img
@@ -1200,7 +1347,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </span>
       </div>
 
-      {/* 5. Framed Watercolor Boss Intro Cut-in Overlay (auto-dismisses in 2.3s or tap to dismiss) */}
+      {/* 5. Framed Watercolor Boss Intro Cut-in Overlay */}
       {showBossCutin && battle.enemy.artbook && (
         <div
           key={bossEncounterKey}

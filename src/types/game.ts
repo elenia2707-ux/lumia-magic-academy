@@ -470,9 +470,13 @@ export interface BattleVfx {
   caster: 'hero' | 'pet' | 'subPet' | 'enemy';
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
+  spellId?: string; // Exact spell ID across all 32 spells for v6.4 dedicated 60fps choreography
   spellLevel?: number; // 1..50 (mapped to 1..3 visual/audio impact tiers)
-  spellTier?: number; // 1..5 (4 = 5th Awakening, 5 = 6th-Job Origin Mythic 24f VFX)
+  spellTier?: number; // 1..5 (4 = Tier-4 Awakening, 5 = Tier-5 Manual Origin)
   spellName?: string;
+  hits?: number; // Multi-hit count (1..6)
+  isCrit?: boolean; // True when critical strike occurred
+  reactionLabel?: string; // Present when 4-element combo reaction triggered
   originHitIndex?: number; // 1..6 sequential multi-hit strike index
   originTotalHits?: number; // 5 or 6
   isOriginFinisher?: boolean;
