@@ -2755,7 +2755,7 @@ export function App() {
                     type="button"
                     className={battle.originGauge >= 100 ? 'btn-primary' : 'btn-secondary'}
                     style={{ fontSize: 10.5, padding: '5px 8px', whiteSpace: 'nowrap' }}
-                    disabled={battle.originGauge < 100 || battle.enemy.hp <= 0 || battle.waveTransitionMs > 0}
+                    disabled={battle.originGauge < 100 || Boolean(battle.originSequence)}
                     onClick={handleTriggerOrigin}
                   >
                     {battle.originGauge >= 100 ? '🌟 발동!' : `${Math.floor(battle.originGauge ?? 0)}%`}

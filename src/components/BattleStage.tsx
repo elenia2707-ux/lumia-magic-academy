@@ -7,6 +7,7 @@ import {
   getOriginDomainBgSrc,
   getSpellVfxSheetSrc,
 } from '../engine/assets';
+import { formatCombatNumber } from '../engine/combat';
 import { soundEngine } from '../engine/sound';
 import type { BattleState, BattleVfx, ElementType, SpellData } from '../types/game';
 import { BattleCanvasFx } from './BattleCanvasFx';
@@ -735,9 +736,17 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const zoneAtmoClass = getZoneAtmosphereClass(battle.zoneId);
   const isFloatingEnemy = FLOATING_ENEMY_IDS.has(battle.enemy.monsterId);
 
+  const hasOriginDock = Boolean(originUnlocked && originSpell);
+  const heroVisibleStatuses = battle.hero.statuses.filter((s) => s.id !== 'shield');
+  const heroTagCount = (battle.hero.shield > 0 ? 1 : 0) + heroVisibleStatuses.length;
+  const enemyVisibleStatuses = battle.enemy.statuses.filter((s) => s.id !== 'shield');
+  const enemyTagCount = (battle.enemy.shield > 0 ? 1 : 0) + enemyVisibleStatuses.length;
+
   return (
     <section
       className={`battle-stage zone-mood-${battle.zoneId} ${zoneAtmoClass} ${
+        hasOriginDock ? 'has-origin-dock' : ''
+      } ${
         activeOriginSeq ? `origin-domain-active elem-${activeOriginSeq.element}` : ''
       }`}
       aria-label="실시간 자동 전투 스테이지"
@@ -873,28 +882,24 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           <div className="bar-track thin">
             <div className="bar-fill atb" style={{ width: `${battle.hero.atb}%` }} />
           </div>
-          {(battle.hero.shield > 0 ||
-            battle.hero.statuses.some((s) => s.id !== 'shield')) && (
-            <div className="status-row">
-              {battle.hero.shield > 0 && (
-                <span className="status-tag" style={{ background: '#3574a3' }}>
-                  🛡️{battle.hero.shield}
-                </span>
-              )}
-              {battle.hero.statuses
-                .filter((s) => s.id !== 'shield')
-                .map((s) => (
-                  <span
-                    key={s.id}
-                    className="status-tag"
-                    style={{ background: STATUS_META[s.id].color }}
-                  >
-                    {STATUS_META[s.id].badge}
-                    {STATUS_META[s.id].label}
-                  </span>
-                ))}
-            </div>
-          )}
+          <div className="status-row" aria-live="off">
+            {battle.hero.shield > 0 && (
+              <span className="status-tag" style={{ background: '#3574a3' }}>
+                🛡️{formatCombatNumber(battle.hero.shield)}
+              </span>
+            )}
+            {heroVisibleStatuses.map((s) => (
+              <span
+                key={s.id}
+                className="status-tag"
+                style={{ background: STATUS_META[s.id].color }}
+                title={STATUS_META[s.id].label}
+              >
+                {STATUS_META[s.id].badge}
+                {heroTagCount <= 2 ? STATUS_META[s.id].label : ''}
+              </span>
+            ))}
+          </div>
         </div>
 
         <div className="unit-hud compact">
@@ -917,28 +922,24 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           <div className="bar-track thin">
             <div className="bar-fill atb" style={{ width: `${battle.enemy.atb}%` }} />
           </div>
-          {(battle.enemy.shield > 0 ||
-            battle.enemy.statuses.some((s) => s.id !== 'shield')) && (
-            <div className="status-row">
-              {battle.enemy.shield > 0 && (
-                <span className="status-tag" style={{ background: '#4a3d78' }}>
-                  🛡️{battle.enemy.shield}
-                </span>
-              )}
-              {battle.enemy.statuses
-                .filter((s) => s.id !== 'shield')
-                .map((s) => (
-                  <span
-                    key={s.id}
-                    className="status-tag"
-                    style={{ background: STATUS_META[s.id].color }}
-                  >
-                    {STATUS_META[s.id].badge}
-                    {STATUS_META[s.id].label}
-                  </span>
-                ))}
-            </div>
-          )}
+          <div className="status-row" aria-live="off">
+            {battle.enemy.shield > 0 && (
+              <span className="status-tag" style={{ background: '#4a3d78' }}>
+                🛡️{formatCombatNumber(battle.enemy.shield)}
+              </span>
+            )}
+            {enemyVisibleStatuses.map((s) => (
+              <span
+                key={s.id}
+                className="status-tag"
+                style={{ background: STATUS_META[s.id].color }}
+                title={STATUS_META[s.id].label}
+              >
+                {STATUS_META[s.id].badge}
+                {enemyTagCount <= 2 ? STATUS_META[s.id].label : ''}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -1106,7 +1107,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                   : isOriginHit
                     ? 48 + (slot % 2 === 0 ? -11 : 11)
                     : f.kind === 'pet_damage'
-                      ? 73 + petLane * 6
+                      ? 64 + petLane * 6
                       : 46 + (lane === 0 ? 0 : lane === 1 ? -10 : 10);
               return (
                 <div

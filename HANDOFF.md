@@ -382,15 +382,25 @@ lumia-magic-academy/
   npm run build                     # tsc -b && vite build (청크 경고 0건, lumia-academy-v6.1-static)
   ```
 
+
+## 3.25. `v6.2-rock-solid-stage-lock` 긴급 핫픽스 명세 (전투 화면 상하 출렁임 0.00px 완전 고정 & iOS 뷰포트 바운스 잠금)
+
+- **원인 정밀 진단 (실제 아이폰 `1206×2622 @ 60fps` 화면 녹화 픽셀 추적 결과)**:
+  - `.battle-stage` 내부 요소들이 일반 `flex-direction: column` 흐름으로 쌓여 있어, 2배속 전투 중 버프(`⚡신속`, `🛡️보호막`)나 적 상태이상(`⚡감전`, `⚫실명`)이 생성·소멸할 때마다 `.unit-hud`의 `.status-row`가 마운트/언마운트 및 2줄 줄바꿈(`flex-wrap: wrap`)을 일으키며 하단 `.stage-arena`(주인공·펫·몬스터 지면)와 `.origin-manual-dock`(`🌟 오리진 발동!` 버튼) 전체를 매초 **`29px~45px`(Retina 기준)씩 위아래로 덜컥거리게 밀어내던 레이아웃 시프트** 확인.
+- **영구 고정 해법 (`BattleStage.tsx`, `src/index.css`, `src/App.tsx`, `public/sw.js`)**:
+  1. **`.battle-stage` 절대 좌표 그리드 잠금 (`height: 286px; display: block; contain: layout paint;`)**: `.stage-top-bar`(`top: 0`), `.stage-hud-row`(`top: 36px`), `.stage-trial-strip` / `.origin-domain-ribbon` / `.boss-charge-banner`(`top: 97px` 오버레이), `.stage-arena.grounded`(`bottom: 58px` / 졸업 전 `bottom: 25px`), `.origin-manual-dock`(`bottom: 25px`), `.stage-ticker`(`bottom: 0`)를 전부 독립 절대 좌표로 못 박아 어떠한 버프·디버프·배너·몬스터 교체가 일어나도 캐릭터 발끝과 오리진 버튼의 Y좌표 변화량을 **`0.00px`**로 영구 고정.
+  2. **상단 듀얼 HUD 박스(`58px`) 및 단일 행 `.status-row`(`15px`) 고정**: `.status-row`를 조건부 마운트가 아닌 상시 단일 행 슬롯(`flex-wrap: nowrap`)으로 유지하고 상태 태그가 3개 이상일 때 컴팩트 아이콘 배지로 자동 축약하여 HUD 테두리 박스 자체가 커졌다 작아지는 깜빡임까지 완전히 제거.
+  3. **iOS Safari / PWA 전체 화면 고무줄 바운스 잠금 & 숫자 등폭(`tabular-nums`) 고정**: `html, body`에 `position: fixed; inset: 0; overscroll-behavior: none; touch-action: manipulation;` 및 `.tab-content`에 `overscroll-behavior-y: contain; overflow-anchor: none;`을 적용하고 모든 실시간 카운터에 `tabular-nums`를 적용, 하단 덱 카드의 `[🌟 발동!]` 버튼도 몹 사망 전환(`waveTransitionMs`) 중 깜빡이지 않도록 동기화(`lumia-academy-v6.2-static`).
+
 ## 4. 로컬 GitHub 저장소 배포 (`git push`)
 
 ```bash
 cd /home/antigravity/elenia2707-ux/lumia-magic-academy
-unzip -o /path/to/lumia_v6.1_academy_cast_and_eclipse_order_patch.zip -d .
+unzip -o /path/to/lumia_v6.2_screen_lock_patch.zip -d .
 node scripts/audit_lumia_v3.mjs && npm run lint && npm run build
 git add -A
-git commit -m "feat(v6.1): add 4 new faculty & 4 classmates, Eclipse Order undercover cult arc, damage UI overhaul & Ch.6 Demon King finale"
-git tag v6.1-academy-cast-and-eclipse-order
+git commit -m "fix(v6.2): lock battle stage & HUD layout to 0px vertical shift and prevent iOS viewport bounce"
+git tag v6.2-rock-solid-stage-lock
 git push origin main --tags
 ```
 

@@ -2793,6 +2793,15 @@ async function main() {
       !battleStageSrc.includes('(idx % 4) * 16'),
     'BattleStage.tsx must anchor floating damage offsets to deterministic f.id lanes + pet_damage sub-lane'
   );
+  const indexCssSrc = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert(
+    battleStageSrc.includes('has-origin-dock') &&
+      !battleStageSrc.includes('battle.hero.statuses.some((s) => s.id !== \'shield\')) && (') &&
+      indexCssSrc.includes('contain: layout paint;') &&
+      indexCssSrc.includes('overscroll-behavior: none;') &&
+      indexCssSrc.includes('.battle-stage.has-origin-dock .stage-arena.grounded'),
+    'v6.2 Rock-Solid Screen & Battle Stage Layout Lock regression check failed'
+  );
 
   // Verify combat floaters never emit noisy "치명 1234!" or "1234 유리!" word glue and emit pet_damage for pets
   const uiTestSave = eng.migrateSave({
@@ -3063,7 +3072,8 @@ async function main() {
   const malRec = eng.buildRecommendedDeck(ch6HeroSave, { overrideBossId: 'boss_archbishop_malakai' });
   const ch6MalakaiSave = eng.migrateSave({
     ...ch6HeroSave,
-    starlightMasteryLv: 10,
+    starlightMasteryLv: 2,
+    goldFurnaceLevels: { solar: 12, aegis: 12, chrono: 12 },
     classmateBondLevels: { leon: 3, yuna: 3, toby: 3, fina: 3 },
     equippedSpells: malRec.equippedSpells,
     equippedOriginSpell: malRec.equippedOriginSpell,
