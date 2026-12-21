@@ -404,3 +404,26 @@ git tag v6.2-rock-solid-stage-lock
 git push origin main --tags
 ```
 
+## v6.3 Update — Hero 4-Stage Age/Costume Progression (`14세 → 16세 → 18세 → 20세 토벌 대마도사`) & 4 Grown-Up Classmates Demon-Expedition Battle Regalia (`lumia-academy-v6.3-static`)
+
+### 1. Hero 4-Stage Visible Growth & 24-Frame Battle Cast Sheets (`skinGrade: 1 | 2 | 3 | 4`)
+- Replaced legacy recolored ragged-hoodie Grade 2 & Grade 3 hero sprites/sheets (fixing the old `hero_grade3_*` white boot puddle and 2-pose crossfade double-arm ghosting) and added a brand-new **Grade 4 (`skinGrade = 4`, 20-year-old Graduate Archmage Commander)** stage across all 4 elements (`fire`, `ice`, `earth`, `lightning`):
+  - **Grade 1 (`skinGrade = 1`, 14세 신입 견습생)**: Freshman apprentice robe & oak crystal staff (`hero_grade1_*.webp`, `hero_cast_24f_*.webp`, `artbook/hero_grade1.webp`).
+  - **Grade 2 (`skinGrade = 2`, 16세 상급 학도)**: Noticeably taller 16yo teen mage in a crisp tailored Senior Uniform Coat with clean hems, ivory waistcoat, brass academy crest brooch, and silver-filigree crystal staff (`hero_grade2_{fire,ice,earth,lightning}.webp`, `hero_cast_g2_24f_{fire,ice,earth,lightning}.webp`, `artbook/hero_grade2.webp`).
+  - **Grade 3 (`skinGrade = 3`, 18세 수석 졸업반 마도사)**: Tall 18yo honors young man with layered windswept hair, double-breasted gold-epaulet honors tailcoat, constellation-embroidered half-cape, and golden astrolabe staff (`hero_grade3_{fire,ice,earth,lightning}.webp`, `hero_cast_g3_24f_{fire,ice,earth,lightning}.webp`, `artbook/hero_grade3.webp`).
+  - **NEW Grade 4 (`skinGrade = 4`, 20세 졸업 대마도사 · 마왕토벌 사령관)**: Full-grown 20yo adult Archmage Commander in engraved silver-mithril breastplate & golden pauldrons over elemental archmage battle regalia, starlight mantle, armored greaves, and floating-halo archmage staff (`hero_grade4_{fire,ice,earth,lightning}.webp`, `hero_cast_g4_24f_{fire,ice,earth,lightning}.webp`, `artbook/hero_grade4.webp`).
+- All `hero_cast_g{2,3,4}_24f_*.webp` sheets conform to exact `1920×1120` RGBA (`6×4` cells of `320×280`) anchored at `foot_y = 269` (`BattleStage` `40.6% 96%` anchor) with monotonic human stature growth (`226px → 232px → 235px`) and crisp 2-pose keyframe switching (`0` double-arm ghosting).
+- **Save Migration & Wardrobe (`src/engine/storage.ts`, `src/App.tsx`, `src/components/CodexTab.tsx`)**:
+  - Clearing `ep_3_5` (Final Graduation Exam) automatically promotes `skinGrade` to `4`.
+  - Pre-`v6.3` graduated saves (`grade >= 4 && !heroGrowthV63Migrated && skinGrade === 3`) automatically migrate one time to `skinGrade = 4` (`heroGrowthV63Migrated: true`) while preserving manual Student Wardrobe selections (`1 | 2 | 3 | 4`) on subsequent loads and `LUMIA3` save-code round-trips.
+
+### 2. 4 Grown-Up Classmates Post-Graduation Demon-Expedition Battle Regalia (`20세 성인 마왕토벌 전투예장`)
+- Added full-body 2005 sepia-ink watercolor `height=640` RGBA sprites (`public/assets/characters/classmate_{leon,yuna,toby,fina}_grad.webp`) and `720×960` Codex Artbooks (`public/assets/artbook/classmate_{leon,yuna,toby,fina}_grad.webp`):
+  - **🔥 레온 (`20세 홍련 선봉장`)**: Dragon-engraved silver-mithril half-plate & pauldrons over crimson battle coat with blazing ruby dragon staff.
+  - **❄️ 유나 (`20세 빙하 총참모`)**: Snowflake-engraved silver pauldrons & royal-sapphire/ivory valkyrie battle-mage coat with frost grimoire & glacier scepter.
+  - **🌿 토비 (`20세 세계수 수호기사`)**: Yggdrasil-engraved mithril breastplate & emerald warden tunic with glowing rune round shield & living emerald staff.
+  - **⚡ 피나 (`20세 수석 마도기공사`)**: Sleek ivory-navy-brass magitek battle-engineer longcoat with aether-plate guards, glowing mana-cell belt, and golden clockwork-astrolabe lightning staff.
+- **Era-Matched Story Cutscenes & Classroom Toggle (`DialogueModal.tsx`, `ClassroomsTab.tsx`, `CodexTab.tsx`)**:
+  - `DialogueModal.tsx` automatically renders `classmate_*_grad.webp` and Hero `skinGrade = 4` in all post-graduation episodes (`story.grade >= 4`, covering `Ch.4 ~ Ch.6` Demon King Expedition), while rendering era-matched school uniforms when playing or replaying `Grade 1 ~ 3` school memories.
+  - `ClassroomsTab.tsx` defaults graduated saves to the grown-up **⚔️ 마왕토벌 동기 원정대** portraits/titles with a header toggle (`🏫 학창 교복 보기 ↔ ⚔️ 토벌 예장 보기`).
+  - `CodexTab.tsx` expands the unified watercolor artbook gallery from `126` → **`131` plates** (`521` → **`538` unique WebPs**), verified across 5 consecutive seeds by `scripts/audit_lumia_v3.mjs` Sections 1~15 (`0 errors`), `oxlint` (`0 warnings, 0 errors`), and `vite build` (`0 warnings`).

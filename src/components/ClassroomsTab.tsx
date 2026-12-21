@@ -3,7 +3,7 @@ import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { MATERIALS } from '../data/monsters';
 import { SPELLS } from '../data/spells';
 import { BOND_STORY_BY_TEACHER } from '../data/stories';
-import { ALL_CLASSMATE_IDS, CLASSMATES } from '../data/classmates';
+import { ALL_CLASSMATE_IDS, CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import {
   applyHomeroomCreditBonus,
@@ -73,6 +73,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     const [selectedId, setSelectedId] = useState<TeacherId>(save.activeLesson.element);
     const [greetingIdx, setGreetingIdx] = useState(0);
     const [speechMode, setSpeechMode] = useState<'normal' | 'abyss'>('normal');
+    const [classmateOutfitPref, setClassmateOutfitPref] = useState<'auto' | 'school' | 'grad'>('auto');
     const [abyssIdx, setAbyssIdx] = useState(0);
     const [selectedClassmateId, setSelectedClassmateId] = useState<ClassmateId>('leon');
     const [classmateLineIdx, setClassmateLineIdx] = useState(0);
@@ -827,14 +828,39 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
           const studyCost = getClassmateStudyCost(bondLv);
           const studyCheck = canStudyWithClassmate(save, selectedClassmateId);
           const synergy = computeClassmateSynergyBonuses(save.classmateBondLevels);
+          const useGradRegalia =
+            gradeKey >= 4 && classmateOutfitPref !== 'school';
+          const activeCmSprite = getClassmateSprite(selectedClassmateId, useGradRegalia);
+          const activeCmTag = useGradRegalia ? cm.gradPersonalityTag : cm.personalityTag;
+          const activeCmTitle = useGradRegalia ? cm.gradTitle : cm.title;
 
           return (
             <div className="section-card">
-              <div className="section-heading">
-                <h3 className="section-title">🧑‍🎓 우리 반 단짝 동기 4인방 · 합동 스터디</h3>
-                <span className="section-sub">
-                  결속 합계 Lv.{synergy.totalLevels}/20
-                </span>
+              <div className="section-heading" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <h3 className="section-title">
+                  {useGradRegalia
+                    ? '⚔️ 마왕토벌 동기 원정대 4인방 · 전술 연대'
+                    : '🧑‍🎓 우리 반 단짝 동기 4인방 · 합동 스터디'}
+                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {gradeKey >= 4 && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '2px 8px', fontSize: 10 }}
+                      onClick={() =>
+                        setClassmateOutfitPref((prev) =>
+                          prev === 'school' ? 'grad' : 'school'
+                        )
+                      }
+                    >
+                      {useGradRegalia ? '🏫 학창 교복 보기' : '⚔️ 토벌 예장 보기'}
+                    </button>
+                  )}
+                  <span className="section-sub">
+                    결속 합계 Lv.{synergy.totalLevels}/20
+                  </span>
+                </div>
               </div>
 
               <div className="teacher-chip-grid" style={{ marginBottom: 8 }}>
@@ -853,7 +879,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         setClassmateLineIdx((prev) => prev + 1);
                       }}
                     >
-                      <img src={friend.sprite} alt={friend.name} />
+                      <img src={getClassmateSprite(cid, useGradRegalia)} alt={friend.name} />
                       <span>
                         {fElem.emoji} {friend.name}
                       </span>
@@ -869,18 +895,18 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                 className="teacher-hero-banner"
                 style={{
                   backgroundImage: `url(${
-                    gradeKey >= 4
+                    useGradRegalia
                       ? './assets/backgrounds/bg_demon_obsidian_frontier.webp'
                       : './assets/backgrounds/bg_courtyard.webp'
                   })`,
                   marginBottom: 8,
                 }}
               >
-                <img src={cm.sprite} alt={cm.name} className="teacher-portrait-lg" />
+                <img src={activeCmSprite} alt={cm.name} className="teacher-portrait-lg" />
                 <div className="teacher-speech-box">
                   <div className="teacher-speech-name" style={{ color: cm.accentColor }}>
                     {cmElem.emoji} {cm.name} ·{' '}
-                    <span style={{ fontSize: 11, fontWeight: 600 }}>{cm.personalityTag}</span>
+                    <span style={{ fontSize: 11, fontWeight: 600 }}>{activeCmTag}</span>
                   </div>
                   <div className="teacher-speech-text">"{cmText}"</div>
                   <div style={{ fontSize: 10, color: cm.accentColor, fontWeight: 700, marginTop: 4 }}>
@@ -933,7 +959,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               <div className="item-row equipped">
                 <div className="item-info">
                   <div className="item-name-line">
-                    <span>🤝 {cm.name}의 스터디 시너지 ({cm.title})</span>
+                    <span>🤝 {cm.name}의 스터디 시너지 ({activeCmTitle})</span>
                   </div>
                   <div className="item-desc">{cm.studyBonusSummary}</div>
                   {bondLv < MAX_CLASSMATE_BOND_LEVEL && (

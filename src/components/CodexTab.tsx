@@ -23,12 +23,12 @@ import {
   getPetAffinityBonus,
   isSpellUnlocked,
 } from '../engine/progression';
-import type { ElementType, PlayerSaveState } from '../types/game';
+import type { ElementType, HeroSkinGrade, PlayerSaveState } from '../types/game';
 
 interface CodexTabProps {
   save: PlayerSaveState;
   onChangeUniformElement?: (element: ElementType) => void;
-  onChangeSkinGrade?: (skinGrade: 1 | 2 | 3) => void;
+  onChangeSkinGrade?: (skinGrade: HeroSkinGrade) => void;
 }
 
 type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character';
@@ -55,28 +55,39 @@ const BONUS_LABEL = {
 };
 
 const HERO_ARTBOOK_META: Array<{
-  grade: 1 | 2 | 3;
+  grade: HeroSkinGrade;
+  badgeLabel: string;
   title: string;
   subtitle: string;
   lore: string;
 }> = [
   {
     grade: 1,
-    title: '1학년 견습 마법사',
-    subtitle: '15~16세 신입생 후드 교복 · 수정 나무 지팡이',
-    lore: '설렘과 긴장을 품고 루미아 정문을 처음 들어서던 신입생 시절의 기록. 캠퍼스 오솔길의 따스한 봄 햇살 속에서 기초 4원소 마법을 익히기 시작했습니다.',
+    badgeLabel: '1학년 (14세)',
+    title: '1학년 신입 견습 마법사',
+    subtitle: '14세 신입생 견습 로브 · 참나무 수정 지팡이',
+    lore: '설렘과 긴장을 품고 루미아 정문을 처음 들어서던 열네 살 신입생 시절의 기록. 캠퍼스 오솔길의 따스한 봄 햇살 속에서 기초 4원소 마법을 익히기 시작했습니다.',
   },
   {
     grade: 2,
-    title: '2학년 중급 마법사',
-    subtitle: '17~18세 실전 테일러드 코트 · 세공 룬 지팡이',
-    lore: '고대 도서관 지하 서고와 얼어붙은 호수의 결계 이상을 조사하며 한층 또렷하고 침착하게 성장한 2학년 시절. 두 마리 파트너 펫과의 원소 공명과 대마법 해독을 터득했습니다.',
+    badgeLabel: '2학년 (16세)',
+    title: '2학년 상급 학도 마법사',
+    subtitle: '16세 테일러드 상급 코트 · 은세공 수정 지팡이',
+    lore: '키가 훌쩍 자라고 이목구비가 또렷해진 열여섯 살 상급생 시절. 낡은 견습 로브를 벗고 단정한 상급생 테일러드 코트와 학원 금장 브로치를 착용한 채 두 마리 파트너 펫과의 원소 공명을 터득했습니다.',
   },
   {
     grade: 3,
-    title: '3학년 졸업반 대마도사',
-    subtitle: '19~20세 성좌 금장 졸업 정복 · 별빛 마스터 지팡이',
-    lore: '별빛 천문대와 시계탑 심장부를 넘어 수호룡 아스트라의 시련 앞에 선 졸업반 대마도사의 품격. 네 원소를 조화롭게 아우르는 루미아의 자랑스러운 선배로 성장했습니다.',
+    badgeLabel: '3학년 (18세)',
+    title: '3학년 수석 졸업반 마도사',
+    subtitle: '18세 성좌 금장 예복 테일코트 · 황금 천구의 지팡이',
+    lore: '별빛 천문대와 시계탑 외벽 방어전을 이끌며 늠름한 청년으로 성장한 열여덟 살 수석 졸업반 시절. 별자리가 수놓인 반망토와 금장 견장 테일코트를 두르고 아스트라의 졸업 시련을 돌파했습니다.',
+  },
+  {
+    grade: 4,
+    badgeLabel: '졸업 토벌대 (20세)',
+    title: '졸업 대마도사 · 마왕토벌 사령관',
+    subtitle: '20세 황금 날개 성좌 대예장 · 천체 헤일로 대마도장',
+    lore: '루미아 졸업 후 스무 살 성인 대마도사로 완성된 마왕성 원정 사령관의 모습. 황금 날개 성좌 견장과 성좌석 흉장, 밤하늘의 은하가 깃든 대망토와 천체 헤일로 대마도장을 갖추고 동기 원정대 4인방과 함께 천 년 성식의 마왕 말레우스 앞에 당당히 섰습니다.',
   },
 ];
 
@@ -180,15 +191,18 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · 🎓 주인공 성장 연대기`,
           title: `${save.playerName} — ${h.title}`,
           subtitle: h.subtitle,
-          badge: `🎓 주인공 · ${h.grade}학년`,
+          badge: `🎓 주인공 · ${h.badgeLabel}`,
           artbookSrc: getHeroArtbookSrc(h.grade),
           unlocked,
-          unlockHint: `${h.grade}학년 진급 달성 시 성장 원화 해금`,
+          unlockHint:
+            h.grade === 4
+              ? '최종 졸업시험(Ch.3-5) 통과 및 졸업 달성 시 성인 토벌 원화 해금'
+              : `${h.grade}학년 진급 달성 시 성장 원화 해금`,
           lore: h.lore,
           metaItems: [
-            `${h.grade}학년 외형`,
+            h.badgeLabel,
             `현재 Lv.${save.level}`,
-            isGraduated ? '🌟 루미아 졸업생' : `현재 ${Math.min(3, save.grade)}학년 재학`,
+            isGraduated ? '⚔️ 마왕토벌 사령관' : `현재 ${Math.min(3, save.grade)}학년 재학`,
           ],
         });
       }
@@ -232,23 +246,41 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         const cm = CLASSMATES[cid];
         const cmMeta = ELEMENTS[cm.element];
         const bondLv = save.classmateBondLevels?.[cid] ?? 0;
-        const gradeKey: 1 | 2 | 3 | 4 =
-          save.grade >= 4 ? 4 : save.grade === 3 ? 3 : save.grade === 2 ? 2 : 1;
+        const schoolGradeKey: 1 | 2 | 3 =
+          save.grade >= 3 ? 3 : save.grade === 2 ? 2 : 1;
         items.push({
           key: `classmate:${cid}`,
           category: 'character',
-          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${cmMeta.emoji} 우리 반 단짝 동기`,
-          title: `${cm.name} (${cm.personalityTag})`,
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${cmMeta.emoji} 우리 반 단짝 동기 (학창 시절)`,
+          title: `${cm.name} — 학창 교복 (${cm.personalityTag})`,
           subtitle: cm.title,
-          badge: `🧑‍🎓 동기 · ${cmMeta.emoji}${cmMeta.label}`,
+          badge: `🧑‍🎓 학창 동기 · ${cmMeta.emoji}${cmMeta.label}`,
           artbookSrc: cm.artbook,
           unlocked: enrolled || bondLv > 0,
-          unlockHint: '입학식(Ch.0-1) 완료 시 우리 반 동기 원화 해금',
-          lore: `${cm.lore} — "${cm.gradeLines[gradeKey][0]}"`,
+          unlockHint: '입학식(Ch.0-1) 완료 시 우리 반 동기 학창 원화 해금',
+          lore: `${cm.lore} — "${cm.gradeLines[schoolGradeKey][0]}"`,
           metaItems: [
             `우정 스터디 Lv.${bondLv}/5`,
             `${cmMeta.emoji} ${cmMeta.label} 학파`,
-            isGraduated ? '⚔️ 마왕성 원정대 합류' : `${Math.min(3, save.grade)}학년 같은 반`,
+            '🏫 루미아 재학 시절',
+          ],
+        });
+
+        items.push({
+          key: `classmate_grad:${cid}`,
+          category: 'character',
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ⚔️ 마왕토벌 동기 원정대 (20세 성인)`,
+          title: `${cm.name} — 마왕토벌 예장 (${cm.gradPersonalityTag})`,
+          subtitle: cm.gradTitle,
+          badge: `⚔️ 토벌 원정대 · ${cmMeta.emoji}${cmMeta.label}`,
+          artbookSrc: cm.gradArtbook,
+          unlocked: isGraduated,
+          unlockHint: '최종 졸업시험(Ch.3-5) 완료 후 마왕토벌 원정대 합류 시 성인 예장 원화 해금',
+          lore: `${cm.gradLore} — "${cm.gradeLines[4][0]}"`,
+          metaItems: [
+            '20세 성인 전투예장',
+            `우정 스터디 Lv.${bondLv}/5`,
+            '⚔️ 마왕성 원정 선봉',
           ],
         });
       }
@@ -729,55 +761,70 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
                   >
                     <div className="item-name-line" style={{ justifyContent: 'space-between' }}>
-                      <span>🎩 학생 옷장 (학년 외형 &amp; 성장 화보)</span>
+                      <span>🎩 성장 옷장 (14세 신입생 → 20세 토벌 대마도사)</span>
                       <span className="section-sub">
-                        {save.grade >= 3
-                          ? '1~3학년 외형 자유 전환'
-                          : save.grade >= 2
-                            ? '1·2학년 전환 가능'
-                            : '진급 시 해금'}
+                        {save.grade >= 4
+                          ? '전 연령·토벌예장 자유 전환'
+                          : save.grade >= 3
+                            ? '1~3학년 전환 가능'
+                            : save.grade >= 2
+                              ? '1·2학년 전환 가능'
+                              : '진급·졸업 시 해금'}
                       </span>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 5 }}>
                       <button
                         type="button"
                         className={save.skinGrade === 1 ? 'btn-primary' : 'btn-secondary'}
-                        style={{ fontSize: 10.5, padding: '6px 4px' }}
+                        style={{ fontSize: 10.5, padding: '6px 6px' }}
                         onClick={() => onChangeSkinGrade(1)}
                       >
-                        🎒 1학년 교복
+                        🎒 1학년 견습복 (14세)
                       </button>
                       <button
                         type="button"
                         className={save.skinGrade === 2 ? 'btn-primary' : 'btn-secondary'}
-                        style={{ fontSize: 10.5, padding: '6px 4px' }}
+                        style={{ fontSize: 10.5, padding: '6px 6px' }}
                         disabled={save.grade < 2}
                         onClick={() => onChangeSkinGrade(2)}
                       >
-                        {save.grade >= 2 ? '🧥 2학년 코트' : '🔒 2학년'}
+                        {save.grade >= 2 ? '🧥 2학년 상급코트 (16세)' : '🔒 2학년 (16세)'}
                       </button>
                       <button
                         type="button"
                         className={save.skinGrade === 3 ? 'btn-primary' : 'btn-secondary'}
-                        style={{ fontSize: 10.5, padding: '6px 4px' }}
+                        style={{ fontSize: 10.5, padding: '6px 6px' }}
                         disabled={save.grade < 3}
                         onClick={() => onChangeSkinGrade(3)}
                       >
-                        {save.grade >= 3 ? '🌟 3학년 정복' : '🔒 3학년'}
+                        {save.grade >= 3 ? '🌟 3학년 수석정복 (18세)' : '🔒 3학년 (18세)'}
+                      </button>
+                      <button
+                        type="button"
+                        className={save.skinGrade === 4 ? 'btn-primary' : 'btn-secondary'}
+                        style={{ fontSize: 10.5, padding: '6px 6px' }}
+                        disabled={save.grade < 4}
+                        onClick={() => onChangeSkinGrade(4)}
+                      >
+                        {save.grade >= 4 ? '⚔️ 졸업 토벌예장 (20세)' : '🔒 졸업 토벌복 (20세)'}
                       </button>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 5 }}>
-                      {([1, 2, 3] as Array<1 | 2 | 3>).map((g) => (
-                        <button
-                          key={g}
-                          type="button"
-                          className="artbook-inline-btn"
-                          disabled={save.grade < g}
-                          onClick={() => setSelectedArtbookKey(`hero:${g}`)}
-                        >
-                          {save.grade >= g ? `🎨 ${g}학년 화보` : `🔒 ${g}학년 화보`}
-                        </button>
-                      ))}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                      {([1, 2, 3, 4] as HeroSkinGrade[]).map((g) => {
+                        const label = g === 4 ? '토벌 화보' : `${g}학년 화보`;
+                        return (
+                          <button
+                            key={g}
+                            type="button"
+                            className="artbook-inline-btn"
+                            style={{ fontSize: 10, padding: '4px 3px' }}
+                            disabled={save.grade < g}
+                            onClick={() => setSelectedArtbookKey(`hero:${g}`)}
+                          >
+                            {save.grade >= g ? `🎨 ${label}` : `🔒 ${label}`}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -946,6 +993,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   const cmMeta = ELEMENTS[cm.element];
                   const bondLv = save.classmateBondLevels?.[cid] ?? 0;
                   const cmArtUnlocked = Boolean(artbookMap[`classmate:${cid}`]?.unlocked);
+                  const cmGradArtUnlocked = Boolean(artbookMap[`classmate_grad:${cid}`]?.unlocked);
+                  const shownSprite = isGraduated ? cm.gradSprite : cm.sprite;
+                  const shownTag = isGraduated ? cm.gradPersonalityTag : cm.personalityTag;
+                  const shownTitle = isGraduated ? cm.gradTitle : cm.title;
                   return (
                     <div key={cid} className="grad-letter-card">
                       <div
@@ -953,40 +1004,51 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          flexWrap: 'wrap',
                           gap: 8,
                           marginBottom: 5,
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <img
-                            src={cm.sprite}
+                            src={shownSprite}
                             alt={cm.name}
                             style={{
-                              width: 38,
-                              height: 46,
+                              width: 42,
+                              height: 50,
                               objectFit: 'contain',
                               objectPosition: 'top center',
                             }}
                           />
                           <div>
                             <div style={{ fontSize: 13, fontWeight: 800, color: cm.accentColor }}>
-                              {cmMeta.emoji} {cm.name} ({cm.personalityTag})
+                              {cmMeta.emoji} {cm.name} ({shownTag})
                             </div>
                             <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
-                              {cm.title} · 우정 스터디 Lv.{bondLv}/5
+                              {shownTitle} · 우정 스터디 Lv.{bondLv}/5
                             </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="artbook-inline-btn"
-                          disabled={!cmArtUnlocked}
-                          onClick={() => setSelectedArtbookKey(`classmate:${cid}`)}
-                        >
-                          {cmArtUnlocked ? '🎨 동기 화보' : '🔒 미해금'}
-                        </button>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button
+                            type="button"
+                            className="artbook-inline-btn"
+                            disabled={!cmArtUnlocked}
+                            onClick={() => setSelectedArtbookKey(`classmate:${cid}`)}
+                          >
+                            {cmArtUnlocked ? '🏫 학창 화보' : '🔒 미해금'}
+                          </button>
+                          <button
+                            type="button"
+                            className="artbook-inline-btn"
+                            disabled={!cmGradArtUnlocked}
+                            onClick={() => setSelectedArtbookKey(`classmate_grad:${cid}`)}
+                          >
+                            {cmGradArtUnlocked ? '⚔️ 토벌 화보' : '🔒 졸업 후'}
+                          </button>
+                        </div>
                       </div>
-                      <div className="grad-letter-body">{cm.lore}</div>
+                      <div className="grad-letter-body">{isGraduated ? cm.gradLore : cm.lore}</div>
                       <div className={`grad-letter-ps ${bondLv > 0 ? 'unlocked' : ''}`}>
                         ✨ {formatClassmateActiveEffect(cid, bondLv)}
                       </div>

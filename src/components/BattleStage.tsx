@@ -110,7 +110,7 @@ const FRAME_TIMESTAMPS_MS: number[] = (() => {
 const TOTAL_CAST_MS = FRAME_TIMESTAMPS_MS[FRAME_TIMESTAMPS_MS.length - 1] + 34;
 
 const HeroSprite24f: React.FC<{
-  skinGrade: 1 | 2 | 3;
+  skinGrade: 1 | 2 | 3 | 4;
   element: BattleVfx['element'];
   castTriggerId: number;
   battleSpeed: 1 | 1.5 | 2;

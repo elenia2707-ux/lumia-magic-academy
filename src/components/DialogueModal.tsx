@@ -1,16 +1,22 @@
 import React, { useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from '../data/pets';
-import { CLASSMATES } from '../data/classmates';
+import { CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { TEACHERS } from '../data/teachers';
 import { getHeroPortraitSrc } from '../engine/assets';
-import type { DialogueLine, ElementType, StoryEpisodeData } from '../types/game';
+import type {
+  ClassmateId,
+  DialogueLine,
+  ElementType,
+  HeroSkinGrade,
+  StoryEpisodeData,
+} from '../types/game';
 
 interface DialogueModalProps {
   story: StoryEpisodeData;
   lines: DialogueLine[];
   playerName: string;
-  skinGrade: 1 | 2 | 3;
+  skinGrade: HeroSkinGrade;
   starterElement?: ElementType | null;
   activePet?: { name: string; sprite: string; speech: string } | null;
   showStarterPicker?: boolean;
@@ -37,6 +43,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
   const current = lines[Math.min(index, lines.length - 1)];
   const isLastLine = index >= lines.length - 1;
   const showingPicker = Boolean(showStarterPicker && isLastLine);
+  const isPostGradStory = story.grade >= 4;
 
   const petName = activePet?.name ?? '파트너 펫';
   const formatText = (raw: string) =>
@@ -47,7 +54,12 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
   const getPortrait = (line: DialogueLine): string | null => {
     if (line.sprite) return line.sprite;
     if (line.speakerId === 'hero') {
-      return getHeroPortraitSrc(skinGrade, starterElement);
+      // Match story era naturally: Ch.4~Ch.6 post-graduation stories show 20yo Archmage regalia (skinGrade 4),
+      // while Grade 1~3 school memories cap to the episode's school year so archive replays reflect each era!
+      const effectiveSkin: HeroSkinGrade = isPostGradStory
+        ? 4
+        : (Math.min(skinGrade, Math.max(1, story.grade)) as HeroSkinGrade);
+      return getHeroPortraitSrc(effectiveSkin, starterElement);
     }
     if (line.speakerId === 'pet') {
       return activePet?.sprite ?? './assets/pets/pet_fire_01.webp';
@@ -63,7 +75,7 @@ export const DialogueModal: React.FC<DialogueModalProps> = ({
     }
     if (line.speakerId === 'narrator') return null;
     if (line.speakerId in CLASSMATES) {
-      return CLASSMATES[line.speakerId as keyof typeof CLASSMATES].sprite;
+      return getClassmateSprite(line.speakerId as ClassmateId, isPostGradStory);
     }
     return TEACHERS[line.speakerId as keyof typeof TEACHERS]?.sprite ?? null;
   };

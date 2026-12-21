@@ -5,13 +5,18 @@ export interface ClassmateData {
   id: ClassmateId;
   name: string;
   title: string;
+  gradTitle: string;
   element: ElementType;
   sprite: string;
+  gradSprite: string;
   artbook: string;
+  gradArtbook: string;
   accentColor: string;
   personalityTag: string;
+  gradPersonalityTag: string;
   studyBonusSummary: string;
   lore: string;
+  gradLore: string;
   gradeLines: Record<1 | 2 | 3 | 4, string[]>;
 }
 
@@ -24,13 +29,18 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     id: 'leon',
     name: '레온',
     title: '불꽃 학파 실기 수석 라이벌 · 직진파 열혈 동기',
+    gradTitle: '마왕토벌대 좌익 선봉장 · 홍련 용인(龍鱗) 전투마도사',
     element: 'fire',
     sprite: './assets/characters/classmate_leon.webp',
+    gradSprite: './assets/characters/classmate_leon_grad.webp',
     artbook: './assets/artbook/classmate_leon.webp',
+    gradArtbook: './assets/artbook/classmate_leon_grad.webp',
     accentColor: '#c4452b',
     personalityTag: '🔥 열혈 라이벌',
+    gradPersonalityTag: '🔥 20세 홍련 선봉장',
     studyBonusSummary: '레벨당 🔥불꽃 피해 +4% · 마력 +6 · 치명타 피해 +3%p',
     lore: '입학 실기 테스트 날부터 주인공을 라이벌로 점찍은 불꽃 학파 소년. 말투는 툴툴거려도 위기 순간에는 누구보다 먼저 지팡이를 뽑아 들고 등 뒤를 맡기는 의리파 단짝이다.',
+    gradLore: '루미아 졸업 후 마왕토벌대 좌익 선봉장으로 성장한 스무 살의 레온. 교복 대신 용 비늘 문양 미스릴 흉갑과 진홍빛 전투 롱코트, 타오르는 화룡 대지팡이를 어깨에 메고 흑요석 평원 최전선을 돌파한다.',
     gradeLines: {
       1: [
         '어이! 오늘 카일라 쌤 연습장에서 화염구 기록 깬 거 너냐?! 다음 실기 땐 절대 안 진다!',
@@ -48,7 +58,7 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
         '졸업시험 아스트라 님 앞에서도 기죽지 마! 우리 반 대표 수석은 당연히 너니까!',
       ],
       4: [
-        '하하! 졸업하고 마왕성 성문 앞에서 다시 합류하니까 진짜 학원제 야영 때 생각난다! 좌익 성문 마물들은 내 홍련포에 맡겨!',
+        '어때, 가렌 주임님이 맞춰 주신 이 화룡 미스릴 갑주! 교복 벗고 마왕성 성문 앞에서 다시 뭉치니까 진짜 가슴이 뛴다! 좌익 마물들은 내 홍련포에 맡겨!',
         '대주교 말라카이 놈이 성식 관문 뒤에 숨어 있대. 3년 치 이자까지 쳐서 화끈하게 날려버리자고, 파트너!',
         '마왕 말레우스가 쓰러진 날 밤에 마신 토비 표 특제 수프 맛은 평생 못 잊을 거야! 언제든 스파링 필요하면 불러!',
       ],
@@ -58,13 +68,18 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     id: 'yuna',
     name: '유나',
     title: '얼음 학파 이론 수석 · 우리 반 학급 반장',
+    gradTitle: '마왕토벌대 총참모 · 빙하 성좌 수석 전략가',
     element: 'ice',
     sprite: './assets/characters/classmate_yuna.webp',
+    gradSprite: './assets/characters/classmate_yuna_grad.webp',
     artbook: './assets/artbook/classmate_yuna.webp',
+    gradArtbook: './assets/artbook/classmate_yuna_grad.webp',
     accentColor: '#2d6fa3',
     personalityTag: '❄️ 이론 수석 반장',
+    gradPersonalityTag: '❄️ 20세 빙하 총참모',
     studyBonusSummary: '레벨당 ❄️얼음 피해 +4% · 최대 MP +16 · 치명타 확률 +0.8%p',
     lore: '입학 필기 수석을 차지한 얼음 학파의 우등생 반장. 처음엔 깐깐하고 새침해 보이지만, 미리암 사서와 함께 일식회의 암호문을 밤새 분석해 주인공에게 건네주는 속 깊은 전략가다.',
+    gradLore: '졸업 후 미리암 사서와 함께 마왕성 공략 작전을 총괄하는 스무 살의 수석 전략가 유나. 학창 시절의 교복 스커트 대신 눈꽃 은장 견갑과 감청색 발키리 전투 제복을 갖추고 빙하 마도서와 수정 홀로 전장을 지휘한다.',
     gradeLines: {
       1: [
         '교칙 제4조, 복도에서 번개 스파크 금지야. ……물론 제논 교수님부터 안 지키시지만. 내 옆자리 비워뒀으니 노트나 펴.',
@@ -82,8 +97,8 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
         '졸업식 답사는 네가 하고, 나는 옆에서 결계 호위를 맡을게. ……3년 동안 우리 반의 중심을 잡아줘서 고마워.',
       ],
       4: [
-        '흑요석 평원의 성식 기류를 미리암 사서 선생님과 함께 역산했어. 말라카이의 성문 결계는 네 Tier-5 오리진으로만 정면 파쇄할 수 있어!',
-        '레온이 무모하게 돌격하지 않게 내가 빙하 방벽으로 우익 전선을 통제할게. 넌 곧장 마왕의 옥좌로 진격해!',
+        '흑요석 평원의 성식 기류를 미리암 사서 선생님과 함께 역산했어. 말라카이의 성문 결계는 대마도사 예장을 갖춘 네 Tier-5 오리진으로만 파쇄할 수 있어!',
+        '레온이 무모하게 돌격하지 않게 내 빙하 발키리 제복의 성좌 결계로 우익 전선을 통제할게. 넌 곧장 마왕의 옥좌로 진격해!',
         '루미아로 개선하던 날 벚꽃길… 내 평생 가장 완벽한 계산 밖의 기적이었어. 다음 연구 논문도 같이 써 줄 거지?',
       ],
     },
@@ -92,13 +107,18 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     id: 'toby',
     name: '토비',
     title: '대지 학파 수호·약선 요리 담당 · 든든한 단짝',
+    gradTitle: '마왕토벌대 성전 수호대장 · 세계수 룬 방패마도사',
     element: 'earth',
     sprite: './assets/characters/classmate_toby.webp',
+    gradSprite: './assets/characters/classmate_toby_grad.webp',
     artbook: './assets/artbook/classmate_toby.webp',
+    gradArtbook: './assets/artbook/classmate_toby_grad.webp',
     accentColor: '#3f7d48',
     personalityTag: '🌿 온순파 방패·요리사',
+    gradPersonalityTag: '🌿 20세 세계수 수호기사',
     studyBonusSummary: '레벨당 🌿대지 피해 +4% · 최대 HP +85 · 방어력 +6',
     lore: '브람 선생님의 온실과 실비 선생님의 환수사육장을 오가며 약초 수프와 방어 결계를 연구하는 마음 따뜻한 소년. 커다란 떡갈나무 방패와 국자로 동기들의 체력을 책임진다.',
+    gradLore: '한층 늠름하고 듬직한 청년으로 성장한 스무 살의 토비. 학창 시절의 니트 조끼와 국자 대신 세계수 양각 미스릴 흉갑과 고대 룬 원형 방패, 생명의 에메랄드 지팡이를 들고 원정대 전원의 생명을 지킨다.',
     gradeLines: {
       1: [
         '헤헤, 연습하느라 배고프지? 브람 선생님 온실 허브랑 실비 선생님네 우유로 감자 수프 끓여 왔어. 네 파트너 펫 간식도 여기!',
@@ -116,8 +136,8 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
         '벌써 졸업이라니 믿기지 않아… 졸업하고 나서도 주말마다 기숙사 식당에서 우리 다 같이 모여 밥 먹기로 약속해!',
       ],
       4: [
-        '마계 흑요석 평원 공기가 매캐해서 걱정했지? 후방 보급 천막에 따뜻한 별빛 라벤더 스튜를 한 솥 끓여 놨으니 언제든 들러!',
-        '후방 부상병 치유는 클라라 선생님과 내가 맡을게! 넌 뒤돌아보지 말고 마왕 말레우스의 천 년 성식을 끝내 줘!',
+        '이 세계수 흉갑이랑 룬 방패 멋지지? 마계 흑요석 평원 공기가 매캐할까 봐 후방 천막에 별빛 라벤더 스튜도 한 솥 끓여 놨어!',
+        '후방 부상병 치유와 본진 방벽은 클라라 선생님과 내가 맡을게! 넌 뒤돌아보지 말고 마왕 말레우스의 천 년 성식을 끝내 줘!',
         '평화가 찾아온 학원 광장에서 다 같이 도시락을 까먹으니까 꿈만 같아. 오늘 특식은 마왕 토벌 기념 황금 카레야!',
       ],
     },
@@ -126,13 +146,18 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     id: 'fina',
     name: '피나',
     title: '번개 학파 마도공학 동아리 · 제논·가렌의 애제자',
+    gradTitle: '마왕토벌대 마도공학 수석 기공사 · 크로노스 뇌격사',
     element: 'lightning',
     sprite: './assets/characters/classmate_fina.webp',
+    gradSprite: './assets/characters/classmate_fina_grad.webp',
     artbook: './assets/artbook/classmate_fina.webp',
+    gradArtbook: './assets/artbook/classmate_fina_grad.webp',
     accentColor: '#b37e16',
     personalityTag: '⚡ 엉뚱 발명 소녀',
+    gradPersonalityTag: '⚡ 20세 수석 마도기공사',
     studyBonusSummary: '레벨당 ⚡번개 피해 +4% · 행동 속도 +2 · 4원소 연쇄 +4%',
     lore: '황동 고글을 이마에 얹고 태엽 계측기를 늘 들고 다니는 번개 학파 발명 소녀. 가끔 스파크 사고를 치지만, 일식회의 위장 결계를 간파하는 성식 파장 탐지기를 발명해 학원을 구한다.',
+    gradLore: '제논 교수와 가렌 주임의 비전을 계승해 어엿한 수석 마도기공사로 성장한 스무 살의 피나. 에테르 견갑 기공사 롱코트와 고출력 마나 셀 공구 벨트, 황금 태엽 천구의 뇌격장을 들고 마왕성의 성식 결계를 해체한다.',
     gradeLines: {
       1: [
         '짜잔~! 제논 쌤이랑 가렌 아저씨 공방에서 남는 태엽으로 만든 [자동 마력 증폭 나침반 1호]야! 어라, 바늘이 왜 이렇게 빨리 돌지— 펑!',
@@ -150,13 +175,23 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
         '우리 넷이 4원소 마력 코일을 하나로 잇는 [루미아 우정 공명기] 완성! 졸업시험도 마왕성도 이 코일이 네 지팡이를 응원할 거야!',
       ],
       4: [
-        '마계 관문 앞에 제논 쌤·가렌 주임님과 합작한 [초공간 성좌 중계탑] 설치 완료! 네 오리진 게이지 공명률이 최고조로 올라갈 거야!',
-        '대주교 말라카이가 아무리 마계 성문 결계를 겹겹이 쳐도, 우리 반 4원소 공명 안테나 앞에서는 다 뚫리게 돼 있다구, 에헤헤!',
+        '짜잔~ 수석 마도기공사 정식 롱코트 개시! 마계 관문 앞에 제논 쌤·가렌 주임님과 합작한 [초공간 성좌 중계탑]도 설치 완료했어!',
+        '대주교 말라카이가 아무리 마계 성문 결계를 겹겹이 쳐도, 내 크로노스 천구의 뇌격장 앞에서는 다 뚫리게 돼 있다구, 에헤헤!',
         '마왕성에서 주워 온 흑요석 태엽으로 학원 시계탑 옆에 기념 분수대를 만들었어! 스위치 누르는 영광은 당연히 우리 수석 대표님 차지!',
       ],
     },
   },
 };
+
+export function getClassmateSprite(id: ClassmateId, useGradRegalia: boolean): string {
+  const cm = CLASSMATES[id];
+  return useGradRegalia ? cm.gradSprite : cm.sprite;
+}
+
+export function getClassmateArtbook(id: ClassmateId, useGradRegalia: boolean): string {
+  const cm = CLASSMATES[id];
+  return useGradRegalia ? cm.gradArtbook : cm.artbook;
+}
 
 export function normalizeClassmateBondLevels(raw: unknown): Record<ClassmateId, number> {
   const clean: Record<ClassmateId, number> = {

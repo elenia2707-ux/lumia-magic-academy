@@ -125,7 +125,7 @@ async function main() {
   };
 
   let artbookCount = 0;
-  for (const skinGrade of [1, 2, 3]) {
+  for (const skinGrade of [1, 2, 3, 4]) {
     checkFile(eng.getHeroArtbookSrc(skinGrade), { w: 720, h: 960 });
     artbookCount += 1;
     for (const el of eng.ELEMENT_ORDER) {
@@ -171,15 +171,21 @@ async function main() {
   }
   for (const cm of Object.values(eng.CLASSMATES)) {
     checkFile(cm.sprite);
+    checkFile(cm.gradSprite);
     assert(Boolean(cm.artbook), `Missing artbook on classmate ${cm.id}`);
+    assert(Boolean(cm.gradArtbook), `Missing gradArtbook on classmate ${cm.id}`);
     if (cm.artbook) {
       checkFile(cm.artbook, { w: 720, h: 960 });
       artbookCount += 1;
     }
+    if (cm.gradArtbook) {
+      checkFile(cm.gradArtbook, { w: 720, h: 960 });
+      artbookCount += 1;
+    }
   }
   assert(
-    artbookCount === 126,
-    `Expected all 126 artbook plates (92 monsters/bosses + 16 pets + 3 hero + 11 teachers + 4 classmates), got ${artbookCount}`
+    artbookCount === 131,
+    `Expected all 131 artbook plates (92 monsters/bosses + 16 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
   );
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
@@ -206,7 +212,7 @@ async function main() {
     }
   }
 
-  assert(checkedPaths.size === 521, `Expected 521 unique WebP assets in v6.1, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 538, `Expected 538 unique WebP assets in v6.3, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -292,13 +298,18 @@ async function main() {
   assert(fromV2 !== null && fromV2.version === 3, 'LUMIA2 failed to migrate to v3');
   assert(fromV2.grade === 3, `LUMIA2 with ep_2_4 should auto-promote to grade 3, got ${fromV2.grade}`);
 
+  const legacyPreV63Grad = { ...fromV2 };
+  delete legacyPreV63Grad.heroGrowthV63Migrated;
   const graduated = eng.migrateSave({
-    ...fromV2,
+    ...legacyPreV63Grad,
     completedStories: [...fromV2.completedStories, 'ep_3_5'],
     skinGrade: 3,
     infiniteTowerBestFloor: 12,
   });
-  assert(graduated.grade === 4, 'Save with ep_3_5 should infer grade 4 (Graduated)');
+  assert(
+    graduated.grade === 4 && graduated.skinGrade === 4 && graduated.heroGrowthV63Migrated === true,
+    `Pre-v6.3 graduate save should auto-upgrade skinGrade 3 -> 4, got grade=${graduated.grade}, skinGrade=${graduated.skinGrade}`
+  );
   assert(
     graduated.equippedOriginSpell === 'origin_ice_eternal_palace',
     `Graduated Ice hero should auto-equip origin_ice_eternal_palace, got ${graduated.equippedOriginSpell}`
@@ -306,7 +317,7 @@ async function main() {
   const lumia3Code = eng.encodeSaveCode(graduated);
   assert(lumia3Code.startsWith('LUMIA3:'), 'encodeSaveCode must output LUMIA3: prefix');
   const rt3 = eng.decodeSaveCode(lumia3Code);
-  assert(rt3 !== null && rt3.infiniteTowerBestFloor === 12 && rt3.skinGrade === 3, 'LUMIA3 round-trip mismatch');
+  assert(rt3 !== null && rt3.infiniteTowerBestFloor === 12 && rt3.skinGrade === 4, 'LUMIA3 round-trip mismatch');
   assert(
     Array.isArray(rt3.dailyClaimedIds) &&
       Array.isArray(rt3.claimedAchievementIds) &&
@@ -3123,11 +3134,70 @@ async function main() {
     '   -> v6.1 Clean Damage UI (formatCombatNumber + f.id lanes + pet_damage sub-lane), 11 Faculty Passives (Clara/Garen/Silvie/Raven), 4 Classmates Study Resonance, & 5 Eclipse Order Cultist Boss Battles 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 15. v6.3 HERO 4-STAGE GROWTH (14yo->16yo->18yo->20yo ARCHMAGE) & GROWN-UP CLASSMATES REGALIA AUDIT
+  // ---------------------------------------------------------
+  console.log('15) Checking v6.3 Hero 4-stage growth (skinGrade 1..4) & 4 Classmates 20yo Demon-Expedition regalia...');
+  for (const el of eng.ELEMENT_ORDER) {
+    const p1 = eng.getHeroPortraitSrc(1, el);
+    const p2 = eng.getHeroPortraitSrc(2, el);
+    const p3 = eng.getHeroPortraitSrc(3, el);
+    const p4 = eng.getHeroPortraitSrc(4, el);
+    assert(
+      new Set([p1, p2, p3, p4]).size === 4 && p4.includes('hero_grade4_'),
+      `Distinct 4-stage hero portraits failed for ${el}: ${p1}, ${p2}, ${p3}, ${p4}`
+    );
+    const s1 = eng.getHeroCastSheetSrc(1, el);
+    const s2 = eng.getHeroCastSheetSrc(2, el);
+    const s3 = eng.getHeroCastSheetSrc(3, el);
+    const s4 = eng.getHeroCastSheetSrc(4, el);
+    assert(
+      new Set([s1, s2, s3, s4]).size === 4 && s4.includes('hero_cast_g4_24f_'),
+      `Distinct 4-stage hero 24f cast sheets failed for ${el}: ${s1}, ${s2}, ${s3}, ${s4}`
+    );
+  }
+  const customWardrobeGrad = eng.decodeSaveCode(
+    eng.encodeSaveCode({ ...graduated, skinGrade: 2, heroGrowthV63Migrated: true })
+  );
+  assert(
+    customWardrobeGrad !== null && customWardrobeGrad.grade === 4 && customWardrobeGrad.skinGrade === 2,
+    `Manual graduate wardrobe selection skinGrade=2 should persist after heroGrowthV63Migrated, got ${customWardrobeGrad?.skinGrade}`
+  );
+  const g4Battle = eng.createBattleState(graduated, 'farm');
+  assert(
+    g4Battle.skinGrade === 4 && g4Battle.hero.sprite.includes('hero_grade4_'),
+    `Graduate BattleState should use skinGrade 4 & hero_grade4_ portrait, got skinGrade=${g4Battle.skinGrade}, sprite=${g4Battle.hero.sprite}`
+  );
+  for (const cid of eng.ALL_CLASSMATE_IDS) {
+    const cm = eng.CLASSMATES[cid];
+    assert(
+      cm.sprite !== cm.gradSprite &&
+        cm.gradSprite.endsWith(`classmate_${cid}_grad.webp`) &&
+        eng.getClassmateSprite(cid, false) === cm.sprite &&
+        eng.getClassmateSprite(cid, true) === cm.gradSprite,
+      `Classmate ${cid} gradSprite wiring mismatch`
+    );
+    assert(
+      cm.artbook !== cm.gradArtbook &&
+        cm.gradArtbook.endsWith(`classmate_${cid}_grad.webp`) &&
+        eng.getClassmateArtbook(cid, false) === cm.artbook &&
+        eng.getClassmateArtbook(cid, true) === cm.gradArtbook,
+      `Classmate ${cid} gradArtbook wiring mismatch`
+    );
+    assert(
+      Boolean(cm.gradTitle && cm.gradTitle !== cm.title && cm.gradLore && cm.gradPersonalityTag),
+      `Classmate ${cid} missing grown-up Demon-Expedition metadata`
+    );
+  }
+  console.log(
+    '   -> v6.3 Hero 4-Stage Age/Costume Progression (14yo->16yo->18yo->20yo Archmage) & 4 Grown-Up Classmates Expedition Regalia 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v6.1 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v6.3 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

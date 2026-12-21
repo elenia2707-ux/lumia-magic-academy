@@ -34,6 +34,7 @@ export function createInitialSave(): PlayerSaveState {
     playerName: '견습 마법사',
     grade: 1,
     skinGrade: 1,
+    heroGrowthV63Migrated: true,
     starterElement: null,
     level: 1,
     exp: 0,
@@ -207,14 +208,22 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     grade = 4;
   }
 
-  const skinGrade: 1 | 2 | 3 =
-    parsed.skinGrade === 1 || parsed.skinGrade === 2 || parsed.skinGrade === 3
+  const rawSkin =
+    parsed.skinGrade === 1 ||
+    parsed.skinGrade === 2 ||
+    parsed.skinGrade === 3 ||
+    parsed.skinGrade === 4
       ? parsed.skinGrade
-      : grade >= 3
-        ? 3
-        : grade >= 2
-          ? 2
-          : 1;
+      : null;
+  const skinGrade: 1 | 2 | 3 | 4 = (() => {
+    if (grade >= 4 && !parsed.heroGrowthV63Migrated && (rawSkin === null || rawSkin === 3)) {
+      return 4;
+    }
+    if (rawSkin !== null && rawSkin <= Math.min(4, Math.max(1, grade))) {
+      return rawSkin;
+    }
+    return grade >= 4 ? 4 : grade >= 3 ? 3 : grade >= 2 ? 2 : 1;
+  })();
 
   // Normalize main/sub companion pets from v1 activePetId or v2/v3 activePetIds
   let mainPet: string | null = null;
@@ -404,6 +413,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     starterElement: starterEl,
     level: migratedHeroLv,
     pacingV42Migrated: true,
+    heroGrowthV63Migrated: true,
     grade,
     skinGrade,
     starlightMasteryLv,

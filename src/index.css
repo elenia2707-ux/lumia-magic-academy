@@ -1260,9 +1260,10 @@ body {
 .teacher-portrait-lg {
   position: relative;
   z-index: 2;
-  width: 92px;
-  height: 142px;
+  width: 102px;
+  height: 146px;
   object-fit: contain;
+  object-position: bottom center;
   filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
   flex-shrink: 0;
 }

@@ -331,11 +331,14 @@ export interface TowerTrialInfo {
   accentColor: string;
 }
 
+export type HeroSkinGrade = 1 | 2 | 3 | 4;
+
 export interface PlayerSaveState {
   version: number; // 3 in v3.0+
   playerName: string;
   grade: number; // 1 = 1학년, 2 = 2학년, 3 = 3학년, 4 = 루미아 졸업생!
-  skinGrade: 1 | 2 | 3;
+  skinGrade: HeroSkinGrade;
+  heroGrowthV63Migrated?: boolean; // One-time v6.3 promotion of existing Grade 4 graduates from skinGrade 3 -> 4
   starterElement: ElementType | null;
   level: number;
   exp: number;
@@ -500,7 +503,7 @@ export interface BattleState {
   towerFloor?: number;
   towerTrial?: TowerTrialInfo;
   zoneId: string;
-  skinGrade: 1 | 2 | 3;
+  skinGrade: HeroSkinGrade;
   hero: BattleCombatant;
   pet: BattlePetUnit | null;
   subPet: BattlePetUnit | null;

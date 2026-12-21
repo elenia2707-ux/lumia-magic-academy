@@ -20,6 +20,8 @@ export {
   type ClassmateSynergyBonuses,
   computeClassmateSynergyBonuses,
   formatClassmateActiveEffect,
+  getClassmateArtbook,
+  getClassmateSprite,
   getClassmateStudyCost,
   MAX_CLASSMATE_BOND_LEVEL,
   normalizeClassmateBondLevels,

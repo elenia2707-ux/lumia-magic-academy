@@ -546,11 +546,13 @@ export function App() {
               : promotedToG2
                 ? 2
                 : base.grade;
-          const nextSkinGrade: 1 | 2 | 3 = promotedToG3
-            ? 3
-            : promotedToG2
-              ? 2
-              : nextState.skinGrade;
+          const nextSkinGrade: 1 | 2 | 3 | 4 = graduatedG4
+            ? 4
+            : promotedToG3
+              ? 3
+              : promotedToG2
+                ? 2
+                : nextState.skinGrade;
           const nextOrigin =
             nextGrade >= 4
               ? nextState.equippedOriginSpell ??
@@ -2433,10 +2435,10 @@ export function App() {
   );
 
   const handleChangeSkinGrade = useCallback(
-    (skinGrade: 1 | 2 | 3) => {
+    (skinGrade: 1 | 2 | 3 | 4) => {
       if (skinGrade > saveRef.current.grade) return;
       const el = saveRef.current.starterElement ?? 'ice';
-      setSave((prev) => ({ ...prev, skinGrade }));
+      setSave((prev) => ({ ...prev, skinGrade, heroGrowthV63Migrated: true }));
       setBattle((b) => ({
         ...b,
         skinGrade,
@@ -2446,11 +2448,13 @@ export function App() {
         },
       }));
       notify(
-        skinGrade === 3
-          ? '🌟 3학년 대마도사 정복으로 갈아입었습니다!'
-          : skinGrade === 2
-            ? '🧥 2학년 중급 실전 코트로 갈아입었습니다!'
-            : '🎒 1학년 신입 교복으로 갈아입었습니다!'
+        skinGrade === 4
+          ? '⚔️ 졸업 대마도사 마왕토벌 전투예장으로 갈아입었습니다!'
+          : skinGrade === 3
+            ? '🌟 3학년 수석 졸업반 정복으로 갈아입었습니다!'
+            : skinGrade === 2
+              ? '🧥 2학년 상급 학도 테일러드 코트로 갈아입었습니다!'
+              : '🎒 1학년 신입 견습 로브로 갈아입었습니다!'
       );
     },
     [notify]

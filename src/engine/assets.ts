@@ -1,15 +1,19 @@
-import type { ElementType } from '../types/game';
+import type { ElementType, HeroSkinGrade } from '../types/game';
 
 /**
  * Centralized hero & VFX asset path resolver.
- * Supports Grade 1 / Grade 2 / Grade 3 uniforms, portraits, and Tier-1 / Tier-2 / Tier-3 / Tier-5 Origin 24f VFX.
+ * Supports Grade 1 (14yo Freshman) / Grade 2 (16yo Senior) / Grade 3 (18yo Honors) /
+ * Grade 4 (20yo Graduate Archmage Expedition Regalia) portraits, 24f cast sheets, and artbooks.
  */
 export function getHeroPortraitSrc(
-  skinGrade: 1 | 2 | 3,
+  skinGrade: HeroSkinGrade,
   element: ElementType | null | undefined
 ): string {
   const el: ElementType = element ?? 'ice';
-  if (skinGrade >= 3) {
+  if (skinGrade >= 4) {
+    return `./assets/hero/hero_grade4_${el}.webp`;
+  }
+  if (skinGrade === 3) {
     return `./assets/hero/hero_grade3_${el}.webp`;
   }
   if (skinGrade === 2) {
@@ -19,11 +23,14 @@ export function getHeroPortraitSrc(
 }
 
 export function getHeroCastSheetSrc(
-  skinGrade: 1 | 2 | 3,
+  skinGrade: HeroSkinGrade,
   element: ElementType | null | undefined
 ): string {
   const el: ElementType = element ?? 'ice';
-  if (skinGrade >= 3) {
+  if (skinGrade >= 4) {
+    return `./assets/hero/hero_cast_g4_24f_${el}.webp`;
+  }
+  if (skinGrade === 3) {
     return `./assets/hero/hero_cast_g3_24f_${el}.webp`;
   }
   if (skinGrade === 2) {
@@ -59,8 +66,11 @@ export function getActorSheetSrc(spritePath: string): string {
   return spritePath.replace('.webp', '_24f_sheet.webp');
 }
 
-export function getHeroArtbookSrc(skinGrade: 1 | 2 | 3): string {
-  if (skinGrade >= 3) {
+export function getHeroArtbookSrc(skinGrade: HeroSkinGrade): string {
+  if (skinGrade >= 4) {
+    return './assets/artbook/hero_grade4.webp';
+  }
+  if (skinGrade === 3) {
     return './assets/artbook/hero_grade3.webp';
   }
   if (skinGrade === 2) {

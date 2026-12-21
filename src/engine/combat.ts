@@ -259,7 +259,8 @@ export function createBattleState(
   const subPetData =
     subPetId && subPetId !== mainPetId && save.ownedPets[subPetId] ? PET_MAP[subPetId] : null;
   const heroEl: ElementType = save.starterElement ?? 'fire';
-  const skinGrade: 1 | 2 | 3 = save.skinGrade ?? (save.grade >= 3 ? 3 : save.grade >= 2 ? 2 : 1);
+  const skinGrade: 1 | 2 | 3 | 4 =
+    save.skinGrade ?? (save.grade >= 4 ? 4 : save.grade >= 3 ? 3 : save.grade >= 2 ? 2 : 1);
 
   // Wave HP/MP & Origin Gauge continuity in farm & tower modes
   let heroHp = stats.maxHp;
