@@ -16,17 +16,52 @@ export {
   canStudyWithClassmate,
   CLASSMATES,
   type ClassmateData,
+  type ClassmateStrikerSkill,
   type ClassmateStudyCost,
   type ClassmateSynergyBonuses,
+  computeClassmateStrikerMultiplier,
   computeClassmateSynergyBonuses,
   formatClassmateActiveEffect,
   getClassmateArtbook,
   getClassmateSprite,
   getClassmateStudyCost,
+  isClassmateStrikerUnlocked,
   MAX_CLASSMATE_BOND_LEVEL,
   normalizeClassmateBondLevels,
 } from '../data/classmates';
 import { computeClassmateSynergyBonuses } from '../data/classmates';
+export {
+  BOSS_RUSH_MAX_WAVE,
+  BOSS_RUSH_MILESTONES,
+  BOSS_RUSH_WAVES,
+  type BossRushMilestoneBonus,
+  type BossRushWaveConfig,
+  getBossRushWaveConfig,
+  isBossRushUnlocked,
+} from '../data/bossRush';
+export {
+  CARD_STAR_THRESHOLDS,
+  computeMonsterCardBonuses,
+  formatMonsterCardStat,
+  getMonsterCardStarTier,
+  MONSTER_CARD_MAP,
+  MONSTER_CARDS,
+  type MonsterCardBonusSummary,
+  normalizeEquippedMonsterCards,
+  normalizeOwnedMonsterCards,
+} from '../data/monsterCards';
+import { computeMonsterCardBonuses } from '../data/monsterCards';
+export {
+  MAX_HERO_LEVEL,
+  getEffectiveLevelCap,
+  getEffectiveZoneKills,
+  getGradeLevelCap,
+} from './pacing';
+import {
+  getEffectiveLevelCap,
+  getEffectiveZoneKills,
+  MAX_HERO_LEVEL,
+} from './pacing';
 export {
   ALCHEMY_RECIPE_MAP,
   ALCHEMY_RECIPES,
@@ -55,14 +90,33 @@ import {
   type EngravingStatDefinition,
   type GearEngravingCost,
 } from '../data/engravings';
-import { GEAR_MAP, getGearEnhanceCost, getMaxGearEnhanceLevel } from '../data/gear';
+import {
+  computeGearSetBonuses,
+  GEAR_MAP,
+  GEAR_SET_LIST,
+  GEAR_SETS,
+  getGearEnhanceCost,
+  getMaxGearEnhanceLevel,
+  type ActiveGearSetStatus,
+  type GearSetBonusSummary,
+  type GearSetDef,
+  type GearSetTierDef,
+} from '../data/gear';
+export {
+  type ActiveGearSetStatus,
+  computeGearSetBonuses,
+  GEAR_SET_LIST,
+  GEAR_SETS,
+  type GearSetBonusSummary,
+  type GearSetDef,
+  type GearSetTierDef,
+};
 import {
   BOSS_CODEX_TIERS,
   CODEX_TIERS,
   MONSTER_MAP,
   MONSTERS,
   ZONE_MAP,
-  ZONES,
 } from '../data/monsters';
 import {
   getPassiveGradeCap,
@@ -81,10 +135,11 @@ import { HONOR_TITLE_MAP, HONOR_TITLES, type HonorTitleDef } from '../data/title
 import type {
   BossPatternId,
   ClassmateId,
-  GearItemData,
   ElementType,
   GearEngravingLine,
+  GearItemData,
   GoldFurnaceTrackId,
+  MonsterCardSlot,
   OfflineRewardSummary,
   PetData,
   PlayerSaveState,
@@ -391,18 +446,6 @@ export function getSelfStudyDurationSec(grade: number): number {
   return grade >= 2 ? 240 : 180;
 }
 
-export const MAX_HERO_LEVEL = 100;
-
-/**
- * v6.6: 학년별 권장 레벨 상한 (기존 과레벨 세이브는 applyExpAndLevelUp에서 Math.max(save.level, cap)으로 100% 보존)
- */
-export function getGradeLevelCap(grade: number): number {
-  if (grade <= 1) return 22;
-  if (grade === 2) return 42;
-  if (grade === 3) return 62;
-  return MAX_HERO_LEVEL;
-}
-
 export function expForNextLevel(level: number): number {
   const lv = Math.max(1, level);
   return Math.round(70 + (lv - 1) * 62 + Math.pow(lv - 1, 2.12) * 18);
@@ -659,6 +702,8 @@ export type HeroStatInput = Pick<
   teacherAffinity?: Partial<Record<TeacherId, number>>;
   teacherSeminarLevels?: Partial<Record<TeacherId, number>>;
   classmateBondLevels?: Partial<Record<ClassmateId, number>>;
+  ownedMonsterCards?: Record<string, number>;
+  equippedMonsterCards?: Partial<Record<MonsterCardSlot, string | null>>;
 };
 
 export interface CampusShopItem {
@@ -913,6 +958,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   let astralBindBonusPct = 0;
   let engravingMatkPct = 0;
   let engravingHpPct = 0;
+  let cardDefPct = 0;
   let extraMpRegenFlat = 0;
 
   // Classroom lesson passives (scales smoothly through Grade 1 Lv.10, Grade 2 Lv.20, Grade 3 Lv.30)
@@ -975,6 +1021,55 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
         else if (line.stat === 'crit_dmg_pct') extraCritDmgPct += line.value;
         else if (line.stat === 'reaction_pct') extraReactionPct += line.value;
       }
+    }
+  }
+
+  // v7.0 Gear Set Bonuses (flat stats & percent bonuses; allElemPct/originChargePct only on set_g4_eclipse)
+  const gearSetBonuses = computeGearSetBonuses(save.equippedGear);
+  if (gearSetBonuses.activeSets.length > 0) {
+    matk += gearSetBonuses.matkFlat;
+    maxHp += gearSetBonuses.hpFlat;
+    def += gearSetBonuses.defFlat;
+    spd += gearSetBonuses.spdFlat;
+    if (gearSetBonuses.allElemPct > 0) {
+      elementBonusPct.fire += gearSetBonuses.allElemPct;
+      elementBonusPct.ice += gearSetBonuses.allElemPct;
+      elementBonusPct.earth += gearSetBonuses.allElemPct;
+      elementBonusPct.lightning += gearSetBonuses.allElemPct;
+    }
+    extraBossDmgPct += gearSetBonuses.bossDmgPct;
+    extraReactionPct += gearSetBonuses.reactionPct;
+    originDamagePct += gearSetBonuses.originDmgPct;
+    originChargeBonusPct += gearSetBonuses.originChargePct;
+    extraCritRatePct += gearSetBonuses.critRatePct;
+    extraCritDmgPct += gearSetBonuses.critDmgPct;
+  }
+
+  // v7.0 Monster Card Socket Bonuses (3 slots: weapon / armor / accessory)
+  if (save.equippedMonsterCards) {
+    const cardBonuses = computeMonsterCardBonuses({
+      ownedMonsterCards: save.ownedMonsterCards ?? {},
+      equippedMonsterCards: {
+        weapon: save.equippedMonsterCards.weapon ?? null,
+        armor: save.equippedMonsterCards.armor ?? null,
+        accessory: save.equippedMonsterCards.accessory ?? null,
+      },
+      monsterKills: save.monsterKills,
+    });
+    if (cardBonuses.equippedCount > 0) {
+      engravingMatkPct += cardBonuses.matkPct;
+      engravingHpPct += cardBonuses.hpPct;
+      cardDefPct += cardBonuses.defPct;
+      spd += cardBonuses.spdFlat;
+      elementBonusPct.fire += cardBonuses.elemPct.fire;
+      elementBonusPct.ice += cardBonuses.elemPct.ice;
+      elementBonusPct.earth += cardBonuses.elemPct.earth;
+      elementBonusPct.lightning += cardBonuses.elemPct.lightning;
+      extraReactionPct += cardBonuses.reactionPct;
+      extraBossDmgPct += cardBonuses.bossDmgPct;
+      extraCritRatePct += cardBonuses.critRatePct;
+      extraCritDmgPct += cardBonuses.critDmgPct;
+      originChargeBonusPct += cardBonuses.originChargePct;
     }
   }
 
@@ -1495,6 +1590,9 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   if (engravingHpPct > 0) {
     maxHp = Math.round(maxHp * (1 + engravingHpPct / 100));
   }
+  if (cardDefPct > 0) {
+    def = Math.round(def * (1 + cardDefPct / 100));
+  }
 
   const critRateBonus = Number((critLv * 0.012 + extraCritRatePct / 100).toFixed(4));
   const critDmgBonus = Number((critLv * 0.03 + extraCritDmgPct / 100).toFixed(4));
@@ -1610,7 +1708,7 @@ export function applyExpAndLevelUp(
   let level = save.level;
   let exp = save.exp + Math.max(0, gainedExp);
   let leveledUp = 0;
-  const effectiveCap = Math.max(save.level, getGradeLevelCap(save.grade));
+  const effectiveCap = getEffectiveLevelCap(save);
   while (level < effectiveCap && exp >= expForNextLevel(level)) {
     exp -= expForNextLevel(level);
     level += 1;
@@ -1899,27 +1997,6 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   return false;
 }
 
-/**
- * v6.6: 해당 사냥터 및 그보다 order가 높거나 같은 모든 상위 사냥터의 누적 처치 수 합산
- * (자동 이동 이후 하위 사냥터로 역행해야 하는 데드락을 근본 차단)
- */
-export function getEffectiveZoneKills(
-  save: Pick<PlayerSaveState, 'zoneKills'>,
-  requiredZoneId: string
-): number {
-  const requiredZone = ZONE_MAP[requiredZoneId];
-  if (!requiredZone) {
-    return save.zoneKills[requiredZoneId] ?? 0;
-  }
-  let total = 0;
-  for (const z of ZONES) {
-    if (z.order >= requiredZone.order) {
-      total += save.zoneKills[z.id] ?? 0;
-    }
-  }
-  return total;
-}
-
 export function getStoryAvailability(
   save: PlayerSaveState,
   story: StoryEpisodeData
@@ -2032,6 +2109,8 @@ export function calculateOfflineRewards(
   const monsterKills = { ...base.monsterKills };
   const zoneKills = { ...base.zoneKills };
   const materials = { ...base.materials };
+  const ownedMonsterCards = { ...(base.ownedMonsterCards ?? {}) };
+  const cardsGained: Record<string, number> = {};
 
   const pool = zone.monsterIds.map((id) => MONSTER_MAP[id]).filter(Boolean);
   for (let i = 0; i < killsGained; i += 1) {
@@ -2055,6 +2134,10 @@ export function calculateOfflineRewards(
     if (zone.grade >= 3 && i % 14 === 0) {
       materials.mat_relic_dust = (materials.mat_relic_dust ?? 0) + 1;
       materialsGained.mat_relic_dust = (materialsGained.mat_relic_dust ?? 0) + 1;
+    }
+    if ((i + 1) % 22 === 0) {
+      ownedMonsterCards[mon.id] = (ownedMonsterCards[mon.id] ?? 0) + 1;
+      cardsGained[mon.id] = (cardsGained[mon.id] ?? 0) + 1;
     }
   }
 
@@ -2150,6 +2233,7 @@ export function calculateOfflineRewards(
     monsterKills,
     zoneKills,
     materials,
+    ownedMonsterCards,
     lessonLevels,
     lessonProgressByElement: {
       ...base.lessonProgressByElement,
@@ -2181,6 +2265,7 @@ export function calculateOfflineRewards(
       lessonElement,
       materialsGained,
       petTreatsGained,
+      cardsGained,
     },
     nextSave,
   };

@@ -5,11 +5,15 @@ import {
   soundEngine,
   type BgmTrackMode,
 } from '../engine/sound';
+import { type SaveVaultSnapshot } from '../engine/saveVault';
 import { decodeSaveCode, encodeSaveCode } from '../engine/storage';
 import type { PlayerSaveState } from '../types/game';
 
 interface SettingsModalProps {
   save: PlayerSaveState;
+  vaultSnapshots?: SaveVaultSnapshot[];
+  onCreateVaultSnapshot?: (label?: string) => void;
+  onRestoreVaultSnapshot?: (slotIndex: number) => void;
   onClose: () => void;
   onRename: (name: string) => void;
   onImportSave: (loaded: PlayerSaveState) => void;
@@ -24,6 +28,9 @@ const JUKEBOX_TRACKS: { id: BgmTrackMode; label: string }[] = [
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   save,
+  vaultSnapshots = [],
+  onCreateVaultSnapshot,
+  onRestoreVaultSnapshot,
   onClose,
   onRename,
   onImportSave,
@@ -33,8 +40,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [nameInput, setNameInput] = useState(save.playerName);
   const [importText, setImportText] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmRestoreSlot, setConfirmRestoreSlot] = useState<number | null>(null);
   const [soundPrefs, setSoundPrefs] = useState(() => soundEngine.getPrefs());
   const [activeTheme, setActiveTheme] = useState(() => soundEngine.getActiveTheme());
+
+  const formatSnapshotTime = (ts: number): string => {
+    try {
+      const d = new Date(ts);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}/${dd} ${hh}:${min}`;
+    } catch {
+      return '';
+    }
+  };
 
   useEffect(() => {
     return soundEngine.subscribe((prefs) => {
@@ -75,11 +96,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="item-list">
-          {/* Audio Controls, Volume Sliders & 7-Track Campus/Abyss/Tower BGM Jukebox */}
+          {/* Audio Controls, Volume Sliders & 10-Track Campus/Fairy/Abyss/Demon/Tower BGM Jukebox */}
           <div className="section-card" style={{ padding: 10 }}>
             <div className="item-name-line" style={{ marginBottom: 6 }}>
               <span>🎵 사운드 &amp; BGM 주크박스</span>
-              <span className="section-sub">7트랙</span>
+              <span className="section-sub">{BGM_THEMES.length}트랙</span>
             </div>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               <button
@@ -246,6 +267,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               코드로 세이브 불러오기
             </button>
+          </div>
+
+          {/* 3-Slot Save Time Machine Vault */}
+          <div className="section-card" style={{ padding: 10 }}>
+            <div className="section-heading" style={{ marginBottom: 6 }}>
+              <span style={{ fontWeight: 700, fontSize: 12.5 }}>
+                🕰️ 3슬롯 세이브 타임머신 금고
+              </span>
+              {onCreateVaultSnapshot && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap' }}
+                  onClick={() => {
+                    onCreateVaultSnapshot('수동 백업');
+                    setConfirmRestoreSlot(null);
+                  }}
+                >
+                  📸 지금 백업 저장
+                </button>
+              )}
+            </div>
+            <p className="item-desc" style={{ margin: '0 0 8px' }}>
+              15분마다 자동 스냅샷이 순환 저장되며, 복원·초기화 직전에도 안전 백업이 자동으로 기록됩니다.
+            </p>
+            {vaultSnapshots.length === 0 ? (
+              <div className="vault-slot-empty">
+                저장된 스냅샷이 아직 없습니다. 상단의 [지금 백업 저장]을 눌러 첫 기록을 남겨 보세요.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {vaultSnapshots.slice(0, 3).map((snap, idx) => (
+                  <div key={snap.id} className="vault-slot-row">
+                    <div className="vault-slot-meta">
+                      <div className="vault-slot-title">
+                        <span className="grade-pill">#{idx + 1}</span>
+                        <span>{snap.label}</span>
+                        <span className="section-sub">{formatSnapshotTime(snap.savedAt)}</span>
+                      </div>
+                      <div className="vault-slot-sub">
+                        G{snap.grade} Lv.{snap.level}
+                        {snap.starlightMasteryLv > 0 ? `✦${snap.starlightMasteryLv}` : ''} ·{' '}
+                        {snap.zoneName}
+                        {typeof snap.powerScore === 'number'
+                          ? ` · 전투력 ${snap.powerScore.toLocaleString()}`
+                          : ''}
+                      </div>
+                    </div>
+                    {onRestoreVaultSnapshot &&
+                      (confirmRestoreSlot === idx ? (
+                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: 10.5, padding: '4px 6px' }}
+                            onClick={() => setConfirmRestoreSlot(null)}
+                          >
+                            취소
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ fontSize: 10.5, padding: '4px 7px' }}
+                            onClick={() => {
+                              onRestoreVaultSnapshot(idx);
+                              setConfirmRestoreSlot(null);
+                              onClose();
+                            }}
+                          >
+                            복원 확정
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ fontSize: 11, padding: '5px 9px', flexShrink: 0 }}
+                          onClick={() => setConfirmRestoreSlot(idx)}
+                        >
+                          복원
+                        </button>
+                      ))}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Reset Save */}

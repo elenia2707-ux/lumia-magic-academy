@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import {
+  computeGearSetBonuses,
   GEAR_ITEMS,
+  GEAR_SETS,
   GEAR_SLOT_LABEL,
   getMaxGearEnhanceLevel,
 } from '../data/gear';
 import { MATERIALS } from '../data/monsters';
 import { PET_MAP, PETS } from '../data/pets';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
+import { MonsterCardVaultSection } from './MonsterCardVaultSection';
 import {
   CAMPUS_SHOP_ITEMS,
   computeBulkGoldFurnaceUpgrade,
@@ -53,6 +56,7 @@ import type {
   AutoDeckMode,
   ElementType,
   GoldFurnaceTrackId,
+  MonsterCardSlot,
   PlayerSaveState,
   SlotCondition,
 } from '../types/game';
@@ -76,6 +80,7 @@ interface DeckAndGearTabProps {
   onBuyOrEquipGear: (gearId: string) => void;
   onEnhanceGear: (gearId: string) => void;
   onEngraveGear?: (gearId: string, lockedIndices: number[], usePureGold?: boolean) => void;
+  onEquipMonsterCard?: (slot: MonsterCardSlot, monsterId: string | null) => void;
   onBuyBiscuit: () => void;
   onBuyCampusMaterial?: (materialId: string, qty?: number) => void;
   onUpgradeRelic?: () => void;
@@ -114,6 +119,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onBuyOrEquipGear,
     onEnhanceGear,
     onEngraveGear,
+    onEquipMonsterCard,
     onBuyBiscuit,
     onBuyCampusMaterial,
     onUpgradeRelic,
@@ -123,7 +129,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onUpgradeFoundingRelic,
     onUpgradeGoldFurnace,
   }) => {
-    const [subTab, setSubTab] = useState<'deck' | 'passives' | 'pets' | 'gear' | 'alchemy'>('deck');
+    const [subTab, setSubTab] = useState<'deck' | 'passives' | 'pets' | 'gear' | 'cards' | 'alchemy'>('deck');
     const [relicSchoolFilter, setRelicSchoolFilter] = useState<ElementType | 'all'>('all');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
     const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
@@ -270,7 +276,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
     return (
       <>
-        <div className="subtab-row five-cols">
+        <div className="subtab-row six-cols">
           <button
             type="button"
             className={`subtab-btn ${subTab === 'deck' ? 'active' : ''}`}
@@ -298,6 +304,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             onClick={() => setSubTab('gear')}
           >
             🎒 장비
+          </button>
+          <button
+            type="button"
+            className={`subtab-btn ${subTab === 'cards' ? 'active' : ''}`}
+            onClick={() => setSubTab('cards')}
+          >
+            🃏 카드
           </button>
           <button
             type="button"
@@ -1505,6 +1518,47 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               );
             })()}
 
+            {/* v7.0 Active Gear Set Resonance Summary */}
+            {(() => {
+              const setBonuses = computeGearSetBonuses(save.equippedGear);
+              if (setBonuses.activeSets.length === 0) return null;
+              return (
+                <div className="gear-set-banner">
+                  <div className="gear-set-banner-title">
+                    ✨ 세트 장비 공명 ({setBonuses.activeSets.length}종 착용 중)
+                  </div>
+                  {setBonuses.activeSets.map((entry) => {
+                    const maxPieces =
+                      entry.set.tiers[entry.set.tiers.length - 1]?.pieces ?? entry.equippedCount;
+                    return (
+                      <div
+                        key={entry.set.id}
+                        className="gear-set-entry"
+                        style={{ borderColor: entry.set.accentColor }}
+                      >
+                        <div className="gear-set-entry-top">
+                          <span>{entry.set.name}</span>
+                          <span className="grade-pill">
+                            {entry.equippedCount}/{maxPieces}피스
+                          </span>
+                        </div>
+                        {entry.activeTiers.map((tier) => (
+                          <div key={tier.pieces} className="gear-set-entry-tier">
+                            ✓ {tier.pieces}세트: {tier.label}
+                          </div>
+                        ))}
+                        {entry.nextTier && (
+                          <div className="gear-set-entry-next">
+                            다음 ({entry.nextTier.pieces}세트): {entry.nextTier.label}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
             {/* Gear filter chips */}
             <div className="gear-filter-row">
               {(
@@ -1612,6 +1666,14 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         </span>
                         {item.rarity === 'mythic' && (
                           <span className="tier-pill t5">🌌신화</span>
+                        )}
+                        {item.setId && GEAR_SETS[item.setId] && (
+                          <span
+                            className="gear-set-pill"
+                            style={{ borderColor: GEAR_SETS[item.setId].accentColor }}
+                          >
+                            {GEAR_SETS[item.setId].name}
+                          </span>
                         )}
                         <span className="section-sub">
                           {item.grade === 4
@@ -1794,6 +1856,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               })}
             </div>
           </div>
+        )}
+
+        {subTab === 'cards' && (
+          <MonsterCardVaultSection
+            save={save}
+            onEquipCard={(slot, monsterId) => onEquipMonsterCard?.(slot, monsterId)}
+          />
         )}
 
         {subTab === 'alchemy' && (() => {

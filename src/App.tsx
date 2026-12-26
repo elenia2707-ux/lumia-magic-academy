@@ -37,8 +37,15 @@ const QuestsModal = lazy(() =>
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
+import {
+  BOSS_RUSH_MAX_WAVE,
+  getBossRushWaveConfig,
+  isBossRushUnlocked,
+} from './data/bossRush';
+import { CLASSMATES, isClassmateStrikerUnlocked } from './data/classmates';
 import { ELEMENTS } from './data/elements';
 import { GEAR_MAP, getMaxGearEnhanceLevel } from './data/gear';
+import { MONSTER_CARD_MAP } from './data/monsterCards';
 import { MATERIALS, MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from './data/pets';
 import {
@@ -59,6 +66,7 @@ import {
   isOriginSystemUnlocked,
   stepBattle,
 } from './engine/combat';
+import { getEffectiveZoneKills, getGradeLevelCap } from './engine/pacing';
 import {
   ALCHEMY_RECIPE_MAP,
   applyExpAndLevelUp,
@@ -77,7 +85,6 @@ import {
   CAMPUS_SHOP_ITEMS,
   computeBulkGoldFurnaceUpgrade,
   canStudyWithClassmate,
-  CLASSMATES,
   getClassmateStudyCost,
   getDiscountedGearEnhanceCost,
   getDiscountedPureGoldEngravingCost,
@@ -95,8 +102,6 @@ import {
   expForNextStarlightMastery,
   getAffinityLevel,
   getArcaneResearchCost,
-  getEffectiveZoneKills,
-  getGradeLevelCap,
   getPetFeastCost,
   getRelicUpgradeCost,
   getLessonCatchUpMultiplier,
@@ -120,6 +125,8 @@ import {
   persistSave,
   recoverSaveFromIdb,
 } from './engine/storage';
+import { useAudioDirector } from './hooks/useAudioDirector';
+import { useSaveVault } from './hooks/useSaveVault';
 import type {
   AutoDeckMode,
   GoldFurnaceTrackId,
@@ -127,6 +134,7 @@ import type {
   DeckPreset,
   DialogueLine,
   ElementType,
+  MonsterCardSlot,
   OfflineRewardSummary,
   PlayerSaveState,
   SlotCondition,
@@ -192,7 +200,7 @@ export function App() {
     () => typeof document !== 'undefined' && document.hidden
   );
   const [toast, setToast] = useState<string | null>(null);
-  const [soundPrefs, setSoundPrefs] = useState(() => soundEngine.getPrefs());
+  const soundPrefs = useAudioDirector(battle);
 
   const {
     level: heroLevel,
@@ -209,11 +217,17 @@ export function App() {
     grade: heroGrade,
     completedStories: heroCompletedStories,
     arcaneResearchLevels: heroArcaneLevels,
+    foundingRelicLevels: heroFoundingRelicLevels,
+    goldFurnaceLevels: heroGoldFurnaceLevels,
     relicLevel: heroRelicLv,
     petFeastLevel: heroPetFeastLv,
     passiveLevels: heroPassiveLevels,
     equippedTitleId: heroEquippedTitleId,
+    teacherAffinity: heroTeacherAffinity,
     teacherSeminarLevels: heroSeminarLevels,
+    classmateBondLevels: heroClassmateBondLevels,
+    ownedMonsterCards: heroOwnedMonsterCards,
+    equippedMonsterCards: heroEquippedMonsterCards,
   } = save;
 
   const stats = useMemo(
@@ -233,11 +247,17 @@ export function App() {
         grade: heroGrade,
         completedStories: heroCompletedStories,
         arcaneResearchLevels: heroArcaneLevels,
+        foundingRelicLevels: heroFoundingRelicLevels,
+        goldFurnaceLevels: heroGoldFurnaceLevels,
         relicLevel: heroRelicLv,
         petFeastLevel: heroPetFeastLv,
         passiveLevels: heroPassiveLevels,
         equippedTitleId: heroEquippedTitleId,
+        teacherAffinity: heroTeacherAffinity,
         teacherSeminarLevels: heroSeminarLevels,
+        classmateBondLevels: heroClassmateBondLevels,
+        ownedMonsterCards: heroOwnedMonsterCards,
+        equippedMonsterCards: heroEquippedMonsterCards,
       }),
     [
       heroLevel,
@@ -254,11 +274,17 @@ export function App() {
       heroGrade,
       heroCompletedStories,
       heroArcaneLevels,
+      heroFoundingRelicLevels,
+      heroGoldFurnaceLevels,
       heroRelicLv,
       heroPetFeastLv,
       heroPassiveLevels,
       heroEquippedTitleId,
+      heroTeacherAffinity,
       heroSeminarLevels,
+      heroClassmateBondLevels,
+      heroOwnedMonsterCards,
+      heroEquippedMonsterCards,
     ]
   );
   const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
@@ -270,6 +296,7 @@ export function App() {
   const saveRef = useRef(save);
   const battleRef = useRef(battle);
   const statsRef = useRef(stats);
+  const powerScoreRef = useRef(stats.powerScore);
   const pendingOfflineRef = useRef(pendingOffline);
   const lastSavedAtRef = useRef(save.lastSavedAt);
   const toastTimerRef = useRef<number | null>(null);
@@ -285,6 +312,7 @@ export function App() {
     saveRef.current = save;
     battleRef.current = battle;
     statsRef.current = stats;
+    powerScoreRef.current = stats.powerScore;
     pendingOfflineRef.current = pendingOffline;
   }, [save, battle, stats, pendingOffline]);
 
@@ -421,7 +449,140 @@ export function App() {
         return;
       }
 
-      // 2) Farm / Exam Boss Victory
+      // 2) Mock Boss Victory (practice only — zero story/grade/first-clear reward mutation!)
+      if (prevBattle.mode === 'mock') {
+        const mockMon = MONSTER_MAP[defeatedMonsterId];
+        soundEngine.playFanfare('victory');
+        notify(`⚔️ [${mockMon?.name ?? '보스'}] 모의전 승리!`);
+        return;
+      }
+
+      // 3) Dimensional Eclipse Boss Rush Wave Clear (30-Wave Gauntlet + 5W Milestones)
+      if (prevBattle.mode === 'boss_rush' && prevBattle.bossRushWave) {
+        const wave = prevBattle.bossRushWave;
+        const brCfg = getBossRushWaveConfig(wave);
+        const creditsGain = applyHomeroomCreditBonus(currSave, brCfg.rewardCredits);
+        const droppedWaveCard =
+          Boolean(MONSTER_CARD_MAP[brCfg.monsterId]) && Math.random() < brCfg.cardDropChance;
+        const isUnclaimedMilestone =
+          Boolean(brCfg.milestoneBonus) &&
+          !(currSave.bossRushClaimedMilestones ?? []).includes(wave);
+        let levelUpNotice: string | null = null;
+
+        setSave((prev) => {
+          const base = ensureDailyReset(prev);
+          const claimedList = base.bossRushClaimedMilestones ?? [];
+          const claimNow = Boolean(brCfg.milestoneBonus) && !claimedList.includes(wave);
+          const mBonus = claimNow ? brCfg.milestoneBonus : undefined;
+
+          const totalGold = brCfg.rewardGold + (mBonus?.gold ?? 0);
+          const totalCredits = creditsGain + (mBonus?.credits ?? 0);
+          const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
+            applyExpAndLevelUp(base, brCfg.rewardExp);
+          if (leveledUp > 0) {
+            levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
+          } else if (masteryLeveledUp > 0) {
+            levelUpNotice = `✦ 별빛 마력 각성 Lv.${starlightMasteryLv} 달성! (마력 +6 · HP +28)`;
+          }
+
+          const nextMaterials = { ...base.materials };
+          nextMaterials.mat_relic_dust =
+            (nextMaterials.mat_relic_dust ?? 0) +
+            brCfg.rewardRelicDust +
+            (mBonus?.relicDust ?? 0);
+          if (mBonus) {
+            nextMaterials.item_scroll = (nextMaterials.item_scroll ?? 0) + mBonus.scrolls;
+            nextMaterials.mat_star_crystal =
+              (nextMaterials.mat_star_crystal ?? 0) + mBonus.starCrystals;
+          }
+
+          const nextOwnedCards = { ...(base.ownedMonsterCards ?? {}) };
+          if (droppedWaveCard) {
+            nextOwnedCards[brCfg.monsterId] = (nextOwnedCards[brCfg.monsterId] ?? 0) + 1;
+          }
+          if (mBonus?.guaranteedBossCardId && MONSTER_CARD_MAP[mBonus.guaranteedBossCardId]) {
+            nextOwnedCards[mBonus.guaranteedBossCardId] =
+              (nextOwnedCards[mBonus.guaranteedBossCardId] ?? 0) + 1;
+          }
+
+          const maxPetLv = getMaxPetLevel(base.grade);
+          const nextOwnedPets = { ...base.ownedPets };
+          const mainId = base.activePetIds[0] ?? base.activePetId;
+          const subId = base.grade >= 2 ? base.activePetIds[1] : null;
+          if (mainId && nextOwnedPets[mainId]) {
+            const r = applyPetExp(
+              nextOwnedPets[mainId],
+              Math.max(4, Math.round(brCfg.rewardExp * 0.25)),
+              maxPetLv
+            );
+            nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
+          }
+          if (subId && subId !== mainId && nextOwnedPets[subId]) {
+            const r = applyPetExp(
+              nextOwnedPets[subId],
+              Math.max(2, Math.round(brCfg.rewardExp * 0.15)),
+              maxPetLv
+            );
+            nextOwnedPets[subId] = { level: r.level, exp: r.exp };
+          }
+
+          return {
+            ...base,
+            level,
+            exp,
+            starlightMasteryLv,
+            gold: base.gold + totalGold,
+            credits: base.credits + totalCredits,
+            bossRushBestWave: Math.max(base.bossRushBestWave ?? 0, wave),
+            bossRushClaimedMilestones: claimNow ? [...claimedList, wave] : claimedList,
+            ownedMonsterCards: nextOwnedCards,
+            ownedPets: nextOwnedPets,
+            monsterKills: {
+              ...base.monsterKills,
+              [brCfg.monsterId]: (base.monsterKills[brCfg.monsterId] ?? 0) + 1,
+            },
+            materials: nextMaterials,
+            dailyStats: {
+              ...base.dailyStats,
+              kills: base.dailyStats.kills + 1,
+            },
+          };
+        });
+
+        if (wave >= BOSS_RUSH_MAX_WAVE) {
+          soundEngine.playFanfare('victory');
+          if (droppedWaveCard || isUnclaimedMilestone) soundEngine.playCardDrop(true);
+          notify(
+            `👑 차원 성식 보스 러시 전 ${BOSS_RUSH_MAX_WAVE} Wave 완전 제패!!` +
+              (isUnclaimedMilestone && brCfg.milestoneBonus
+                ? ` (+${brCfg.milestoneBonus.gold.toLocaleString()}G · 주문서+${brCfg.milestoneBonus.scrolls} · 확정 보스 카드!)`
+                : '')
+          );
+        } else if (isUnclaimedMilestone && brCfg.milestoneBonus) {
+          soundEngine.playFanfare('victory');
+          soundEngine.playCardDrop(true);
+          const gCardTitle = MONSTER_CARD_MAP[brCfg.milestoneBonus.guaranteedBossCardId]?.title;
+          notify(
+            `🌟 보스 러시 Wave ${wave} 마일스톤 돌파! (+${brCfg.milestoneBonus.gold.toLocaleString()}G · 주문서+${brCfg.milestoneBonus.scrolls}${gCardTitle ? ` · [${gCardTitle}] 확정!` : ''})`
+          );
+        } else if (droppedWaveCard) {
+          soundEngine.playCardDrop(true);
+          const card = MONSTER_CARD_MAP[brCfg.monsterId];
+          notify(
+            `🃏 [${card?.title ?? brCfg.name}] 획득! (Wave ${wave} · +${brCfg.rewardGold.toLocaleString()}G)`
+          );
+        } else if (levelUpNotice) {
+          soundEngine.playFanfare('levelup');
+          notify(levelUpNotice);
+        } else {
+          notify(
+            `⚔️ 보스 러시 Wave ${wave} 돌파! (+${brCfg.rewardGold.toLocaleString()}G · +${creditsGain}학점 · 정수+${brCfg.rewardRelicDust})`
+          );
+        }
+        return;
+      }
+
+      // 4) Farm / Exam Boss Victory
       const mon = MONSTER_MAP[defeatedMonsterId];
       if (!mon) return;
 
@@ -434,6 +595,8 @@ export function App() {
       const droppedTreat = Math.random() < 0.16;
       const droppedScroll = zoneGrade >= 2 && Math.random() < (zoneGrade >= 4 ? 0.16 : 0.08);
       const droppedRelicDust = zoneGrade >= 3 && Math.random() < (zoneGrade >= 4 ? 0.12 : 0.07);
+      const droppedCard =
+        Boolean(MONSTER_CARD_MAP[mon.id]) && Math.random() < (mon.isBoss ? 0.25 : 0.035);
 
       let levelUpNotice: string | null = null;
 
@@ -470,6 +633,13 @@ export function App() {
         if (droppedRelicDust || isExamWin) {
           nextMaterials.mat_relic_dust = (nextMaterials.mat_relic_dust ?? 0) + 1;
         }
+
+        const nextOwnedCards = droppedCard
+          ? {
+              ...(base.ownedMonsterCards ?? {}),
+              [mon.id]: ((base.ownedMonsterCards ?? {})[mon.id] ?? 0) + 1,
+            }
+          : base.ownedMonsterCards;
 
         const maxPetLv = getMaxPetLevel(base.grade);
         const nextOwnedPets = { ...base.ownedPets };
@@ -508,6 +678,7 @@ export function App() {
           gold: base.gold + mon.goldReward,
           ownedPets: nextOwnedPets,
           petAffinity: nextPetAffinity,
+          ownedMonsterCards: nextOwnedCards,
           monsterKills: {
             ...base.monsterKills,
             [mon.id]: (base.monsterKills[mon.id] ?? 0) + 1,
@@ -583,6 +754,10 @@ export function App() {
         return nextState;
       });
 
+      if (droppedCard) {
+        soundEngine.playCardDrop(Boolean(mon.isBoss));
+      }
+
       if (levelUpNotice) {
         soundEngine.playFanfare('levelup');
         notify(levelUpNotice);
@@ -599,77 +774,13 @@ export function App() {
         } else {
           notify(`🎓 [${examEp.title}] 합격!`);
         }
+      } else if (droppedCard && !levelUpNotice) {
+        const card = MONSTER_CARD_MAP[mon.id];
+        notify(`🃏 [${card.title}] 획득!`);
       }
     },
     [notify]
   );
-
-  // Unlock iOS Safari Web Audio cleanly on first user interaction & sync toggle state
-  useEffect(() => {
-    const unsub = soundEngine.subscribe(setSoundPrefs);
-    const unlockOnce = () => {
-      soundEngine.unlock();
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('touchstart', unlockOnce);
-    };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
-    window.addEventListener('touchstart', unlockOnce, { passive: true });
-    return () => {
-      unsub();
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('touchstart', unlockOnce);
-    };
-  }, []);
-
-  // Dynamic 7-track BGM theme switching (v5.4: adds 'abyss', 'genesis', and 'tower_trial')
-  useEffect(() => {
-    const isCh5AbyssBoss =
-      battle.enemy.bossPattern === 'chronos_archivist' ||
-      battle.enemy.bossPattern === 'eclipse_leviathan' ||
-      battle.enemy.bossPattern === 'founder_echo' ||
-      battle.enemy.bossPattern === 'glacier_wyrm' ||
-      battle.enemy.bossPattern === 'archduke_balor' ||
-      battle.enemy.bossPattern === 'demon_king_malleus';
-
-    if (battle.mode === 'tower') {
-      const isGrandAltarBoss =
-        battle.towerTrial?.id === 'trial_astral_sanctuary' ||
-        isCh5AbyssBoss ||
-        ((battle.towerFloor ?? 1) >= 65 && (battle.towerFloor ?? 1) % 5 === 0);
-      soundEngine.setTheme(isGrandAltarBoss ? 'genesis' : 'tower_trial');
-    } else if (battle.mode === 'exam') {
-      soundEngine.setTheme(
-        isCh5AbyssBoss
-          ? 'genesis'
-          : battle.enemy.bossPattern === 'astra_dragon'
-            ? 'astra'
-            : 'boss'
-      );
-    } else if (
-      battle.zoneId === 'genesis_constellation_altar' ||
-      battle.zoneId === 'demon_king_citadel'
-    ) {
-      soundEngine.setTheme('genesis');
-    } else if (
-      battle.zoneId === 'astral_abyss_archive' ||
-      battle.zoneId === 'temporal_rift_corridor' ||
-      battle.zoneId === 'demon_obsidian_frontier'
-    ) {
-      soundEngine.setTheme('abyss');
-    } else if ((ZONE_MAP[battle.zoneId]?.grade ?? 1) >= 3) {
-      soundEngine.setTheme('astra');
-    } else if ((ZONE_MAP[battle.zoneId]?.grade ?? 1) >= 2) {
-      soundEngine.setTheme('dungeon');
-    } else {
-      soundEngine.setTheme('campus');
-    }
-  }, [
-    battle.mode,
-    battle.zoneId,
-    battle.towerFloor,
-    battle.towerTrial?.id,
-    battle.enemy.bossPattern,
-  ]);
 
   // Boot check: IndexedDB fallback recovery -> prologue auto-start or offline rewards modal
   useEffect(() => {
@@ -770,6 +881,11 @@ export function App() {
 
   const paused = Boolean(
     activeDialogue || pendingOffline || examDefeatEpId || showSettings || showQuests || docHidden
+  );
+  const { vaultSnapshots, createSnapshot, restoreSnapshot } = useSaveVault(
+    saveRef,
+    powerScoreRef,
+    paused
   );
 
   // Main real-time 100ms idle loop
@@ -873,21 +989,27 @@ export function App() {
         }
       }
 
-      // 2) Pure Auto-ATB Combat Tick (NEVER auto-casts 6th-Job Origin!)
+      // 2) Pure Auto-ATB Combat Tick (NEVER auto-casts Tier-5 Origin!)
       const prevBattle = battleRef.current;
 
       // Respawn wave (preserving charged originGauge & lockout!) once transition timer finishes
       if (prevBattle.enemy.hp <= 0 && prevBattle.waveTransitionMs <= 0) {
         const carryOver =
-          prevBattle.mode === 'farm' || prevBattle.mode === 'tower'
+          prevBattle.mode === 'farm' ||
+          prevBattle.mode === 'tower' ||
+          prevBattle.mode === 'boss_rush'
             ? {
                 hp: prevBattle.hero.hp,
                 mp: prevBattle.hero.mp,
                 spellCooldowns: prevBattle.spellCooldowns,
                 originGauge: prevBattle.originGauge,
                 originLockoutMs: prevBattle.originLockoutMs,
+                strikerCooldownTurns: prevBattle.strikerCooldownTurns,
               }
             : undefined;
+        const bossRushClearedFinal =
+          prevBattle.mode === 'boss_rush' &&
+          (prevBattle.bossRushWave ?? 1) >= BOSS_RUSH_MAX_WAVE;
         let nextWave =
           prevBattle.mode === 'tower'
             ? createBattleState(
@@ -898,16 +1020,30 @@ export function App() {
                 carryOver,
                 (prevBattle.towerFloor ?? 1) + 1
               )
-            : createBattleState(
-                currSave,
-                'farm',
-                undefined,
-                prevBattle.enemy.monsterId,
-                carryOver
-              );
+            : prevBattle.mode === 'boss_rush' && !bossRushClearedFinal
+              ? createBattleState(
+                  currSave,
+                  'boss_rush',
+                  undefined,
+                  prevBattle.enemy.monsterId,
+                  carryOver,
+                  undefined,
+                  (prevBattle.bossRushWave ?? 1) + 1
+                )
+              : createBattleState(
+                  currSave,
+                  'farm',
+                  undefined,
+                  bossRushClearedFinal ? undefined : prevBattle.enemy.monsterId,
+                  carryOver
+                );
+
+        if (bossRushClearedFinal) {
+          setManualOriginQueue(false);
+        }
 
         // Execute a user-tapped manual reservation made during the 0.3s respawn transition
-        if (originQueuedRef.current) {
+        if (!bossRushClearedFinal && originQueuedRef.current) {
           setManualOriginQueue(false);
           if ((nextWave.originGauge ?? 0) >= 100) {
             const queuedRes = castManualOriginSpell(nextWave, currSave, statsRef.current);
@@ -950,9 +1086,15 @@ export function App() {
           } else {
             notify('시험 실패! 약점 속성과 펫을 정비하고 다시 도전해 보세요.');
           }
+        } else if (prevBattle.mode === 'mock') {
+          notify('⚔️ 모의 보스전 종료! 탐험 필드로 돌아갑니다.');
         } else if (prevBattle.mode === 'tower') {
           notify(
             `⏳ 무한 시계탑 ${prevBattle.towerFloor ?? 1}층에서 도전 종료! (최고 ${saveRef.current.infiniteTowerBestFloor}층)`
+          );
+        } else if (prevBattle.mode === 'boss_rush') {
+          notify(
+            `⚔️ 차원 성식 보스 러시 Wave ${prevBattle.bossRushWave ?? 1} 종료! (최고 ${saveRef.current.bossRushBestWave ?? 0}W)`
           );
         }
       }
@@ -1234,13 +1376,105 @@ export function App() {
     (story: StoryEpisodeData) => {
       if (!story.examBossId || battleRef.current.mode !== 'farm') return;
       setManualOriginQueue(false);
-      const bossBattle = createBattleState(saveRef.current, 'exam', story.id);
+      const bossBattle = createBattleState(saveRef.current, 'mock', story.id);
       battleRef.current = bossBattle;
       setBattle(bossBattle);
       setActiveTab('battle');
       notify(`⚔️ [${MONSTER_MAP[story.examBossId]?.name ?? story.title}] 모의전 즉시 돌입!`);
     },
     [notify, setManualOriginQueue]
+  );
+
+  const handleStartBossRush = useCallback(
+    (startWave = 1) => {
+      const curr = saveRef.current;
+      if (!isBossRushUnlocked(curr)) {
+        notify('🔒 2학년 진급 후 차원 성식 보스 러시가 개방됩니다!');
+        return;
+      }
+      if (battleRef.current.mode !== 'farm') return;
+      const wave = Math.max(1, Math.min(BOSS_RUSH_MAX_WAVE, Math.floor(startWave)));
+      const brBattle = createBattleState(
+        curr,
+        'boss_rush',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        wave
+      );
+      setManualOriginQueue(false);
+      battleRef.current = brBattle;
+      setBattle(brBattle);
+      setActiveTab('battle');
+      const cfg = getBossRushWaveConfig(wave);
+      notify(`⚔️ 보스 러시 Wave ${wave} [${cfg.name}] 출격!`);
+    },
+    [notify, setManualOriginQueue]
+  );
+
+  const handleEquipMonsterCard = useCallback(
+    (slot: MonsterCardSlot, monsterId: string | null) => {
+      if (monsterId !== null) {
+        const card = MONSTER_CARD_MAP[monsterId];
+        if (!card || card.slot !== slot) return;
+      }
+      setSave((prev) => ({
+        ...prev,
+        equippedMonsterCards: {
+          weapon: prev.equippedMonsterCards?.weapon ?? null,
+          armor: prev.equippedMonsterCards?.armor ?? null,
+          accessory: prev.equippedMonsterCards?.accessory ?? null,
+          [slot]: monsterId,
+        },
+      }));
+      soundEngine.playUiTap();
+      if (monsterId && MONSTER_CARD_MAP[monsterId]) {
+        notify(`🃏 [${MONSTER_CARD_MAP[monsterId].title}] 장착 완료!`);
+      } else {
+        notify('🃏 마물 카드 장착을 해제했습니다.');
+      }
+    },
+    [notify]
+  );
+
+  const handleToggleStriker = useCallback(
+    (classmateId: ClassmateId) => {
+      const curr = saveRef.current;
+      const alreadyActive = curr.activeStrikerClassmateId === classmateId;
+      if (!alreadyActive && !isClassmateStrikerUnlocked(curr, classmateId)) {
+        notify(`🔒 ${CLASSMATES[classmateId].name}와(과) 합동 스터디 Lv.1 달성 후 동행할 수 있습니다.`);
+        return;
+      }
+      const nextId: ClassmateId | null = alreadyActive ? null : classmateId;
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        activeStrikerClassmateId: nextId,
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      setBattle((prevB) => {
+        const updated: BattleState = {
+          ...prevB,
+          activeStrikerId: nextId,
+          strikerCooldownTurns:
+            nextId === null
+              ? 0
+              : prevB.activeStrikerId === nextId
+                ? prevB.strikerCooldownTurns ?? 0
+                : 0,
+        };
+        battleRef.current = updated;
+        return updated;
+      });
+      soundEngine.playUiTap();
+      notify(
+        nextId
+          ? `⚔️ ${CLASSMATES[nextId].name}이(가) 전투 스트라이커로 동행합니다!`
+          : `⚔️ ${CLASSMATES[classmateId].name} 스트라이커 동행을 해제했습니다.`
+      );
+    },
+    [notify]
   );
 
   const handleSelectLesson = useCallback(
@@ -2652,14 +2886,18 @@ export function App() {
         onSelectZone={handleSelectZone}
         onRetreatExam={() => {
           setManualOriginQueue(false);
-          const wasTower = battleRef.current.mode === 'tower';
+          const prevMode = battleRef.current.mode;
           const fresh = createBattleState(saveRef.current, 'farm');
           battleRef.current = fresh;
           setBattle(fresh);
           notify(
-            wasTower
+            prevMode === 'tower'
               ? '⏳ 무한 시계탑 도전을 마치고 탐험 필드로 돌아왔습니다.'
-              : '시험을 중단하고 탐험 필드로 돌아왔습니다.'
+              : prevMode === 'boss_rush'
+                ? '⚔️ 보스 러시 도전을 마치고 탐험 필드로 돌아왔습니다.'
+                : prevMode === 'mock'
+                  ? '⚔️ 모의 보스전을 마치고 탐험 필드로 돌아왔습니다.'
+                  : '시험을 중단하고 탐험 필드로 돌아왔습니다.'
           );
         }}
       />
@@ -2933,6 +3171,7 @@ export function App() {
                 onResearchArcane={handleResearchArcane}
                 onAttendSeminar={handleAttendTeacherSeminar}
                 onStudyWithClassmate={handleStudyWithClassmate}
+                onToggleStriker={handleToggleStriker}
                 onLaunchStory={(story) =>
                   setActiveDialogue({
                     story,
@@ -2962,6 +3201,7 @@ export function App() {
                 onBuyOrEquipGear={handleBuyOrEquipGear}
                 onEnhanceGear={handleEnhanceGear}
                 onEngraveGear={handleEngraveGear}
+                onEquipMonsterCard={handleEquipMonsterCard}
                 onBuyBiscuit={handleBuyBiscuit}
                 onBuyCampusMaterial={handleBuyCampusMaterial}
                 onUpgradeRelic={handleUpgradeRelic}
@@ -2988,6 +3228,7 @@ export function App() {
                 }
                 onMockBoss={handleMockBoss}
                 onStartTower={handleStartTower}
+                onStartBossRush={handleStartBossRush}
                 onAutoRecommendTowerDeck={(floor) =>
                   handleAutoRecommendDeck(undefined, floor)
                 }
@@ -3118,9 +3359,34 @@ export function App() {
         {showSettings && (
           <SettingsModal
             save={save}
+            vaultSnapshots={vaultSnapshots}
+            onCreateVaultSnapshot={(label) => {
+              createSnapshot(label);
+              notify('📸 세이브 타임머신 금고에 백업을 저장했습니다!');
+            }}
+            onRestoreVaultSnapshot={(slotIndex) => {
+              const restored = restoreSnapshot(slotIndex);
+              if (!restored) {
+                notify('백업 슬롯 복원에 실패했습니다.');
+                return;
+              }
+              createSnapshot('복원 전 안전 백업');
+              setManualOriginQueue(false);
+              const now = Date.now();
+              saveRef.current = restored;
+              lastSavedAtRef.current = now;
+              setSave(restored);
+              persistSave(restored, now);
+              const fresh = createBattleState(restored, 'farm');
+              battleRef.current = fresh;
+              setBattle(fresh);
+              notify('🕰️ 타임머신 금고에서 세이브를 복원했습니다!');
+            }}
             onClose={() => setShowSettings(false)}
             onRename={(name) => setSave((prev) => ({ ...prev, playerName: name }))}
             onImportSave={(loaded) => {
+              createSnapshot('복원 전 안전 백업');
+              setManualOriginQueue(false);
               const now = Date.now();
               saveRef.current = loaded;
               lastSavedAtRef.current = now;
@@ -3132,6 +3398,8 @@ export function App() {
               notify('💾 세이브 데이터를 복원했습니다!');
             }}
             onResetSave={() => {
+              createSnapshot('초기화 전 안전 백업');
+              setManualOriginQueue(false);
               clearSave();
               const fresh = createInitialSave();
               const now = Date.now();

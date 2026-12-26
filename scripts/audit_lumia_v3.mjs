@@ -75,6 +75,8 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/engine/storage.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/progression.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/combat.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/sound.ts'))};
+export * from ${JSON.stringify(path.join(ROOT, 'src/engine/saveVault.ts'))};
+export { resolveAutoBgmTheme } from ${JSON.stringify(path.join(ROOT, 'src/hooks/useAudioDirector.ts'))};
 `
   );
 
@@ -221,7 +223,7 @@ async function main() {
   console.log('2) Checking Grade 1~4 economy softlock prevention, materials & 7-teacher letters...');
   assert(eng.SPELLS.length === 32, `Expected 32 spells (24 G1~G3 + 4 T4 Awakening + 4 T5 Origin), got ${eng.SPELLS.length}`);
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
-  assert(eng.GEAR_ITEMS.length === 31, `Expected 31 gear items (26 G1~G3 + 5 G4 Abyss Mythic), got ${eng.GEAR_ITEMS.length}`);
+  assert(eng.GEAR_ITEMS.length === 36, `Expected 36 gear items (26 G1~G3 + 5 G4 Abyss + 5 G4 Eclipse Mythic), got ${eng.GEAR_ITEMS.length}`);
   assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
   assert(eng.ZONES.length === 22, `Expected 22 zones (G1:5+G2:5+G3:5+Grad:7), got ${eng.ZONES.length}`);
   assert(eng.MONSTERS.length === 116, `Expected 116 monsters (86 regular + 30 bosses), got ${eng.MONSTERS.length}`);
@@ -254,7 +256,7 @@ async function main() {
     }
   }
   console.log(
-    `   -> All 32 spells, 31 gear items, 16 pets, 15 zones, 7 graduation letters & drop chains valid.`
+    `   -> All 32 spells, 36 gear items, 16 pets, 22 zones, 7 graduation letters & drop chains valid.`
   );
 
   // ---------------------------------------------------------
@@ -1791,25 +1793,29 @@ async function main() {
     'Manual 6th-Job Origin failed to shatter 30F Grand Trial Astral Sanctuary!'
   );
 
-  // 8F. Verify 7-Track Web Audio BGM Score Bank & Jukebox Switching
+  // 8F. Verify 10-Track 4-Voice Chamber Orchestra Web Audio BGM Score Bank & Jukebox Switching
   assert(
-    eng.BGM_THEMES.length === 7 &&
+    eng.BGM_THEMES.length === 10 &&
       eng.BGM_THEMES.includes('abyss') &&
       eng.BGM_THEMES.includes('genesis') &&
-      eng.BGM_THEMES.includes('tower_trial'),
-    `Expected 7 BGM themes including abyss/genesis/tower_trial, got ${eng.BGM_THEMES.join(',')}`
+      eng.BGM_THEMES.includes('tower_trial') &&
+      eng.BGM_THEMES.includes('fairy_garden') &&
+      eng.BGM_THEMES.includes('demon_realm') &&
+      eng.BGM_THEMES.includes('malleus_finale'),
+    `Expected 10 BGM themes including v7.0 tracks (fairy_garden/demon_realm/malleus_finale), got ${eng.BGM_THEMES.join(',')}`
   );
   for (const themeId of eng.BGM_THEMES) {
     assert(Boolean(eng.BGM_THEME_LABELS[themeId]), `Missing label for BGM theme ${themeId}`);
     const sc = eng.BGM_SCORE_BANK[themeId];
     assert(
-      sc && sc.melody.length === 64 && sc.harp.length === 64,
-      `BGM theme ${themeId} must have 64-step melody & harp`
+      sc &&
+        sc.melody.length === 64 &&
+        sc.counter.length === 64 &&
+        sc.harp.length === 64 &&
+        sc.bass.length === 64,
+      `BGM theme ${themeId} must have 64-step melody, counter, harp, and bass voices`
     );
-    if (themeId === 'abyss' || themeId === 'genesis' || themeId === 'tower_trial') {
-      assert(sc.bass && sc.bass.length === 64, `New BGM theme ${themeId} must have 64-step bass layer`);
-    }
-    for (const arr of [sc.melody, sc.harp, sc.bass ?? []]) {
+    for (const arr of [sc.melody, sc.counter, sc.harp, sc.bass]) {
       for (const note of arr) {
         assert(
           note === null || (Number.isInteger(note) && note >= 30 && note <= 108),
@@ -1833,7 +1839,7 @@ async function main() {
   eng.soundEngine.setBgmTrackMode('auto');
 
   console.log(
-    '   -> v5.4 Tower Constellation Trials (6 types, 30F+ Astral Sanctuary, 5F Checkpoints, zero ranking) & 7-Track Web Audio BGM 100% verified!'
+    '   -> v5.4 Tower Constellation Trials (6 types, 30F+ Astral Sanctuary, 5F Checkpoints, zero ranking) & 10-Track 4-Voice Web Audio BGM 100% verified!'
   );
 
   // ---------------------------------------------------------
@@ -3083,8 +3089,8 @@ async function main() {
   const malRec = eng.buildRecommendedDeck(ch6HeroSave, { overrideBossId: 'boss_archbishop_malakai' });
   const ch6MalakaiSave = eng.migrateSave({
     ...ch6HeroSave,
-    starlightMasteryLv: 2,
-    goldFurnaceLevels: { solar: 12, aegis: 12, chrono: 12 },
+    starlightMasteryLv: 0,
+    goldFurnaceLevels: { solar: 4, aegis: 8, chrono: 6 },
     classmateBondLevels: { leon: 3, yuna: 3, toby: 3, fina: 3 },
     equippedSpells: malRec.equippedSpells,
     equippedOriginSpell: malRec.equippedOriginSpell,
@@ -3431,10 +3437,10 @@ async function main() {
   );
 
   // ---------------------------------------------------------
-  // 18. v6.6 PROGRESSION ANTI-DEADLOCK & SAVE-SAFE GRADE LEVEL CAP AUDIT
+  // 18. v7.0 GRAND SYMPHONY FULL-COURSE AUDIT (18A ~ 18E)
   // ---------------------------------------------------------
   console.log(
-    '18) Auditing v6.6 Progression Anti-Deadlock (Cumulative Higher-Zone Kills, Monotonic Auto-Move) & Save-Safe Grade Level Caps...'
+    '18) Auditing v7.0 Grand Symphony (Anti-Deadlock Pacing, Grade Caps, 116 Cards & 7 Gear Sets, 4 Strikers & 30W Boss Rush, 10 BGM Routing, Save Vault & LUMIA3)...'
   );
 
   // 18A. Real user bug repro: G1 Lv.58 with 1-1(20 kills) + 1-2(31,688 kills) after ep_0_3
@@ -3470,8 +3476,6 @@ async function main() {
       `After completing ${doneId}, ${nextId} must unlock seamlessly (reason: ${nextAvail.reason})`
     );
   }
-
-  // 18B. Full-game monotonic auto-move integrity: never requires backtracking to a lower zone
   const allMainStories = eng.STORIES.filter((s) => !s.isSideStory);
   let autoMovedZoneId = 'hill_trail';
   for (const ms of allMainStories) {
@@ -3496,7 +3500,7 @@ async function main() {
     }
   }
 
-  // 18C. Save-safe grade level caps (G1:22, G2:42, G3:62, G4:100) + legacy Lv.58 preservation
+  // 18B. Save-safe grade level caps (G1:22, G2:42, G3:62, G4:100) + legacy Lv.58 preservation
   assert(
     eng.getGradeLevelCap(1) === 22 &&
       eng.getGradeLevelCap(2) === 42 &&
@@ -3530,15 +3534,282 @@ async function main() {
     `Post-promotion EXP resume failed: lv=${promotedG4Res.level}, leveledUp=${promotedG4Res.leveledUp}`
   );
 
+  // 18C. 116 Monster Cards (1:1, 1★~3★, Codex T2 pity) & 7 Gear Sets (incl. 5pc Eclipse Mythic)
+  assert(
+    eng.MONSTER_CARDS.length === 116 &&
+      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 116,
+    `Expected 116 unique monster cards, got ${eng.MONSTER_CARDS.length}`
+  );
+  for (const mon of eng.MONSTERS) {
+    const card = eng.MONSTER_CARD_MAP[mon.id];
+    assert(
+      Boolean(card && card.tierValues[0] < card.tierValues[1] && card.tierValues[1] < card.tierValues[2]),
+      `Monster card ${mon.id} missing or non-increasing tierValues`
+    );
+  }
+  const slotCounts = { weapon: 0, armor: 0, accessory: 0 };
+  for (const c of eng.MONSTER_CARDS) slotCounts[c.slot] += 1;
+  assert(
+    slotCounts.weapon >= 30 && slotCounts.armor >= 30 && slotCounts.accessory >= 30,
+    `Monster card slots imbalanced: ${JSON.stringify(slotCounts)}`
+  );
+
+  const regularMob = eng.MONSTERS.find((m) => !m.isBoss);
+  const bossMob = eng.MONSTERS.find((m) => m.id === 'boss_demon_king_malleus');
+  assert(
+    eng.getMonsterCardStarTier({ ownedMonsterCards: {}, monsterKills: { [regularMob.id]: 49 } }, regularMob.id) === 0 &&
+      eng.getMonsterCardStarTier({ ownedMonsterCards: {}, monsterKills: { [regularMob.id]: 50 } }, regularMob.id) === 1 &&
+      eng.getMonsterCardStarTier({ ownedMonsterCards: {}, monsterKills: { [bossMob.id]: 2 } }, bossMob.id) === 0 &&
+      eng.getMonsterCardStarTier({ ownedMonsterCards: {}, monsterKills: { [bossMob.id]: 3 } }, bossMob.id) === 1,
+    'Codex Tier-2 card pity (50 mob / 3 boss -> 1★) check failed'
+  );
+  assert(
+    eng.getMonsterCardStarTier({ ownedMonsterCards: { [bossMob.id]: 1 }, monsterKills: {} }, bossMob.id) === 1 &&
+      eng.getMonsterCardStarTier({ ownedMonsterCards: { [bossMob.id]: 5 }, monsterKills: {} }, bossMob.id) === 2 &&
+      eng.getMonsterCardStarTier({ ownedMonsterCards: { [bossMob.id]: 15 }, monsterKills: {} }, bossMob.id) === 3,
+    'Monster card star tier thresholds (1/5/15) check failed'
+  );
+
+  const baseCardSave = eng.migrateSave({
+    ...eng.createInitialSave(),
+    grade: 4,
+    level: 80,
+    equippedMonsterCards: { weapon: null, armor: null, accessory: null },
+    ownedMonsterCards: {},
+  });
+  const cardEquippedSave = {
+    ...baseCardSave,
+    ownedMonsterCards: {
+      boss_demon_king_malleus: 15,
+      boss_void_eclipse_leviathan: 15,
+      boss_chronos_archivist: 15,
+    },
+    equippedMonsterCards: {
+      weapon: 'boss_demon_king_malleus',
+      armor: 'boss_void_eclipse_leviathan',
+      accessory: 'boss_chronos_archivist',
+    },
+  };
+  const cardBaseStats = eng.computeHeroStats(baseCardSave);
+  const cardUpStats = eng.computeHeroStats(cardEquippedSave);
+  assert(
+    cardUpStats.matk > cardBaseStats.matk &&
+      cardUpStats.maxHp > cardBaseStats.maxHp &&
+      cardUpStats.originChargeBonusPct >= cardBaseStats.originChargeBonusPct + 12,
+    `3-socket monster card bonuses not applied in computeHeroStats (matk ${cardBaseStats.matk}->${cardUpStats.matk}, hp ${cardBaseStats.maxHp}->${cardUpStats.maxHp}, originCharge ${cardBaseStats.originChargeBonusPct}->${cardUpStats.originChargeBonusPct})`
+  );
+
+  assert(
+    eng.GEAR_SET_LIST.length === 7 && Boolean(eng.GEAR_SETS.set_g4_eclipse),
+    `Expected 7 gear sets including set_g4_eclipse, got ${eng.GEAR_SET_LIST.length}`
+  );
+  const eclipseEquipped = {
+    staff: 'staff_g4_eclipse_sovereign',
+    robe: 'gear_g4_eclipse_robe',
+    hat: 'gear_g4_eclipse_crown',
+    boots: 'gear_g4_eclipse_boots',
+    accessory: 'gear_g4_eclipse_ring',
+  };
+  const eclipseSetBonus = eng.computeGearSetBonuses(eclipseEquipped);
+  assert(
+    eclipseSetBonus.activeSets.some((s) => s.set.id === 'set_g4_eclipse' && s.equippedCount === 5) &&
+      eclipseSetBonus.allElemPct >= 30 &&
+      eclipseSetBonus.originChargePct === 12 &&
+      eclipseSetBonus.originDmgPct === 28,
+    `5pc set_g4_eclipse bonus check failed: ${JSON.stringify(eclipseSetBonus)}`
+  );
+  const eclipseStats = eng.computeHeroStats({ ...baseCardSave, equippedGear: eclipseEquipped });
+  const abyssStats = eng.computeHeroStats({
+    ...baseCardSave,
+    equippedGear: {
+      staff: 'staff_g4_abyss_astra',
+      robe: 'gear_g4_abyss_robe',
+      hat: 'gear_g4_abyss_crown',
+      boots: 'gear_g4_abyss_boots',
+      accessory: 'gear_g4_abyss_seal',
+    },
+  });
+  assert(
+    eclipseStats.matk > abyssStats.matk && eclipseStats.originChargeBonusPct > abyssStats.originChargeBonusPct,
+    `Eclipse 5pc stats should outpace Abyss 5pc (matk ${eclipseStats.matk} vs ${abyssStats.matk}, originCharge ${eclipseStats.originChargeBonusPct} vs ${abyssStats.originChargeBonusPct})`
+  );
+
+  // 18D. Classmate 4 Strikers (3-turn CD, Yuna cancel, Fina ATB+Origin) & 30-Wave Boss Rush
+  for (const cid of eng.ALL_CLASSMATE_IDS) {
+    const strikerSave = eng.migrateSave({
+      ...eng.createInitialSave(),
+      grade: 4,
+      level: 80,
+      completedStories: ['ep_0_1', 'ep_0_2', 'ep_0_3', 'ep_1_5', 'ep_2_4', 'ep_3_5'],
+      classmateBondLevels: { leon: 1, yuna: 1, toby: 1, fina: 1 },
+      activeStrikerClassmateId: cid,
+      equippedGear: eclipseEquipped,
+      equippedSpells: ['fire_ball', 'ice_shard', 'earth_boulder', 'lightning_bolt'],
+      battleSpeed: 1,
+    });
+    const strikerStats = eng.computeHeroStats(strikerSave);
+    let sb = eng.createBattleState(strikerSave, 'boss_rush', undefined, undefined, undefined, undefined, 20);
+    sb = {
+      ...sb,
+      enemy: { ...sb.enemy, hp: sb.enemy.maxHp * 20, maxHp: sb.enemy.maxHp * 20 },
+      strikerCooldownTurns: 1,
+      hero: { ...sb.hero, atb: 100, mp: sb.hero.maxMp },
+    };
+    if (cid === 'yuna') {
+      sb.enemy = { ...sb.enemy, chargeTurns: 1, isAstralCharge: false };
+    }
+    const prevOrigin = sb.originGauge ?? 0;
+    const stepRes = eng.stepBattle(sb, strikerSave, 50, strikerStats);
+    const hasStrikerFloater = stepRes.battle.floatingTexts.some((f) => f.kind === 'striker_damage');
+    assert(hasStrikerFloater, `Classmate striker ${cid} failed to emit striker_damage floater on 3rd turn`);
+    assert(
+      stepRes.battle.strikerCooldownTurns === 3,
+      `Classmate striker ${cid} cooldown did not reset to 3 (got ${stepRes.battle.strikerCooldownTurns})`
+    );
+    assert(
+      !stepRes.battle.originSequence,
+      `Classmate striker ${cid} test must never auto-cast Tier-5 Origin`
+    );
+    if (cid === 'yuna') {
+      assert(
+        stepRes.battle.enemy.chargeTurns === 0 || stepRes.battle.enemy.statuses.some((s) => s.id === 'freeze'),
+        'Yuna striker failed to assist freeze-canceling non-Astral boss charge'
+      );
+    }
+    if (cid === 'fina') {
+      assert(
+        stepRes.battle.hero.atb >= 20 && (stepRes.battle.originGauge ?? 0) >= prevOrigin + 5,
+        `Fina striker failed ATB+20 / Origin+5% boost (atb=${stepRes.battle.hero.atb}, origin=${prevOrigin}->${stepRes.battle.originGauge})`
+      );
+    }
+  }
+
+  // Verify natural 3-turn cycle (CD starts at 3, fires on 3rd hero action)
+  {
+    const cycleSave = eng.migrateSave({
+      ...eng.createInitialSave(),
+      grade: 4,
+      level: 80,
+      classmateBondLevels: { leon: 2, yuna: 0, toby: 0, fina: 0 },
+      activeStrikerClassmateId: 'leon',
+      equippedGear: eclipseEquipped,
+    });
+    const cycleStats = eng.computeHeroStats(cycleSave);
+    let cb = eng.createBattleState(cycleSave, 'boss_rush', undefined, undefined, undefined, undefined, 25);
+    cb = { ...cb, enemy: { ...cb.enemy, hp: cb.enemy.maxHp * 40, maxHp: cb.enemy.maxHp * 40 } };
+    assert(cb.strikerCooldownTurns === 3, `Expected initial striker CD 3, got ${cb.strikerCooldownTurns}`);
+    let strikerHits = 0;
+    for (let t = 0; t < 200; t += 1) {
+      const prevIds = new Set(cb.floatingTexts.map((f) => f.id));
+      const r = eng.stepBattle(cb, cycleSave, 50, cycleStats);
+      cb = r.battle;
+      if (cb.floatingTexts.some((f) => !prevIds.has(f.id) && f.kind === 'striker_damage')) {
+        strikerHits += 1;
+        break;
+      }
+      if (r.outcome !== 'ongoing') break;
+    }
+    assert(strikerHits >= 1, 'Leon striker did not fire automatically on 3-turn hero cycle');
+  }
+
+  // 30-Wave Boss Rush hierarchy & +25% HP/MP carry-over
+  assert(
+    eng.BOSS_RUSH_WAVES.length === 30 &&
+      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 30 &&
+      eng.BOSS_RUSH_WAVES.every((w) => eng.MONSTER_MAP[w.monsterId]?.isBoss === true) &&
+      eng.BOSS_RUSH_WAVES[0].monsterId === 'boss_scarecrow_golem' &&
+      eng.BOSS_RUSH_WAVES[9].monsterId === 'boss_masked_raven' &&
+      eng.BOSS_RUSH_WAVES[17].monsterId === 'boss_archbishop_malakai' &&
+      eng.BOSS_RUSH_WAVES[19].monsterId === 'boss_astra_dragon' &&
+      eng.BOSS_RUSH_WAVES[25].monsterId === 'boss_lumia_founder_echo' &&
+      eng.BOSS_RUSH_WAVES[28].monsterId === 'boss_demon_archduke_balor' &&
+      eng.BOSS_RUSH_WAVES[29].monsterId === 'boss_demon_king_malleus',
+    'BOSS_RUSH_WAVES 30-boss hierarchy check failed'
+  );
+  const rushBaseStats = eng.computeHeroStats(baseCardSave);
+  const rushCarry = eng.createBattleState(
+    baseCardSave,
+    'boss_rush',
+    undefined,
+    undefined,
+    { hp: 100, mp: 10, spellCooldowns: {}, strikerCooldownTurns: 2 },
+    undefined,
+    10
+  );
+  const expectedRushHp = Math.min(rushBaseStats.maxHp, 100 + Math.round(rushBaseStats.maxHp * 0.25));
+  const expectedRushMp = Math.min(rushBaseStats.maxMp, 10 + Math.round(rushBaseStats.maxMp * 0.25));
+  assert(
+    rushCarry.hero.hp === expectedRushHp && rushCarry.hero.mp === expectedRushMp,
+    `Boss Rush +25% HP/MP carry-over mismatch: hp=${rushCarry.hero.hp}/${expectedRushHp}, mp=${rushCarry.hero.mp}/${expectedRushMp}`
+  );
+
+  // 18E. 10-Track BGM Routing, 3-Slot Save Vault & LUMIA3 v7.0 Field Round-Trip
+  const routeExpectations = [
+    ['campus', { mode: 'farm', zoneId: 'hill_trail', enemy: {} }],
+    ['dungeon', { mode: 'farm', zoneId: 'frozen_lake', enemy: {} }],
+    ['boss', { mode: 'exam', zoneId: 'frozen_lake', enemy: { bossPattern: 'masked_raven' } }],
+    ['astra', { mode: 'exam', zoneId: 'ancient_altar', enemy: { bossPattern: 'astra_dragon' } }],
+    ['abyss', { mode: 'farm', zoneId: 'astral_abyss_archive', enemy: {} }],
+    ['genesis', { mode: 'farm', zoneId: 'genesis_constellation_altar', enemy: {} }],
+    ['tower_trial', { mode: 'tower', zoneId: 'clocktower_interior', towerFloor: 10, enemy: {} }],
+    ['fairy_garden', { mode: 'farm', zoneId: 'fairy_herb_pond', enemy: {} }],
+    ['demon_realm', { mode: 'farm', zoneId: 'demon_obsidian_frontier', enemy: {} }],
+    ['malleus_finale', { mode: 'boss_rush', zoneId: 'demon_king_citadel', bossRushWave: 30, enemy: { bossPattern: 'demon_king_malleus' } }],
+  ];
+  for (const [expectedTheme, input] of routeExpectations) {
+    const got = eng.resolveAutoBgmTheme(input);
+    assert(got === expectedTheme, `resolveAutoBgmTheme expected ${expectedTheme}, got ${got}`);
+  }
+
+  eng.clearVaultSnapshots();
+  assert(eng.listVaultSnapshots().length === 0, 'Save vault did not clear cleanly');
+  for (let i = 1; i <= 4; i += 1) {
+    eng.createVaultSnapshot({ ...cardEquippedSave, gold: i * 1000 }, `백업 ${i}`, i * 500);
+  }
+  const vaultList = eng.listVaultSnapshots();
+  assert(
+    vaultList.length === 3 && vaultList[0].label === '백업 4' && vaultList[2].label === '백업 2',
+    `Save vault 3-slot ring cap failed: ${vaultList.map((v) => v.label).join(',')}`
+  );
+  const restoredFromVault = eng.restoreVaultSnapshot(1);
+  assert(
+    Boolean(restoredFromVault && restoredFromVault.gold === 3000),
+    `Save vault restore slot 1 failed: gold=${restoredFromVault?.gold}`
+  );
+  eng.clearVaultSnapshots();
+
+  const v7Save = eng.migrateSave({
+    ...cardEquippedSave,
+    activeStrikerClassmateId: 'fina',
+    bossRushBestWave: 24,
+    bossRushClaimedMilestones: [5, 10, 15, 20],
+  });
+  const encodedV7 = eng.encodeSaveCode(v7Save);
+  assert(encodedV7.startsWith('LUMIA3:'), 'Expected LUMIA3 prefix for v7.0 save code');
+  const decodedV7 = eng.decodeSaveCode(encodedV7);
+  assert(
+    Boolean(
+      decodedV7 &&
+        decodedV7.ownedMonsterCards.boss_demon_king_malleus === 15 &&
+        decodedV7.equippedMonsterCards.weapon === 'boss_demon_king_malleus' &&
+        decodedV7.equippedMonsterCards.armor === 'boss_void_eclipse_leviathan' &&
+        decodedV7.equippedMonsterCards.accessory === 'boss_chronos_archivist' &&
+        decodedV7.activeStrikerClassmateId === 'fina' &&
+        decodedV7.bossRushBestWave === 24 &&
+        decodedV7.bossRushClaimedMilestones.join(',') === '5,10,15,20'
+    ),
+    'LUMIA3 round-trip lost v7.0 fields'
+  );
+
   console.log(
-    `   -> v6.6 Anti-Deadlock (1-1+1-2=${effHillKills} kills -> ep_1_1..ep_1_3 unblocked, ${allMainStories.length} main stories monotonic) & Save-Safe Grade Caps (G1:22/G2:42/G3:62/G4:100, Legacy Lv.58->G4 Lv.59) 100% verified!`
+    `   -> v7.0 Grand Symphony (18A:${effHillKills} kills/${allMainStories.length} main monotonic, 18B:Caps 22/42/62/100+Lv.58->59, 18C:116 Cards/7 Sets, 18D:4 Strikers/30W Boss Rush, 18E:10 BGM/3-Slot Vault/LUMIA3) 100% verified!`
   );
 
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v6.6 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v7.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

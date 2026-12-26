@@ -1,9 +1,15 @@
 import React, { useMemo, useState } from 'react';
+import {
+  BOSS_RUSH_MAX_WAVE,
+  BOSS_RUSH_MILESTONES,
+  getBossRushWaveConfig,
+  isBossRushUnlocked,
+} from '../data/bossRush';
 import { ELEMENTS } from '../data/elements';
 import { MATERIALS, MONSTER_MAP, ZONE_MAP, ZONES } from '../data/monsters';
 import { STORIES, STORY_MAP } from '../data/stories';
+import { getEffectiveZoneKills } from '../engine/pacing';
 import {
-  getEffectiveZoneKills,
   getStoryAvailability,
   getTowerCheckpoints,
   getTowerFloorConfig,
@@ -18,6 +24,7 @@ interface StoryAndExamsTabProps {
   onLaunchStory: (story: StoryEpisodeData) => void;
   onMockBoss: (story: StoryEpisodeData) => void;
   onStartTower: (startFloor?: number) => void;
+  onStartBossRush?: (startWave?: number) => void;
   onAutoRecommendTowerDeck?: (floor: number) => void;
 }
 
@@ -29,6 +36,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     onLaunchStory,
     onMockBoss,
     onStartTower,
+    onStartBossRush,
     onAutoRecommendTowerDeck,
   }) => {
     const mainStories = STORIES.filter((s) => !s.isSideStory);
@@ -379,6 +387,113 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
             </p>
           )}
         </div>
+
+        {/* v7.0 Dimensional Eclipse Boss Rush (30-Wave Gauntlet, unlocked at Grade 2) */}
+        {(() => {
+          const bossRushUnlocked = isBossRushUnlocked(save);
+          const bestWave = Math.max(0, save.bossRushBestWave ?? 0);
+          const claimedMilestones = save.bossRushClaimedMilestones ?? [];
+          const nextRushWave =
+            bestWave >= BOSS_RUSH_MAX_WAVE
+              ? 1
+              : Math.min(BOSS_RUSH_MAX_WAVE, bestWave + 1);
+          const nextWaveCfg = getBossRushWaveConfig(nextRushWave);
+          const rushWeakElem = ELEMENTS[ELEMENTS[nextWaveCfg.element].weakTo];
+
+          return (
+            <div className={`section-card boss-rush-card ${bossRushUnlocked ? 'unlocked' : ''}`}>
+              <div className="section-heading">
+                <h2 className="section-title">⚔️ 차원 성식 보스 러시</h2>
+                <span className="grade-pill">
+                  {bossRushUnlocked
+                    ? `최고 돌파 Wave ${bestWave} / ${BOSS_RUSH_MAX_WAVE}`
+                    : '🔒 2학년 진급 시 개방'}
+                </span>
+              </div>
+              {bossRushUnlocked ? (
+                <>
+                  <p className="item-desc" style={{ margin: '0 0 8px' }}>
+                    역대 <strong>{BOSS_RUSH_MAX_WAVE}종의 핵심 보스</strong>를 연속으로 돌파하는 토벌 연전입니다.
+                    5·10·15·20·25·30 Wave 최초 돌파 시 대량 골드·주문서·<strong>확정 보스 카드</strong>를 획득합니다!
+                  </p>
+
+                  <div className="milestone-chip-row" style={{ marginBottom: 8 }}>
+                    {BOSS_RUSH_MILESTONES.map((mWave) => {
+                      const mCfg = getBossRushWaveConfig(mWave);
+                      const claimed = claimedMilestones.includes(mWave);
+                      return (
+                        <div
+                          key={mWave}
+                          className={`milestone-chip ${claimed ? 'claimed' : ''}`}
+                          title={
+                            mCfg.milestoneBonus
+                              ? `W${mWave} 최초 보상: ${mCfg.milestoneBonus.gold.toLocaleString()}G · 주문서+${mCfg.milestoneBonus.scrolls} · 보스 카드 확정`
+                              : `Wave ${mWave}`
+                          }
+                        >
+                          <span>
+                            {claimed ? '✅' : '🎁'} W{mWave}
+                          </span>
+                          {mCfg.milestoneBonus && (
+                            <span style={{ opacity: 0.85, fontSize: 9.5 }}>
+                              📜{mCfg.milestoneBonus.scrolls}·🃏1
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="tower-trial-box">
+                    <div className="tower-trial-header">
+                      <span style={{ fontWeight: 700, color: '#3b2814', fontSize: 12.5 }}>
+                        👑 다음 도전: Wave {nextRushWave} · {nextWaveCfg.name}
+                      </span>
+                      <span className="section-sub" style={{ fontWeight: 700, color: '#7a4b15' }}>
+                        {ELEMENTS[nextWaveCfg.element].emoji}
+                        {ELEMENTS[nextWaveCfg.element].label} · 약점 {rushWeakElem.emoji}
+                        {rushWeakElem.label}
+                      </span>
+                    </div>
+                    <div className="item-stats">
+                      🎁 돌파 보상: {nextWaveCfg.rewardGold.toLocaleString()}G · 학점 +
+                      {nextWaveCfg.rewardCredits} · 유물정수 +{nextWaveCfg.rewardRelicDust} · 보스 카드{' '}
+                      {Math.round(nextWaveCfg.cardDropChance * 100)}%
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
+                      disabled={isExamRunning || !onStartBossRush}
+                      onClick={() => onStartBossRush?.(nextRushWave)}
+                    >
+                      ⚔️ 보스 러시 출격 (W{nextRushWave})
+                    </button>
+                    {nextRushWave > 1 && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ fontSize: 11.5, padding: '8px 10px', whiteSpace: 'nowrap' }}
+                        disabled={isExamRunning || !onStartBossRush}
+                        onClick={() => onStartBossRush?.(1)}
+                      >
+                        1W부터
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="item-desc" style={{ margin: 0 }}>
+                  🔒 <strong>2학년 진급(Ch.1-5 합격)</strong> 시 30연전 차원 성식 보스 러시와
+                  마일스톤 확정 보스 카드 보상이 개방됩니다.
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Ch.4 Post-Graduation & Infinite Clocktower Chronicles (v3.8) */}
         {chronicleStories.length > 0 && (

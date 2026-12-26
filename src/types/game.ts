@@ -217,6 +217,39 @@ export interface ZoneData {
 
 export type GearSlot = 'staff' | 'robe' | 'hat' | 'boots' | 'accessory';
 
+export type GearSetId =
+  | 'set_g1_apprentice'
+  | 'set_g2_warden'
+  | 'set_g3_clockwork'
+  | 'set_g3_astral'
+  | 'set_g4_abyss'
+  | 'set_g4_eclipse'
+  | 'set_elemental_school';
+
+export type MonsterCardSlot = 'weapon' | 'armor' | 'accessory';
+
+export type MonsterCardStatType =
+  | 'matk_pct'
+  | 'hp_pct'
+  | 'def_pct'
+  | 'spd_flat'
+  | 'elem_pct'
+  | 'reaction_pct'
+  | 'boss_dmg_pct'
+  | 'crit_rate_pct'
+  | 'crit_dmg_pct'
+  | 'origin_charge_pct';
+
+export interface MonsterCardData {
+  monsterId: string;
+  slot: MonsterCardSlot;
+  rarity: 'normal' | 'elite' | 'boss';
+  statType: MonsterCardStatType;
+  element?: ElementType;
+  tierValues: [number, number, number];
+  title: string;
+}
+
 export type GearEngravingStat =
   | 'matk_pct'
   | 'hp_pct'
@@ -240,6 +273,7 @@ export interface GearItemData {
   id: string;
   name: string;
   slot: GearSlot;
+  setId?: GearSetId;
   grade?: 1 | 2 | 3 | 4;
   icon: string;
   rarity: 'common' | 'rare' | 'epic' | 'mythic';
@@ -404,6 +438,12 @@ export interface PlayerSaveState {
   goldFurnaceLevels?: Record<GoldFurnaceTrackId, number>;
   // v6.1 Homeroom Classmates Joint Study & 4-Element Friendship Synergy (0..5 per classmate)
   classmateBondLevels?: Record<ClassmateId, number>;
+  // v7.0 Monster Cards, Classmate Combat Striker & 30-Wave Boss Rush
+  ownedMonsterCards: Record<string, number>;
+  equippedMonsterCards: Record<MonsterCardSlot, string | null>;
+  activeStrikerClassmateId: ClassmateId | null;
+  bossRushBestWave: number;
+  bossRushClaimedMilestones: number[];
   // Timestamps
   lastSavedAt: number;
   createdAt: number;
@@ -416,6 +456,7 @@ export interface FloatingText {
   kind:
     | 'damage'
     | 'pet_damage'
+    | 'striker_damage'
     | 'advantage'
     | 'disadvantage'
     | 'crit'
@@ -502,10 +543,13 @@ export interface OriginSequenceState {
 }
 
 export interface BattleState {
-  mode: 'farm' | 'exam' | 'tower';
+  mode: 'farm' | 'exam' | 'mock' | 'tower' | 'boss_rush';
   examEpisodeId?: string;
   towerFloor?: number;
   towerTrial?: TowerTrialInfo;
+  bossRushWave?: number;
+  strikerCooldownTurns?: number;
+  activeStrikerId?: ClassmateId | null;
   zoneId: string;
   skinGrade: HeroSkinGrade;
   hero: BattleCombatant;
@@ -519,7 +563,7 @@ export interface BattleState {
     bossTitle?: string;
     bossPhase?: 1 | 2 | 3 | 4;
     chargeTurns?: number; // Boss charging countdown (2 -> 1 -> unleash)
-    isAstralCharge?: boolean; // Ch.5 Abyss / Grand Trial Astral Barrier: immune to normal Freeze; shattered ONLY by Manual 6th-Job Origin!
+    isAstralCharge?: boolean; // Ch.5 Abyss / Grand Trial Astral Barrier: immune to normal Freeze; shattered ONLY by Manual Tier-5 Origin!
     hasAstralSanctuaryTrial?: boolean; // True on 30F+ 10-floor Grand Trial Bosses without native Ch.5 Astral pattern
     astralTrialTriggered?: boolean; // Ensures 30F+ Grand Trial Sanctuary triggers once at <=50% HP
     turnCount?: number;
@@ -551,4 +595,5 @@ export interface OfflineRewardSummary {
   lessonElement: ElementType;
   materialsGained: Record<string, number>;
   petTreatsGained: number;
+  cardsGained?: Record<string, number>;
 }

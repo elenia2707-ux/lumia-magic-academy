@@ -3,7 +3,12 @@ import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { MATERIALS } from '../data/monsters';
 import { SPELLS } from '../data/spells';
 import { BOND_STORY_BY_TEACHER } from '../data/stories';
-import { ALL_CLASSMATE_IDS, CLASSMATES, getClassmateSprite } from '../data/classmates';
+import {
+  ALL_CLASSMATE_IDS,
+  CLASSMATES,
+  getClassmateSprite,
+  isClassmateStrikerUnlocked,
+} from '../data/classmates';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import {
   applyHomeroomCreditBonus,
@@ -48,6 +53,7 @@ interface ClassroomsTabProps {
   onLaunchStory?: (story: StoryEpisodeData) => void;
   onAttendSeminar?: (teacherId: TeacherId) => void;
   onStudyWithClassmate?: (classmateId: ClassmateId) => void;
+  onToggleStriker?: (classmateId: ClassmateId) => void;
 }
 
 function formatSec(sec: number): string {
@@ -69,6 +75,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     onLaunchStory,
     onAttendSeminar,
     onStudyWithClassmate,
+    onToggleStriker,
   }) => {
     const [selectedId, setSelectedId] = useState<TeacherId>(save.activeLesson.element);
     const [greetingIdx, setGreetingIdx] = useState(0);
@@ -869,6 +876,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   const fLv = save.classmateBondLevels?.[cid] ?? 0;
                   const fElem = ELEMENTS[friend.element];
                   const active = cid === selectedClassmateId;
+                  const isActiveStriker = save.activeStrikerClassmateId === cid;
                   return (
                     <button
                       key={cid}
@@ -881,6 +889,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     >
                       <img src={getClassmateSprite(cid, useGradRegalia)} alt={friend.name} />
                       <span>
+                        {isActiveStriker ? '⚔️ ' : ''}
                         {fElem.emoji} {friend.name}
                       </span>
                       <span style={{ fontSize: 9, color: fLv >= 5 ? '#6d359c' : '#8a5d1b', fontWeight: 700 }}>
@@ -962,8 +971,36 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     <span>🤝 {cm.name}의 스터디 시너지 ({activeCmTitle})</span>
                   </div>
                   <div className="item-desc">{cm.studyBonusSummary}</div>
+                  <div
+                    className="item-stats"
+                    style={{ color: cm.accentColor, fontWeight: 700, marginTop: 3 }}
+                  >
+                    ⚔️ 합동 지원기: {cm.strikerSkill.name} — {cm.strikerSkill.summary}
+                  </div>
+                  {onToggleStriker && (() => {
+                    const unlocked = isClassmateStrikerUnlocked(save, selectedClassmateId);
+                    const isActive = save.activeStrikerClassmateId === selectedClassmateId;
+                    return (
+                      <div style={{ marginTop: 6 }}>
+                        <button
+                          type="button"
+                          className={isActive ? 'btn-secondary active' : 'btn-primary'}
+                          style={{ fontSize: 11, padding: '5px 10px' }}
+                          disabled={!unlocked && !isActive}
+                          title={
+                            unlocked || isActive
+                              ? `${cm.name} 합동 전투 지원기 활성화/해제`
+                              : '합동 스터디 Lv.1 달성 시 동행 가능'
+                          }
+                          onClick={() => onToggleStriker(selectedClassmateId)}
+                        >
+                          {isActive ? '✅ 동행 중 (해제)' : '⚔️ 전투 스트라이커 동행'}
+                        </button>
+                      </div>
+                    );
+                  })()}
                   {bondLv < MAX_CLASSMATE_BOND_LEVEL && (
-                    <div className="item-stats">
+                    <div className="item-stats" style={{ marginTop: 4 }}>
                       다음 합동 스터디 비용: 학점 {studyCost.credits} · {studyCost.gold.toLocaleString()}G · 간식 비스킷 ×{studyCost.treats} (보유 {save.materials.item_pet_treat ?? 0})
                     </div>
                   )}

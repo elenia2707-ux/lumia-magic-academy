@@ -1,6 +1,11 @@
-import { normalizeClassmateBondLevels } from '../data/classmates';
+import { BOSS_RUSH_MAX_WAVE, BOSS_RUSH_MILESTONES } from '../data/bossRush';
+import { ALL_CLASSMATE_IDS, normalizeClassmateBondLevels } from '../data/classmates';
 import { normalizeGearEngravingsMap } from '../data/engravings';
 import { normalizeGoldFurnaceLevels } from '../data/furnace';
+import {
+  normalizeEquippedMonsterCards,
+  normalizeOwnedMonsterCards,
+} from '../data/monsterCards';
 import { normalizeFoundingRelicsMap } from '../data/relics';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS } from '../data/teachers';
@@ -137,6 +142,11 @@ export function createInitialSave(): PlayerSaveState {
     foundingRelicLevels: {},
     goldFurnaceLevels: { solar: 0, aegis: 0, chrono: 0 },
     classmateBondLevels: { leon: 0, yuna: 0, toby: 0, fina: 0 },
+    ownedMonsterCards: {},
+    equippedMonsterCards: { weapon: null, armor: null, accessory: null },
+    activeStrikerClassmateId: null,
+    bossRushBestWave: 0,
+    bossRushClaimedMilestones: [],
     lastSavedAt: now,
     createdAt: now,
   };
@@ -529,6 +539,29 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     foundingRelicLevels: normalizeFoundingRelicsMap(parsed.foundingRelicLevels),
     goldFurnaceLevels: normalizeGoldFurnaceLevels(parsed.goldFurnaceLevels),
     classmateBondLevels: normalizeClassmateBondLevels(parsed.classmateBondLevels),
+    ownedMonsterCards: normalizeOwnedMonsterCards(parsed.ownedMonsterCards),
+    equippedMonsterCards: normalizeEquippedMonsterCards(parsed.equippedMonsterCards),
+    activeStrikerClassmateId:
+      typeof parsed.activeStrikerClassmateId === 'string' &&
+      ALL_CLASSMATE_IDS.includes(parsed.activeStrikerClassmateId)
+        ? parsed.activeStrikerClassmateId
+        : null,
+    bossRushBestWave:
+      typeof parsed.bossRushBestWave === 'number' && Number.isFinite(parsed.bossRushBestWave)
+        ? Math.max(0, Math.min(BOSS_RUSH_MAX_WAVE, Math.floor(parsed.bossRushBestWave)))
+        : 0,
+    bossRushClaimedMilestones: (() => {
+      if (!Array.isArray(parsed.bossRushClaimedMilestones)) return [];
+      const validMilestones = new Set<number>(BOSS_RUSH_MILESTONES);
+      return Array.from(
+        new Set(
+          parsed.bossRushClaimedMilestones.filter(
+            (m): m is number =>
+              typeof m === 'number' && Number.isFinite(m) && validMilestones.has(m)
+          )
+        )
+      ).sort((a, b) => a - b);
+    })(),
   };
 }
 

@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react';
+import { ZONE_MAP } from '../data/monsters';
+import { soundEngine, type BgmTheme, type SoundPrefs } from '../engine/sound';
+import type { BattleState } from '../types/game';
+
+export type AudioThemeBattleInput = Pick<
+  BattleState,
+  'mode' | 'zoneId' | 'towerFloor' | 'bossRushWave'
+> & {
+  towerTrial?: Pick<NonNullable<BattleState['towerTrial']>, 'id'>;
+  enemy: Pick<BattleState['enemy'], 'bossPattern'>;
+};
+
+const CH5_ASTRAL_BOSSES = new Set([
+  'chronos_archivist',
+  'eclipse_leviathan',
+  'founder_echo',
+  'glacier_wyrm',
+]);
+
+const DEMON_REALM_ZONES = new Set([
+  'demon_obsidian_frontier',
+  'demon_lava_forge',
+  'demon_eclipse_barracks',
+]);
+
+const FAIRY_GARDEN_ZONES = new Set([
+  'coral_beach_cove',
+  'fairy_herb_pond',
+  'sky_floating_garden',
+]);
+
+const ABYSS_ZONES = new Set([
+  'astral_abyss_archive',
+  'temporal_rift_corridor',
+]);
+
+export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
+  const bossPattern = battle.enemy.bossPattern;
+  const isCh5AstralBoss = Boolean(bossPattern && CH5_ASTRAL_BOSSES.has(bossPattern));
+
+  if (
+    battle.zoneId === 'demon_king_citadel' ||
+    bossPattern === 'demon_king_malleus' ||
+    bossPattern === 'archduke_balor' ||
+    ((battle.mode === 'exam' || battle.mode === 'mock') &&
+      bossPattern === 'archbishop_malakai' &&
+      battle.zoneId === 'demon_king_citadel') ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 29)
+  ) {
+    return 'malleus_finale';
+  }
+
+  if (battle.mode === 'tower') {
+    const floor = battle.towerFloor ?? 1;
+    const isGrandAltarBoss =
+      battle.towerTrial?.id === 'trial_astral_sanctuary' ||
+      isCh5AstralBoss ||
+      (floor >= 65 && floor % 5 === 0);
+    return isGrandAltarBoss ? 'genesis' : 'tower_trial';
+  }
+
+  if (battle.mode === 'exam' || battle.mode === 'mock' || battle.mode === 'boss_rush') {
+    if (isCh5AstralBoss) return 'genesis';
+    if (bossPattern === 'astra_dragon') return 'astra';
+    return 'boss';
+  }
+
+  if (battle.zoneId === 'genesis_constellation_altar' || isCh5AstralBoss) {
+    return 'genesis';
+  }
+
+  if (DEMON_REALM_ZONES.has(battle.zoneId)) {
+    return 'demon_realm';
+  }
+
+  if (battle.mode === 'farm' && FAIRY_GARDEN_ZONES.has(battle.zoneId)) {
+    return 'fairy_garden';
+  }
+
+  if (ABYSS_ZONES.has(battle.zoneId)) {
+    return 'abyss';
+  }
+
+  const zoneGrade = ZONE_MAP[battle.zoneId]?.grade ?? 1;
+  if (zoneGrade >= 3) return 'astra';
+  if (zoneGrade >= 2) return 'dungeon';
+  return 'campus';
+}
+
+export function useAudioDirector(battle: BattleState): SoundPrefs {
+  const [soundPrefs, setSoundPrefs] = useState<SoundPrefs>(() => soundEngine.getPrefs());
+
+  // Unlock Web Audio cleanly on first user interaction & sync toggle/volume preferences
+  useEffect(() => {
+    const unsub = soundEngine.subscribe(setSoundPrefs);
+    const unlockOnce = () => {
+      soundEngine.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('touchstart', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('touchstart', unlockOnce, { passive: true });
+    return () => {
+      unsub();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('touchstart', unlockOnce);
+    };
+  }, []);
+
+  const bossPattern = battle.enemy.bossPattern;
+  const trialId = battle.towerTrial?.id;
+
+  // Dynamic 10-track BGM theme switching
+  useEffect(() => {
+    soundEngine.setTheme(
+      resolveAutoBgmTheme({
+        mode: battle.mode,
+        zoneId: battle.zoneId,
+        towerFloor: battle.towerFloor,
+        towerTrial: trialId ? { id: trialId } : undefined,
+        bossRushWave: battle.bossRushWave,
+        enemy: { bossPattern },
+      })
+    );
+  }, [
+    battle.mode,
+    battle.zoneId,
+    battle.towerFloor,
+    battle.bossRushWave,
+    trialId,
+    bossPattern,
+  ]);
+
+  return soundPrefs;
+}

@@ -1,6 +1,15 @@
 import { ELEMENTS } from './elements';
 import type { ClassmateId, ElementType, PlayerSaveState } from '../types/game';
 
+export interface ClassmateStrikerSkill {
+  name: string;
+  cooldownHeroTurns: number;
+  basePower: number;
+  perLevelPower: number;
+  hits: number;
+  summary: string;
+}
+
 export interface ClassmateData {
   id: ClassmateId;
   name: string;
@@ -15,6 +24,7 @@ export interface ClassmateData {
   personalityTag: string;
   gradPersonalityTag: string;
   studyBonusSummary: string;
+  strikerSkill: ClassmateStrikerSkill;
   lore: string;
   gradLore: string;
   gradeLines: Record<1 | 2 | 3 | 4, string[]>;
@@ -39,6 +49,14 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     personalityTag: '🔥 열혈 라이벌',
     gradPersonalityTag: '🔥 20세 홍련 선봉장',
     studyBonusSummary: '레벨당 🔥불꽃 피해 +4% · 마력 +6 · 치명타 피해 +3%p',
+    strikerSkill: {
+      name: '홍련 용염 파성창',
+      cooldownHeroTurns: 3,
+      basePower: 1.45,
+      perLevelPower: 0.22,
+      hits: 1,
+      summary: '3턴마다 화염 고배율 타격 + 🔥화상 & 🔵방어 약화 부여',
+    },
     lore: '입학 실기 테스트 날부터 주인공을 라이벌로 점찍은 불꽃 학파 소년. 말투는 툴툴거려도 위기 순간에는 누구보다 먼저 지팡이를 뽑아 들고 등 뒤를 맡기는 의리파 단짝이다.',
     gradLore: '루미아 졸업 후 마왕토벌대 좌익 선봉장으로 성장한 스무 살의 레온. 교복 대신 용 비늘 문양 미스릴 흉갑과 진홍빛 전투 롱코트, 타오르는 화룡 대지팡이를 어깨에 메고 흑요석 평원 최전선을 돌파한다.',
     gradeLines: {
@@ -78,6 +96,14 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     personalityTag: '❄️ 이론 수석 반장',
     gradPersonalityTag: '❄️ 20세 빙하 총참모',
     studyBonusSummary: '레벨당 ❄️얼음 피해 +4% · 최대 MP +16 · 치명타 확률 +0.8%p',
+    strikerSkill: {
+      name: '빙하 절대영도 진언',
+      cooldownHeroTurns: 3,
+      basePower: 1.15,
+      perLevelPower: 0.18,
+      hits: 1,
+      summary: '3턴마다 냉기 타격 + 보호막 전개 + 일반 보스 차징 빙결 캔슬 지원',
+    },
     lore: '입학 필기 수석을 차지한 얼음 학파의 우등생 반장. 처음엔 깐깐하고 새침해 보이지만, 미리암 사서와 함께 일식회의 암호문을 밤새 분석해 주인공에게 건네주는 속 깊은 전략가다.',
     gradLore: '졸업 후 미리암 사서와 함께 마왕성 공략 작전을 총괄하는 스무 살의 수석 전략가 유나. 학창 시절의 교복 스커트 대신 눈꽃 은장 견갑과 감청색 발키리 전투 제복을 갖추고 빙하 마도서와 수정 홀로 전장을 지휘한다.',
     gradeLines: {
@@ -117,6 +143,14 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     personalityTag: '🌿 온순파 방패·요리사',
     gradPersonalityTag: '🌿 20세 세계수 수호기사',
     studyBonusSummary: '레벨당 🌿대지 피해 +4% · 최대 HP +85 · 방어력 +6',
+    strikerSkill: {
+      name: '세계수 수호 방패진',
+      cooldownHeroTurns: 3,
+      basePower: 0.95,
+      perLevelPower: 0.16,
+      hits: 1,
+      summary: '3턴마다 대지 타격 + HP 회복 · 디버프 1개 정화 · 수호 보호막',
+    },
     lore: '브람 선생님의 온실과 실비 선생님의 환수사육장을 오가며 약초 수프와 방어 결계를 연구하는 마음 따뜻한 소년. 커다란 떡갈나무 방패와 국자로 동기들의 체력을 책임진다.',
     gradLore: '한층 늠름하고 듬직한 청년으로 성장한 스무 살의 토비. 학창 시절의 니트 조끼와 국자 대신 세계수 양각 미스릴 흉갑과 고대 룬 원형 방패, 생명의 에메랄드 지팡이를 들고 원정대 전원의 생명을 지킨다.',
     gradeLines: {
@@ -156,6 +190,14 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     personalityTag: '⚡ 엉뚱 발명 소녀',
     gradPersonalityTag: '⚡ 20세 수석 마도기공사',
     studyBonusSummary: '레벨당 ⚡번개 피해 +4% · 행동 속도 +2 · 4원소 연쇄 +4%',
+    strikerSkill: {
+      name: '마도기공 오버클럭 뇌격',
+      cooldownHeroTurns: 3,
+      basePower: 0.72,
+      perLevelPower: 0.12,
+      hits: 2,
+      summary: '3턴마다 번개 2연타(⚡감전) + 주인공 ATB +20 (졸업생 오리진 +5%)',
+    },
     lore: '황동 고글을 이마에 얹고 태엽 계측기를 늘 들고 다니는 번개 학파 발명 소녀. 가끔 스파크 사고를 치지만, 일식회의 위장 결계를 간파하는 성식 파장 탐지기를 발명해 학원을 구한다.',
     gradLore: '제논 교수와 가렌 주임의 비전을 계승해 어엿한 수석 마도기공사로 성장한 스무 살의 피나. 에테르 견갑 기공사 롱코트와 고출력 마나 셀 공구 벨트, 황금 태엽 천구의 뇌격장을 들고 마왕성의 성식 결계를 해체한다.',
     gradeLines: {
@@ -345,4 +387,19 @@ export function formatClassmateActiveEffect(id: ClassmateId, lv: number): string
     case 'fina':
       return `${meta.emoji}번개 +${n * 4}% · 속도 +${n * 2} · 4원소 연쇄 +${n * 4}%`;
   }
+}
+
+export function computeClassmateStrikerMultiplier(id: ClassmateId, bondLv: number): number {
+  const safeLv = Number.isFinite(bondLv) ? Math.floor(bondLv) : 0;
+  if (safeLv < 1) return 0;
+  const clampedLv = Math.min(MAX_CLASSMATE_BOND_LEVEL, safeLv);
+  const { basePower, perLevelPower } = CLASSMATES[id].strikerSkill;
+  return Number((basePower + (clampedLv - 1) * perLevelPower).toFixed(4));
+}
+
+export function isClassmateStrikerUnlocked(
+  save: Pick<PlayerSaveState, 'classmateBondLevels'>,
+  id: ClassmateId
+): boolean {
+  return (save.classmateBondLevels?.[id] ?? 0) >= 1;
 }

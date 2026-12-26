@@ -486,3 +486,40 @@ git push origin main --tags
 - Added explicit `🔒 해금 조건: [${code} ${title}] 클리어` lines to every locked zone in the 22-zone exploration list.
 - Verified by `scripts/audit_lumia_v3.mjs` Section 1~18 (`0 errors`), `oxlint` (`0 warnings, 0 errors`), and `tsc -b && vite build` (`0 warnings`, `lumia-academy-v6.6-static`).
 
+
+## v7.0 Update — Grand Symphony Edition (`lumia-academy-v7.0-static`)
+
+### 1. Anti-Deadlock Pacing Extraction & 4-Element Autonomous Playthrough Simulator (`src/engine/pacing.ts`, `scripts/sim_playthrough.mjs`)
+- Extracted `MAX_HERO_LEVEL` (`100`), `getEffectiveZoneKills`, `getGradeLevelCap` (`G1: 22`, `G2: 42`, `G3: 62`, `G4+: 100`), and `getEffectiveLevelCap` (`Math.max(save.level, cap)`) into `src/engine/pacing.ts` (re-exported via `src/engine/progression.ts`).
+- Legacy overleveled saves (e.g., `G1 Lv.58`, `1-1` 20 kills + `1-2` 31,688 kills) immediately unlock `ep_1_1..ep_1_3` with **0% level/stat demotion**, resuming `Lv.58 → Lv.59+` upon graduation.
+- Added `scripts/sim_playthrough.mjs` simulating `Ch.0-1 → Ch.6-6 Demon King Malleus` end-to-end across all 4 starter elements with zero cheats (idle lesson waiting batched strictly up to 600s real elapsed time per slice with real kill/reward math).
+
+| Element | G1 min | G2 min | G3 min | Ch.6 min | Total Gold | Total Credits | Scrolls | Final Lv | Retries | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| fire | 27.7 | 187.3 | 541.7 | 595.8 | 19,467,985 | 8,810 | 1,475 | 100+M53 | 0 | OK |
+| ice | 27.9 | 187.6 | 542.0 | 601.6 | 19,461,696 | 8,833 | 1,420 | 100+M53 | 0 | OK |
+| earth | 28.6 | 188.3 | 542.7 | 595.4 | 19,468,830 | 8,898 | 1,471 | 100+M53 | 0 | OK |
+| lightning | 27.5 | 187.1 | 541.5 | 593.5 | 27,268,844 | 9,431 | 1,485 | 100+M72 | 0 | OK |
+
+### 2. 2005 4-Voice Chamber Orchestra WebAudio BGM (10 Tracks) & Layered SFX (`src/engine/sound.ts`, `src/hooks/useAudioDirector.ts`)
+- Upgraded WebAudio synthesizer to a **4-voice chamber orchestra sequencer** (`melody`, `counter`, `harp`, `bass` — all 64 steps per track) with persistent stereo hall delay ambience, harmonic lead/pad/arpeggio/timpani voices, Tier 1–5 elemental layered SFX, `playStrikerAssist(element)`, and `playCardDrop(isBoss)`.
+- Expanded `BGM_THEMES` from 7 to **10 tracks**, adding:
+  - `'fairy_garden'` (`1-4`, `1-5`, `3-5`)
+  - `'demon_realm'` (`4-4`, `4-6`, `4-7`)
+  - `'malleus_finale'` (`4-5`, Malakai citadel, Balor, Malleus, Boss Rush W29–30)
+- Extracted automatic theme routing into `src/hooks/useAudioDirector.ts` (`resolveAutoBgmTheme`).
+
+### 3. 116 Monster Cards (3-Socket Binder) & 36 Gear Items / 7 Gear Sets (`src/data/monsterCards.ts`, `src/data/gear.ts`, `src/components/MonsterCardVaultSection.tsx`)
+- Added 1:1 `MONSTER_CARDS` (`116` entries: `40 weapon / 40 armor / 36 accessory`, `30` bosses split `10/10/10`) with star progression (`1 / 5 / 15` copies → `1★ / 2★ / 3★`), Codex Tier-2 pity (`50` regular kills / `3` boss kills → `1★`), and zero new image files (reusing existing `615` WebPs / `155` artbook plates with CSS parchment frames).
+- Assigned `setId` to all `31` existing gear items and added the 5-piece Grade 4 Mythic **`set_g4_eclipse`** (`staff_g4_eclipse_sovereign`, `gear_g4_eclipse_robe`, `gear_g4_eclipse_crown`, `gear_g4_eclipse_boots`, `gear_g4_eclipse_ring`), bringing total gear to **36 items / 7 `GEAR_SETS`** (`computeGearSetBonuses`). Reuses existing Grade 4 `160×160` mythic WebPs and farmable `mat_relic_dust` / `mat_star_crystal` / `mat_clock_gear`.
+- Added `MonsterCardVaultSection.tsx` mounted in `DeckAndGearTab.tsx` (`🃏 카드` sub-tab) with active gear set resonance badges.
+
+### 4. 4 Classmate Combat Strikers, 30-Wave Boss Rush & 3-Slot Save Time-Machine Vault (`src/data/classmates.ts`, `src/data/bossRush.ts`, `src/engine/saveVault.ts`, `src/hooks/useSaveVault.ts`)
+- Added 3-turn cooldown **Striker Assist Skills** to Leon (`burn` + `def_down_blue`), Yuna (`shield` + non-Astral boss charge freeze cancel), Toby (`16%` HP heal + cleanse + `12%` shield), and Fina (2-hit `shock` + `ATB +20` + G4 `Origin +5%`), unlocked at friendship `Lv.1+`, firing with dedicated `striker_damage` floaters and overlay badge (`.battle-stage` lock `0.00px` preserved; hidden during Origin sequence or boss charge).
+- Added **`BOSS_RUSH_WAVES`** (`30` unique bosses ordered `W1 Scarecrow Golem → W10 Masked Raven → W18 Malakai → W20 Astra Dragon → W26 Founder Echo → W29 Balor → W30 Malleus`) with `mode: 'boss_rush'`, `+25%` HP/MP carry-over per wave, and first-clear milestone bonuses at `W5/10/15/20/25/30`.
+- Added **`src/engine/saveVault.ts`** (`lumia_save_vault_v1`, `MAX_VAULT_SLOTS = 3`) and `src/hooks/useSaveVault.ts` (15-min auto-snapshot + safety backups before restore/import/reset), exposed in `SettingsModal.tsx` alongside the 10-track BGM jukebox.
+
+### 5. Core Engine Integration & Save Schema (`src/types/game.ts`, `src/engine/progression.ts`, `src/engine/combat.ts`, `src/engine/storage.ts`)
+- Added `ownedMonsterCards`, `equippedMonsterCards`, `activeStrikerClassmateId`, `bossRushBestWave`, and `bossRushClaimedMilestones` to `PlayerSaveState`, initialized/normalized in `storage.ts`, and preserved across `LUMIA1`/`LUMIA2`/`LUMIA3` codecs.
+- Integrated gear set & 3-socket card bonuses into `computeHeroStats` without disturbing pre-existing flat/Abyss/G3 stat invariants; added offline monster card drops (`1/22` chance) in `calculateOfflineRewards`.
+- **Invariants preserved**: `615` unique WebPs, `155` artbook plates, `22` zones, `116` monsters, `0.00px` `.battle-stage` layout lock, Tier-5 Origin manual-only (`0` auto-casts, no hero face cut-in), `0` `5차`/`6차` occurrences in `src/`.

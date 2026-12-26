@@ -1,3 +1,10 @@
+import { getBossRushWaveConfig } from '../data/bossRush';
+import {
+  ALL_CLASSMATE_IDS,
+  CLASSMATES,
+  computeClassmateStrikerMultiplier,
+  isClassmateStrikerUnlocked,
+} from '../data/classmates';
 import { ELEMENTS, getElementMultiplier, STATUS_META } from '../data/elements';
 import { MONSTER_MAP, ZONE_MAP } from '../data/monsters';
 import { PET_MAP } from '../data/pets';
@@ -7,6 +14,7 @@ import type {
   ActiveStatus,
   BattleState,
   BattleVfx,
+  ClassmateId,
   ElementType,
   FloatingText,
   OriginHitPacket,
@@ -143,6 +151,7 @@ export interface WaveCarryOver {
   spellCooldowns: Record<string, number>;
   originGauge?: number;
   originLockoutMs?: number;
+  strikerCooldownTurns?: number;
 }
 
 /**
@@ -165,15 +174,18 @@ export function getEffectiveSpellMpCost(spell: SpellData, trialId?: TowerTrialId
 
 export function createBattleState(
   save: PlayerSaveState,
-  mode: 'farm' | 'exam' | 'tower',
+  mode: BattleState['mode'],
   examEpisodeId?: string,
   prevMonsterId?: string,
   carryOver?: WaveCarryOver,
-  towerFloor?: number
+  towerFloor?: number,
+  bossRushWave?: number
 ): BattleState {
   const stats = computeHeroStats(save);
   let zoneId = save.currentZoneId;
   const activeTowerFloor = mode === 'tower' ? Math.max(1, Math.floor(towerFloor ?? 1)) : undefined;
+  const activeBossRushWave =
+    mode === 'boss_rush' ? Math.max(1, Math.floor(bossRushWave ?? 1)) : undefined;
   let towerTrial: TowerTrialInfo | undefined;
 
   let enemyConfig: {
@@ -214,9 +226,27 @@ export function createBattleState(
         ? `⏳ 무한 시계탑 ${cfg.floor}층 수호 보스 [${cfg.name}] 등장! (${ELEMENTS[cfg.element].emoji}${ELEMENTS[cfg.element].label})${trialTag}`
         : `⏳ 무한 시계탑 ${cfg.floor}층 — ${cfg.name} 출현!${trialTag}`,
     };
+  } else if (mode === 'boss_rush' && activeBossRushWave) {
+    const brCfg = getBossRushWaveConfig(activeBossRushWave);
+    zoneId = brCfg.zoneId;
+    enemyConfig = {
+      monsterId: brCfg.monsterId,
+      isBoss: true,
+      bossPattern: brCfg.bossPattern,
+      artbook: brCfg.artbook,
+      bossTitle: brCfg.bossTitle,
+      name: brCfg.name,
+      element: brCfg.element,
+      sprite: brCfg.sprite,
+      hp: brCfg.hp,
+      atk: brCfg.atk,
+      def: brCfg.def,
+      spd: brCfg.spd,
+      introText: `⚔️ 차원 성식 보스 러시 Wave ${brCfg.wave}/30 — [${brCfg.name}] 출현!`,
+    };
   } else {
     let monsterId: string;
-    if (mode === 'exam' && examEpisodeId) {
+    if ((mode === 'exam' || mode === 'mock') && examEpisodeId) {
       const ep = STORY_MAP[examEpisodeId];
       monsterId = ep?.examBossId ?? 'boss_scarecrow_golem';
       const mon = MONSTER_MAP[monsterId];
@@ -226,10 +256,13 @@ export function createBattleState(
     }
     const mon = MONSTER_MAP[monsterId] ?? MONSTER_MAP.mon_leaf_sprite;
     const isCh6MalakaiRematch =
-      mode === 'exam' && examEpisodeId === 'ep_6_cult_gate' && mon.id === 'boss_archbishop_malakai';
+      (mode === 'exam' || mode === 'mock') &&
+      examEpisodeId === 'ep_6_cult_gate' &&
+      mon.id === 'boss_archbishop_malakai';
     if (isCh6MalakaiRematch) {
       zoneId = 'demon_king_citadel';
     }
+    const displayName = isCh6MalakaiRematch ? '각성 대주교 말라카이' : mon.name;
     enemyConfig = {
       monsterId: mon.id,
       isBoss: Boolean(mon.isBoss),
@@ -238,18 +271,21 @@ export function createBattleState(
       bossTitle: isCh6MalakaiRematch
         ? 'Ch.6 마계 성문 숙적 · 마왕혈 각성 일식회 대주교'
         : mon.bossTitle,
-      name: isCh6MalakaiRematch ? '각성 대주교 말라카이' : mon.name,
+      name: displayName,
       element: mon.element,
       sprite: mon.sprite,
       hp: isCh6MalakaiRematch ? 14400000 : mon.baseHp,
       atk: isCh6MalakaiRematch ? 2340 : mon.baseAtk,
       def: isCh6MalakaiRematch ? 655 : mon.baseDef,
       spd: isCh6MalakaiRematch ? 126 : mon.baseSpd,
-      introText: isCh6MalakaiRematch
-        ? `🌑 마계 성문 숙적 [각성 대주교 말라카이] 강림! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
-        : mon.isBoss
-          ? `🎓 시험 보스 [${mon.name}] 등장! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
-          : `${mon.name}과(와) 조우했습니다!`,
+      introText:
+        mode === 'mock'
+          ? `⚔️ 모의전 보스 [${displayName}] 등장!`
+          : isCh6MalakaiRematch
+            ? `🌑 마계 성문 숙적 [각성 대주교 말라카이] 강림! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
+            : mon.isBoss
+              ? `🎓 시험 보스 [${mon.name}] 등장! (${ELEMENTS[mon.element].emoji}${ELEMENTS[mon.element].label})`
+              : `${mon.name}과(와) 조우했습니다!`,
     };
   }
 
@@ -262,15 +298,24 @@ export function createBattleState(
   const skinGrade: 1 | 2 | 3 | 4 =
     save.skinGrade ?? (save.grade >= 4 ? 4 : save.grade >= 3 ? 3 : save.grade >= 2 ? 2 : 1);
 
-  // Wave HP/MP & Origin Gauge continuity in farm & tower modes
+  const isNativeCh5Astral =
+    enemyConfig.bossPattern === 'chronos_archivist' ||
+    enemyConfig.bossPattern === 'eclipse_leviathan' ||
+    enemyConfig.bossPattern === 'founder_echo' ||
+    enemyConfig.bossPattern === 'glacier_wyrm' ||
+    enemyConfig.bossPattern === 'archduke_balor' ||
+    enemyConfig.bossPattern === 'demon_king_malleus' ||
+    (enemyConfig.bossPattern === 'archbishop_malakai' && enemyConfig.hp >= 1000000);
+
+  // Wave HP/MP & Origin Gauge continuity in farm, tower & boss_rush modes
   let heroHp = stats.maxHp;
   let heroMp = stats.maxMp;
   let spellCooldowns: Record<string, number> = {};
   let originGauge = 0;
   let originLockoutMs = 0;
-  if ((mode === 'farm' || mode === 'tower') && carryOver) {
-    const hpBreather = mode === 'tower' ? 0.15 : 0.08;
-    const mpBreather = mode === 'tower' ? 0.22 : 0.14;
+  if ((mode === 'farm' || mode === 'tower' || mode === 'boss_rush') && carryOver) {
+    const hpBreather = mode === 'boss_rush' ? 0.25 : mode === 'tower' ? 0.15 : 0.08;
+    const mpBreather = mode === 'boss_rush' ? 0.25 : mode === 'tower' ? 0.22 : 0.14;
     heroHp = Math.min(
       stats.maxHp,
       Math.max(1, Math.round(carryOver.hp + stats.maxHp * hpBreather))
@@ -287,15 +332,10 @@ export function createBattleState(
       originLockoutMs = carryOver.originLockoutMs;
     }
   } else if (
-    mode === 'exam' &&
-    isOriginSystemUnlocked(save) &&
-    (enemyConfig.bossPattern === 'chronos_archivist' ||
-      enemyConfig.bossPattern === 'eclipse_leviathan' ||
-      enemyConfig.bossPattern === 'founder_echo' ||
-      enemyConfig.bossPattern === 'glacier_wyrm' ||
-      enemyConfig.bossPattern === 'archduke_balor' ||
-      enemyConfig.bossPattern === 'demon_king_malleus' ||
-      examEpisodeId === 'ep_6_cult_gate')
+    ((mode === 'exam' || mode === 'mock') &&
+      isOriginSystemUnlocked(save) &&
+      (isNativeCh5Astral || examEpisodeId === 'ep_6_cult_gate')) ||
+    (mode === 'boss_rush' && isOriginSystemUnlocked(save) && isNativeCh5Astral)
   ) {
     originGauge = 65;
   } else if (
@@ -306,20 +346,28 @@ export function createBattleState(
     originGauge = 50;
   }
 
-  const isNativeCh5Astral =
-    enemyConfig.bossPattern === 'chronos_archivist' ||
-    enemyConfig.bossPattern === 'eclipse_leviathan' ||
-    enemyConfig.bossPattern === 'founder_echo' ||
-    enemyConfig.bossPattern === 'glacier_wyrm' ||
-    enemyConfig.bossPattern === 'archduke_balor' ||
-    enemyConfig.bossPattern === 'demon_king_malleus' ||
-    (enemyConfig.bossPattern === 'archbishop_malakai' && enemyConfig.hp >= 1000000);
+  const candidateStriker = save.activeStrikerClassmateId;
+  const activeStrikerId: ClassmateId | null =
+    candidateStriker &&
+    ALL_CLASSMATE_IDS.includes(candidateStriker) &&
+    isClassmateStrikerUnlocked(save, candidateStriker)
+      ? candidateStriker
+      : null;
+  const strikerCooldownTurns = activeStrikerId
+    ? (mode === 'farm' || mode === 'tower' || mode === 'boss_rush') &&
+      typeof carryOver?.strikerCooldownTurns === 'number'
+      ? Math.max(1, carryOver.strikerCooldownTurns)
+      : 3
+    : 0;
 
   return {
     mode,
     examEpisodeId,
     towerFloor: activeTowerFloor,
     towerTrial,
+    bossRushWave: mode === 'boss_rush' ? activeBossRushWave : undefined,
+    activeStrikerId,
+    strikerCooldownTurns,
     zoneId,
     skinGrade,
     hero: {
@@ -1718,6 +1766,8 @@ export function stepBattle(
   const pet = prev.pet ? { ...prev.pet } : null;
   const subPet = prev.subPet ? { ...prev.subPet } : null;
   const cooldowns = { ...prev.spellCooldowns };
+  const activeStrikerId = prev.activeStrikerId ?? null;
+  let strikerCooldownTurns = prev.strikerCooldownTurns ?? (activeStrikerId ? 3 : 0);
 
   let lastActionText = prev.lastActionText;
   let heroAnim: BattleState['heroAnim'] = 'idle';
@@ -2101,6 +2151,143 @@ export function stepBattle(
         const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
         if (phaseMsg) lastActionText = phaseMsg;
       }
+
+      // v7.0 Classmate Striker Support (triggers every 3 hero non-frozen turns)
+      if (enemy.hp > 0 && activeStrikerId && isClassmateStrikerUnlocked(save, activeStrikerId)) {
+        strikerCooldownTurns -= 1;
+        if (strikerCooldownTurns <= 0) {
+          strikerCooldownTurns = 3;
+          const cm = CLASSMATES[activeStrikerId];
+          const bondLv = save.classmateBondLevels?.[activeStrikerId] ?? 0;
+          const strikerMult = computeClassmateStrikerMultiplier(activeStrikerId, bondLv);
+          const { mult: strikerElemMult } = getElementMultiplier(cm.element, enemy.element);
+          const strikerAstralBindMult = activeAstralBindMult();
+          const isAstralShielded = Boolean(enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0);
+
+          let strikerDmg = 0;
+          if (activeStrikerId === 'fina') {
+            const hits = cm.strikerSkill.hits;
+            for (let h = 0; h < hits; h += 1) {
+              const rawHit = Math.max(
+                5,
+                Math.round(
+                  hero.matk * strikerMult * strikerElemMult * strikerAstralBindMult -
+                    (enemy.def * 0.3) / hits
+                )
+              );
+              strikerDmg += isAstralShielded ? Math.max(4, Math.round(rawHit * 0.18)) : rawHit;
+            }
+          } else {
+            const rawStriker = Math.max(
+              8,
+              Math.round(
+                hero.matk * strikerMult * strikerElemMult * strikerAstralBindMult - enemy.def * 0.3
+              )
+            );
+            strikerDmg = isAstralShielded ? Math.max(6, Math.round(rawStriker * 0.18)) : rawStriker;
+          }
+
+          applyDamageToEnemy(enemy, strikerDmg);
+          enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
+          const fmtStriker = formatCombatNumber(strikerDmg);
+          let strikerMsg = `${ELEMENTS[cm.element].emoji} ${cm.name}의 지원 [${cm.strikerSkill.name}] ${fmtStriker} 피해!`;
+
+          if (activeStrikerId === 'leon') {
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `🔥 레온 지원! ${fmtStriker}`, 'striker_damage'),
+            ];
+            if (enemy.hp > 0) {
+              if (Math.random() < 0.85) {
+                tryApplyEnemyStatus(enemy, 'burn', 2, floatingTexts);
+              }
+              if (Math.random() < 0.85) {
+                tryApplyEnemyStatus(enemy, 'def_down_blue', 2, floatingTexts);
+              }
+            }
+          } else if (activeStrikerId === 'yuna') {
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `❄️ 유나 지원! ${fmtStriker}`, 'striker_damage'),
+            ];
+            const yunaShield = Math.max(Math.round(hero.maxHp * 0.14), Math.round(hero.matk * 0.9));
+            hero.shield = Math.max(hero.shield, yunaShield);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', `🛡️+${formatCombatNumber(yunaShield)}`, 'heal'),
+            ];
+            if (enemy.hp > 0 && (enemy.chargeTurns ?? 0) > 0 && !enemy.isAstralCharge) {
+              const { cancelledCharge } = tryApplyEnemyStatus(enemy, 'freeze', 1, floatingTexts);
+              if (cancelledCharge) {
+                strikerMsg = `❄️ 유나의 지원 빙결로 [${enemy.name}]의 차징을 캔슬하고 보호막을 전개했습니다!`;
+              }
+            }
+          } else if (activeStrikerId === 'toby') {
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `🌿 토비 지원! ${fmtStriker}`, 'striker_damage'),
+            ];
+            const tobyHeal = Math.round(hero.maxHp * 0.16);
+            hero.hp = Math.min(hero.maxHp, hero.hp + tobyHeal);
+            const negIdx = hero.statuses.findIndex((s) => NEGATIVE_HERO_DEBUFFS.has(s.id));
+            if (negIdx >= 0) {
+              hero.statuses = hero.statuses.filter((_, i) => i !== negIdx);
+              floatingTexts = [...floatingTexts, nextFloating('hero', '✨정화!', 'status')];
+            }
+            const tobyShield = Math.round(hero.maxHp * 0.12);
+            hero.shield = Math.max(hero.shield, tobyShield);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('hero', `+${formatCombatNumber(tobyHeal)}`, 'heal'),
+            ];
+          } else {
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `⚡ 피나 지원! ${fmtStriker}`, 'striker_damage'),
+            ];
+            if (enemy.hp > 0 && Math.random() < 0.75) {
+              tryApplyEnemyStatus(enemy, 'shock', 2, floatingTexts);
+            }
+            hero.atb = Math.min(100, hero.atb + 20);
+            floatingTexts = [...floatingTexts, nextFloating('hero', 'ATB +20!', 'status')];
+            if (originUnlocked) {
+              gainOriginGauge(5);
+            }
+          }
+
+          lastActionText = strikerMsg;
+          const strikerPhaseMsg = checkRavenPhase2(enemy, floatingTexts);
+          if (strikerPhaseMsg) lastActionText = strikerPhaseMsg;
+
+          if (enemy.hp <= 0) {
+            return {
+              battle: {
+                ...prev,
+                hero,
+                pet,
+                subPet,
+                enemy,
+                spellCooldowns: cooldowns,
+                originGauge,
+                originLockoutMs,
+                strikerCooldownTurns,
+                lastActionText: `🎉 ${cm.name}의 지원 마무리! ${enemy.name} 처치 완료!`,
+                activeVfx,
+                heroAnim,
+                enemyAnim: 'defeated',
+                petAnim,
+                subPetAnim,
+                floatingTexts,
+                waveTransitionMs: 650,
+              },
+              outcome: 'victory',
+              defeatedMonsterId: enemy.monsterId,
+            };
+          }
+        }
+      }
     }
 
     if (enemy.hp <= 0) {
@@ -2114,6 +2301,7 @@ export function stepBattle(
           spellCooldowns: cooldowns,
           originGauge,
           originLockoutMs,
+          strikerCooldownTurns,
           lastActionText: `🎉 ${enemy.name} 처치 완료!`,
           activeVfx,
           heroAnim,
@@ -2212,6 +2400,7 @@ export function stepBattle(
           spellCooldowns: cooldowns,
           originGauge,
           originLockoutMs,
+          strikerCooldownTurns,
           lastActionText: `🎉 ${petData.name}의 마무리! ${enemy.name} 처치!`,
           activeVfx,
           heroAnim,
@@ -2270,6 +2459,7 @@ export function stepBattle(
             spellCooldowns: cooldowns,
             originGauge,
             originLockoutMs,
+            strikerCooldownTurns,
             lastActionText: `🔥 지속 피해로 ${enemy.name} 처치!`,
             activeVfx,
             heroAnim,
@@ -2998,12 +3188,17 @@ export function stepBattle(
               spellCooldowns: cooldowns,
               originGauge,
               originLockoutMs,
+              strikerCooldownTurns,
               lastActionText:
                 prev.mode === 'exam'
                   ? '시험에 아쉽게 실패했습니다. 속성 세팅과 수업을 보강해 다시 도전해 보세요!'
-                  : prev.mode === 'tower'
-                    ? `⏳ 무한 시계탑 ${prev.towerFloor ?? 1}층 도전 종료! 기록이 저장되었습니다.`
-                    : '잠시 휴식하며 체력을 회복합니다...',
+                  : prev.mode === 'mock'
+                    ? '모의전 종료! 속성·카드·스트라이커 조합을 보강해 다시 도전해 보세요!'
+                    : prev.mode === 'tower'
+                      ? `⏳ 무한 시계탑 ${prev.towerFloor ?? 1}층 도전 종료! 기록이 저장되었습니다.`
+                      : prev.mode === 'boss_rush'
+                        ? `⚔️ 보스 러시 Wave ${prev.bossRushWave ?? 1} 도전 종료!`
+                        : '잠시 휴식하며 체력을 회복합니다...',
               activeVfx,
               heroAnim: 'hit',
               enemyAnim,
@@ -3029,6 +3224,7 @@ export function stepBattle(
       spellCooldowns: cooldowns,
       originGauge,
       originLockoutMs,
+      strikerCooldownTurns,
       lastActionText,
       activeVfx,
       heroAnim,

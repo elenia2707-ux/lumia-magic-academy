@@ -3288,3 +3288,288 @@ body {
   border: 1.5px solid #c9963b;
 }
 
+/* === v7.0 Grand Symphony Edition Styles === */
+
+/* Classmate Striker Mini-Badge (pinned absolute, zero layout shift, pointer-events: none) */
+.striker-hud-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 29px;
+  z-index: 8;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px 2px 3px;
+  border-radius: 999px;
+  background: rgba(28, 20, 15, 0.82);
+  backdrop-filter: blur(4px);
+  border: 1.5px solid rgba(201, 161, 85, 0.65);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
+  color: #fff6e0;
+  max-width: 112px;
+}
+
+.battle-stage.has-origin-dock .striker-hud-badge {
+  bottom: 61px;
+}
+
+.striker-hud-badge.ready {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42), 0 0 8px rgba(255, 216, 112, 0.55);
+}
+
+.striker-hud-portrait {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1px solid rgba(255, 232, 172, 0.7);
+  flex-shrink: 0;
+  background: #2b211a;
+}
+
+.striker-hud-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.08;
+}
+
+.striker-hud-name {
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.striker-hud-cd {
+  font-size: 8.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #e6d5b2;
+  white-space: nowrap;
+}
+
+.striker-hud-cd.ready {
+  color: #ffe27a;
+}
+
+/* Striker assist damage floater */
+.floating-text.striker_damage {
+  color: #9be8ff;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-shadow:
+    -1px -1px 0 rgba(14, 24, 42, 0.94),
+    1px -1px 0 rgba(14, 24, 42, 0.94),
+    -1px 1px 0 rgba(14, 24, 42, 0.94),
+    1px 1px 0 rgba(14, 24, 42, 0.94),
+    0 0 6px rgba(96, 200, 255, 0.55);
+}
+
+/* 6-slot sub-tab bar (3x2 grid for clean readability at 375px~390px with zero overflow) */
+.subtab-row.six-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.subtab-row.six-cols .subtab-btn {
+  padding: 7px 4px;
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Monster Card Binder helpers */
+.card-binder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.card-binder-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 11px;
+  min-width: 0;
+}
+
+.card-rarity-normal {
+  border-color: #cbb793;
+}
+
+.card-rarity-elite {
+  border-color: #8f74ba;
+}
+
+.card-rarity-boss {
+  border-color: #c9963b;
+}
+
+.card-socket-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.card-socket-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 7px 5px;
+  border-radius: 10px;
+  text-align: center;
+  min-width: 0;
+}
+
+/* Gear Set Resonance Summary & Item Badge */
+.gear-set-banner {
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(255, 249, 232, 0.96), rgba(243, 230, 198, 0.94));
+  border: 1.5px solid #c9963b;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gear-set-banner-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #5b3c11;
+}
+
+.gear-set-entry {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 252, 244, 0.88);
+  border: 1px solid rgba(190, 148, 72, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gear-set-entry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #3f2a10;
+}
+
+.gear-set-entry-tier {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #2f6d3a;
+}
+
+.gear-set-entry-next {
+  font-size: 10px;
+  color: #7c5c34;
+}
+
+.gear-set-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(247, 237, 212, 0.95);
+  border: 1px solid #c9a155;
+  color: #5c3e12;
+  white-space: nowrap;
+}
+
+/* Dimensional Eclipse Boss Rush Card & Milestones */
+.boss-rush-card.unlocked {
+  background: linear-gradient(160deg, rgba(252, 244, 232, 0.98), rgba(242, 224, 206, 0.95));
+  border: 1.5px solid #b6683c;
+}
+
+.milestone-chip-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.milestone-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(255, 250, 238, 0.9);
+  border: 1px solid #d4b988;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #593b1a;
+  white-space: nowrap;
+}
+
+.milestone-chip.claimed {
+  background: rgba(226, 242, 224, 0.92);
+  border-color: #79ab78;
+  color: #2f5e34;
+}
+
+/* 3-Slot Save Time Machine Vault */
+.vault-slot-empty {
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(238, 227, 205, 0.55);
+  border: 1px dashed var(--parchment-border);
+  font-size: 11px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.vault-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(255, 252, 244, 0.92);
+  border: 1px solid var(--parchment-border);
+}
+
+.vault-slot-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vault-slot-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.vault-slot-sub {
+  font-size: 10px;
+  color: var(--ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

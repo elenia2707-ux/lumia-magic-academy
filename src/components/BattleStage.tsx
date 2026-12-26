@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP, ZONES } from '../data/monsters';
 import {
@@ -837,7 +838,28 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const enemyFloaters = battle.floatingTexts
     .filter((f) => f.target === 'enemy')
     .slice(activeOriginForCap ? -7 : -5);
-  const isSpecialRun = battle.mode === 'exam' || battle.mode === 'tower';
+  const isSpecialRun =
+    battle.mode === 'exam' ||
+    battle.mode === 'mock' ||
+    battle.mode === 'tower' ||
+    battle.mode === 'boss_rush';
+
+  const latestStrikerFloaterId = battle.floatingTexts.reduce(
+    (maxId, f) => (f.kind === 'striker_damage' && f.id > maxId ? f.id : maxId),
+    0
+  );
+  const lastStrikerFloaterIdRef = useRef(0);
+  useEffect(() => {
+    if (latestStrikerFloaterId < lastStrikerFloaterIdRef.current) {
+      lastStrikerFloaterIdRef.current = 0;
+    }
+    if (paused || latestStrikerFloaterId === 0) return;
+    if (latestStrikerFloaterId === lastStrikerFloaterIdRef.current) return;
+    lastStrikerFloaterIdRef.current = latestStrikerFloaterId;
+    if (battle.activeStrikerId && CLASSMATES[battle.activeStrikerId]) {
+      soundEngine.playStrikerAssist(CLASSMATES[battle.activeStrikerId].element);
+    }
+  }, [latestStrikerFloaterId, battle.activeStrikerId, paused]);
 
   const originGaugeExact = Math.max(0, Math.min(100, battle.originGauge ?? 0));
   const originGaugePct = Math.floor(originGaugeExact);
@@ -907,7 +929,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           <button
             type="button"
             className={`zone-badge ${
-              battle.mode === 'exam'
+              battle.mode === 'exam' || battle.mode === 'mock' || battle.mode === 'boss_rush'
                 ? 'boss-mode'
                 : battle.mode === 'tower'
                   ? 'tower-mode'
@@ -924,9 +946,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             <span>
               {battle.mode === 'exam'
                 ? '🎓 시험 보스전'
-                : battle.mode === 'tower'
-                  ? `⏳ 무한 시계탑 ${battle.towerFloor ?? 1}층`
-                  : `🗺️ ${zone.name}`}
+                : battle.mode === 'mock'
+                  ? '⚔️ 모의 보스전'
+                  : battle.mode === 'boss_rush'
+                    ? `⚔️ 보스 러시 W${battle.bossRushWave ?? 1}/30`
+                    : battle.mode === 'tower'
+                      ? `⏳ 무한 시계탑 ${battle.towerFloor ?? 1}층`
+                      : `🗺️ ${zone.name}`}
             </span>
             {isSpecialRun ? (
               <span style={{ opacity: 0.85 }}>· 종료</span>
@@ -1248,6 +1274,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               const slot = f.hitSlot ?? f.id;
               const lane = f.id % 3;
               const petLane = f.id % 2;
+              const strikerLane = f.id % 2;
               const topPx =
                 f.kind === 'origin_finisher'
                   ? -26
@@ -1255,19 +1282,23 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                     ? -10 + (slot % 5) * 15
                     : f.kind === 'reaction'
                       ? -22
-                      : f.kind === 'pet_damage'
-                        ? 26 + petLane * 14
-                        : f.kind === 'status'
-                          ? 42
-                          : -4 + lane * 16;
+                      : f.kind === 'striker_damage'
+                        ? 10 + strikerLane * 14
+                        : f.kind === 'pet_damage'
+                          ? 26 + petLane * 14
+                          : f.kind === 'status'
+                            ? 42
+                            : -4 + lane * 16;
               const leftPct =
                 f.kind === 'origin_finisher' || f.kind === 'reaction'
                   ? 50
                   : isOriginHit
                     ? 48 + (slot % 2 === 0 ? -11 : 11)
-                    : f.kind === 'pet_damage'
-                      ? 64 + petLane * 6
-                      : 46 + (lane === 0 ? 0 : lane === 1 ? -10 : 10);
+                    : f.kind === 'striker_damage'
+                      ? 28 + strikerLane * 8
+                      : f.kind === 'pet_damage'
+                        ? 64 + petLane * 6
+                        : 46 + (lane === 0 ? 0 : lane === 1 ? -10 : 10);
               return (
                 <div
                   key={f.id}
@@ -1305,6 +1336,38 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         enemyBound={enemyBound}
         paused={paused}
       />
+
+      {/* v7.0 Classmate Striker Mini-Badge (position: absolute, pointer-events: none, hidden during Origin / boss charge) */}
+      {battle.activeStrikerId &&
+        CLASSMATES[battle.activeStrikerId] &&
+        !activeOriginSeq &&
+        (battle.enemy.chargeTurns ?? 0) <= 0 &&
+        (() => {
+          const striker = CLASSMATES[battle.activeStrikerId];
+          const cd = Math.max(0, battle.strikerCooldownTurns ?? 0);
+          const isReady = cd === 0;
+          return (
+            <div
+              className={`striker-hud-badge ${isReady ? 'ready' : ''}`}
+              style={{ borderColor: striker.accentColor }}
+              aria-hidden="true"
+            >
+              <img
+                src={getClassmateSprite(battle.activeStrikerId, battle.skinGrade >= 4)}
+                alt=""
+                className="striker-hud-portrait"
+              />
+              <div className="striker-hud-meta">
+                <span className="striker-hud-name">
+                  {ELEMENTS[striker.element].emoji} {striker.name}
+                </span>
+                <span className={`striker-hud-cd ${isReady ? 'ready' : ''}`}>
+                  {isReady ? 'READY!' : `합동 ${cd}턴`}
+                </span>
+              </div>
+            </div>
+          );
+        })()}
 
       {/* 3.8. MANUAL-ONLY Tier-5 Origin Skill Activation Dock */}
       {originUnlocked && originSpell && (

@@ -9,7 +9,10 @@ export type BgmTheme =
   | 'astra'
   | 'abyss'
   | 'genesis'
-  | 'tower_trial';
+  | 'tower_trial'
+  | 'fairy_garden'
+  | 'demon_realm'
+  | 'malleus_finale';
 export type BgmTrackMode = 'auto' | BgmTheme;
 
 export const BGM_THEMES: readonly BgmTheme[] = [
@@ -20,6 +23,9 @@ export const BGM_THEMES: readonly BgmTheme[] = [
   'abyss',
   'genesis',
   'tower_trial',
+  'fairy_garden',
+  'demon_realm',
+  'malleus_finale',
 ] as const;
 
 export const BGM_THEME_LABELS: Record<BgmTheme, string> = {
@@ -30,6 +36,9 @@ export const BGM_THEME_LABELS: Record<BgmTheme, string> = {
   abyss: '🌌 심연의 시간회랑',
   genesis: '✨ 창세의 성좌제단',
   tower_trial: '⏳ 시계탑 성좌시련',
+  fairy_garden: '🌿 요정 연못과 부유정원',
+  demon_realm: '🌑 마계 전선 진군가',
+  malleus_finale: '👑 칠흑 마왕성 대성당',
 };
 
 export interface SoundPrefs {
@@ -88,7 +97,7 @@ function mtof(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-// Track 1: Grade 1 Nostalgic Campus Waltz (G Major / E Minor, bright celesta + warm harp)
+// Track 1: Grade 1 Nostalgic Campus Waltz (G Major / E Minor, bright celesta + flute counter + warm harp + pizzicato bass)
 const CAMPUS_MELODY: (number | null)[] = [
   74, null, 79, 81, 83, null, 79, null,
   76, null, 79, 78, 74, null, null, null,
@@ -100,6 +109,17 @@ const CAMPUS_MELODY: (number | null)[] = [
   79, null, null, null, null, null, null, null,
 ];
 
+const CAMPUS_COUNTER: (number | null)[] = [
+  67, null, 71, null, 67, null, 62, 66,
+  59, null, 64, 62, 59, null, 64, 67,
+  64, null, 67, 64, 60, null, 64, 62,
+  66, null, 69, null, 66, null, 62, 66,
+  71, null, 67, null, 67, null, 64, 66,
+  64, null, 60, 64, 62, null, 66, 69,
+  60, null, 64, 67, 69, null, 66, 62,
+  67, null, 71, null, 74, null, 71, null,
+];
+
 const CAMPUS_HARP: (number | null)[] = [
   55, 62, 67, 71, 55, 62, 67, 71,
   52, 59, 64, 67, 52, 59, 64, 67,
@@ -109,6 +129,17 @@ const CAMPUS_HARP: (number | null)[] = [
   48, 55, 60, 64, 50, 57, 62, 66,
   48, 55, 60, 64, 50, 57, 62, 66,
   55, 62, 67, 71, 55, 62, 67, null,
+];
+
+const CAMPUS_BASS: (number | null)[] = [
+  43, null, null, null, 47, null, null, null,
+  40, null, null, null, 47, null, null, null,
+  48, null, null, null, 43, null, null, null,
+  38, null, null, null, 45, null, null, null,
+  43, null, null, null, 40, null, null, null,
+  48, null, null, null, 38, null, null, null,
+  48, null, null, null, 38, null, null, null,
+  43, null, null, null, 38, null, 43, null,
 ];
 
 // Track 2: Grade 2 Dungeon Chamber Waltz (E Minor / B Minor, mysterious arcane strings & celesta)
@@ -123,6 +154,17 @@ const DUNGEON_MELODY: (number | null)[] = [
   76, null, null, null, null, null, null, null,
 ];
 
+const DUNGEON_COUNTER: (number | null)[] = [
+  64, null, null, null, 67, null, 66, 64,
+  60, null, 64, null, 60, null, 55, 59,
+  60, null, 64, null, 62, null, 57, 60,
+  59, null, 63, null, 66, null, 63, null,
+  67, null, 64, null, 64, null, 60, 64,
+  60, null, 64, null, 63, null, 59, 63,
+  64, null, 60, null, 63, null, 59, 63,
+  64, null, 67, null, 71, null, 67, null,
+];
+
 const DUNGEON_HARP: (number | null)[] = [
   52, 59, 64, 67, 52, 59, 64, 67,
   48, 55, 60, 64, 48, 55, 60, 64,
@@ -134,7 +176,18 @@ const DUNGEON_HARP: (number | null)[] = [
   52, 59, 64, 67, 52, 59, 64, null,
 ];
 
-// Track 3: Boss / Raven Duel Chamber Theme (A Minor, crisp dramatic arpeggio)
+const DUNGEON_BASS: (number | null)[] = [
+  40, null, null, null, 47, null, null, null,
+  36, null, null, null, 43, null, null, null,
+  45, null, null, null, 40, null, null, null,
+  47, null, null, null, 42, null, null, null,
+  40, null, null, null, 45, null, null, null,
+  36, null, null, null, 47, null, null, null,
+  36, null, null, null, 47, null, null, null,
+  40, null, null, null, 47, null, 40, null,
+];
+
+// Track 3: Boss / Raven Duel Chamber Theme (A Minor, crisp dramatic harpsichord arpeggio & timpani pulse)
 const BOSS_MELODY: (number | null)[] = [
   69, null, 72, 76, 77, null, 76, 72,
   74, null, 72, 71, 69, null, 64, null,
@@ -146,6 +199,17 @@ const BOSS_MELODY: (number | null)[] = [
   69, null, 72, null, 69, null, null, null,
 ];
 
+const BOSS_COUNTER: (number | null)[] = [
+  60, null, 64, null, 64, null, 60, 57,
+  65, null, 62, null, 64, null, 59, 56,
+  64, null, 69, null, 67, null, 64, 60,
+  65, null, 60, null, 64, null, 68, 64,
+  69, null, 64, null, 65, null, 62, 57,
+  62, null, 65, null, 64, null, 68, 71,
+  60, null, 65, null, 68, null, 64, 59,
+  64, null, 60, null, 57, null, 64, null,
+];
+
 const BOSS_HARP: (number | null)[] = [
   45, 52, 57, 60, 45, 52, 57, 60,
   50, 57, 62, 65, 47, 52, 56, 59,
@@ -155,6 +219,17 @@ const BOSS_HARP: (number | null)[] = [
   47, 53, 59, 62, 44, 52, 56, 59,
   41, 48, 53, 57, 44, 52, 56, 59,
   45, 52, 57, 60, 45, 52, 57, null,
+];
+
+const BOSS_BASS: (number | null)[] = [
+  45, null, 45, null, 45, null, 40, null,
+  38, null, 45, null, 40, null, 44, null,
+  45, null, 45, null, 48, null, 43, null,
+  41, null, 41, null, 40, null, 44, null,
+  45, null, 45, null, 38, null, 41, null,
+  47, null, 41, null, 40, null, 44, null,
+  41, null, 45, null, 40, null, 44, null,
+  45, null, 40, null, 45, null, null, null,
 ];
 
 // Track 4: Grade 3 Starlight Observatory / Astra Finale Waltz (D Minor / F Major celestial harp & chime)
@@ -169,6 +244,17 @@ const ASTRA_MELODY: (number | null)[] = [
   74, null, 77, null, 86, null, null, null,
 ];
 
+const ASTRA_COUNTER: (number | null)[] = [
+  65, null, 69, null, 74, null, 69, 65,
+  62, null, 65, null, 70, null, 65, 62,
+  64, null, 67, null, 72, null, 67, 64,
+  64, null, 69, null, 61, null, 64, 69,
+  69, null, 65, null, 72, null, 69, 65,
+  67, null, 64, null, 62, null, 67, 70,
+  62, null, 65, null, 64, null, 61, 64,
+  65, null, 69, null, 62, null, 69, null,
+];
+
 const ASTRA_HARP: (number | null)[] = [
   50, 57, 62, 65, 50, 57, 62, 65,
   46, 53, 58, 62, 46, 53, 58, 62,
@@ -180,7 +266,18 @@ const ASTRA_HARP: (number | null)[] = [
   50, 57, 62, 65, 50, 57, 62, null,
 ];
 
-// Track 5 (v5.4 NEW): Post-Grad 4-1 & 4-2 Abyss Archive & Temporal Rift Nocturne
+const ASTRA_BASS: (number | null)[] = [
+  38, null, null, null, 45, null, null, null,
+  46, null, null, null, 41, null, null, null,
+  48, null, null, null, 43, null, null, null,
+  45, null, null, null, 40, null, null, null,
+  38, null, null, null, 41, null, null, null,
+  48, null, null, null, 43, null, null, null,
+  46, null, null, null, 45, null, null, null,
+  38, null, null, null, 45, null, 38, null,
+];
+
+// Track 5: Post-Grad 4-1 & 4-2 Abyss Archive & Temporal Rift Nocturne
 // C# Minor / E Major crystalline music-box & frozen-pendulum nocturne (2005 Temple of Time nostalgia)
 const ABYSS_MELODY: (number | null)[] = [
   73, null, 76, 80, 83, null, 80, 78,
@@ -191,6 +288,17 @@ const ABYSS_MELODY: (number | null)[] = [
   81, null, 80, 76, 78, null, 75, null,
   73, null, 76, 78, 80, null, 75, 76,
   73, null, 68, null, 73, null, null, null,
+];
+
+const ABYSS_COUNTER: (number | null)[] = [
+  64, null, 68, null, 64, null, 61, 64,
+  60, null, 63, null, 63, null, 60, 56,
+  61, null, 64, null, 64, null, 68, 64,
+  63, null, 66, null, 68, null, 63, 60,
+  68, null, 64, null, 68, null, 64, 61,
+  64, null, 61, null, 63, null, 66, 63,
+  61, null, 64, null, 63, null, 60, 63,
+  64, null, 68, null, 61, null, 64, null,
 ];
 
 const ABYSS_HARP: (number | null)[] = [
@@ -215,7 +323,7 @@ const ABYSS_BASS: (number | null)[] = [
   37, null, null, null, null, null, null, null,
 ];
 
-// Track 6 (v5.4 NEW): Zone 4-3 Genesis Constellation Altar & Ch.5 / 30F+ Grand Trial Boss Hymn
+// Track 6: Zone 4-3 Genesis Constellation Altar & Grand Trial Boss Hymn
 // F# Minor -> D Major / A Major soaring celestial cathedral hymn
 const GENESIS_MELODY: (number | null)[] = [
   78, null, 81, 85, 86, null, 85, 81,
@@ -226,6 +334,17 @@ const GENESIS_MELODY: (number | null)[] = [
   86, null, 85, 81, 83, null, 80, null,
   78, null, 81, 83, 85, null, 80, 81,
   78, null, 73, null, 78, null, null, null,
+];
+
+const GENESIS_COUNTER: (number | null)[] = [
+  66, null, 69, null, 66, null, 62, 66,
+  64, null, 68, null, 66, null, 61, 66,
+  62, null, 66, null, 68, null, 64, 68,
+  69, null, 64, null, 65, null, 68, 61,
+  69, null, 66, null, 73, null, 69, 64,
+  66, null, 62, null, 68, null, 64, 68,
+  66, null, 61, null, 65, null, 68, 65,
+  66, null, 69, null, 73, null, 69, null,
 ];
 
 const GENESIS_HARP: (number | null)[] = [
@@ -250,7 +369,7 @@ const GENESIS_BASS: (number | null)[] = [
   42, null, null, null, null, null, null, null,
 ];
 
-// Track 7 (v5.4 NEW): Infinite Clocktower Trial Ascent Waltz
+// Track 7: Infinite Clocktower Trial Ascent Waltz
 // G Minor / Bb Major brisk clockwork-gear chrono-waltz (2005 Ludibrium Clocktower energy)
 const TOWER_TRIAL_MELODY: (number | null)[] = [
   74, 79, 82, null, 81, 79, 77, null,
@@ -261,6 +380,17 @@ const TOWER_TRIAL_MELODY: (number | null)[] = [
   77, null, 82, 79, 75, null, 74, null,
   72, 75, 79, 81, 82, null, 78, 81,
   79, null, 74, null, 79, null, null, null,
+];
+
+const TOWER_TRIAL_COUNTER: (number | null)[] = [
+  67, null, 62, null, 65, null, 60, 65,
+  63, null, 67, null, 62, null, 58, 62,
+  63, null, 60, null, 65, null, 60, 57,
+  62, null, 66, null, 69, null, 66, 62,
+  67, null, 62, null, 70, null, 65, 62,
+  65, null, 60, null, 63, null, 67, 63,
+  60, null, 63, null, 66, null, 62, 66,
+  67, null, 62, null, 58, null, 62, null,
 ];
 
 const TOWER_TRIAL_HARP: (number | null)[] = [
@@ -285,25 +415,188 @@ const TOWER_TRIAL_BASS: (number | null)[] = [
   43, null, null, null, null, null, null, null,
 ];
 
+// Track 8 (v7.0 NEW): Fairy Pond & Floating Garden Waltz
+// F Major / D Minor lyrical celesta music-box, warm flute counter & acoustic lute waltz
+const FAIRY_GARDEN_MELODY: (number | null)[] = [
+  77, null, 81, 84, 81, null, 79, 76,
+  77, null, 74, 72, 72, null, 69, null,
+  74, null, 77, 79, 81, null, 77, 72,
+  74, null, 79, 77, 76, null, null, null,
+  81, null, 82, 84, 86, null, 84, 79,
+  84, null, 81, 79, 77, null, 74, null,
+  74, null, 77, 81, 79, null, 76, 74,
+  77, null, null, null, 81, null, null, null,
+];
+
+const FAIRY_GARDEN_COUNTER: (number | null)[] = [
+  69, null, 72, null, 67, null, 64, 67,
+  65, null, 62, null, 60, null, 64, 67,
+  62, null, 65, null, 65, null, 60, 64,
+  62, null, 58, null, 60, null, 64, 67,
+  65, null, 69, null, 67, null, 72, 67,
+  67, null, 64, null, 62, null, 65, 69,
+  58, null, 62, null, 62, null, 64, 60,
+  69, null, 65, null, 64, null, 69, null,
+];
+
+const FAIRY_GARDEN_HARP: (number | null)[] = [
+  53, 60, 64, 69, 52, 55, 60, 64,
+  50, 57, 60, 65, 45, 52, 55, 60,
+  46, 53, 57, 62, 45, 53, 57, 60,
+  43, 50, 53, 58, 48, 55, 58, 64,
+  46, 53, 57, 62, 48, 55, 60, 64,
+  45, 52, 55, 60, 50, 57, 60, 65,
+  43, 50, 53, 58, 48, 55, 58, 62,
+  53, 60, 65, 69, 53, 60, 64, null,
+];
+
+const FAIRY_GARDEN_BASS: (number | null)[] = [
+  41, null, null, null, 40, null, null, null,
+  38, null, null, null, 45, null, null, null,
+  46, null, null, null, 45, null, null, null,
+  43, null, null, null, 48, null, null, null,
+  46, null, null, null, 48, null, null, null,
+  45, null, null, null, 38, null, null, null,
+  43, null, null, null, 36, null, null, null,
+  41, null, null, null, 41, null, null, null,
+];
+
+// Track 9 (v7.0 NEW): Demon Realm Frontline March
+// D Harmonic Minor dark gothic harpsichord, string ostinato & thunderous timpani march
+const DEMON_REALM_MELODY: (number | null)[] = [
+  74, 74, 77, 76, 74, null, 69, null,
+  70, null, 74, 73, 69, null, 64, null,
+  79, 77, 74, 70, 74, null, 77, null,
+  76, null, 70, 76, 73, null, 69, null,
+  81, 81, 82, 81, 79, null, 76, 79,
+  82, null, 81, 79, 81, null, 73, null,
+  79, 77, 74, 70, 73, null, 76, 79,
+  74, null, 69, null, 74, null, null, null,
+];
+
+const DEMON_REALM_COUNTER: (number | null)[] = [
+  62, null, 65, null, 62, null, 57, 61,
+  58, null, 62, null, 61, null, 55, 61,
+  62, null, 58, null, 62, null, 65, 62,
+  55, null, 64, null, 61, null, 55, 57,
+  65, null, 69, null, 64, null, 60, 64,
+  62, null, 65, null, 64, null, 61, 57,
+  58, null, 62, null, 61, null, 64, 67,
+  62, null, 57, null, 62, null, 65, null,
+];
+
+const DEMON_REALM_HARP: (number | null)[] = [
+  50, 57, 62, 65, 50, 57, 62, 65,
+  46, 53, 58, 62, 45, 52, 55, 61,
+  43, 50, 55, 58, 50, 57, 62, 65,
+  40, 46, 52, 55, 45, 52, 55, 61,
+  50, 57, 62, 65, 48, 55, 60, 64,
+  46, 53, 58, 62, 45, 52, 57, 61,
+  43, 50, 55, 58, 45, 52, 55, 61,
+  50, 57, 62, 65, 50, 57, 62, null,
+];
+
+const DEMON_REALM_BASS: (number | null)[] = [
+  38, null, 38, null, 45, null, 38, null,
+  46, null, 46, null, 45, null, 33, null,
+  43, null, 43, null, 38, null, 45, null,
+  40, null, 40, null, 33, null, 45, null,
+  38, null, 45, null, 48, null, 43, null,
+  46, null, 41, null, 45, null, 33, null,
+  43, null, 43, null, 33, null, 45, null,
+  38, null, 45, null, 38, null, null, null,
+];
+
+// Track 10 (v7.0 NEW): Obsidian Demon Castle Cathedral (Malleus Finale)
+// C Harmonic Minor grand cathedral pipe-organ, celestial choir pad & monumental pedal timpani
+const MALLEUS_FINALE_MELODY: (number | null)[] = [
+  72, null, 75, 79, 83, null, 79, 74,
+  80, null, 79, 75, 79, null, 74, null,
+  80, 84, 80, 77, 79, null, 75, null,
+  74, null, 77, 80, 83, null, 79, null,
+  87, null, 86, 82, 86, null, 82, 77,
+  84, null, 80, 75, 83, null, 79, 74,
+  80, 77, 72, 77, 79, null, 83, 86,
+  84, null, 79, null, 72, null, null, null,
+];
+
+const MALLEUS_FINALE_COUNTER: (number | null)[] = [
+  63, null, 67, null, 67, null, 62, 59,
+  68, null, 63, null, 62, null, 59, 62,
+  65, null, 68, null, 67, null, 63, 60,
+  62, null, 65, null, 67, null, 62, 59,
+  67, null, 70, null, 65, null, 62, 65,
+  68, null, 63, null, 67, null, 62, 59,
+  65, null, 68, null, 67, null, 71, 67,
+  67, null, 63, null, 60, null, 63, null,
+];
+
+const MALLEUS_FINALE_HARP: (number | null)[] = [
+  48, 55, 60, 63, 47, 55, 59, 62,
+  44, 51, 56, 60, 43, 50, 55, 59,
+  41, 48, 53, 56, 48, 55, 60, 63,
+  50, 56, 60, 62, 43, 50, 55, 59,
+  51, 58, 63, 67, 46, 53, 58, 62,
+  44, 51, 56, 60, 43, 50, 55, 59,
+  41, 48, 53, 56, 43, 50, 55, 59,
+  48, 55, 60, 63, 48, 55, 60, null,
+];
+
+const MALLEUS_FINALE_BASS: (number | null)[] = [
+  36, null, 36, null, 35, null, 43, null,
+  32, null, 44, null, 31, null, 43, null,
+  41, null, 41, null, 36, null, 43, null,
+  38, null, 44, null, 31, null, 43, null,
+  39, null, 46, null, 34, null, 41, null,
+  32, null, 44, null, 31, null, 43, null,
+  41, null, 44, null, 31, null, 43, null,
+  36, null, 43, null, 36, null, null, null,
+];
+
 export const BGM_SCORE_BANK: Record<
   BgmTheme,
   {
     melody: (number | null)[];
+    counter: (number | null)[];
     harp: (number | null)[];
-    bass?: (number | null)[];
+    bass: (number | null)[];
   }
 > = {
-  campus: { melody: CAMPUS_MELODY, harp: CAMPUS_HARP },
-  dungeon: { melody: DUNGEON_MELODY, harp: DUNGEON_HARP },
-  boss: { melody: BOSS_MELODY, harp: BOSS_HARP },
-  astra: { melody: ASTRA_MELODY, harp: ASTRA_HARP },
-  abyss: { melody: ABYSS_MELODY, harp: ABYSS_HARP, bass: ABYSS_BASS },
-  genesis: { melody: GENESIS_MELODY, harp: GENESIS_HARP, bass: GENESIS_BASS },
-  tower_trial: { melody: TOWER_TRIAL_MELODY, harp: TOWER_TRIAL_HARP, bass: TOWER_TRIAL_BASS },
+  campus: { melody: CAMPUS_MELODY, counter: CAMPUS_COUNTER, harp: CAMPUS_HARP, bass: CAMPUS_BASS },
+  dungeon: { melody: DUNGEON_MELODY, counter: DUNGEON_COUNTER, harp: DUNGEON_HARP, bass: DUNGEON_BASS },
+  boss: { melody: BOSS_MELODY, counter: BOSS_COUNTER, harp: BOSS_HARP, bass: BOSS_BASS },
+  astra: { melody: ASTRA_MELODY, counter: ASTRA_COUNTER, harp: ASTRA_HARP, bass: ASTRA_BASS },
+  abyss: { melody: ABYSS_MELODY, counter: ABYSS_COUNTER, harp: ABYSS_HARP, bass: ABYSS_BASS },
+  genesis: { melody: GENESIS_MELODY, counter: GENESIS_COUNTER, harp: GENESIS_HARP, bass: GENESIS_BASS },
+  tower_trial: {
+    melody: TOWER_TRIAL_MELODY,
+    counter: TOWER_TRIAL_COUNTER,
+    harp: TOWER_TRIAL_HARP,
+    bass: TOWER_TRIAL_BASS,
+  },
+  fairy_garden: {
+    melody: FAIRY_GARDEN_MELODY,
+    counter: FAIRY_GARDEN_COUNTER,
+    harp: FAIRY_GARDEN_HARP,
+    bass: FAIRY_GARDEN_BASS,
+  },
+  demon_realm: {
+    melody: DEMON_REALM_MELODY,
+    counter: DEMON_REALM_COUNTER,
+    harp: DEMON_REALM_HARP,
+    bass: DEMON_REALM_BASS,
+  },
+  malleus_finale: {
+    melody: MALLEUS_FINALE_MELODY,
+    counter: MALLEUS_FINALE_COUNTER,
+    harp: MALLEUS_FINALE_HARP,
+    bass: MALLEUS_FINALE_BASS,
+  },
 };
 
 class LumiaSoundEngine {
   private ctx: AudioContext | null = null;
+  private bgmBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private prefs: SoundPrefs = loadPrefs();
   private bgmTimer: number | null = null;
@@ -352,6 +645,53 @@ class LumiaSoundEngine {
     this.listeners.forEach((fn) => fn(snap));
   }
 
+  private initBgmBus(ctx: AudioContext): void {
+    const now = ctx.currentTime;
+    const bus = ctx.createGain();
+    bus.gain.setValueAtTime(1.0, now);
+
+    const dryGain = ctx.createGain();
+    dryGain.gain.setValueAtTime(0.88, now);
+    bus.connect(dryGain);
+    dryGain.connect(ctx.destination);
+
+    // Persistent warm hall ambience stereo echo (created once per AudioContext so zero nodes leak)
+    const addEchoChannel = (delaySec: number, pan: number) => {
+      const delay = ctx.createDelay(1.0);
+      delay.delayTime.setValueAtTime(delaySec, now);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1550, now);
+
+      const feedback = ctx.createGain();
+      feedback.gain.setValueAtTime(0.2, now);
+
+      const wet = ctx.createGain();
+      wet.gain.setValueAtTime(0.22, now);
+
+      bus.connect(delay);
+      delay.connect(lp);
+      lp.connect(feedback);
+      feedback.connect(delay);
+      lp.connect(wet);
+
+      if (typeof ctx.createStereoPanner === 'function') {
+        const panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(pan, now);
+        wet.connect(panner);
+        panner.connect(ctx.destination);
+      } else {
+        wet.connect(ctx.destination);
+      }
+    };
+
+    addEchoChannel(0.18, -0.55);
+    addEchoChannel(0.26, 0.55);
+
+    this.bgmBus = bus;
+  }
+
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
@@ -362,6 +702,7 @@ class LumiaSoundEngine {
       if (!AC) return null;
       this.ctx = new AC();
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
+      this.initBgmBus(this.ctx);
     }
     if ((this.ctx.state as string) !== 'running') {
       this.ctx.resume().catch(() => {});
@@ -473,10 +814,13 @@ class LumiaSoundEngine {
   }
 
   private getStepSec(theme: BgmTheme): number {
+    if (theme === 'malleus_finale') return 0.258;
     if (theme === 'tower_trial') return 0.26;
+    if (theme === 'demon_realm') return 0.268;
     if (theme === 'boss') return 0.275;
     if (theme === 'genesis') return 0.285;
     if (theme === 'astra') return 0.3;
+    if (theme === 'fairy_garden') return 0.315;
     if (theme === 'abyss') return 0.32;
     if (theme === 'dungeon') return 0.34;
     return 0.33;
@@ -485,78 +829,222 @@ class LumiaSoundEngine {
   private scheduleBgmStep(ctx: AudioContext, playAt: number, eff: BgmTheme): void {
     const vol = this.prefs.bgmVolume;
     const score = BGM_SCORE_BANK[eff] ?? BGM_SCORE_BANK.campus;
-    const { melody, harp, bass } = score;
+    const { melody, counter, harp, bass } = score;
+    const bgmDest: AudioNode = this.bgmBus ?? ctx.destination;
 
     const idx = this.bgmStep % melody.length;
     this.bgmStep += 1;
 
-    // 1) Warm Low Sub-Bass / Cathedral Pad Undertone on v5.4 Endgame Themes
-    const bassMidi = bass ? bass[idx] : null;
+    // Voice 4: Warm Contrabass Pizzicato + Boss/Cathedral/Clocktower Timpani Pulse
+    const bassMidi = bass[idx];
     if (bassMidi !== null && bassMidi !== undefined) {
-      const bassDur = eff === 'tower_trial' ? 0.85 : 1.18;
-      const bassGain = (eff === 'genesis' ? 0.026 : eff === 'tower_trial' ? 0.022 : 0.021) * vol;
+      const isGrandBass =
+        eff === 'malleus_finale' || eff === 'demon_realm' || eff === 'boss' || eff === 'genesis';
+      const bassDur =
+        eff === 'malleus_finale'
+          ? 0.96
+          : eff === 'demon_realm' || eff === 'boss'
+            ? 0.62
+            : eff === 'tower_trial'
+              ? 0.72
+              : 1.15;
+      const bassGain =
+        (eff === 'malleus_finale'
+          ? 0.032
+          : eff === 'demon_realm' || eff === 'genesis'
+            ? 0.028
+            : eff === 'boss' || eff === 'tower_trial'
+              ? 0.025
+              : 0.022) * vol;
       this.playSoftTone(
         ctx,
         mtof(bassMidi),
         playAt,
         bassDur,
         bassGain,
-        eff === 'genesis' ? 'triangle' : 'sine',
-        eff === 'genesis' ? 460 : 380
+        isGrandBass ? 'triangle' : 'sine',
+        eff === 'malleus_finale' ? 480 : eff === 'demon_realm' ? 510 : eff === 'genesis' ? 460 : 380,
+        bgmDest
       );
     }
 
-    // 2) Counter-Arpeggio Harp / Clockwork Chime Layer
+    const hasTimpani =
+      eff === 'boss' || eff === 'demon_realm' || eff === 'malleus_finale' || eff === 'tower_trial';
+    if (hasTimpani) {
+      const isDownbeat = idx % 8 === 0;
+      const isMidAccent =
+        idx % 8 === 4 && (eff === 'boss' || eff === 'demon_realm' || eff === 'malleus_finale');
+      if (isDownbeat || isMidAccent) {
+        const timpMidi = bassMidi !== null && bassMidi !== undefined ? bassMidi : 38;
+        const timpGain =
+          (isDownbeat
+            ? eff === 'malleus_finale'
+              ? 0.056
+              : eff === 'demon_realm'
+                ? 0.05
+                : eff === 'boss'
+                  ? 0.044
+                  : 0.034
+            : eff === 'demon_realm'
+              ? 0.032
+              : 0.026) * vol;
+        this.playTimpaniThump(ctx, bgmDest, playAt, timpMidi, timpGain);
+      }
+    }
+
+    // Voice 3: Crisp Harp / Acoustic Lute / Gothic Harpsichord Broken Chords
     const harpMidi = harp[idx];
     if (harpMidi !== null) {
+      const isHarpsichord = eff === 'demon_realm' || eff === 'boss';
+      const isLute = eff === 'fairy_garden' || eff === 'campus';
       const harpGain =
-        (eff === 'boss' || eff === 'genesis'
-          ? 0.027
-          : eff === 'tower_trial'
-            ? 0.025
-            : eff === 'astra' || eff === 'abyss'
-              ? 0.024
-              : 0.022) * vol;
+        (eff === 'malleus_finale'
+          ? 0.026
+          : eff === 'demon_realm'
+            ? 0.024
+            : eff === 'boss' || eff === 'genesis'
+              ? 0.027
+              : eff === 'tower_trial'
+                ? 0.025
+                : eff === 'fairy_garden' || eff === 'astra' || eff === 'abyss'
+                  ? 0.024
+                  : 0.022) * vol;
       const harpFilter =
-        eff === 'dungeon'
-          ? 1150
+        eff === 'demon_realm'
+          ? 1950
+          : eff === 'boss'
+            ? 1820
+            : eff === 'dungeon'
+              ? 1150
+              : eff === 'abyss'
+                ? 1380
+                : eff === 'malleus_finale'
+                  ? 2050
+                  : eff === 'genesis'
+                    ? 1850
+                    : eff === 'fairy_garden'
+                      ? 1720
+                      : eff === 'astra' || eff === 'tower_trial'
+                        ? 1750
+                        : 1480;
+      const harpDur = isHarpsichord
+        ? 0.3
+        : eff === 'tower_trial'
+          ? 0.4
           : eff === 'abyss'
-            ? 1350
-            : eff === 'genesis'
-              ? 1850
-              : eff === 'astra' || eff === 'tower_trial'
-                ? 1750
-                : 1450;
-      const harpDur = eff === 'tower_trial' ? 0.42 : eff === 'abyss' ? 0.62 : 0.54;
-      this.playSoftTone(ctx, mtof(harpMidi), playAt, harpDur, harpGain, 'triangle', harpFilter);
+            ? 0.6
+            : eff === 'fairy_garden'
+              ? 0.56
+              : 0.52;
+      this.playArpeggioTone(
+        ctx,
+        bgmDest,
+        mtof(harpMidi),
+        playAt,
+        harpDur,
+        harpGain,
+        isHarpsichord ? 'harpsichord' : isLute ? 'lute' : 'harp',
+        harpFilter
+      );
     }
 
-    // 3) Lead Celesta / Chime Melody + Celestial Shimmer Overtone
+    // Voice 2: Detuned Dual-Oscillator Warm String / Flute Counter-Melody Pad
+    const counterMidi = counter[idx];
+    if (counterMidi !== null) {
+      const padPeakHz =
+        eff === 'fairy_garden' || eff === 'campus' || eff === 'genesis' || eff === 'malleus_finale'
+          ? 1580
+          : eff === 'demon_realm' || eff === 'dungeon'
+            ? 1320
+            : 1500;
+      const padDur =
+        eff === 'malleus_finale'
+          ? 1.18
+          : eff === 'abyss' || eff === 'fairy_garden' || eff === 'genesis'
+            ? 1.06
+            : eff === 'tower_trial'
+              ? 0.78
+              : 0.92;
+      const padGain =
+        (eff === 'malleus_finale'
+          ? 0.019
+          : eff === 'genesis' || eff === 'fairy_garden' || eff === 'abyss'
+            ? 0.016
+            : eff === 'demon_realm' || eff === 'boss'
+              ? 0.015
+              : 0.014) * vol;
+      const padWave: OscillatorType =
+        eff === 'malleus_finale' || eff === 'demon_realm' || eff === 'boss' ? 'sawtooth' : 'triangle';
+      this.playWarmPadTone(
+        ctx,
+        bgmDest,
+        mtof(counterMidi),
+        playAt,
+        padDur,
+        padGain,
+        padWave,
+        padPeakHz
+      );
+    }
+
+    // Voice 1: Lead Pipe Organ / Gothic Harpsichord / Celesta / Music-Box with Harmonic Overtones & ADSR
     const melMidi = melody[idx];
     if (melMidi !== null) {
-      const oscType: OscillatorType =
-        eff === 'boss' || eff === 'genesis' || eff === 'tower_trial' ? 'triangle' : 'sine';
+      const leadMode: 'organ' | 'harpsichord' | 'celesta' | 'lute' | 'chime' =
+        eff === 'malleus_finale'
+          ? 'organ'
+          : eff === 'demon_realm'
+            ? 'harpsichord'
+            : eff === 'fairy_garden'
+              ? 'celesta'
+              : eff === 'campus'
+                ? 'lute'
+                : 'chime';
+      const baseWave: OscillatorType =
+        eff === 'malleus_finale'
+          ? 'triangle'
+          : eff === 'demon_realm'
+            ? 'sawtooth'
+            : eff === 'boss' || eff === 'genesis' || eff === 'tower_trial'
+              ? 'triangle'
+              : 'sine';
       const melFilter =
-        eff === 'dungeon'
-          ? 2300
-          : eff === 'abyss'
-            ? 2950
-            : eff === 'genesis'
-              ? 3400
-              : eff === 'astra' || eff === 'tower_trial'
-                ? 3200
-                : 2800;
-      const melDur = eff === 'tower_trial' ? 0.56 : eff === 'abyss' ? 0.78 : 0.68;
-      this.playSoftTone(ctx, mtof(melMidi), playAt, melDur, 0.032 * vol, oscType, melFilter);
-      this.playSoftTone(
-        ctx,
-        mtof(melMidi + 12),
-        playAt,
-        eff === 'astra' || eff === 'abyss' || eff === 'genesis' ? 0.46 : 0.3,
-        (eff === 'abyss' || eff === 'genesis' ? 0.012 : eff === 'astra' ? 0.011 : 0.008) * vol,
-        'sine',
-        eff === 'abyss' ? 4200 : 3800
-      );
+        eff === 'malleus_finale'
+          ? 3600
+          : eff === 'demon_realm'
+            ? 2650
+            : eff === 'dungeon'
+              ? 2300
+              : eff === 'abyss'
+                ? 2950
+                : eff === 'genesis'
+                  ? 3400
+                  : eff === 'fairy_garden'
+                    ? 3550
+                    : eff === 'astra' || eff === 'tower_trial'
+                      ? 3200
+                      : 2850;
+      const melDur =
+        eff === 'malleus_finale'
+          ? 0.86
+          : eff === 'tower_trial'
+            ? 0.56
+            : eff === 'demon_realm'
+              ? 0.52
+              : eff === 'abyss'
+                ? 0.78
+                : eff === 'fairy_garden'
+                  ? 0.74
+                  : 0.68;
+      const melGain =
+        (eff === 'malleus_finale'
+          ? 0.031
+          : eff === 'demon_realm'
+            ? 0.025
+            : eff === 'fairy_garden'
+              ? 0.032
+              : 0.031) * vol;
+      this.playLeadTone(ctx, bgmDest, mtof(melMidi), playAt, melDur, melGain, baseWave, melFilter, leadMode);
     }
   }
 
@@ -595,6 +1083,215 @@ class LumiaSoundEngine {
     this.nextNoteTime = 0;
   }
 
+  private playLeadTone(
+    ctx: AudioContext,
+    dest: AudioNode,
+    freq: number,
+    startTime: number,
+    duration: number,
+    peakGain: number,
+    baseType: OscillatorType,
+    filterHz: number,
+    mode: 'organ' | 'harpsichord' | 'celesta' | 'lute' | 'chime'
+  ): void {
+    if (peakGain <= 0.0001) return;
+    const attack = mode === 'organ' ? 0.045 : mode === 'harpsichord' ? 0.008 : 0.014;
+    const decayEnd = startTime + attack + (mode === 'organ' ? 0.18 : 0.09);
+    const sustainLevel =
+      mode === 'organ'
+        ? peakGain * 0.72
+        : mode === 'harpsichord'
+          ? peakGain * 0.34
+          : peakGain * 0.48;
+    const releaseStart = Math.max(decayEnd + 0.01, startTime + duration * 0.58);
+    const stopAt = startTime + duration + 0.04;
+
+    const fund = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    fund.type = baseType;
+    fund.frequency.setValueAtTime(freq, startTime);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(filterHz, startTime);
+    if (mode === 'harpsichord' || mode === 'lute') {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(420, filterHz * 0.55), startTime + duration);
+    }
+
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+    env.gain.exponentialRampToValueAtTime(Math.max(0.0002, sustainLevel), decayEnd);
+    env.gain.setValueAtTime(Math.max(0.0002, sustainLevel), releaseStart);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    fund.connect(filter);
+    filter.connect(env);
+    env.connect(dest);
+    fund.start(startTime);
+    fund.stop(stopAt);
+
+    // Harmonic overtone layer: 2x octave shimmer + theme-specific 1.5x fifth organ/lute/celesta warmth
+    const octGain =
+      mode === 'celesta'
+        ? peakGain * 0.38
+        : mode === 'organ'
+          ? peakGain * 0.34
+          : mode === 'harpsichord'
+            ? peakGain * 0.28
+            : peakGain * 0.32;
+    this.playSoftTone(
+      ctx,
+      freq * 2,
+      startTime,
+      duration * (mode === 'organ' ? 0.92 : 0.62),
+      octGain,
+      mode === 'harpsichord' ? 'triangle' : 'sine',
+      Math.min(4800, filterHz * 1.25),
+      dest
+    );
+
+    if (mode === 'organ' || mode === 'lute' || mode === 'celesta' || mode === 'harpsichord') {
+      const fifthGain =
+        mode === 'organ'
+          ? peakGain * 0.24
+          : mode === 'lute'
+            ? peakGain * 0.14
+            : peakGain * 0.11;
+      this.playSoftTone(
+        ctx,
+        freq * 1.5,
+        startTime,
+        duration * (mode === 'organ' ? 0.88 : 0.45),
+        fifthGain,
+        mode === 'organ' ? 'sawtooth' : 'sine',
+        mode === 'organ' ? 2100 : 3400,
+        dest
+      );
+    }
+  }
+
+  private playWarmPadTone(
+    ctx: AudioContext,
+    dest: AudioNode,
+    freq: number,
+    startTime: number,
+    duration: number,
+    peakGain: number,
+    type: OscillatorType,
+    peakFilterHz: number
+  ): void {
+    if (peakGain <= 0.0001) return;
+    const oscA = ctx.createOscillator();
+    const oscB = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    // Gentle detuned dual-oscillator chorus (~±6 cents) for 2005 chamber string/flute warmth
+    oscA.type = type;
+    oscB.type = type === 'sawtooth' ? 'triangle' : type;
+    oscA.frequency.setValueAtTime(freq * 0.9965, startTime);
+    oscB.frequency.setValueAtTime(freq * 1.0035, startTime);
+
+    filter.type = 'lowpass';
+    filter.Q.setValueAtTime(0.85, startTime);
+    filter.frequency.setValueAtTime(800, startTime);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(850, peakFilterHz), startTime + duration * 0.4);
+    filter.frequency.exponentialRampToValueAtTime(900, startTime + duration);
+
+    const attack = Math.min(0.11, duration * 0.22);
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    oscA.connect(filter);
+    oscB.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+
+    oscA.start(startTime);
+    oscB.start(startTime);
+    const stopAt = startTime + duration + 0.04;
+    oscA.stop(stopAt);
+    oscB.stop(stopAt);
+  }
+
+  private playArpeggioTone(
+    ctx: AudioContext,
+    dest: AudioNode,
+    freq: number,
+    startTime: number,
+    duration: number,
+    peakGain: number,
+    timbre: 'harp' | 'lute' | 'harpsichord',
+    filterHz: number
+  ): void {
+    if (peakGain <= 0.0001) return;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = timbre === 'harpsichord' ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    filter.type = 'lowpass';
+    if (timbre === 'harpsichord') {
+      filter.Q.setValueAtTime(1.4, startTime);
+      filter.frequency.setValueAtTime(Math.min(4800, filterHz * 1.35), startTime);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(380, filterHz * 0.52), startTime + duration);
+    } else {
+      filter.frequency.setValueAtTime(filterHz * 1.15, startTime);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(420, filterHz * 0.65), startTime + duration);
+    }
+
+    const attack = timbre === 'harpsichord' ? 0.007 : 0.012;
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.03);
+
+    if (timbre === 'lute') {
+      this.playSoftTone(ctx, freq * 2, startTime, duration * 0.45, peakGain * 0.2, 'sine', 3400, dest);
+    }
+  }
+
+  private playTimpaniThump(
+    ctx: AudioContext,
+    dest: AudioNode,
+    startTime: number,
+    bassMidi: number,
+    peakGain: number
+  ): void {
+    if (peakGain <= 0.0001) return;
+    const baseFreq = Math.max(48, Math.min(110, mtof(bassMidi)));
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(baseFreq * 1.75, startTime);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.85, startTime + 0.24);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(240, startTime);
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.34);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+
+    osc.start(startTime);
+    osc.stop(startTime + 0.38);
+  }
+
   private playSoftTone(
     ctx: AudioContext,
     freq: number,
@@ -602,7 +1299,8 @@ class LumiaSoundEngine {
     duration: number,
     peakGain: number,
     type: OscillatorType,
-    filterHz: number
+    filterHz: number,
+    dest?: AudioNode
   ): void {
     if (peakGain <= 0.0001) return;
     const osc = ctx.createOscillator();
@@ -621,7 +1319,7 @@ class LumiaSoundEngine {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(dest ?? ctx.destination);
 
     osc.start(startTime);
     osc.stop(startTime + duration + 0.02);
@@ -698,28 +1396,49 @@ class LumiaSoundEngine {
       const sub = ctx.createOscillator();
       const subGain = ctx.createGain();
       sub.type = 'sine';
-      const subDur = spellTier >= 5 ? 0.78 : spellTier >= 3 ? 0.56 : 0.42;
-      sub.frequency.setValueAtTime(spellTier >= 5 ? 118 : spellTier >= 3 ? 105 : 92, now);
-      sub.frequency.exponentialRampToValueAtTime(spellTier >= 5 ? 28 : spellTier >= 3 ? 32 : 36, now + subDur);
+      const subDur = spellTier >= 5 ? 0.78 : spellTier >= 4 ? 0.66 : spellTier >= 3 ? 0.56 : 0.42;
+      sub.frequency.setValueAtTime(
+        spellTier >= 5 ? 118 : spellTier >= 4 ? 112 : spellTier >= 3 ? 105 : 92,
+        now
+      );
+      sub.frequency.exponentialRampToValueAtTime(
+        spellTier >= 5 ? 28 : spellTier >= 4 ? 30 : spellTier >= 3 ? 32 : 36,
+        now + subDur
+      );
       subGain.gain.setValueAtTime(0.0001, now);
-      subGain.gain.linearRampToValueAtTime((spellTier >= 5 ? 0.16 : spellTier >= 3 ? 0.13 : 0.11) * sfxVol, now + 0.03);
+      subGain.gain.linearRampToValueAtTime(
+        (spellTier >= 5 ? 0.16 : spellTier >= 4 ? 0.145 : spellTier >= 3 ? 0.13 : 0.11) * sfxVol,
+        now + 0.03
+      );
       subGain.gain.exponentialRampToValueAtTime(0.0001, now + subDur + 0.02);
       sub.connect(subGain);
       subGain.connect(ctx.destination);
       sub.start(now);
       sub.stop(now + subDur + 0.05);
+
+      // Tier-4 / Tier-5 warm resonant fifth swell for orchestral depth
+      if (spellTier >= 4) {
+        const fifthBase = element === 'ice' ? 55 : element === 'earth' ? 50 : element === 'lightning' ? 52 : 53;
+        this.playSoftTone(ctx, mtof(fifthBase), now + 0.02, 0.54, 0.042 * sfxVol, 'triangle', 1400);
+        this.playSoftTone(ctx, mtof(fifthBase + 7), now + 0.035, 0.58, 0.036 * sfxVol, 'sine', 1900);
+      }
     }
 
-    // Tier-3..5 Celestial Starlight Chime Shimmer (6th-Job Origin adds grand octave chord!)
+    // Tier-3..5 Celestial Starlight Chime Shimmer (Tier-5 Origin adds grand octave chord)
     if (spellTier >= 3 && style !== 'enemy_bolt') {
-      const notes = spellTier >= 5 ? [74, 79, 83, 86, 91, 95, 98, 103] : [81, 86, 90, 93, 98];
+      const notes =
+        spellTier >= 5
+          ? [74, 79, 83, 86, 91, 95, 98, 103]
+          : spellTier >= 4
+            ? [74, 78, 81, 86, 90, 93]
+            : [81, 86, 90, 93, 98];
       notes.forEach((midi, i) => {
         this.playSoftTone(
           ctx,
           mtof(midi),
-          now + 0.03 + i * (spellTier >= 5 ? 0.036 : 0.032),
-          spellTier >= 5 ? 0.62 : 0.45,
-          (spellTier >= 5 ? 0.04 : 0.032) * sfxVol,
+          now + 0.03 + i * (spellTier >= 5 ? 0.036 : spellTier >= 4 ? 0.034 : 0.032),
+          spellTier >= 5 ? 0.62 : spellTier >= 4 ? 0.52 : 0.45,
+          (spellTier >= 5 ? 0.04 : spellTier >= 4 ? 0.035 : 0.032) * sfxVol,
           'sine',
           5200
         );
@@ -730,6 +1449,9 @@ class LumiaSoundEngine {
       const notes = style === 'shield_aura' ? [67, 71, 74, 79] : [64, 67, 71, 76];
       notes.forEach((m, i) => {
         this.playSoftTone(ctx, mtof(m), now + i * 0.055, 0.34, 0.045 * lvBoost, 'sine', 2800);
+        if (spellTier >= 2) {
+          this.playSoftTone(ctx, mtof(m + 12), now + i * 0.055 + 0.015, 0.28, 0.018 * lvBoost, 'triangle', 3800);
+        }
       });
       return;
     }
@@ -768,20 +1490,50 @@ class LumiaSoundEngine {
       g.connect(ctx.destination);
       osc.start(now + 0.03);
       osc.stop(now + 0.34);
+      // Warm harmonic ember fifth layer (grows richer from Tier-1 to Tier-5)
+      const fireNotes =
+        spellTier >= 4 ? [57, 64, 69, 76] : spellTier >= 2 ? [57, 64, 69] : [57, 64];
+      fireNotes.forEach((m, i) => {
+        this.playSoftTone(
+          ctx,
+          mtof(m),
+          now + 0.025 + i * 0.022,
+          0.26 + spellTier * 0.03,
+          0.022 * lvBoost,
+          i === 0 ? 'sawtooth' : 'triangle',
+          1650 + i * 280
+        );
+      });
       if (impactLv >= 2 || spellTier >= 2) {
         this.playFilteredNoise(ctx, now + 0.08, 0.3, 0.055 * lvBoost, 'highpass', 1800, 560, 0.9);
       }
+      if (spellTier >= 4) {
+        this.playFilteredNoise(ctx, now + 0.14, 0.28, 0.045 * lvBoost, 'bandpass', 2200, 720, 0.85);
+      }
     } else if (element === 'ice') {
       const notes =
-        spellTier >= 2
-          ? [76, 79, 83, 86, 91, 95]
-          : impactLv >= 3
-            ? [79, 83, 86, 91, 95]
-            : impactLv === 2
-              ? [79, 83, 86, 91]
-              : [79, 83, 86];
+        spellTier >= 4
+          ? [76, 79, 83, 86, 91, 95, 98]
+          : spellTier >= 2
+            ? [76, 79, 83, 86, 91, 95]
+            : impactLv >= 3
+              ? [79, 83, 86, 91, 95]
+              : impactLv === 2
+                ? [79, 83, 86, 91]
+                : [79, 83, 86];
       notes.forEach((m, i) => {
         this.playSoftTone(ctx, mtof(m), now + i * 0.038, 0.34, 0.044 * lvBoost, 'sine', 4200);
+        if (spellTier >= 2 && i % 2 === 0) {
+          this.playSoftTone(
+            ctx,
+            mtof(Math.min(107, m + 12)),
+            now + i * 0.038 + 0.015,
+            0.24,
+            0.016 * lvBoost,
+            'sine',
+            5200
+          );
+        }
       });
       this.playFilteredNoise(ctx, now + 0.06, 0.24, 0.045 * lvBoost, 'highpass', 3200, 1400, 1.5);
     } else if (element === 'earth') {
@@ -797,10 +1549,20 @@ class LumiaSoundEngine {
       osc.start(now);
       osc.stop(now + 0.34);
 
-      const chord = spellTier >= 2 ? [57, 62, 66, 69, 74] : impactLv >= 2 ? [62, 66, 69, 74] : [62, 66, 69];
+      const chord =
+        spellTier >= 4
+          ? [50, 57, 62, 66, 69, 74]
+          : spellTier >= 2
+            ? [57, 62, 66, 69, 74]
+            : impactLv >= 2
+              ? [62, 66, 69, 74]
+              : [62, 66, 69];
       chord.forEach((m, i) => {
         this.playSoftTone(ctx, mtof(m), now + 0.03 + i * 0.038, 0.3, 0.038 * lvBoost, 'triangle', 2000);
       });
+      if (spellTier >= 3) {
+        this.playFilteredNoise(ctx, now, 0.3, 0.055 * lvBoost, 'lowpass', 620, 140, 1.0);
+      }
     } else {
       this.playFilteredNoise(ctx, now, 0.2, 0.085 * lvBoost, 'highpass', 2400, 900, 1.4);
       const osc = ctx.createOscillator();
@@ -819,13 +1581,119 @@ class LumiaSoundEngine {
       osc.start(now);
       osc.stop(now + 0.22);
 
+      // Subtle harmonic fifth snap for Tier-1..5 lightning richness
+      this.playSoftTone(ctx, mtof(79), now + 0.02, 0.18, 0.024 * lvBoost, 'triangle', 3200);
       if (impactLv >= 2 || spellTier >= 2) {
         this.playSoftTone(ctx, mtof(86), now + 0.05, 0.26, 0.042 * lvBoost, 'triangle', 3400);
       }
       if (spellTier >= 2) {
         this.playSoftTone(ctx, mtof(91), now + 0.11, 0.24, 0.038 * lvBoost, 'sine', 3800);
       }
+      if (spellTier >= 4) {
+        this.playSoftTone(ctx, mtof(98), now + 0.15, 0.3, 0.028 * lvBoost, 'sine', 4600);
+      }
     }
+  }
+
+  playStrikerAssist(element: ElementType): void {
+    if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const sfxVol = this.prefs.sfxVolume;
+
+    // Heroic brass-like open fifth + major triad chord swell
+    const brassRoots: Record<ElementType, number[]> = {
+      fire: [62, 66, 69, 74], // D Major heroic fanfare
+      ice: [67, 71, 74, 79], // G Major crystalline
+      earth: [60, 64, 67, 72], // C Major resolute
+      lightning: [64, 68, 71, 76], // E Major radiant
+    };
+    const chord = brassRoots[element];
+    chord.forEach((midi, i) => {
+      const freq = mtof(midi);
+      const start = now + i * 0.018;
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator();
+      const filt = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      oscA.type = 'sawtooth';
+      oscB.type = 'triangle';
+      oscA.frequency.setValueAtTime(freq * 0.997, start);
+      oscB.frequency.setValueAtTime(freq * 1.003, start);
+
+      filt.type = 'lowpass';
+      filt.Q.setValueAtTime(1.1, start);
+      filt.frequency.setValueAtTime(620, start);
+      filt.frequency.exponentialRampToValueAtTime(2600, start + 0.08);
+      filt.frequency.exponentialRampToValueAtTime(1150, start + 0.42);
+
+      const peak = (i === 0 ? 0.042 : 0.032) * sfxVol;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(peak, start + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.46);
+
+      oscA.connect(filt);
+      oscB.connect(filt);
+      filt.connect(gain);
+      gain.connect(ctx.destination);
+
+      oscA.start(start);
+      oscB.start(start);
+      oscA.stop(start + 0.5);
+      oscB.stop(start + 0.5);
+    });
+
+    // Elemental flourish layer
+    if (element === 'fire') {
+      this.playFilteredNoise(ctx, now + 0.02, 0.28, 0.08 * sfxVol, 'bandpass', 1400, 320, 1.0);
+      this.playSoftTone(ctx, mtof(86), now + 0.08, 0.3, 0.035 * sfxVol, 'triangle', 3800);
+    } else if (element === 'ice') {
+      this.playFilteredNoise(ctx, now + 0.02, 0.24, 0.05 * sfxVol, 'highpass', 3600, 1500, 1.4);
+      [83, 86, 91, 95].forEach((m, i) => {
+        this.playSoftTone(ctx, mtof(m), now + 0.05 + i * 0.03, 0.28, 0.028 * sfxVol, 'sine', 4800);
+      });
+    } else if (element === 'earth') {
+      this.playSoftTone(ctx, mtof(48), now, 0.34, 0.08 * sfxVol, 'sine', 420);
+      this.playFilteredNoise(ctx, now, 0.22, 0.06 * sfxVol, 'lowpass', 720, 180, 1.1);
+      this.playSoftTone(ctx, mtof(84), now + 0.08, 0.28, 0.03 * sfxVol, 'triangle', 2800);
+    } else {
+      this.playFilteredNoise(ctx, now + 0.01, 0.2, 0.072 * sfxVol, 'highpass', 2600, 1100, 1.4);
+      [80, 88, 92].forEach((m, i) => {
+        this.playSoftTone(ctx, mtof(m), now + 0.05 + i * 0.026, 0.24, 0.03 * sfxVol, 'triangle', 4200);
+      });
+    }
+  }
+
+  playCardDrop(isBoss: boolean): void {
+    if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const sfxVol = this.prefs.sfxVolume;
+
+    if (!isBoss) {
+      // Crystalline card chime
+      [79, 86, 91, 95].forEach((midi, i) => {
+        const t = now + i * 0.042;
+        this.playSoftTone(ctx, mtof(midi), t, 0.38, 0.04 * sfxVol, 'sine', 4600);
+        this.playSoftTone(ctx, mtof(midi + 12), t + 0.012, 0.24, 0.015 * sfxVol, 'triangle', 5400);
+      });
+      return;
+    }
+
+    // Grand golden boss card drop arpeggio + warm pedestal resonance
+    this.playSoftTone(ctx, mtof(50), now, 0.9, 0.085 * sfxVol, 'sine', 480);
+    this.playSoftTone(ctx, mtof(57), now + 0.02, 0.86, 0.052 * sfxVol, 'triangle', 980);
+    this.playFilteredNoise(ctx, now, 0.28, 0.045 * sfxVol, 'highpass', 2800, 1200, 1.2);
+
+    const goldenSeq = [69, 74, 78, 81, 86, 90, 93, 98];
+    goldenSeq.forEach((midi, i) => {
+      const t = now + 0.03 + i * 0.048;
+      this.playSoftTone(ctx, mtof(midi), t, 0.62, 0.048 * sfxVol, 'triangle', 4600);
+      this.playSoftTone(ctx, mtof(Math.min(108, midi + 12)), t + 0.014, 0.44, 0.022 * sfxVol, 'sine', 5600);
+    });
   }
 
   playOriginHitSfx(
