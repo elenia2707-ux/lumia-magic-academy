@@ -463,3 +463,26 @@ git push origin main --tags
 - Added **14 Cute/Whimsical Academy Creatures** (`mon_puffer_pirate`, `mon_teacup_slime`, `mon_clover_bunny`, `mon_honeybee_pixie`, `mon_cinnamon_foxkit`, `mon_cotton_candy_sheep`, `mon_potion_mimic`, `mon_origami_griffin`, `mon_candle_ghost`, `mon_mandrake_sprout`, `mon_cloud_sheep`, `mon_prism_peacock`, `mon_sundial_tortoise`, `mon_solar_cherub_harp`) and **10 Classic RPG Demon King Army Grunts (`마왕군 쫄따구들`)** (`mon_hellhound_pup`, `mon_throne_banner_imp`, `mon_demon_goblin_sapper`, `mon_lava_anvil_imp`, `mon_magma_slime_helm`, `mon_cursed_mimic_chest`, `mon_demon_foot_skeleton`, `mon_eclipse_eye_bat`, `mon_demon_kobold_pikeman`, `mon_phantom_living_armor`).
 - Every new monster ships with a `440×440` RGBA cutout sprite (`public/assets/monsters/mon_*.webp`), a `1320×880` (`6×4` × `220×220`) 24-frame attack animation sheet (`mon_*_24f_sheet.webp`), a `720×960` watercolor Codex Artbook plate (`public/assets/artbook/mon_*.webp`), farmable material drops, and permanent Codex Research Stat Bonuses (`CODEX_TIERS = [10, 50, 150]`, granting up to **`+255` Base MATK, `+2,118` Base Max HP, `+147` Base DEF, and `+60` Base SPD** at Tier 3 before `%` multipliers).
 - Verified by `scripts/audit_lumia_v3.mjs` Section 17 across 5 consecutive seeds (`0 errors`), `oxlint` (`0 warnings, 0 errors`), and `tsc -b && vite build` (`0 warnings`).
+
+## v6.6 Update — Progression Anti-Deadlock, Save-Safe Grade Level Caps & Pinned Academic Goal Guide (`lumia-academy-v6.6-static`)
+
+### 1. Cumulative Higher-Zone Kill Counting & 5 Reverse-Zone Story Deadlock Fixes (`src/engine/progression.ts`, `src/data/stories.ts`)
+- Added `getEffectiveZoneKills(save, requiredZoneId)` in `src/engine/progression.ts`, summing `save.zoneKills[z.id]` across all zones with `z.order >= requiredZone.order`, and wired it into `getStoryAvailability` with clear unmet reason text (`${zone?.name ?? ''} (또는 상위 사냥터) 처치 ${have}/${count}`).
+- Aligned 5 main-story segments in `src/data/stories.ts` whose `requiresZoneKills` previously pointed backward to the pre-auto-move zone:
+  - `ep_1_1` (`crystal_cave: 10`), `ep_1_lib` (`crystal_cave: 24`), `ep_1_2` (`crystal_cave: 42`)
+  - `ep_1_4` (`coral_beach_cove: 12`)
+  - `ep_2_archive` (`frozen_lake: 24`), `ep_2_mid` (`frozen_lake: 48`)
+  - `ep_2_summer` (`abandoned_greenhouse: 35`)
+  - `ep_3_thesis` (`clocktower_interior: 24`), `ep_3_inspector` (`clocktower_interior: 42`), `ep_3_mid1` (`clocktower_interior: 58`)
+
+### 2. Save-Safe Grade Level Caps & Promotion-Pending EXP Protection (`src/engine/progression.ts`, `src/App.tsx`)
+- Added `getGradeLevelCap(grade)` (`G1: 22`, `G2: 42`, `G3: 62`, `G4+: 100`) and updated `applyExpAndLevelUp` to compute `effectiveCap = Math.max(save.level, getGradeLevelCap(save.grade))`.
+- Existing overleveled saves (e.g., Grade 1 `Lv.58`) suffer **0% level or stat loss**; EXP is safely banked up to `expForNextLevel(level)` (100% gauge) while waiting for promotion and immediately resumes leveling upon grade advancement.
+- Added a compact `🎓 진급 대기` header badge and EXP bar tooltip in `src/App.tsx` when `save.grade < 4 && save.level >= getGradeLevelCap(save.grade)`.
+
+### 3. Main-Story Priority CTA, Pinned Academic Goal Card & Locked Zone Unlock Hints (`src/App.tsx`, `src/components/StoryAndExamsTab.tsx`, `src/index.css`)
+- Updated `nextReadyStory` in `src/App.tsx` to strictly prioritize main stories (`!s.isSideStory`) over side/bond stories, and replaced the generic grade exploration button on the status strip with a live next-main-story progress indicator (e.g., `📌 Ch.1-3 · 수업 2/3`, `📌 Ch.1-2 · 28/42`).
+- Added a pinned **`📌 현재 학업 목표 & 다음 사냥터 해금 가이드`** card at the very top of `StoryAndExamsTab.tsx` with next unlockable zone preview, immediate launch CTA (`📖 바로 감상` / `🎓 시험 도전`), and one-tap `[🗺️ 해당 사냥터로 이동]` button when farming in another zone.
+- Added explicit `🔒 해금 조건: [${code} ${title}] 클리어` lines to every locked zone in the 22-zone exploration list.
+- Verified by `scripts/audit_lumia_v3.mjs` Section 1~18 (`0 errors`), `oxlint` (`0 warnings, 0 errors`), and `tsc -b && vite build` (`0 warnings`, `lumia-academy-v6.6-static`).
+

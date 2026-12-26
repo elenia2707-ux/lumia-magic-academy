@@ -3430,11 +3430,115 @@ async function main() {
     '   -> v6.5 22 Hunting Grounds (+5 New Watercolor Zones) & 116 Bestiary Monsters (+24 Cute/Demon-Army Monsters: +255 MATK / +2,118 HP / +147 DEF / +60 SPD Codex Growth) 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 18. v6.6 PROGRESSION ANTI-DEADLOCK & SAVE-SAFE GRADE LEVEL CAP AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '18) Auditing v6.6 Progression Anti-Deadlock (Cumulative Higher-Zone Kills, Monotonic Auto-Move) & Save-Safe Grade Level Caps...'
+  );
+
+  // 18A. Real user bug repro: G1 Lv.58 with 1-1(20 kills) + 1-2(31,688 kills) after ep_0_3
+  const stuckG1Save = eng.migrateSave({
+    ...eng.createInitialSave(),
+    grade: 1,
+    level: 58,
+    exp: 0,
+    currentZoneId: 'crystal_cave',
+    completedStories: ['ep_0_1', 'ep_0_2', 'ep_0_3'],
+    zoneKills: { hill_trail: 20, crystal_cave: 31688 },
+    lessonLevels: { fire: 3, ice: 1, earth: 1, lightning: 1 },
+  });
+  const effHillKills = eng.getEffectiveZoneKills(stuckG1Save, 'hill_trail');
+  assert(
+    effHillKills === 31708,
+    `Expected getEffectiveZoneKills(stuckG1Save, 'hill_trail') === 31708, got ${effHillKills}`
+  );
+  assert(
+    eng.getStoryAvailability(stuckG1Save, eng.STORY_MAP.ep_1_1).unlocked === true,
+    'Stuck G1 Lv.58 save must immediately unlock ep_1_1 without backtracking to 1-1'
+  );
+  const chainProgress = { ...stuckG1Save, completedStories: [...stuckG1Save.completedStories] };
+  for (const [doneId, nextId] of [
+    ['ep_1_1', 'ep_1_lib'],
+    ['ep_1_lib', 'ep_1_2'],
+    ['ep_1_2', 'ep_1_3'],
+  ]) {
+    chainProgress.completedStories = [...chainProgress.completedStories, doneId];
+    const nextAvail = eng.getStoryAvailability(chainProgress, eng.STORY_MAP[nextId]);
+    assert(
+      nextAvail.unlocked === true,
+      `After completing ${doneId}, ${nextId} must unlock seamlessly (reason: ${nextAvail.reason})`
+    );
+  }
+
+  // 18B. Full-game monotonic auto-move integrity: never requires backtracking to a lower zone
+  const allMainStories = eng.STORIES.filter((s) => !s.isSideStory);
+  let autoMovedZoneId = 'hill_trail';
+  for (const ms of allMainStories) {
+    if (ms.requiresZoneKills) {
+      const reqZone = eng.ZONE_MAP[ms.requiresZoneKills.zoneId];
+      const curZone = eng.ZONE_MAP[autoMovedZoneId];
+      assert(
+        Boolean(reqZone && curZone && curZone.order >= reqZone.order),
+        `Reverse-zone deadlock detected at ${ms.id}: auto-moved zone ${autoMovedZoneId} (order ${curZone?.order}) < required ${ms.requiresZoneKills.zoneId} (order ${reqZone?.order})`
+      );
+      const simulatedKills = eng.getEffectiveZoneKills(
+        { zoneKills: { [autoMovedZoneId]: ms.requiresZoneKills.count } },
+        ms.requiresZoneKills.zoneId
+      );
+      assert(
+        simulatedKills >= ms.requiresZoneKills.count,
+        `Effective kills in auto-moved zone ${autoMovedZoneId} failed to satisfy ${ms.id}`
+      );
+    }
+    if (ms.unlocksZoneId) {
+      autoMovedZoneId = ms.unlocksZoneId;
+    }
+  }
+
+  // 18C. Save-safe grade level caps (G1:22, G2:42, G3:62, G4:100) + legacy Lv.58 preservation
+  assert(
+    eng.getGradeLevelCap(1) === 22 &&
+      eng.getGradeLevelCap(2) === 42 &&
+      eng.getGradeLevelCap(3) === 62 &&
+      eng.getGradeLevelCap(4) === 100,
+    `Unexpected grade level caps: ${[1, 2, 3, 4].map((g) => eng.getGradeLevelCap(g)).join('/')}`
+  );
+  const freshG1CapRes = eng.applyExpAndLevelUp(
+    eng.migrateSave({ ...eng.createInitialSave(), grade: 1, level: 1, exp: 0 }),
+    10_000_000
+  );
+  assert(
+    freshG1CapRes.level === 22 &&
+      freshG1CapRes.exp === eng.expForNextLevel(22) &&
+      freshG1CapRes.starlightMasteryLv === 0,
+    `Fresh G1 cap failed: lv=${freshG1CapRes.level}, exp=${freshG1CapRes.exp}`
+  );
+  const legacyG1Lv58Res = eng.applyExpAndLevelUp(stuckG1Save, 10_000_000);
+  assert(
+    legacyG1Lv58Res.level === 58 &&
+      legacyG1Lv58Res.leveledUp === 0 &&
+      legacyG1Lv58Res.exp === eng.expForNextLevel(58),
+    `Legacy G1 Lv.58 preservation failed: lv=${legacyG1Lv58Res.level}, exp=${legacyG1Lv58Res.exp}`
+  );
+  const promotedG4Res = eng.applyExpAndLevelUp(
+    { ...stuckG1Save, grade: 4, level: legacyG1Lv58Res.level, exp: legacyG1Lv58Res.exp },
+    1
+  );
+  assert(
+    promotedG4Res.level === 59 && promotedG4Res.leveledUp === 1,
+    `Post-promotion EXP resume failed: lv=${promotedG4Res.level}, leveledUp=${promotedG4Res.leveledUp}`
+  );
+
+  console.log(
+    `   -> v6.6 Anti-Deadlock (1-1+1-2=${effHillKills} kills -> ep_1_1..ep_1_3 unblocked, ${allMainStories.length} main stories monotonic) & Save-Safe Grade Caps (G1:22/G2:42/G3:62/G4:100, Legacy Lv.58->G4 Lv.59) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v6.5 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v6.6 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

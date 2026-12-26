@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { ELEMENTS } from '../data/elements';
-import { MATERIALS, MONSTER_MAP, ZONES } from '../data/monsters';
-import { STORIES } from '../data/stories';
+import { MATERIALS, MONSTER_MAP, ZONE_MAP, ZONES } from '../data/monsters';
+import { STORIES, STORY_MAP } from '../data/stories';
 import {
+  getEffectiveZoneKills,
   getStoryAvailability,
   getTowerCheckpoints,
   getTowerFloorConfig,
@@ -157,8 +158,96 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       );
     };
 
+    const nextMainStory = mainStories.find((s) => !save.completedStories.includes(s.id)) ?? null;
+    const nextMainAvail = nextMainStory ? getStoryAvailability(save, nextMainStory) : null;
+    const nextMainUnlockZones = nextMainStory
+      ? ZONES.filter(
+          (z) =>
+            z.unlockStoryId === nextMainStory.id ||
+            (nextMainStory.unlocksZoneId && z.id === nextMainStory.unlocksZoneId)
+        )
+      : [];
+    const nextMainReqZoneId = nextMainStory?.requiresZoneKills?.zoneId;
+    const nextMainKillsNeed = nextMainStory?.requiresZoneKills?.count ?? 0;
+    const nextMainKillsHave = nextMainReqZoneId
+      ? getEffectiveZoneKills(save, nextMainReqZoneId)
+      : 0;
+    const canJumpToReqZone = Boolean(
+      nextMainStory &&
+        nextMainAvail &&
+        !nextMainAvail.unlocked &&
+        nextMainReqZoneId &&
+        nextMainKillsHave < nextMainKillsNeed &&
+        isZoneUnlocked(save, nextMainReqZoneId) &&
+        save.currentZoneId !== nextMainReqZoneId
+    );
+    const reqZoneObj = nextMainReqZoneId ? ZONE_MAP[nextMainReqZoneId] : null;
+
     return (
       <>
+        {/* v6.6 Pinned Current Academic Goal & Next Zone Unlock Guide */}
+        <div className="section-card goal-guide-card">
+          <div className="section-heading">
+            <h2 className="section-title">📌 현재 학업 목표 &amp; 다음 사냥터 해금 가이드</h2>
+            <span className="grade-pill">
+              {nextMainStory ? nextMainStory.code : '🎓 본편 완주'}
+            </span>
+          </div>
+          {nextMainStory && nextMainAvail ? (
+            <div className="item-row equipped" style={{ margin: 0 }}>
+              <div className="item-info">
+                <div className="item-name-line">
+                  <span className="grade-pill">{nextMainStory.code}</span>
+                  <span>{nextMainStory.title}</span>
+                </div>
+                {nextMainUnlockZones.length > 0 && (
+                  <div className="item-stats" style={{ color: '#2b5e73' }}>
+                    🗺️ 클리어 시 해금:{' '}
+                    {nextMainUnlockZones.map((z) => z.name).join(', ')}
+                  </div>
+                )}
+                {nextMainAvail.unlocked ? (
+                  <div className="item-stats" style={{ color: '#2f6d3a', fontWeight: 700 }}>
+                    ✨ 지금 바로 진행 가능!
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 11.5, color: '#9c4328', marginTop: 2 }}>
+                    🔒 남은 조건: {nextMainAvail.reason}
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {nextMainAvail.unlocked ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ fontSize: 11.5, padding: '7px 10px', whiteSpace: 'nowrap' }}
+                    disabled={isExamRunning}
+                    onClick={() => onLaunchStory(nextMainStory)}
+                  >
+                    {nextMainStory.examBossId ? '🎓 시험 도전' : '📖 바로 감상'}
+                  </button>
+                ) : canJumpToReqZone && nextMainReqZoneId ? (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ fontSize: 11, padding: '7px 10px', whiteSpace: 'nowrap' }}
+                    disabled={isExamRunning}
+                    title={reqZoneObj ? `${reqZoneObj.name} 사냥터로 이동` : '해당 사냥터로 이동'}
+                    onClick={() => onSelectZone(nextMainReqZoneId)}
+                  >
+                    🗺️ 해당 사냥터로 이동
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <p className="item-desc" style={{ margin: 0 }}>
+              ✨ 모든 메인 학업과 제6장 마왕성 원정을 완료했습니다! 무한 시계탑과 남은 인연·외전 스토리를 자유롭게 즐겨보세요.
+            </p>
+          )}
+        </div>
+
         {/* Endgame Infinite Clocktower & Constellation Trial Floors (Unlocked after Graduation ep_3_5) */}
         <div className={`section-card tower-card ${towerUnlocked ? 'unlocked' : ''}`}>
           <div className="section-heading">
@@ -321,11 +410,12 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
               const unlocked = isZoneUnlocked(save, zone.id);
               const active = save.currentZoneId === zone.id;
               const kills = save.zoneKills[zone.id] ?? 0;
+              const unlockStory = zone.unlockStoryId ? STORY_MAP[zone.unlockStoryId] : undefined;
               return (
                 <div
                   key={zone.id}
                   className={`item-row ${active ? 'equipped' : ''}`}
-                  style={{ opacity: unlocked ? 1 : 0.52 }}
+                  style={{ opacity: unlocked ? 1 : 0.62 }}
                 >
                   <img
                     src={zone.background}
@@ -350,6 +440,11 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                         .join(' ')}
                       {' · '}누적 처치 {kills}회
                     </div>
+                    {!unlocked && unlockStory && (
+                      <div style={{ fontSize: 11, color: '#9c4328', marginTop: 2 }}>
+                        🔒 해금 조건: [{unlockStory.code} {unlockStory.title}] 클리어
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"

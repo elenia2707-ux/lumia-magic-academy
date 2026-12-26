@@ -56,7 +56,14 @@ import {
   type GearEngravingCost,
 } from '../data/engravings';
 import { GEAR_MAP, getGearEnhanceCost, getMaxGearEnhanceLevel } from '../data/gear';
-import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTER_MAP, MONSTERS, ZONE_MAP } from '../data/monsters';
+import {
+  BOSS_CODEX_TIERS,
+  CODEX_TIERS,
+  MONSTER_MAP,
+  MONSTERS,
+  ZONE_MAP,
+  ZONES,
+} from '../data/monsters';
 import {
   getPassiveGradeCap,
   getPassiveUpgradeCost,
@@ -385,6 +392,16 @@ export function getSelfStudyDurationSec(grade: number): number {
 }
 
 export const MAX_HERO_LEVEL = 100;
+
+/**
+ * v6.6: 학년별 권장 레벨 상한 (기존 과레벨 세이브는 applyExpAndLevelUp에서 Math.max(save.level, cap)으로 100% 보존)
+ */
+export function getGradeLevelCap(grade: number): number {
+  if (grade <= 1) return 22;
+  if (grade === 2) return 42;
+  if (grade === 3) return 62;
+  return MAX_HERO_LEVEL;
+}
 
 export function expForNextLevel(level: number): number {
   const lv = Math.max(1, level);
@@ -1593,7 +1610,8 @@ export function applyExpAndLevelUp(
   let level = save.level;
   let exp = save.exp + Math.max(0, gainedExp);
   let leveledUp = 0;
-  while (level < MAX_HERO_LEVEL && exp >= expForNextLevel(level)) {
+  const effectiveCap = Math.max(save.level, getGradeLevelCap(save.grade));
+  while (level < effectiveCap && exp >= expForNextLevel(level)) {
     exp -= expForNextLevel(level);
     level += 1;
     leveledUp += 1;
@@ -1601,7 +1619,12 @@ export function applyExpAndLevelUp(
 
   let starlightMasteryLv = Math.max(0, save.starlightMasteryLv ?? 0);
   let masteryLeveledUp = 0;
-  if (level >= MAX_HERO_LEVEL) {
+  if (save.grade < 4 && level >= effectiveCap) {
+    const capExp = expForNextLevel(level);
+    if (exp > capExp) {
+      exp = capExp;
+    }
+  } else if (level >= MAX_HERO_LEVEL) {
     while (exp >= expForNextStarlightMastery(starlightMasteryLv)) {
       exp -= expForNextStarlightMastery(starlightMasteryLv);
       starlightMasteryLv += 1;
@@ -1876,6 +1899,27 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   return false;
 }
 
+/**
+ * v6.6: 해당 사냥터 및 그보다 order가 높거나 같은 모든 상위 사냥터의 누적 처치 수 합산
+ * (자동 이동 이후 하위 사냥터로 역행해야 하는 데드락을 근본 차단)
+ */
+export function getEffectiveZoneKills(
+  save: Pick<PlayerSaveState, 'zoneKills'>,
+  requiredZoneId: string
+): number {
+  const requiredZone = ZONE_MAP[requiredZoneId];
+  if (!requiredZone) {
+    return save.zoneKills[requiredZoneId] ?? 0;
+  }
+  let total = 0;
+  for (const z of ZONES) {
+    if (z.order >= requiredZone.order) {
+      total += save.zoneKills[z.id] ?? 0;
+    }
+  }
+  return total;
+}
+
 export function getStoryAvailability(
   save: PlayerSaveState,
   story: StoryEpisodeData
@@ -1896,13 +1940,13 @@ export function getStoryAvailability(
     }
   }
   if (story.requiresZoneKills) {
-    const have = save.zoneKills[story.requiresZoneKills.zoneId] ?? 0;
+    const have = getEffectiveZoneKills(save, story.requiresZoneKills.zoneId);
     const zone = ZONE_MAP[story.requiresZoneKills.zoneId];
     if (have < story.requiresZoneKills.count) {
       return {
         unlocked: false,
         completed: false,
-        reason: `${zone?.name ?? ''} 처치 ${have}/${story.requiresZoneKills.count}`,
+        reason: `${zone?.name ?? ''} (또는 상위 사냥터) 처치 ${have}/${story.requiresZoneKills.count}`,
       };
     }
   }

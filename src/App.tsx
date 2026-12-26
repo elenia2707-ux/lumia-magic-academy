@@ -95,6 +95,8 @@ import {
   expForNextStarlightMastery,
   getAffinityLevel,
   getArcaneResearchCost,
+  getEffectiveZoneKills,
+  getGradeLevelCap,
   getPetFeastCost,
   getRelicUpgradeCost,
   getLessonCatchUpMultiplier,
@@ -992,14 +994,53 @@ export function App() {
     }
   }, [paused, settleBattleVictory, setManualOriginQueue]);
 
-  // Derived next available story/exam CTA
+  // Derived next available story/exam CTA (v6.6: main stories strictly prioritized over side/bond stories)
   const nextReadyStory = useMemo(() => {
     for (const story of STORIES) {
+      if (story.isSideStory) continue;
+      const avail = getStoryAvailability(save, story);
+      if (avail.unlocked && !avail.completed) return story;
+    }
+    for (const story of STORIES) {
+      if (!story.isSideStory) continue;
       const avail = getStoryAvailability(save, story);
       if (avail.unlocked && !avail.completed) return story;
     }
     return null;
   }, [save]);
+
+  const nextMainCtaLabel = useMemo(() => {
+    const nextMain = STORIES.find(
+      (s) => !s.isSideStory && !save.completedStories.includes(s.id)
+    );
+    if (!nextMain) {
+      return `🗺️ ${save.grade >= 3 ? '3학년 탐험' : save.grade >= 2 ? '2학년 탐험' : '1학년 탐험'}`;
+    }
+    if (nextMain.requiresZoneKills) {
+      const have = getEffectiveZoneKills(save, nextMain.requiresZoneKills.zoneId);
+      if (have < nextMain.requiresZoneKills.count) {
+        return `📌 ${nextMain.code} · ${have}/${nextMain.requiresZoneKills.count}`;
+      }
+    }
+    if (nextMain.requiresHeroLv && save.level < nextMain.requiresHeroLv) {
+      return `📌 ${nextMain.code} · Lv.${save.level}/${nextMain.requiresHeroLv}`;
+    }
+    if (nextMain.requiresMaxLessonLv) {
+      const bestLesson = Math.max(
+        save.lessonLevels.fire ?? 0,
+        save.lessonLevels.ice ?? 0,
+        save.lessonLevels.earth ?? 0,
+        save.lessonLevels.lightning ?? 0
+      );
+      if (bestLesson < nextMain.requiresMaxLessonLv) {
+        return `📌 ${nextMain.code} · 수업 ${bestLesson}/${nextMain.requiresMaxLessonLv}`;
+      }
+    }
+    return `📌 ${nextMain.code}`;
+  }, [save]);
+
+  const gradeLevelCap = getGradeLevelCap(save.grade);
+  const isWaitingForPromotion = save.grade < 4 && save.level >= gradeLevelCap;
 
   const nextExpReq =
     save.level >= MAX_HERO_LEVEL
@@ -2498,6 +2539,14 @@ export function App() {
               Lv.{save.level}
               {save.starlightMasteryLv > 0 ? `✦${save.starlightMasteryLv}` : ''} {save.playerName}
             </h1>
+            {isWaitingForPromotion && (
+              <span
+                className="promo-wait-pill"
+                title={`현재 학년 권장 상한(Lv.${gradeLevelCap})에 도달해 레벨업이 대기 중입니다. 진급시험에 합격하면 보관된 EXP로 즉시 레벨업이 재개됩니다.`}
+              >
+                🎓 진급 대기
+              </span>
+            )}
             {save.equippedTitleId && HONOR_TITLE_MAP[save.equippedTitleId] ? (
               <button
                 type="button"
@@ -2531,7 +2580,9 @@ export function App() {
             title={
               save.level >= MAX_HERO_LEVEL
                 ? `별빛 각성 EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
-                : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
+                : isWaitingForPromotion
+                  ? `🎓 진급 대기 (학년 상한 Lv.${gradeLevelCap} · EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()} 보관 중)`
+                  : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
             }
           >
             <div className="header-exp-fill" style={{ width: `${expPct}%` }} />
@@ -2665,7 +2716,7 @@ export function App() {
             className="story-cta-btn"
             onClick={() => setActiveTab('story')}
           >
-            🗺️ {save.grade >= 3 ? '3학년 탐험' : save.grade >= 2 ? '2학년 탐험' : '1학년 탐험'}
+            {nextMainCtaLabel}
           </button>
         )}
       </div>
