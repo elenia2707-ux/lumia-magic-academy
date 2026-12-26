@@ -11,6 +11,14 @@ import { MATERIALS } from '../data/monsters';
 import { PET_MAP, PETS } from '../data/pets';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
 import { MonsterCardVaultSection } from './MonsterCardVaultSection';
+import { SpellShowcaseModal } from './SpellShowcaseModal';
+import { ConstellationTreeSection } from './ConstellationTreeSection';
+import { PetExpeditionSection } from './PetExpeditionSection';
+import {
+  computeConstellationBonuses,
+  computeSchoolBulkConstellationUnlock,
+} from '../data/constellationTree';
+import { isExpeditionComplete } from '../data/expeditions';
 import {
   CAMPUS_SHOP_ITEMS,
   computeBulkGoldFurnaceUpgrade,
@@ -89,6 +97,12 @@ interface DeckAndGearTabProps {
   onTransmuteAlchemy?: (recipeId: string, batches?: number) => void;
   onUpgradeFoundingRelic?: (relicId: string) => void;
   onUpgradeGoldFurnace?: (trackId: GoldFurnaceTrackId, maxSteps?: number) => void;
+  onUnlockConstellationNode?: (nodeId: string) => void;
+  onBulkUnlockConstellation?: (element?: ElementType) => void;
+  onDispatchExpedition?: (slotIndex: 0 | 1 | 2, routeId: string, petIds: string[]) => void;
+  onAutoDispatchExpeditions?: () => void;
+  onClaimExpeditions?: (slotIndex?: 0 | 1 | 2) => void;
+  nowMs?: number;
 }
 
 const CONDITION_LABEL: Record<SlotCondition, string> = {
@@ -128,8 +142,16 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onTransmuteAlchemy,
     onUpgradeFoundingRelic,
     onUpgradeGoldFurnace,
+    onUnlockConstellationNode,
+    onBulkUnlockConstellation,
+    onDispatchExpedition,
+    onAutoDispatchExpeditions,
+    onClaimExpeditions,
+    nowMs,
   }) => {
-    const [subTab, setSubTab] = useState<'deck' | 'passives' | 'pets' | 'gear' | 'cards' | 'alchemy'>('deck');
+    const [subTab, setSubTab] = useState<
+      'deck' | 'passives' | 'constellation' | 'pets' | 'gear' | 'cards' | 'alchemy'
+    >('deck');
     const [relicSchoolFilter, setRelicSchoolFilter] = useState<ElementType | 'all'>('all');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
     const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
@@ -139,6 +161,9 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     const [editingPreset, setEditingPreset] = useState<number | null>(null);
     const [presetDraft, setPresetDraft] = useState('');
     const [engravingLocks, setEngravingLocks] = useState<Record<string, number[]>>({});
+    const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
+    const [fallbackNow] = useState(() => Date.now());
+    const effectiveNowMs = nowMs ?? fallbackNow;
 
     const toggleEngravingLock = (gearId: string, lineIdx: number) => {
       setEngravingLocks((prev) => {
@@ -165,6 +190,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       (acc, p) => acc + (save.passiveLevels?.[p.id] ?? 0),
       0
     );
+    const constelBonuses = computeConstellationBonuses(save.unlockedConstellationNodes);
+    const bulkConstelCount = computeSchoolBulkConstellationUnlock(save).nodeIds.length;
+    const readyExpeditionCount = (save.petExpeditions ?? []).filter((slot) =>
+      isExpeditionComplete(slot, effectiveNowMs)
+    ).length;
+    const showcaseSpell = showcaseSpellId ? SPELL_MAP[showcaseSpellId] ?? null : null;
+    const showcaseInitialGrade = Math.max(1, Math.min(4, save.grade)) as 1 | 2 | 3 | 4;
 
     const originUnlocked = save.grade >= 4 || save.completedStories.includes('ep_3_5');
     const activeOriginId =
@@ -276,7 +308,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
     return (
       <>
-        <div className="subtab-row six-cols">
+        <div className="subtab-row seven-cols">
           <button
             type="button"
             className={`subtab-btn ${subTab === 'deck' ? 'active' : ''}`}
@@ -293,10 +325,21 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </button>
           <button
             type="button"
+            className={`subtab-btn ${subTab === 'constellation' ? 'active' : ''}`}
+            onClick={() => setSubTab('constellation')}
+          >
+            🌌 성좌도
+            {bulkConstelCount > 0 && (
+              <span className="subtab-count-badge">{bulkConstelCount}</span>
+            )}
+          </button>
+          <button
+            type="button"
             className={`subtab-btn ${subTab === 'pets' ? 'active' : ''}`}
             onClick={() => setSubTab('pets')}
           >
-            🐾 펫({Object.keys(save.ownedPets).length})
+            🐾 환수({Object.keys(save.ownedPets).length})
+            {readyExpeditionCount > 0 && <span className="subtab-ready-dot pulse" />}
           </button>
           <button
             type="button"
@@ -533,6 +576,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                             alignItems: 'flex-end',
                           }}
                         >
+                          <button
+                            type="button"
+                            className="spell-showcase-btn"
+                            onClick={() => setShowcaseSpellId(activeOriginSpell.id)}
+                          >
+                            🎬 연출
+                          </button>
                           {olv < maxSpellLv ? (
                             <>
                               <button
@@ -618,6 +668,18 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       >
                         {CONDITION_LABEL[cond]}
                       </button>
+                      {sp && (
+                        <button
+                          type="button"
+                          className="spell-showcase-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowcaseSpellId(sp.id);
+                          }}
+                        >
+                          🎬 연출
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -803,6 +865,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       </div>
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="spell-showcase-btn"
+                          onClick={() => setShowcaseSpellId(sp.id)}
+                        >
+                          🎬 연출
+                        </button>
                         {unlocked ? (
                           <>
                             <button
@@ -987,36 +1056,58 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </div>
         )}
 
-        {/* 2. PARTNER PETS */}
-        {subTab === 'pets' && (
-          <div className="section-card">
-            <div className="section-heading">
-              <h2 className="section-title">
-                🐾 파트너 펫 {save.grade >= 2 ? '(메인 + 보조 2마리 동행!)' : '(1학년 4속성)'}
-              </h2>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ fontSize: 11, padding: '5px 8px' }}
-                disabled={save.gold < 60}
-                onClick={onBuyBiscuit}
-              >
-                ⭐ 비스킷 (60G · {treatsHave})
-              </button>
-            </div>
+        {/* 1C. CONSTELLATION SKILL TREE */}
+        {subTab === 'constellation' && (
+          <ConstellationTreeSection
+            save={save}
+            onUnlockNode={(nodeId) => onUnlockConstellationNode?.(nodeId)}
+            onBulkUnlockSchool={(el) => onBulkUnlockConstellation?.(el)}
+          />
+        )}
 
-            {save.grade >= 2 && (
-              <div className="resonance-banner">
-                {resonance ? (
-                  <span>{resonance.label}</span>
-                ) : (
-                  <span>
-                    💡 2학년 특전: 메인·보조 펫 2마리를 동행시켜 <strong>동원소(+12% 피해)</strong>{' '}
-                    또는 <strong>상성 인접(+8% 속도·마력)</strong> 원소 공명을 발동해 보세요!
-                  </span>
-                )}
+        {/* 2. PARTNER PETS & EXPEDITIONS */}
+        {subTab === 'pets' && (
+          <>
+            <div className="section-card">
+              <div className="section-heading">
+                <h2 className="section-title">
+                  🐾 파트너 환수 {save.grade >= 2 ? '(메인 + 보조 2마리 동행!)' : '(1학년 4속성)'}
+                </h2>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: 11, padding: '5px 8px' }}
+                  disabled={save.gold < 60}
+                  onClick={onBuyBiscuit}
+                >
+                  ⭐ 비스킷 (60G · {treatsHave})
+                </button>
               </div>
-            )}
+
+              {save.grade >= 2 && (
+                <div className="resonance-banner">
+                  {resonance ? (
+                    <span>{resonance.label}</span>
+                  ) : (
+                    <span>
+                      💡 2학년 특전: 메인·보조 환수 2마리를 동행시켜 <strong>동원소(+12% 피해)</strong>{' '}
+                      또는 <strong>상성 인접(+8% 속도·마력)</strong> 원소 공명을 발동해 보세요!
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <PetExpeditionSection
+                save={save}
+                nowMs={effectiveNowMs}
+                onDispatchExpedition={(slotIdx, routeId, petIds) =>
+                  onDispatchExpedition?.(slotIdx, routeId, petIds)
+                }
+                onAutoDispatchAll={() => onAutoDispatchExpeditions?.()}
+                onClaimCompletedExpeditions={(slotIdx) => onClaimExpeditions?.(slotIdx)}
+              />
+
+              <div style={{ height: 10 }} />
 
             {onUpgradePetFeast && (() => {
               const feastLv = save.petFeastLevel ?? 0;
@@ -1253,8 +1344,9 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   </div>
                 );
               })}
+              </div>
             </div>
-          </div>
+          </>
         )}
 
         {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5, 졸업생 +6..+10 신화 세공 & 심연 신화 세트) */}
@@ -2142,6 +2234,17 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             </>
           );
         })()}
+
+        {showcaseSpell && (
+          <SpellShowcaseModal
+            spellId={showcaseSpell.id}
+            initialGrade={showcaseInitialGrade}
+            spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
+            bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
+            hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
+            onClose={() => setShowcaseSpellId(null)}
+          />
+        )}
       </>
     );
   }

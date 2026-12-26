@@ -167,6 +167,11 @@ function ensureV7Fields(save) {
       save.activeStrikerClassmateId === undefined ? null : save.activeStrikerClassmateId,
     bossRushBestWave: save.bossRushBestWave ?? 0,
     bossRushClaimedMilestones: save.bossRushClaimedMilestones ?? [],
+    unlockedConstellationNodes: save.unlockedConstellationNodes ?? [],
+    activeCampusBuffs: save.activeCampusBuffs ?? {},
+    seenCampusEventCount: save.seenCampusEventCount ?? 0,
+    petExpeditions: save.petExpeditions ?? [null, null, null],
+    unlockedTrophyIds: save.unlockedTrophyIds ?? [],
   };
 }
 
@@ -1208,6 +1213,36 @@ function optimizeHero(eng, save, tracker, baseEpochMs, rng, upcomingBossId, allo
   next = studyClassmatesAndEquipStriker(eng, next, counterEl);
   next = equipBestMonsterCards(eng, next);
   next = upgradeRelicsAndAlchemy(eng, next);
+  // v8.0 Constellation Tree (spend surplus credits after keeping spell-upgrade reserve)
+  if (typeof eng.computeSchoolBulkConstellationUnlock === 'function') {
+    const creditReserve = next.grade >= 4 ? 120 : next.grade === 3 ? 200 : 120;
+    if (next.credits > creditReserve) {
+      const plan = eng.computeSchoolBulkConstellationUnlock(
+        { ...next, credits: next.credits - creditReserve },
+        preferredEl
+      );
+      if (plan.nodeIds.length > 0 && next.gold >= plan.totalGold && next.credits >= plan.totalCredits) {
+        next = {
+          ...next,
+          credits: next.credits - plan.totalCredits,
+          gold: next.gold - plan.totalGold,
+          unlockedConstellationNodes: [
+            ...new Set([...(next.unlockedConstellationNodes ?? []), ...plan.nodeIds]),
+          ],
+        };
+      }
+    }
+  }
+  // v8.0 Dormitory Trophy Cabinet auto-claim
+  if (typeof eng.getEligibleTrophyIds === 'function') {
+    const eligible = eng.getEligibleTrophyIds(next);
+    if (eligible.length > (next.unlockedTrophyIds ?? []).length) {
+      next = {
+        ...next,
+        unlockedTrophyIds: [...new Set([...(next.unlockedTrophyIds ?? []), ...eligible])],
+      };
+    }
+  }
   if (allowTower) {
     next = runGraduateSystems(eng, next, tracker, rng, 10);
     next = claimQuestsAndOptionalStories(eng, next, tracker, baseEpochMs);

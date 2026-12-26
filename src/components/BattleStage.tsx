@@ -497,6 +497,7 @@ const SpellVfx24f: React.FC<{
                 : 'vfx-canvas-enemy';
 
   const rawSpellLv = vfx?.spellLevel ?? 1;
+  const heroGrade = vfx?.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
   const spellLv = rawSpellLv >= 20 ? 3 : rawSpellLv >= 10 ? 2 : 1;
   const spellTier = vfx?.spellTier ?? 1;
   const lvClass =
@@ -685,6 +686,37 @@ const SpellVfx24f: React.FC<{
             dh
           );
         }
+
+        // Grade 2..4 hero spell visual escalation: additive cross-blend with higher-tier watercolor sheet
+        const effectiveHeroGrade = vfx.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
+        if (vfx.caster === 'hero' && effectiveHeroGrade >= 2 && resolvedTier === 1) {
+          const blendKey = effectiveHeroGrade >= 3 ? `${sheetEl}_t3` : `${sheetEl}_t2`;
+          const blendImg = sheetsRef.current[blendKey];
+          const blendAlpha =
+            (effectiveHeroGrade === 4 ? 0.42 : effectiveHeroGrade === 3 ? 0.32 : 0.22) *
+            Math.sin(prog * Math.PI) *
+            fadeOut;
+          if (
+            blendAlpha > 0.02 &&
+            blendImg &&
+            blendImg.complete &&
+            blendImg.naturalWidth > 0
+          ) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = blendAlpha;
+            ctx.drawImage(
+              blendImg,
+              c0 * VFX_CELL_S,
+              r0 * VFX_CELL_S,
+              VFX_CELL_S,
+              VFX_CELL_S,
+              dx,
+              dy,
+              dw,
+              dh
+            );
+          }
+        }
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
       }
@@ -740,7 +772,7 @@ const SpellVfx24f: React.FC<{
         ref={canvasRef}
         width={VFX_RENDER_S}
         height={VFX_RENDER_S}
-        className={`vfx-24f-canvas ${placementClass} ${lvClass}`}
+        className={`vfx-24f-canvas ${placementClass} ${lvClass} vfx-hero-g${heroGrade}`}
       />
     </div>
   );

@@ -23,12 +23,17 @@ import {
   getPetAffinityBonus,
   isSpellUnlocked,
 } from '../engine/progression';
+import { computeConstellationBonuses } from '../data/constellationTree';
+import { getEligibleTrophyIds, normalizeUnlockedTrophyIds } from '../data/trophies';
 import type { ElementType, HeroSkinGrade, PlayerSaveState } from '../types/game';
+import { DormitoryRoomSection } from './DormitoryRoomSection';
+import { SpellShowcaseModal } from './SpellShowcaseModal';
 
 interface CodexTabProps {
   save: PlayerSaveState;
   onChangeUniformElement?: (element: ElementType) => void;
   onChangeSkinGrade?: (skinGrade: HeroSkinGrade) => void;
+  onClaimTrophies?: (trophyIds?: string[]) => void;
 }
 
 type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character';
@@ -92,11 +97,27 @@ const HERO_ARTBOOK_META: Array<{
 ];
 
 export const CodexTab: React.FC<CodexTabProps> = React.memo(
-  ({ save, onChangeUniformElement, onChangeSkinGrade }) => {
-    const [sub, setSub] = useState<'monsters' | 'spells' | 'gallery' | 'stats'>('monsters');
+  ({ save, onChangeUniformElement, onChangeSkinGrade, onClaimTrophies }) => {
+    const [sub, setSub] = useState<'monsters' | 'spells' | 'gallery' | 'room' | 'stats'>('monsters');
     const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all');
     const [selectedArtbookKey, setSelectedArtbookKey] = useState<string | null>(null);
+    const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
     const stats = computeHeroStats(save);
+
+    const unlockedTrophySet = useMemo(
+      () => new Set(normalizeUnlockedTrophyIds(save.unlockedTrophyIds)),
+      [save.unlockedTrophyIds]
+    );
+    const unclaimedTrophyCount = useMemo(
+      () => getEligibleTrophyIds(save).filter((id) => !unlockedTrophySet.has(id)).length,
+      [save, unlockedTrophySet]
+    );
+    const constelBonuses = useMemo(
+      () => computeConstellationBonuses(save.unlockedConstellationNodes),
+      [save.unlockedConstellationNodes]
+    );
+    const showcaseSpell = showcaseSpellId ? SPELL_MAP[showcaseSpellId] ?? null : null;
+    const showcaseInitialGrade = Math.max(1, Math.min(4, save.grade)) as 1 | 2 | 3 | 4;
 
     const discoveredMonsters = MONSTERS.filter(
       (m) => (save.monsterKills[m.id] ?? 0) > 0
@@ -340,34 +361,51 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
     return (
       <>
-        <div className="subtab-row four-cols">
+        <div className="subtab-row five-cols">
           <button
             type="button"
             className={`subtab-btn ${sub === 'monsters' ? 'active' : ''}`}
+            title={`마물 도감 (${discoveredMonsters}/${MONSTERS.length})`}
             onClick={() => setSub('monsters')}
           >
-            👾 마물 ({discoveredMonsters}/{MONSTERS.length})
+            👾 마물
           </button>
           <button
             type="button"
             className={`subtab-btn ${sub === 'spells' ? 'active' : ''}`}
+            title={`마법·펫 도감 (${unlockedSpellsCount}/${SPELLS.length})`}
             onClick={() => setSub('spells')}
           >
-            📚 마법·펫 ({unlockedSpellsCount}/{SPELLS.length})
+            📚 마법·펫
           </button>
           <button
             type="button"
             className={`subtab-btn ${sub === 'gallery' ? 'active' : ''}`}
+            title={`원화 화보 (${unlockedArtbooks.length}/${allArtbooks.length})`}
             onClick={() => setSub('gallery')}
           >
-            🎨 화보 ({unlockedArtbooks.length}/{allArtbooks.length})
+            🎨 화보
+          </button>
+          <button
+            type="button"
+            className={`subtab-btn ${sub === 'room' ? 'active' : ''}`}
+            title={
+              unclaimedTrophyCount > 0
+                ? `마이룸 · 수령 가능한 트로피 ${unclaimedTrophyCount}개`
+                : '기숙사 마이룸 · 트로피 진열장'
+            }
+            onClick={() => setSub('room')}
+          >
+            🏠 마이룸
+            {unclaimedTrophyCount > 0 && <span className="subtab-ready-dot pulse" />}
           </button>
           <button
             type="button"
             className={`subtab-btn ${sub === 'stats' ? 'active' : ''}`}
+            title={isGraduated ? '졸업 기록부' : '내 기록부'}
             onClick={() => setSub('stats')}
           >
-            {isGraduated ? '🎓 졸업기록' : '📊 내 기록'}
+            {isGraduated ? '🎓 졸업록' : '📊 기록'}
           </button>
         </div>
 
@@ -488,6 +526,16 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     <span className="deck-slot-name">
                       {sp.isOrigin ? sp.name.replace('오리진 : ', '🌟') : sp.name}
                     </span>
+                    <button
+                      type="button"
+                      className="spell-showcase-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowcaseSpellId(sp.id);
+                      }}
+                    >
+                      🎬 연출
+                    </button>
                   </div>
                 );
               })}
@@ -612,6 +660,13 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
               ))}
             </div>
           </div>
+        )}
+
+        {sub === 'room' && (
+          <DormitoryRoomSection
+            save={save}
+            onClaimTrophies={onClaimTrophies ?? (() => {})}
+          />
         )}
 
         {sub === 'stats' && (
@@ -1125,6 +1180,17 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
               )}
             </div>
           </div>
+        )}
+
+        {showcaseSpell && (
+          <SpellShowcaseModal
+            spellId={showcaseSpell.id}
+            initialGrade={showcaseInitialGrade}
+            spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
+            bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
+            hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
+            onClose={() => setShowcaseSpellId(null)}
+          />
         )}
       </>
     );

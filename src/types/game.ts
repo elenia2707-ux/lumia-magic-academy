@@ -250,6 +250,29 @@ export interface MonsterCardData {
   title: string;
 }
 
+export type ConstellationNodeId = string;
+export type TrophyId = string;
+export type CampusBuffId =
+  | 'buff_exp_surge'
+  | 'buff_gold_merchant'
+  | 'buff_card_clover'
+  | 'buff_origin_overclock'
+  | 'buff_library_focus'
+  | 'buff_tactics_insight';
+
+export interface ActiveCampusBuff {
+  buffId: CampusBuffId | string;
+  expiresAtMs: number;
+}
+
+export interface PetExpeditionSlot {
+  slotIndex: 0 | 1 | 2;
+  routeId: string;
+  petIds: string[]; // 1..2 idle owned pet IDs (never activePetIds)
+  startedAt: number; // timestamp ms
+  durationMs: number; // duration ms
+}
+
 export type GearEngravingStat =
   | 'matk_pct'
   | 'hp_pct'
@@ -444,6 +467,12 @@ export interface PlayerSaveState {
   activeStrikerClassmateId: ClassmateId | null;
   bossRushBestWave: number;
   bossRushClaimedMilestones: number[];
+  // v8.0 Constellation Tree, Campus Events, Pet Expeditions & Dormitory Trophies
+  unlockedConstellationNodes: string[];
+  activeCampusBuffs: Record<string, number>;
+  seenCampusEventCount: number;
+  petExpeditions: Array<PetExpeditionSlot | null>;
+  unlockedTrophyIds: string[];
   // Timestamps
   lastSavedAt: number;
   createdAt: number;
@@ -521,6 +550,10 @@ export interface BattleVfx {
   originHitIndex?: number; // 1..6 sequential multi-hit strike index
   originTotalHits?: number; // 5 or 6
   isOriginFinisher?: boolean;
+  heroGrade?: 1 | 2 | 3 | 4;
+  bonusProjectiles?: number;
+  astralMeteorFollowup?: boolean;
+  strikerId?: ClassmateId;
   createdAt: number;
 }
 

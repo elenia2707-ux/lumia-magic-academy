@@ -1,6 +1,9 @@
 import { BOSS_RUSH_MAX_WAVE, BOSS_RUSH_MILESTONES } from '../data/bossRush';
+import { normalizeActiveCampusBuffs } from '../data/campusEvents';
 import { ALL_CLASSMATE_IDS, normalizeClassmateBondLevels } from '../data/classmates';
+import { normalizeConstellationNodes } from '../data/constellationTree';
 import { normalizeGearEngravingsMap } from '../data/engravings';
+import { normalizePetExpeditions } from '../data/expeditions';
 import { normalizeGoldFurnaceLevels } from '../data/furnace';
 import {
   normalizeEquippedMonsterCards,
@@ -10,6 +13,7 @@ import { normalizeFoundingRelicsMap } from '../data/relics';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
 import { ALL_TEACHER_IDS } from '../data/teachers';
 import { HONOR_TITLE_MAP } from '../data/titles';
+import { normalizeUnlockedTrophyIds } from '../data/trophies';
 import type {
   DeckPreset,
   PlayerSaveState,
@@ -147,6 +151,11 @@ export function createInitialSave(): PlayerSaveState {
     activeStrikerClassmateId: null,
     bossRushBestWave: 0,
     bossRushClaimedMilestones: [],
+    unlockedConstellationNodes: [],
+    activeCampusBuffs: {},
+    seenCampusEventCount: 0,
+    petExpeditions: [null, null, null],
+    unlockedTrophyIds: [],
     lastSavedAt: now,
     createdAt: now,
   };
@@ -562,6 +571,15 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         )
       ).sort((a, b) => a - b);
     })(),
+    unlockedConstellationNodes: normalizeConstellationNodes(parsed.unlockedConstellationNodes),
+    activeCampusBuffs: normalizeActiveCampusBuffs(parsed.activeCampusBuffs),
+    seenCampusEventCount:
+      typeof parsed.seenCampusEventCount === 'number' &&
+      Number.isFinite(parsed.seenCampusEventCount)
+        ? Math.max(0, Math.floor(parsed.seenCampusEventCount))
+        : 0,
+    petExpeditions: normalizePetExpeditions(parsed.petExpeditions),
+    unlockedTrophyIds: normalizeUnlockedTrophyIds(parsed.unlockedTrophyIds),
   };
 }
 

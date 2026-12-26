@@ -1,4 +1,60 @@
 export {
+  canUnlockConstellationNode,
+  computeConstellationBonuses,
+  computeSchoolBulkConstellationUnlock,
+  CONSTELLATION_NODE_MAP,
+  CONSTELLATION_NODES,
+  CONSTELLATION_SCHOOL_META,
+  type ConstellationBonusSummary,
+  type ConstellationNodeData,
+  type ConstellationNodeEffects,
+  type ConstellationSchoolMeta,
+  normalizeConstellationNodes,
+} from '../data/constellationTree';
+import { computeConstellationBonuses } from '../data/constellationTree';
+export {
+  CAMPUS_BUFF_DEFS,
+  CAMPUS_BUFF_DURATION_MS,
+  CAMPUS_BUFF_LIST,
+  CAMPUS_EVENT_MAP,
+  CAMPUS_EVENTS,
+  type CampusBuffDef,
+  type CampusBuffModifiers,
+  type CampusEventChoice,
+  type CampusEventData,
+  getActiveCampusBuffModifiers,
+  normalizeActiveCampusBuffs,
+  pickRandomCampusEvent,
+} from '../data/campusEvents';
+import { getActiveCampusBuffModifiers } from '../data/campusEvents';
+export {
+  buildAutoExpeditionPlan,
+  canDispatchExpedition,
+  computeExpeditionPreview,
+  EXPEDITION_ROUTE_MAP,
+  EXPEDITION_ROUTES,
+  type ExpeditionPreview,
+  type ExpeditionRewardResult,
+  type ExpeditionRouteData,
+  getIdleExpeditionPets,
+  isExpeditionComplete,
+  MAX_EXPEDITION_SLOTS,
+  normalizePetExpeditions,
+  resolveExpeditionReward,
+} from '../data/expeditions';
+export {
+  computeTrophyBonuses,
+  getEligibleTrophyIds,
+  normalizeUnlockedTrophyIds,
+  TROPHIES,
+  TROPHY_MAP,
+  type TrophyBonusSummary,
+  type TrophyCategory,
+  type TrophyData,
+  type TrophyRarity,
+} from '../data/trophies';
+import { computeTrophyBonuses } from '../data/trophies';
+export {
   ALL_GOLD_FURNACE_IDS,
   type BulkGoldFurnacePlan,
   computeBulkGoldFurnaceUpgrade,
@@ -704,6 +760,9 @@ export type HeroStatInput = Pick<
   classmateBondLevels?: Partial<Record<ClassmateId, number>>;
   ownedMonsterCards?: Record<string, number>;
   equippedMonsterCards?: Partial<Record<MonsterCardSlot, string | null>>;
+  unlockedConstellationNodes?: string[];
+  activeCampusBuffs?: Record<string, number>;
+  unlockedTrophyIds?: string[];
 };
 
 export interface CampusShopItem {
@@ -1583,6 +1642,42 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     }
   }
 
+  // v8.0 Constellation Tree (48 stars), Trophy Display Shelf & Active Campus Buffs
+  const constel = computeConstellationBonuses(save.unlockedConstellationNodes);
+  if (constel.unlockedCount > 0) {
+    matk += constel.matkFlat;
+    maxHp += constel.hpFlat;
+    def += constel.defFlat;
+    spd += constel.spdFlat;
+    maxMp += constel.mpFlat;
+    engravingMatkPct += constel.matkPct;
+    engravingHpPct += constel.hpPct;
+    elementBonusPct.fire += constel.elemPct.fire;
+    elementBonusPct.ice += constel.elemPct.ice;
+    elementBonusPct.earth += constel.elemPct.earth;
+    elementBonusPct.lightning += constel.elemPct.lightning;
+    extraCritRatePct += constel.critRatePct;
+    extraCritDmgPct += constel.critDmgPct;
+    extraBossDmgPct += constel.bossDmgPct;
+    extraReactionPct += constel.reactionPct;
+    originDamagePct += constel.originDmgPct;
+    originChargeBonusPct += constel.originChargePct;
+  }
+
+  const trophy = computeTrophyBonuses({ unlockedTrophyIds: save.unlockedTrophyIds });
+  if (trophy.displayedCount > 0) {
+    matk += trophy.matkFlat;
+    maxHp += trophy.hpFlat;
+  }
+
+  const buff = getActiveCampusBuffModifiers(save.activeCampusBuffs);
+  if (buff.activeBuffIds.length > 0) {
+    engravingMatkPct += buff.matkPct;
+    originChargeBonusPct += buff.originChargePct;
+    extraCritRatePct += buff.critRatePct;
+    extraBossDmgPct += buff.bossDmgPct;
+  }
+
   // v5.3 Equipped Gear 3-Line Starlight Engraving (+ v5.5 Honor Title) MATK% & HP% scaling
   if (engravingMatkPct > 0) {
     matk = Math.round(matk * (1 + engravingMatkPct / 100));
@@ -1592,6 +1687,9 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
   if (cardDefPct > 0) {
     def = Math.round(def * (1 + cardDefPct / 100));
+  }
+  if (constel.unlockedCount > 0 && constel.defToMatkRatio > 0) {
+    matk += Math.round(def * constel.defToMatkRatio);
   }
 
   const critRateBonus = Number((critLv * 0.012 + extraCritRatePct / 100).toFixed(4));
@@ -2082,6 +2180,8 @@ export function calculateOfflineRewards(
 
   // Apply local-date midnight reset before crediting offline kills & lessons to Daily Quests!
   const base = ensureDailyReset(save, new Date(nowMs));
+  const buff = getActiveCampusBuffModifiers(base.activeCampusBuffs, nowMs);
+  const trophy = computeTrophyBonuses(base);
 
   const MAX_OFFLINE_SEC = 12 * 3600; // 12 hours
   const elapsedSec = Math.min(rawElapsedSec, MAX_OFFLINE_SEC);
@@ -2113,32 +2213,44 @@ export function calculateOfflineRewards(
   const cardsGained: Record<string, number> = {};
 
   const pool = zone.monsterIds.map((id) => MONSTER_MAP[id]).filter(Boolean);
+  const scrollCadence = zone.grade >= 4 ? 10 : 16;
+  const dropMult = buff.dropMult;
+  const matEvery = dropMult !== 1 && dropMult > 0 ? Math.max(1, Math.round(3 / dropMult)) : 3;
+  const treatEvery = dropMult !== 1 && dropMult > 0 ? Math.max(1, Math.round(7 / dropMult)) : 7;
+  const effScrollCadence =
+    dropMult !== 1 && dropMult > 0 ? Math.max(1, Math.round(scrollCadence / dropMult)) : scrollCadence;
+  const dustEvery = dropMult !== 1 && dropMult > 0 ? Math.max(1, Math.round(14 / dropMult)) : 14;
+  const cardEvery = dropMult !== 1 && dropMult > 0 ? Math.max(1, Math.round(22 / dropMult)) : 22;
+
   for (let i = 0; i < killsGained; i += 1) {
     const mon = pool[i % pool.length];
     expGained += mon.expReward;
     goldGained += mon.goldReward;
     monsterKills[mon.id] = (monsterKills[mon.id] ?? 0) + 1;
-    if (i % 3 === 0) {
+    if (i % matEvery === 0) {
       const dropId = mon.dropMaterialId;
       materials[dropId] = (materials[dropId] ?? 0) + 1;
       materialsGained[dropId] = (materialsGained[dropId] ?? 0) + 1;
     }
-    if (i % 7 === 0) {
+    if (i % treatEvery === 0) {
       petTreatsGained += 1;
     }
-    const scrollCadence = zone.grade >= 4 ? 10 : 16;
-    if (zone.grade >= 2 && i % scrollCadence === 0) {
+    if (zone.grade >= 2 && i % effScrollCadence === 0) {
       materials.item_scroll = (materials.item_scroll ?? 0) + 1;
       materialsGained.item_scroll = (materialsGained.item_scroll ?? 0) + 1;
     }
-    if (zone.grade >= 3 && i % 14 === 0) {
+    if (zone.grade >= 3 && i % dustEvery === 0) {
       materials.mat_relic_dust = (materials.mat_relic_dust ?? 0) + 1;
       materialsGained.mat_relic_dust = (materialsGained.mat_relic_dust ?? 0) + 1;
     }
-    if ((i + 1) % 22 === 0) {
+    if ((i + 1) % cardEvery === 0) {
       ownedMonsterCards[mon.id] = (ownedMonsterCards[mon.id] ?? 0) + 1;
       cardsGained[mon.id] = (cardsGained[mon.id] ?? 0) + 1;
     }
+  }
+
+  if (buff.expMult !== 1) {
+    expGained = Math.round(expGained * buff.expMult);
   }
 
   zoneKills[zone.id] = (zoneKills[zone.id] ?? 0) + killsGained;
@@ -2179,7 +2291,7 @@ export function calculateOfflineRewards(
   let selfStudiesCompleted = 0;
 
   while (lessonLv < maxLessonLv && remainingRealSec > 0) {
-    const mult = getLessonCatchUpMultiplier(lessonLevels, lessonElement);
+    const mult = getLessonCatchUpMultiplier(lessonLevels, lessonElement) * buff.lessonSpeedMult;
     const needed = getLessonDurationSec(lessonElement, lessonLv);
     const secNeededReal = Math.max(0, (needed - progress) / mult);
     if (remainingRealSec >= secNeededReal) {
@@ -2195,7 +2307,7 @@ export function calculateOfflineRewards(
   }
 
   if (lessonLv >= maxLessonLv && remainingRealSec > 0) {
-    progress += remainingRealSec;
+    progress += remainingRealSec * buff.lessonSpeedMult;
     const selfStudySec = getSelfStudyDurationSec(base.grade);
     if (progress >= selfStudySec) {
       selfStudiesCompleted = Math.floor(progress / selfStudySec);
@@ -2204,10 +2316,18 @@ export function calculateOfflineRewards(
   }
 
   const rawLessonCredits = lessonsCompleted * 15 + selfStudiesCompleted * 12;
-  const creditsGained =
+  const baseCreditsGained =
     rawLessonCredits > 0 ? applyHomeroomCreditBonus(base, rawLessonCredits) : 0;
+  const creditsGained =
+    trophy.creditBonusPct > 0
+      ? Math.round(baseCreditsGained * (1 + trophy.creditBonusPct / 100))
+      : baseCreditsGained;
   const selfStudyGold = selfStudiesCompleted * 80 * base.grade;
   goldGained += selfStudyGold;
+  const offlineGoldMult = buff.goldMult * (1 + trophy.goldBonusPct / 100);
+  if (offlineGoldMult !== 1) {
+    goldGained = Math.round(goldGained * offlineGoldMult);
+  }
 
   const teacherAffinity = { ...base.teacherAffinity };
   const affinityGain = lessonsCompleted * 6 + selfStudiesCompleted * 3;

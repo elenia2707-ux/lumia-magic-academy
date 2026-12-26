@@ -77,6 +77,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/engine/combat.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/sound.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/saveVault.ts'))};
 export { resolveAutoBgmTheme } from ${JSON.stringify(path.join(ROOT, 'src/hooks/useAudioDirector.ts'))};
+export { computeSpellGradeVisualProfile } from ${JSON.stringify(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'))};
 `
   );
 
@@ -3805,11 +3806,282 @@ async function main() {
     `   -> v7.0 Grand Symphony (18A:${effHillKills} kills/${allMainStories.length} main monotonic, 18B:Caps 22/42/62/100+Lv.58->59, 18C:116 Cards/7 Sets, 18D:4 Strikers/30W Boss Rush, 18E:10 BGM/3-Slot Vault/LUMIA3) 100% verified!`
   );
 
+  // ---------------------------------------------------------
+  // 19. v8.0 ASTRAL ASCENSION & CAMPUS LIFE FULL-COURSE AUDIT (19A ~ 19C)
+  // ---------------------------------------------------------
+  console.log(
+    '19) Auditing v8.0 Astral Ascension (128 Spell×Grade VFX, Zero Cut-In Lock, 48-Node Constellation, 40 Campus Events, 8 Pet Expeditions, 24 Trophies & LUMIA3)...'
+  );
+
+  // 19A. 32 Spells × 4 Grades = 128 Visual Profile Combinations + Live BattleVfx.heroGrade Verification
+  assert(eng.SPELLS.length === 32, `Expected 32 spells for 128-combo check, got ${eng.SPELLS.length}`);
+  let comboCount = 0;
+  for (const sp of eng.SPELLS) {
+    const profiles = [1, 2, 3, 4].map((g) =>
+      eng.computeSpellGradeVisualProfile(sp.id, sp.tier ?? 1, g, 15, 0)
+    );
+    for (let i = 0; i < 4; i += 1) {
+      const p = profiles[i];
+      const g = i + 1;
+      comboCount += 1;
+      assert(p.sigilRings === g, `${sp.id} G${g}: expected sigilRings=${g}, got ${p.sigilRings}`);
+      assert(
+        p.particleBudget > 0 && p.particleBudget <= 340,
+        `${sp.id} G${g}: particleBudget ${p.particleBudget} out of (0, 340]`
+      );
+      assert(p.hasRimGlow === (g >= 3), `${sp.id} G${g}: hasRimGlow mismatch`);
+      assert(p.hasArchmageWings === (g === 4), `${sp.id} G${g}: hasArchmageWings mismatch`);
+      assert(p.hasGroundCrater === (g === 4), `${sp.id} G${g}: hasGroundCrater mismatch`);
+      if (i > 0) {
+        const prev = profiles[i - 1];
+        assert(
+          p.projectileCount >= prev.projectileCount &&
+            p.beamOrSpireCount >= prev.beamOrSpireCount &&
+            p.projectileCount + p.beamOrSpireCount >
+              prev.projectileCount + prev.beamOrSpireCount,
+          `${sp.id} G${g}: visual density failed strict growth (${prev.projectileCount}+${prev.beamOrSpireCount} -> ${p.projectileCount}+${p.beamOrSpireCount})`
+        );
+        assert(
+          p.particleBudget > prev.particleBudget,
+          `${sp.id} G${g}: particleBudget failed strict growth (${prev.particleBudget} -> ${p.particleBudget})`
+        );
+      }
+    }
+    const pBase = profiles[3];
+    const pBonus = eng.computeSpellGradeVisualProfile(sp.id, sp.tier ?? 1, 4, 15, 2);
+    assert(
+      pBonus.projectileCount + pBonus.beamOrSpireCount >
+        pBase.projectileCount + pBase.beamOrSpireCount,
+      `${sp.id}: bonusProjectiles=2 did not increase total projectile/spire count`
+    );
+  }
+  assert(comboCount === 128, `Expected 128 spell×grade combos, checked ${comboCount}`);
+
+  // Real stepBattle & castManualOriginSpell emit accurate heroGrade (1..4)
+  for (const g of [1, 2, 3, 4]) {
+    const gSave = eng.migrateSave({
+      ...eng.createInitialSave(),
+      grade: g,
+      level: g * 18,
+      equippedSpells: ['fire_ball', 'ice_shard', 'earth_boulder', 'lightning_bolt'],
+      lessonLevels: { fire: 5, ice: 5, earth: 5, lightning: 5 },
+      completedStories: g >= 4 ? ['ep_0_1', 'ep_0_2', 'ep_0_3', 'ep_1_5', 'ep_2_4', 'ep_3_5'] : [],
+      equippedOriginSpell: g >= 4 ? 'origin_fire_prominence_genesis' : null,
+      battleSpeed: 1,
+    });
+    const gStats = eng.computeHeroStats(gSave);
+    let gb = eng.createBattleState(gSave, 'farm');
+    gb = {
+      ...gb,
+      hero: { ...gb.hero, atb: 100, mp: gb.hero.maxMp },
+      enemy: { ...gb.enemy, hp: 9999999, maxHp: 9999999, atb: 0 },
+    };
+    const res = eng.stepBattle(gb, gSave, 50, gStats);
+    assert(
+      res.battle.activeVfx?.caster === 'hero' && res.battle.activeVfx?.heroGrade === g,
+      `stepBattle failed to emit heroGrade=${g} (got caster=${res.battle.activeVfx?.caster}, heroGrade=${res.battle.activeVfx?.heroGrade})`
+    );
+    if (g === 4) {
+      const originRes = eng.castManualOriginSpell(
+        { ...res.battle, originGauge: 100, originSequence: undefined, waveTransitionMs: 0 },
+        gSave,
+        gStats
+      );
+      assert(
+        originRes.battle.activeVfx?.heroGrade === 4,
+        `castManualOriginSpell failed to emit heroGrade=4 (got ${originRes.battle.activeVfx?.heroGrade})`
+      );
+    }
+  }
+
+  // 19B. Zero Hero Face Cut-In & Stage Lock Across v8.0 Renderers
+  const showcaseSrc = fs.readFileSync(path.join(ROOT, 'src/components/SpellShowcaseModal.tsx'), 'utf8');
+  const stageSrcV8 = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  const fxSrcV8 = fs.readFileSync(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'), 'utf8');
+  const cssSrcV8 = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert(
+    !stageSrcV8.includes('origin-hero-cutin') &&
+      !stageSrcV8.includes('origin-cutin-overlay') &&
+      !stageSrcV8.includes('origin-cutin-thumb') &&
+      !fxSrcV8.includes('origin-hero-cutin') &&
+      !fxSrcV8.includes('hero_grade') &&
+      !showcaseSrc.includes('origin-hero-cutin'),
+    'v8.0 zero face cut-in / forbidden substring check failed'
+  );
+  assert(
+    stageSrcV8.includes('vfx-hero-g') &&
+      cssSrcV8.includes('height: 286px;') &&
+      cssSrcV8.includes('contain: layout paint;') &&
+      !cssSrcV8.includes('@keyframes screenShake') &&
+      !cssSrcV8.includes('stage-shake'),
+    'v8.0 BattleStage grade cross-blend / rock-solid 286px lock check failed'
+  );
+
+  // 19C. 48 Constellation Nodes, 40 Campus Events & 6 Buffs, 8 Pet Expeditions, 24 Trophies & LUMIA3
+  assert(
+    eng.CONSTELLATION_NODES.length === 48 &&
+      eng.CONSTELLATION_NODES.filter((n) => n.isKeystone).length === 8,
+    `Expected 48 constellation nodes & 8 keystones, got ${eng.CONSTELLATION_NODES.length}`
+  );
+  for (const el of eng.ELEMENT_ORDER) {
+    const schoolNodes = eng.CONSTELLATION_NODES.filter((n) => n.school === el);
+    assert(schoolNodes.length === 12, `School ${el} must have 12 constellation nodes`);
+    assert(schoolNodes.filter((n) => n.isKeystone).length === 2, `School ${el} must have 2 keystones`);
+    for (const n of schoolNodes) {
+      if (n.prereqNodeId !== null) {
+        const pre = eng.CONSTELLATION_NODE_MAP[n.prereqNodeId];
+        assert(Boolean(pre && pre.school === el), `Node ${n.id} has invalid prereq ${n.prereqNodeId}`);
+      }
+    }
+  }
+  const emptyConstel = eng.computeConstellationBonuses([]);
+  assert(
+    emptyConstel.unlockedCount === 0 && emptyConstel.matkFlat === 0 && !emptyConstel.hasAstralMeteorKeystone,
+    'Empty constellation nodes must yield zero bonuses'
+  );
+  const allConstelIds = eng.CONSTELLATION_NODES.map((n) => n.id);
+  const fullConstelSave = eng.migrateSave({
+    ...eng.createInitialSave(),
+    grade: 4,
+    level: 80,
+    credits: 20000,
+    gold: 1_000_000,
+    unlockedConstellationNodes: allConstelIds,
+    equippedSpells: ['fire_ball', 'ice_shard', 'earth_boulder', 'lightning_bolt'],
+  });
+  const baseNoConstel = eng.createBattleState({ ...fullConstelSave, unlockedConstellationNodes: [] }, 'farm');
+  const fullConstelStats = eng.computeHeroStats(fullConstelSave);
+  const fullConstelBattle = eng.createBattleState(fullConstelSave, 'farm');
+  assert(
+    fullConstelBattle.hero.shield >= Math.round(fullConstelStats.maxHp * 0.14) &&
+      fullConstelBattle.hero.atb > baseNoConstel.hero.atb,
+    `Constellation keystones (ice_12 shield / lightning_06 ATB) failed: shield=${fullConstelBattle.hero.shield}, atb=${baseNoConstel.hero.atb}->${fullConstelBattle.hero.atb}`
+  );
+  const lockCheck = eng.canUnlockConstellationNode(
+    { grade: 1, credits: 500, gold: 50000, unlockedConstellationNodes: [] },
+    'fire_02'
+  );
+  assert(!lockCheck.ok, 'Constellation node fire_02 must require prerequisite fire_01');
+  const fireCastStep = eng.stepBattle(
+    {
+      ...fullConstelBattle,
+      hero: { ...fullConstelBattle.hero, atb: 100, mp: fullConstelBattle.hero.maxMp },
+      enemy: { ...fullConstelBattle.enemy, hp: 9999999, maxHp: 9999999, atb: 0 },
+    },
+    fullConstelSave,
+    50,
+    fullConstelStats
+  );
+  assert(
+    fireCastStep.battle.activeVfx?.bonusProjectiles === 1,
+    `Expected bonusProjectiles=1 from constellation keystone, got ${fireCastStep.battle.activeVfx?.bonusProjectiles}`
+  );
+
+  // 40 Campus Events & 6 30-Minute Buffs
+  assert(
+    eng.CAMPUS_EVENTS.length === 40 && eng.CAMPUS_BUFF_LIST.length === 6,
+    `Expected 40 campus events & 6 buffs, got ${eng.CAMPUS_EVENTS.length} / ${eng.CAMPUS_BUFF_LIST.length}`
+  );
+  for (const ev of eng.CAMPUS_EVENTS) {
+    const spAbs = path.join(ROOT, 'public', ev.sprite.replace(/^\.\//, ''));
+    assert(fs.existsSync(spAbs), `Campus event ${ev.id} missing sprite ${ev.sprite}`);
+    assert(ev.choices.length >= 2 && ev.choices.length <= 3, `Campus event ${ev.id} must have 2~3 choices`);
+    for (const ch of ev.choices) {
+      assert(Boolean(eng.CAMPUS_BUFF_DEFS[ch.buffId]), `Invalid buffId ${ch.buffId} on event ${ev.id}`);
+      assert((ch.gold ?? 0) > 0 || (ch.credits ?? 0) > 0, `Choice on ${ev.id} must grant positive gold/credits`);
+    }
+  }
+  const nowTest = Date.UTC(2026, 11, 26, 12, 0, 0);
+  const buffMap = { buff_exp_surge: nowTest + eng.CAMPUS_BUFF_DURATION_MS };
+  assert(
+    eng.getActiveCampusBuffModifiers(buffMap, nowTest).expMult === 1.25 &&
+      eng.getActiveCampusBuffModifiers(buffMap, nowTest + eng.CAMPUS_BUFF_DURATION_MS + 1).expMult === 1,
+    'Campus buff 30m activation/expiry check failed'
+  );
+
+  // 8 Pet Expedition Routes & 3-Slot Dispatch (active combat pet exclusion!)
+  assert(eng.EXPEDITION_ROUTES.length === 8, `Expected 8 expedition routes, got ${eng.EXPEDITION_ROUTES.length}`);
+  const expSave = eng.migrateSave({
+    ...eng.createInitialSave(),
+    grade: 4,
+    ownedPets: {
+      pet_fire_01: { level: 10, exp: 0 },
+      pet_ice_01: { level: 12, exp: 0 },
+      pet_earth_01: { level: 14, exp: 0 },
+      pet_lightning_01: { level: 16, exp: 0 },
+    },
+    activePetId: 'pet_fire_01',
+    activePetIds: ['pet_fire_01', 'pet_ice_01'],
+    petExpeditions: [null, null, null],
+  });
+  assert(
+    !eng.canDispatchExpedition(expSave, 0, 'exp_g1_fairy_pond', ['pet_fire_01']).ok &&
+      !eng.canDispatchExpedition(expSave, 0, 'exp_g1_fairy_pond', ['pet_ice_01']).ok,
+    'Active combat companion pets must be blocked from expedition dispatch!'
+  );
+  const okDisp = eng.canDispatchExpedition(expSave, 0, 'exp_g1_fairy_pond', ['pet_earth_01']);
+  assert(okDisp.ok, `Idle pet expedition dispatch should succeed: ${okDisp.reason}`);
+  const dispSlot = {
+    slotIndex: 0,
+    routeId: 'exp_g1_fairy_pond',
+    petIds: ['pet_earth_01'],
+    startedAt: nowTest - 1000 * 1000,
+    durationMs: 900 * 1000,
+  };
+  assert(eng.isExpeditionComplete(dispSlot, nowTest), 'Elapsed expedition slot must report complete');
+  const expReward = eng.resolveExpeditionReward(expSave, dispSlot, () => 0.99);
+  assert(
+    expReward.gold > 0 && expReward.cardMonsterIds.length >= 1,
+    `Expedition reward invalid: gold=${expReward.gold}, cards=${expReward.cardMonsterIds.length}`
+  );
+  const autoPlan = eng.buildAutoExpeditionPlan(expSave);
+  assert(autoPlan.length >= 1, 'Auto expedition plan should schedule idle pets');
+
+  // 24 Dormitory Trophies
+  assert(eng.TROPHIES.length === 24, `Expected 24 trophies, got ${eng.TROPHIES.length}`);
+  for (const tr of eng.TROPHIES) {
+    const trAbs = path.join(ROOT, 'public', tr.icon.replace(/^\.\//, ''));
+    assert(fs.existsSync(trAbs), `Trophy ${tr.id} missing icon ${tr.icon}`);
+  }
+  const zeroTrophy = eng.computeTrophyBonuses({ unlockedTrophyIds: [] });
+  const fullTrophy = eng.computeTrophyBonuses({ unlockedTrophyIds: eng.TROPHIES.map((t) => t.id) });
+  assert(
+    zeroTrophy.matkFlat === 0 && zeroTrophy.hpFlat === 0 && fullTrophy.matkFlat > 0 && fullTrophy.goldBonusPct > 0,
+    'Trophy bonus zero-drift / accumulation check failed'
+  );
+
+  // LUMIA3 v8.0 Round-Trip Losslessness
+  const v8Save = eng.migrateSave({
+    ...expSave,
+    unlockedConstellationNodes: ['fire_01', 'fire_02', 'ice_01'],
+    activeCampusBuffs: { buff_exp_surge: nowTest + 600_000, buff_gold_merchant: nowTest + 900_000 },
+    seenCampusEventCount: 17,
+    petExpeditions: [dispSlot, null, null],
+    unlockedTrophyIds: [eng.TROPHIES[0].id, eng.TROPHIES[1].id],
+  });
+  const decodedV8 = eng.decodeSaveCode(eng.encodeSaveCode(v8Save));
+  assert(
+    Boolean(
+      decodedV8 &&
+        decodedV8.unlockedConstellationNodes.join(',') === 'fire_01,fire_02,ice_01' &&
+        decodedV8.activeCampusBuffs.buff_exp_surge === nowTest + 600_000 &&
+        decodedV8.seenCampusEventCount === 17 &&
+        decodedV8.petExpeditions.length === 3 &&
+        decodedV8.petExpeditions[0]?.routeId === 'exp_g1_fairy_pond' &&
+        decodedV8.unlockedTrophyIds.length === 2
+    ),
+    'LUMIA3 round-trip lost v8.0 fields'
+  );
+
+  console.log(
+    `   -> v8.0 Astral Ascension (19A:${comboCount} Spell×Grade Combos, 19B:0 Cut-In/286px Lock, 19C:48 Stars/40 Events/8 Expeditions/24 Trophies/LUMIA3) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v7.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v8.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

@@ -27,6 +27,7 @@ import type {
 } from '../types/game';
 import { getHeroPortraitSrc } from './assets';
 import {
+  computeConstellationBonuses,
   computeHeroStats,
   getBestiaryPetBonusMult,
   getInfirmaryElixirHealPct,
@@ -360,6 +361,19 @@ export function createBattleState(
       : 3
     : 0;
 
+  const constel = computeConstellationBonuses(save.unlockedConstellationNodes);
+  const baseStartAtb = Math.min(80, 30 + getTacticsCombatBonuses(save).startAtbBonus);
+  const startAtb =
+    constel.initialAtbBonus > 0
+      ? Math.min(95, baseStartAtb + constel.initialAtbBonus)
+      : baseStartAtb;
+  const startShield =
+    constel.battleStartShieldPct > 0
+      ? Math.round(stats.maxHp * (constel.battleStartShieldPct / 100))
+      : 0;
+  const startStatuses: ActiveStatus[] =
+    startShield > 0 ? addOrRefreshStatus([], 'shield', 3) : [];
+
   return {
     mode,
     examEpisodeId,
@@ -381,9 +395,9 @@ export function createBattleState(
       matk: stats.matk,
       def: stats.def,
       spd: stats.spd,
-      atb: Math.min(80, 30 + getTacticsCombatBonuses(save).startAtbBonus),
-      shield: 0,
-      statuses: [],
+      atb: startAtb,
+      shield: startShield,
+      statuses: startStatuses,
       infirmaryElixirUsed: false,
     },
     pet: petData
@@ -617,6 +631,10 @@ function makeVfx(
     originHitIndex?: number;
     originTotalHits?: number;
     isOriginFinisher?: boolean;
+    heroGrade?: 1 | 2 | 3 | 4;
+    bonusProjectiles?: number;
+    astralMeteorFollowup?: boolean;
+    strikerId?: ClassmateId;
   }
 ): BattleVfx {
   vfxIdCounter += 1;
@@ -1340,6 +1358,8 @@ export function castManualOriginSpell(
 
   const now = Date.now();
   const stats = precomputedStats ?? computeHeroStats(save);
+  const constel = computeConstellationBonuses(save.unlockedConstellationNodes);
+  const clampedHeroGrade = Math.max(1, Math.min(4, Math.floor(save.grade || 1))) as 1 | 2 | 3 | 4;
   const hero = {
     ...prev.hero,
     maxHp: stats.maxHp,
@@ -1368,7 +1388,8 @@ export function castManualOriginSpell(
     }
   }
   if (chosen.originHealPct && chosen.originHealPct > 0) {
-    const healAmt = Math.max(20, Math.round(hero.maxHp * chosen.originHealPct));
+    const healMult = constel.healAndLifestealPct > 0 ? 1 + constel.healAndLifestealPct / 100 : 1.0;
+    const healAmt = Math.max(20, Math.round(hero.maxHp * chosen.originHealPct * healMult));
     hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
     floatingTexts = [...floatingTexts, nextFloating('hero', `+${healAmt}`, 'heal')];
   }
@@ -1421,6 +1442,11 @@ export function castManualOriginSpell(
   const reaction = checkElementalReaction(chosen.element, enemy.statuses, enemy.maxHp, hero.matk);
   const enemyDef = enemy.def * 0.75; // def_down_blue guaranteed active
   const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
+  const chilledMult =
+    constel.chilledTargetDmgPct > 0 &&
+    (hasStatus(enemy.statuses, 'freeze') || hasStatus(enemy.statuses, 'slow_yellow'))
+      ? 1 + constel.chilledTargetDmgPct / 100
+      : 1.0;
   const astralBindMult = 1.2 + (stats.astralBindBonusPct ?? 0) / 100;
   const originBonusMult = 1 + (stats.originDamagePct ?? 0) / 100;
   const reactionScale =
@@ -1470,6 +1496,7 @@ export function castManualOriginSpell(
       elemPct *
       mult *
       shockMult *
+      chilledMult *
       astralBindMult *
       originBonusMult *
       reactionMult *
@@ -1546,6 +1573,8 @@ export function castManualOriginSpell(
       originHitIndex: 1,
       originTotalHits: hits,
       isOriginFinisher: false,
+      heroGrade: clampedHeroGrade,
+      bonusProjectiles: constel.bonusProjectiles[chosen.element] ?? 0,
     }
   );
 
@@ -1602,6 +1631,8 @@ export function stepBattle(
     prev.activeVfx && now - prev.activeVfx.createdAt < vfxLifetime ? prev.activeVfx : null;
 
   const originLockoutMs = Math.max(0, (prev.originLockoutMs ?? 0) - speedDt);
+  const constel = computeConstellationBonuses(save.unlockedConstellationNodes);
+  const clampedHeroGrade = Math.max(1, Math.min(4, Math.floor(save.grade || 1))) as 1 | 2 | 3 | 4;
 
   // 0) 1.9-SECOND REAL-TIME 6TH-JOB ORIGIN WORLD TIME-STOP & SEQUENTIAL MULTI-HIT EXECUTION!
   if (prev.originSequence) {
@@ -1649,6 +1680,8 @@ export function stepBattle(
             originHitIndex: idx + 1,
             originTotalHits: nextHits.length,
             isOriginFinisher: pkt.isFinisher,
+            heroGrade: clampedHeroGrade,
+            bonusProjectiles: constel.bonusProjectiles[seq.element] ?? 0,
           }
         );
 
@@ -1886,11 +1919,26 @@ export function stepBattle(
         }
 
         if (chosen.kind === 'heal') {
+          const healMult =
+            constel.healAndLifestealPct > 0 ? 1 + constel.healAndLifestealPct / 100 : 1.0;
           const healAmt = Math.round(
-            hero.matk * chosen.basePower * lvMult * mastery.healShieldMult * elemPct
+            hero.matk * chosen.basePower * lvMult * mastery.healShieldMult * elemPct * healMult
           );
           hero.hp = Math.min(hero.maxHp, hero.hp + healAmt);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'heal_aura', spellLv, chosen.name, spellTier, { spellId: chosen.id });
+          activeVfx = makeVfx(
+            chosen.element,
+            'hero',
+            'hero',
+            'heal_aura',
+            spellLv,
+            chosen.name,
+            spellTier,
+            {
+              spellId: chosen.id,
+              heroGrade: clampedHeroGrade,
+              bonusProjectiles: constel.bonusProjectiles[chosen.element] ?? 0,
+            }
+          );
           lastActionText = `🌿 [${chosen.name} Lv.${spellLv}] HP +${healAmt} 회복!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `+${formatCombatNumber(healAmt)}`, 'heal')];
         } else if (chosen.kind === 'shield') {
@@ -1899,7 +1947,20 @@ export function stepBattle(
           );
           hero.shield = Math.max(hero.shield, shieldAmt);
           hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 3);
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'shield_aura', spellLv, chosen.name, spellTier, { spellId: chosen.id });
+          activeVfx = makeVfx(
+            chosen.element,
+            'hero',
+            'hero',
+            'shield_aura',
+            spellLv,
+            chosen.name,
+            spellTier,
+            {
+              spellId: chosen.id,
+              heroGrade: clampedHeroGrade,
+              bonusProjectiles: constel.bonusProjectiles[chosen.element] ?? 0,
+            }
+          );
           lastActionText = `🛡️ [${chosen.name} Lv.${spellLv}] 보호막 ${shieldAmt} 전개!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', `🛡️+${formatCombatNumber(shieldAmt)}`, 'heal')];
         } else if (chosen.kind === 'buff') {
@@ -1910,7 +1971,20 @@ export function stepBattle(
             hero.shield = Math.max(hero.shield, windShield);
             hero.statuses = addOrRefreshStatus(hero.statuses, 'shield', 2);
           }
-          activeVfx = makeVfx(chosen.element, 'hero', 'hero', 'buff_aura', spellLv, chosen.name, spellTier, { spellId: chosen.id });
+          activeVfx = makeVfx(
+            chosen.element,
+            'hero',
+            'hero',
+            'buff_aura',
+            spellLv,
+            chosen.name,
+            spellTier,
+            {
+              spellId: chosen.id,
+              heroGrade: clampedHeroGrade,
+              bonusProjectiles: constel.bonusProjectiles[chosen.element] ?? 0,
+            }
+          );
           lastActionText = `⚡ [${chosen.name} Lv.${spellLv}] 행동 속도 25% 가속 (${buffTurns}턴)!`;
           floatingTexts = [...floatingTexts, nextFloating('hero', '신속 UP!', 'status')];
         } else {
@@ -1927,6 +2001,11 @@ export function stepBattle(
             ? enemy.def * 0.75
             : enemy.def;
           const shockMult = hasStatus(enemy.statuses, 'shock') ? 1.18 : 1.0;
+          const chilledMult =
+            constel.chilledTargetDmgPct > 0 &&
+            (hasStatus(enemy.statuses, 'freeze') || hasStatus(enemy.statuses, 'slow_yellow'))
+              ? 1 + constel.chilledTargetDmgPct / 100
+              : 1.0;
           const astralBindMult = activeAstralBindMult();
           const reactionScale =
             1 +
@@ -1961,6 +2040,7 @@ export function stepBattle(
               elemPct *
               mult *
               shockMult *
+              chilledMult *
               astralBindMult *
               reactionMult *
               bossMult *
@@ -1981,6 +2061,15 @@ export function stepBattle(
           }
 
           applyDamageToEnemy(enemy, totalDmg);
+          const triggerAstralMeteor =
+            constel.hasAstralMeteorKeystone &&
+            totalDmg > 0 &&
+            (anyCrit || Boolean(reaction?.label));
+          let meteorDmg = 0;
+          if (triggerAstralMeteor) {
+            meteorDmg = Math.max(1, Math.round(totalDmg * 0.18));
+            applyDamageToEnemy(enemy, meteorDmg);
+          }
           enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
           activeVfx = makeVfx(
             chosen.element,
@@ -1995,8 +2084,15 @@ export function stepBattle(
               hits,
               isCrit: anyCrit,
               reactionLabel: reaction?.label,
+              heroGrade: clampedHeroGrade,
+              bonusProjectiles: constel.bonusProjectiles[chosen.element] ?? 0,
+              ...(triggerAstralMeteor ? { astralMeteorFollowup: true } : {}),
             }
           );
+
+          if (triggerAstralMeteor) {
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '☄️성좌 유성!', 'reaction')];
+          }
 
           if (heroGlanced) {
             floatingTexts = [...floatingTexts, nextFloating('enemy', '빗맞음!', 'disadvantage')];
@@ -2024,7 +2120,9 @@ export function stepBattle(
 
           // Tier-2/Tier-4 lifesteal, bonus shield & ATB refund effects
           if (chosen.lifestealRatio && totalDmg > 0) {
-            const drained = Math.max(6, Math.round(totalDmg * chosen.lifestealRatio));
+            const healMult =
+              constel.healAndLifestealPct > 0 ? 1 + constel.healAndLifestealPct / 100 : 1.0;
+            const drained = Math.max(6, Math.round(totalDmg * chosen.lifestealRatio * healMult));
             hero.hp = Math.min(hero.maxHp, hero.hp + drained);
             floatingTexts = [...floatingTexts, nextFloating('hero', `+${formatCombatNumber(drained)}`, 'heal')];
           }
@@ -2047,9 +2145,12 @@ export function stepBattle(
                 ? ' 상성불리'
                 : '';
           const reactTag = reaction ? ` ${reaction.label}` : '';
+          const meteorTag = triggerAstralMeteor
+            ? ` ☄️성좌유성(+${formatCombatNumber(meteorDmg)})`
+            : '';
           const glanceTag = heroGlanced ? ' (빗맞음!)' : '';
           const fmtTotal = formatCombatNumber(totalDmg);
-          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}]${hitTag} ${fmtTotal} 피해!${relTag}${reactTag}${glanceTag}`;
+          lastActionText = `${ELEMENTS[chosen.element].emoji} [${chosen.name} Lv.${spellLv}]${hitTag} ${fmtTotal} 피해!${relTag}${reactTag}${meteorTag}${glanceTag}`;
           floatingTexts = [
             ...floatingTexts,
             nextFloating(
@@ -2131,7 +2232,11 @@ export function stepBattle(
           elementAttackVfxStyle(hero.element),
           1,
           undefined,
-          1
+          1,
+          {
+            heroGrade: clampedHeroGrade,
+            bonusProjectiles: constel.bonusProjectiles[hero.element] ?? 0,
+          }
         );
         if (heroGlanced) {
           floatingTexts = [...floatingTexts, nextFloating('enemy', '빗맞음!', 'disadvantage')];
@@ -2257,6 +2362,11 @@ export function stepBattle(
             }
           }
 
+          activeVfx = activeVfx
+            ? { ...activeVfx, strikerId: activeStrikerId }
+            : makeVfx(cm.element, 'pet', 'enemy', 'pet_orb', 1, cm.strikerSkill.name, 2, {
+                strikerId: activeStrikerId,
+              });
           lastActionText = strikerMsg;
           const strikerPhaseMsg = checkRavenPhase2(enemy, floatingTexts);
           if (strikerPhaseMsg) lastActionText = strikerPhaseMsg;
@@ -3058,10 +3168,14 @@ export function stepBattle(
           skillLabel = '☀️ 태양로 성수 레오니스의 [백양의 성염 포효]!';
         }
 
-        const rawDmg = Math.max(
+        const baseRawDmg = Math.max(
           4,
           Math.round((enemy.matk * atkMod - hero.def * 0.55) * heroShockMult)
         );
+        const rawDmg =
+          constel.damageReductionPct > 0
+            ? Math.max(1, Math.round(baseRawDmg * Math.max(0, 1 - constel.damageReductionPct / 100)))
+            : baseRawDmg;
         let remaining = rawDmg;
 
         if (hero.shield > 0) {

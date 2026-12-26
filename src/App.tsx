@@ -37,15 +37,40 @@ const QuestsModal = lazy(() =>
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
 );
+const CampusEventModal = lazy(() =>
+  import('./components/CampusEventModal').then((m) => ({ default: m.CampusEventModal }))
+);
 import {
   BOSS_RUSH_MAX_WAVE,
   getBossRushWaveConfig,
   isBossRushUnlocked,
 } from './data/bossRush';
+import {
+  CAMPUS_BUFF_DEFS,
+  CAMPUS_BUFF_DURATION_MS,
+  CAMPUS_EVENT_MAP,
+  getActiveCampusBuffModifiers,
+  pickRandomCampusEvent,
+  type CampusEventData,
+} from './data/campusEvents';
 import { CLASSMATES, isClassmateStrikerUnlocked } from './data/classmates';
+import {
+  canUnlockConstellationNode,
+  computeSchoolBulkConstellationUnlock,
+  CONSTELLATION_NODE_MAP,
+  normalizeConstellationNodes,
+} from './data/constellationTree';
 import { ELEMENTS } from './data/elements';
+import {
+  buildAutoExpeditionPlan,
+  canDispatchExpedition,
+  EXPEDITION_ROUTE_MAP,
+  isExpeditionComplete,
+  normalizePetExpeditions,
+  resolveExpeditionReward,
+} from './data/expeditions';
 import { GEAR_MAP, getMaxGearEnhanceLevel } from './data/gear';
-import { MONSTER_CARD_MAP } from './data/monsterCards';
+import { MONSTER_CARD_MAP, MONSTER_CARDS } from './data/monsterCards';
 import { MATERIALS, MONSTER_MAP, ZONE_MAP, ZONES } from './data/monsters';
 import { PET_MAP, STARTER_PET_BY_ELEMENT } from './data/pets';
 import {
@@ -56,6 +81,12 @@ import {
   isHonorTitleUnlocked,
 } from './data/quests';
 import { HONOR_TITLE_MAP, HONOR_TITLES } from './data/titles';
+import {
+  computeTrophyBonuses,
+  getEligibleTrophyIds,
+  normalizeUnlockedTrophyIds,
+  TROPHY_MAP,
+} from './data/trophies';
 import { ORIGIN_SPELL_BY_ELEMENT, SPELL_MAP, SPELLS } from './data/spells';
 import { STORIES, STORY_MAP } from './data/stories';
 import { TEACHERS } from './data/teachers';
@@ -192,6 +223,9 @@ export function App() {
   const [questsInitialTab, setQuestsInitialTab] = useState<'daily' | 'achievements' | 'titles'>(
     'daily'
   );
+  const [hudNowMs, setHudNowMs] = useState(() => Date.now());
+  const [pendingCampusEvent, setPendingCampusEvent] = useState<CampusEventData | null>(null);
+  const [showCampusEventModal, setShowCampusEventModal] = useState(false);
   const [farmSession, setFarmSession] = useState(() => {
     const now = Date.now();
     return { startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 };
@@ -228,65 +262,86 @@ export function App() {
     classmateBondLevels: heroClassmateBondLevels,
     ownedMonsterCards: heroOwnedMonsterCards,
     equippedMonsterCards: heroEquippedMonsterCards,
+    unlockedConstellationNodes: heroConstellationNodes,
+    activeCampusBuffs: heroCampusBuffs,
+    unlockedTrophyIds: heroTrophyIds,
   } = save;
 
-  const stats = useMemo(
-    () =>
-      computeHeroStats({
-        level: heroLevel,
-        starlightMasteryLv: heroMasteryLv,
-        lessonLevels: heroLessonLevels,
-        equippedGear: heroEquippedGear,
-        gearEnhancements: heroGearEnhancements,
-        gearEngravings: heroGearEngravings,
-        ownedPets: heroOwnedPets,
-        petAffinity: heroPetAffinity,
-        activePetId: heroActivePetId,
-        activePetIds: heroActivePetIds,
-        monsterKills: heroMonsterKills,
-        grade: heroGrade,
-        completedStories: heroCompletedStories,
-        arcaneResearchLevels: heroArcaneLevels,
-        foundingRelicLevels: heroFoundingRelicLevels,
-        goldFurnaceLevels: heroGoldFurnaceLevels,
-        relicLevel: heroRelicLv,
-        petFeastLevel: heroPetFeastLv,
-        passiveLevels: heroPassiveLevels,
-        equippedTitleId: heroEquippedTitleId,
-        teacherAffinity: heroTeacherAffinity,
-        teacherSeminarLevels: heroSeminarLevels,
-        classmateBondLevels: heroClassmateBondLevels,
-        ownedMonsterCards: heroOwnedMonsterCards,
-        equippedMonsterCards: heroEquippedMonsterCards,
-      }),
-    [
-      heroLevel,
-      heroMasteryLv,
-      heroLessonLevels,
-      heroEquippedGear,
-      heroGearEnhancements,
-      heroGearEngravings,
-      heroOwnedPets,
-      heroPetAffinity,
-      heroActivePetId,
-      heroActivePetIds,
-      heroMonsterKills,
-      heroGrade,
-      heroCompletedStories,
-      heroArcaneLevels,
-      heroFoundingRelicLevels,
-      heroGoldFurnaceLevels,
-      heroRelicLv,
-      heroPetFeastLv,
-      heroPassiveLevels,
-      heroEquippedTitleId,
-      heroTeacherAffinity,
-      heroSeminarLevels,
-      heroClassmateBondLevels,
-      heroOwnedMonsterCards,
-      heroEquippedMonsterCards,
-    ]
-  );
+  const activeCampusBuffIdsKey = getActiveCampusBuffModifiers(
+    heroCampusBuffs,
+    hudNowMs
+  ).activeBuffIds.join(',');
+  const activeCampusBuffsSnapshot = useMemo(() => {
+    if (!activeCampusBuffIdsKey) return {};
+    const out: Record<string, number> = {};
+    for (const id of activeCampusBuffIdsKey.split(',')) {
+      if (heroCampusBuffs?.[id]) out[id] = heroCampusBuffs[id];
+    }
+    return out;
+  }, [heroCampusBuffs, activeCampusBuffIdsKey]);
+
+  const stats = useMemo(() => {
+    const statInput = {
+      level: heroLevel,
+      starlightMasteryLv: heroMasteryLv,
+      lessonLevels: heroLessonLevels,
+      equippedGear: heroEquippedGear,
+      gearEnhancements: heroGearEnhancements,
+      gearEngravings: heroGearEngravings,
+      ownedPets: heroOwnedPets,
+      petAffinity: heroPetAffinity,
+      activePetId: heroActivePetId,
+      activePetIds: heroActivePetIds,
+      monsterKills: heroMonsterKills,
+      grade: heroGrade,
+      completedStories: heroCompletedStories,
+      arcaneResearchLevels: heroArcaneLevels,
+      foundingRelicLevels: heroFoundingRelicLevels,
+      goldFurnaceLevels: heroGoldFurnaceLevels,
+      relicLevel: heroRelicLv,
+      petFeastLevel: heroPetFeastLv,
+      passiveLevels: heroPassiveLevels,
+      equippedTitleId: heroEquippedTitleId,
+      teacherAffinity: heroTeacherAffinity,
+      teacherSeminarLevels: heroSeminarLevels,
+      classmateBondLevels: heroClassmateBondLevels,
+      ownedMonsterCards: heroOwnedMonsterCards,
+      equippedMonsterCards: heroEquippedMonsterCards,
+      unlockedConstellationNodes: heroConstellationNodes,
+      activeCampusBuffs: activeCampusBuffsSnapshot,
+      unlockedTrophyIds: heroTrophyIds,
+    };
+    return computeHeroStats(statInput);
+  }, [
+    heroLevel,
+    heroMasteryLv,
+    heroLessonLevels,
+    heroEquippedGear,
+    heroGearEnhancements,
+    heroGearEngravings,
+    heroOwnedPets,
+    heroPetAffinity,
+    heroActivePetId,
+    heroActivePetIds,
+    heroMonsterKills,
+    heroGrade,
+    heroCompletedStories,
+    heroArcaneLevels,
+    heroFoundingRelicLevels,
+    heroGoldFurnaceLevels,
+    heroRelicLv,
+    heroPetFeastLv,
+    heroPassiveLevels,
+    heroEquippedTitleId,
+    heroTeacherAffinity,
+    heroSeminarLevels,
+    heroClassmateBondLevels,
+    heroOwnedMonsterCards,
+    heroEquippedMonsterCards,
+    heroConstellationNodes,
+    activeCampusBuffsSnapshot,
+    heroTrophyIds,
+  ]);
   const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
   const unlockedZoneIds = useMemo(
     () => ZONES.filter((z) => isZoneUnlocked(save, z.id)).map((z) => z.id),
@@ -298,6 +353,9 @@ export function App() {
   const statsRef = useRef(stats);
   const powerScoreRef = useRef(stats.powerScore);
   const pendingOfflineRef = useRef(pendingOffline);
+  const pendingCampusEventRef = useRef<CampusEventData | null>(null);
+  const lastCampusEventIdRef = useRef<string | undefined>(undefined);
+  const campusKillCounterRef = useRef<number>(0);
   const lastSavedAtRef = useRef(save.lastSavedAt);
   const toastTimerRef = useRef<number | null>(null);
   const [originQueued, setOriginQueued] = useState(false);
@@ -314,7 +372,8 @@ export function App() {
     statsRef.current = stats;
     powerScoreRef.current = stats.powerScore;
     pendingOfflineRef.current = pendingOffline;
-  }, [save, battle, stats, pendingOffline]);
+    pendingCampusEventRef.current = pendingCampusEvent;
+  }, [save, battle, stats, pendingOffline, pendingCampusEvent]);
 
   // Listen for new PWA Service Worker build availability
   useEffect(() => {
@@ -334,14 +393,37 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const queueCampusEvent = useCallback((currSave: PlayerSaveState) => {
+    if (pendingCampusEventRef.current) return;
+    if (!currSave.completedStories.includes('ep_0_2')) return;
+    const ev = pickRandomCampusEvent(currSave, lastCampusEventIdRef.current);
+    if (!ev) return;
+    lastCampusEventIdRef.current = ev.id;
+    pendingCampusEventRef.current = ev;
+    setPendingCampusEvent(ev);
+  }, []);
+
   // Shared Victory Reward & Progression Settlement (used by both auto-tick AND manual 6th-Job Origin finisher!)
   const settleBattleVictory = useCallback(
     (prevBattle: BattleState, currSave: PlayerSaveState, defeatedMonsterId: string) => {
+      const nowMs = Date.now();
+      const buffMods = getActiveCampusBuffModifiers(currSave.activeCampusBuffs, nowMs);
+      const trophyBonuses = computeTrophyBonuses(currSave);
+      const rewardGoldMult = buffMods.goldMult * (1 + trophyBonuses.goldBonusPct / 100);
+      const rewardExpMult = buffMods.expMult;
+      const rewardDropMult = buffMods.dropMult;
+      const rewardCreditMult = 1 + trophyBonuses.creditBonusPct / 100;
+
       // 1) Infinite Clocktower Floor Clear (+ v5.4 Trial Scrolls & 10F First-Clear Milestone Bonus!)
       if (prevBattle.mode === 'tower' && prevBattle.towerFloor) {
         const floor = prevBattle.towerFloor;
         const cfg = getTowerFloorConfig(floor);
-        const creditsGain = applyHomeroomCreditBonus(currSave, cfg.rewardCredits);
+        const towerGoldGain = Math.round(cfg.rewardGold * rewardGoldMult);
+        const towerExpGain = Math.round(cfg.rewardExp * rewardExpMult);
+        const creditsGain = Math.round(
+          applyHomeroomCreditBonus(currSave, cfg.rewardCredits) * rewardCreditMult
+        );
+        const bonusDropRoll = rewardDropMult > 1 && Math.random() < Math.min(1, rewardDropMult - 1);
         const isFirst10FMilestone =
           floor > currSave.infiniteTowerBestFloor && floor % 10 === 0;
         let levelUpNotice: string | null = null;
@@ -350,7 +432,7 @@ export function App() {
           const base = ensureDailyReset(prev);
           const first10F = floor > base.infiniteTowerBestFloor && floor % 10 === 0;
           const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
-            applyExpAndLevelUp(base, cfg.rewardExp);
+            applyExpAndLevelUp(base, towerExpGain);
           if (leveledUp > 0) {
             levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
           } else if (masteryLeveledUp > 0) {
@@ -359,7 +441,9 @@ export function App() {
           const nextMaterials = { ...base.materials };
           if (cfg.rewardMaterialId) {
             nextMaterials[cfg.rewardMaterialId] =
-              (nextMaterials[cfg.rewardMaterialId] ?? 0) + (cfg.isMilestoneBoss ? 2 : 1);
+              (nextMaterials[cfg.rewardMaterialId] ?? 0) +
+              (cfg.isMilestoneBoss ? 2 : 1) +
+              (bonusDropRoll ? 1 : 0);
           }
           if ((cfg.rewardScrolls ?? 0) > 0) {
             nextMaterials.item_scroll =
@@ -381,7 +465,7 @@ export function App() {
           if (mainId && nextOwnedPets[mainId]) {
             const r = applyPetExp(
               nextOwnedPets[mainId],
-              Math.max(4, Math.round(cfg.rewardExp * 0.25)),
+              Math.max(4, Math.round(towerExpGain * 0.25)),
               maxPetLv
             );
             nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
@@ -389,7 +473,7 @@ export function App() {
           if (subId && subId !== mainId && nextOwnedPets[subId]) {
             const r = applyPetExp(
               nextOwnedPets[subId],
-              Math.max(2, Math.round(cfg.rewardExp * 0.15)),
+              Math.max(2, Math.round(towerExpGain * 0.15)),
               maxPetLv
             );
             nextOwnedPets[subId] = { level: r.level, exp: r.exp };
@@ -408,7 +492,7 @@ export function App() {
             level,
             exp,
             starlightMasteryLv,
-            gold: base.gold + cfg.rewardGold,
+            gold: base.gold + towerGoldGain,
             credits: base.credits + creditsGain,
             infiniteTowerBestFloor: Math.max(base.infiniteTowerBestFloor, floor),
             ownedPets: nextOwnedPets,
@@ -429,18 +513,18 @@ export function App() {
           soundEngine.playFanfare('victory');
           const totalScrolls = 2 + (cfg.rewardScrolls ?? 0);
           notify(
-            `🌟 시계탑 ${floor}층 최초 돌파 보너스! (+${cfg.rewardGold}G · 주문서+${totalScrolls} · 별결정+3 · 태엽+3)`
+            `🌟 시계탑 ${floor}층 최초 돌파 보너스! (+${towerGoldGain.toLocaleString()}G · 주문서+${totalScrolls} · 별결정+3 · 태엽+3)`
           );
         } else if (cfg.isMilestoneBoss) {
           soundEngine.playFanfare('victory');
           const scrollTag = (cfg.rewardScrolls ?? 0) > 0 ? ` · 주문서+${cfg.rewardScrolls}` : '';
           notify(
-            `⏳ 시계탑 ${floor}층 수호자 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점${scrollTag})`
+            `⏳ 시계탑 ${floor}층 수호자 돌파! (+${towerGoldGain.toLocaleString()}G · +${creditsGain}학점${scrollTag})`
           );
         } else if (cfg.towerTrial?.id === 'trial_golden_jackpot') {
           soundEngine.playFanfare('victory');
           notify(
-            `🪙 황금 태엽 보물층(${floor}층) 돌파! (+${cfg.rewardGold}G · +${creditsGain}학점 · 주문서 +1)`
+            `🪙 황금 태엽 보물층(${floor}층) 돌파! (+${towerGoldGain.toLocaleString()}G · +${creditsGain}학점 · 주문서 +1)`
           );
         } else if (levelUpNotice) {
           soundEngine.playFanfare('levelup');
@@ -461,9 +545,14 @@ export function App() {
       if (prevBattle.mode === 'boss_rush' && prevBattle.bossRushWave) {
         const wave = prevBattle.bossRushWave;
         const brCfg = getBossRushWaveConfig(wave);
-        const creditsGain = applyHomeroomCreditBonus(currSave, brCfg.rewardCredits);
+        const brGoldGain = Math.round(brCfg.rewardGold * rewardGoldMult);
+        const brExpGain = Math.round(brCfg.rewardExp * rewardExpMult);
+        const creditsGain = Math.round(
+          applyHomeroomCreditBonus(currSave, brCfg.rewardCredits) * rewardCreditMult
+        );
         const droppedWaveCard =
-          Boolean(MONSTER_CARD_MAP[brCfg.monsterId]) && Math.random() < brCfg.cardDropChance;
+          Boolean(MONSTER_CARD_MAP[brCfg.monsterId]) &&
+          Math.random() < Math.min(0.95, brCfg.cardDropChance * rewardDropMult);
         const isUnclaimedMilestone =
           Boolean(brCfg.milestoneBonus) &&
           !(currSave.bossRushClaimedMilestones ?? []).includes(wave);
@@ -475,10 +564,10 @@ export function App() {
           const claimNow = Boolean(brCfg.milestoneBonus) && !claimedList.includes(wave);
           const mBonus = claimNow ? brCfg.milestoneBonus : undefined;
 
-          const totalGold = brCfg.rewardGold + (mBonus?.gold ?? 0);
+          const totalGold = brGoldGain + (mBonus?.gold ?? 0);
           const totalCredits = creditsGain + (mBonus?.credits ?? 0);
           const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
-            applyExpAndLevelUp(base, brCfg.rewardExp);
+            applyExpAndLevelUp(base, brExpGain);
           if (leveledUp > 0) {
             levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
           } else if (masteryLeveledUp > 0) {
@@ -512,7 +601,7 @@ export function App() {
           if (mainId && nextOwnedPets[mainId]) {
             const r = applyPetExp(
               nextOwnedPets[mainId],
-              Math.max(4, Math.round(brCfg.rewardExp * 0.25)),
+              Math.max(4, Math.round(brExpGain * 0.25)),
               maxPetLv
             );
             nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
@@ -520,7 +609,7 @@ export function App() {
           if (subId && subId !== mainId && nextOwnedPets[subId]) {
             const r = applyPetExp(
               nextOwnedPets[subId],
-              Math.max(2, Math.round(brCfg.rewardExp * 0.15)),
+              Math.max(2, Math.round(brExpGain * 0.15)),
               maxPetLv
             );
             nextOwnedPets[subId] = { level: r.level, exp: r.exp };
@@ -569,14 +658,14 @@ export function App() {
           soundEngine.playCardDrop(true);
           const card = MONSTER_CARD_MAP[brCfg.monsterId];
           notify(
-            `🃏 [${card?.title ?? brCfg.name}] 획득! (Wave ${wave} · +${brCfg.rewardGold.toLocaleString()}G)`
+            `🃏 [${card?.title ?? brCfg.name}] 획득! (Wave ${wave} · +${brGoldGain.toLocaleString()}G)`
           );
         } else if (levelUpNotice) {
           soundEngine.playFanfare('levelup');
           notify(levelUpNotice);
         } else {
           notify(
-            `⚔️ 보스 러시 Wave ${wave} 돌파! (+${brCfg.rewardGold.toLocaleString()}G · +${creditsGain}학점 · 정수+${brCfg.rewardRelicDust})`
+            `⚔️ 보스 러시 Wave ${wave} 돌파! (+${brGoldGain.toLocaleString()}G · +${creditsGain}학점 · 정수+${brCfg.rewardRelicDust})`
           );
         }
         return;
@@ -591,29 +680,42 @@ export function App() {
         isExamWin && prevBattle.examEpisodeId ? STORY_MAP[prevBattle.examEpisodeId] : null;
       const zoneGrade = ZONE_MAP[prevBattle.zoneId]?.grade ?? 1;
 
-      const droppedMat = Math.random() < mon.dropChance;
-      const droppedTreat = Math.random() < 0.16;
-      const droppedScroll = zoneGrade >= 2 && Math.random() < (zoneGrade >= 4 ? 0.16 : 0.08);
-      const droppedRelicDust = zoneGrade >= 3 && Math.random() < (zoneGrade >= 4 ? 0.12 : 0.07);
+      const monGoldGain = Math.round(mon.goldReward * rewardGoldMult);
+      const monExpGain = Math.round(mon.expReward * rewardExpMult);
+
+      const droppedMat = Math.random() < Math.min(0.95, mon.dropChance * rewardDropMult);
+      const droppedTreat = Math.random() < Math.min(0.95, 0.16 * rewardDropMult);
+      const droppedScroll =
+        zoneGrade >= 2 &&
+        Math.random() < Math.min(0.95, (zoneGrade >= 4 ? 0.16 : 0.08) * rewardDropMult);
+      const droppedRelicDust =
+        zoneGrade >= 3 &&
+        Math.random() < Math.min(0.95, (zoneGrade >= 4 ? 0.12 : 0.07) * rewardDropMult);
       const droppedCard =
-        Boolean(MONSTER_CARD_MAP[mon.id]) && Math.random() < (mon.isBoss ? 0.25 : 0.035);
+        Boolean(MONSTER_CARD_MAP[mon.id]) &&
+        Math.random() < Math.min(0.95, (mon.isBoss ? 0.25 : 0.035) * rewardDropMult);
 
       let levelUpNotice: string | null = null;
 
       if (prevBattle.mode === 'farm') {
         setFarmSession((fs) => ({
           ...fs,
-          updatedAt: Date.now(),
+          updatedAt: nowMs,
           kills: fs.kills + 1,
-          gold: fs.gold + mon.goldReward,
-          exp: fs.exp + mon.expReward,
+          gold: fs.gold + monGoldGain,
+          exp: fs.exp + monExpGain,
         }));
+        campusKillCounterRef.current += 1;
+        if (campusKillCounterRef.current >= 35) {
+          campusKillCounterRef.current = 0;
+          queueCampusEvent(currSave);
+        }
       }
 
       setSave((prev) => {
         const base = ensureDailyReset(prev);
         const { level, exp, leveledUp, starlightMasteryLv, masteryLeveledUp } =
-          applyExpAndLevelUp(base, mon.expReward);
+          applyExpAndLevelUp(base, monExpGain);
         if (leveledUp > 0) {
           levelUpNotice = `🎉 레벨 업! 주인공 Lv.${level} 달성!`;
         } else if (masteryLeveledUp > 0) {
@@ -646,12 +748,12 @@ export function App() {
         const mainId = base.activePetIds[0] ?? base.activePetId;
         const subId = base.grade >= 2 ? base.activePetIds[1] : null;
         if (mainId && nextOwnedPets[mainId]) {
-          const gain = Math.max(2, Math.round(mon.expReward * 0.25));
+          const gain = Math.max(2, Math.round(monExpGain * 0.25));
           const r = applyPetExp(nextOwnedPets[mainId], gain, maxPetLv);
           nextOwnedPets[mainId] = { level: r.level, exp: r.exp };
         }
         if (subId && subId !== mainId && nextOwnedPets[subId]) {
-          const gain = Math.max(1, Math.round(mon.expReward * 0.15));
+          const gain = Math.max(1, Math.round(monExpGain * 0.15));
           const r = applyPetExp(nextOwnedPets[subId], gain, maxPetLv);
           nextOwnedPets[subId] = { level: r.level, exp: r.exp };
         }
@@ -675,7 +777,7 @@ export function App() {
           level,
           exp,
           starlightMasteryLv,
-          gold: base.gold + mon.goldReward,
+          gold: base.gold + monGoldGain,
           ownedPets: nextOwnedPets,
           petAffinity: nextPetAffinity,
           ownedMonsterCards: nextOwnedCards,
@@ -779,7 +881,7 @@ export function App() {
         notify(`🃏 [${card.title}] 획득!`);
       }
     },
-    [notify]
+    [notify, queueCampusEvent]
   );
 
   // Boot check: IndexedDB fallback recovery -> prologue auto-start or offline rewards modal
@@ -851,6 +953,7 @@ export function App() {
       } else {
         setDocHidden(false);
         const now = Date.now();
+        setHudNowMs(now);
         const elapsedMs = now - lastSavedAtRef.current;
         if (elapsedMs >= 60_000) {
           setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
@@ -880,7 +983,13 @@ export function App() {
   }, []);
 
   const paused = Boolean(
-    activeDialogue || pendingOffline || examDefeatEpId || showSettings || showQuests || docHidden
+    activeDialogue ||
+      pendingOffline ||
+      examDefeatEpId ||
+      showSettings ||
+      showQuests ||
+      showCampusEventModal ||
+      docHidden
   );
   const { vaultSnapshots, createSnapshot, restoreSnapshot } = useSaveVault(
     saveRef,
@@ -900,6 +1009,10 @@ export function App() {
       lessonAccumMs += 100;
       if (lessonAccumMs >= 1000) {
         lessonAccumMs -= 1000;
+        const tickNow = Date.now();
+        setHudNowMs(tickNow);
+        const lessonBuffMods = getActiveCampusBuffModifiers(currSave.activeCampusBuffs, tickNow);
+        const lessonTrophyMult = 1 + computeTrophyBonuses(currSave).creditBonusPct / 100;
         const elem = currSave.activeLesson.element;
         const lv = currSave.lessonLevels[elem] ?? 0;
         const maxLv = getMaxLessonLevel(currSave.grade);
@@ -908,11 +1021,14 @@ export function App() {
           ? getSelfStudyDurationSec(currSave.grade)
           : getLessonDurationSec(elem, lv);
         const catchUp = isCapped ? 1 : getLessonCatchUpMultiplier(currSave.lessonLevels, elem);
-        const nextProg = currSave.activeLesson.progressSec + catchUp;
+        const nextProg =
+          currSave.activeLesson.progressSec + catchUp * lessonBuffMods.lessonSpeedMult;
 
         if (nextProg >= needed) {
           if (isCapped) {
-            const creditsGain = applyHomeroomCreditBonus(currSave, 12);
+            const creditsGain = Math.round(
+              applyHomeroomCreditBonus(currSave, 12) * lessonTrophyMult
+            );
             const goldGain = 80 * currSave.grade;
             setSave((prev) => {
               const base = ensureDailyReset(prev);
@@ -936,9 +1052,12 @@ export function App() {
             notify(
               `🔬 ${ELEMENTS[elem].emoji} 심화 자율 연구 완료! (+${creditsGain}학점 · +${goldGain}G)`
             );
+            queueCampusEvent(currSave);
           } else {
             const newLv = lv + 1;
-            const creditsGain = applyHomeroomCreditBonus(currSave, 15);
+            const creditsGain = Math.round(
+              applyHomeroomCreditBonus(currSave, 15) * lessonTrophyMult
+            );
             const newlyUnlocked = SPELLS.find(
               (sp) =>
                 !sp.isOrigin &&
@@ -979,6 +1098,7 @@ export function App() {
                   ? `${ELEMENTS[elem].emoji} 수업 Lv.${newLv}! 도서관에서 [${scrollReady.name}] 해독 가능!`
                   : `${ELEMENTS[elem].emoji} ${ELEMENTS[elem].label} 수업 Lv.${newLv} 달성! (+${creditsGain} 학점)`
             );
+            queueCampusEvent(currSave);
           }
         } else {
           setSave((prev) => ({
@@ -1101,7 +1221,7 @@ export function App() {
     }, 50);
 
     return () => window.clearInterval(timer);
-  }, [paused, notify, settleBattleVictory, setManualOriginQueue]);
+  }, [paused, notify, settleBattleVictory, setManualOriginQueue, queueCampusEvent]);
 
   // Manual-Only 6th-Job Origin Activation Handler (triggered strictly by user tap!)
   // - If an enemy is alive right now: casts immediately.
@@ -2735,12 +2855,317 @@ export function App() {
     [notify]
   );
 
+  const handleUnlockConstellationNode = useCallback(
+    (nodeId: string) => {
+      const curr = saveRef.current;
+      const node = CONSTELLATION_NODE_MAP[nodeId];
+      if (!node) return;
+      const check = canUnlockConstellationNode(curr, nodeId);
+      if (!check.ok) {
+        if (check.reason) notify(check.reason);
+        return;
+      }
+      const nextNodes = normalizeConstellationNodes([
+        ...(curr.unlockedConstellationNodes ?? []),
+        nodeId,
+      ]);
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        credits: curr.credits - node.costCredits,
+        gold: curr.gold - node.costGold,
+        unlockedConstellationNodes: nextNodes,
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare(node.isKeystone ? 'victory' : 'levelup');
+      notify(
+        node.isKeystone
+          ? `🌟 핵심 성좌 [${node.name}] 개방! (${node.summary})`
+          : `✨ 성좌 [${node.name}] 활성화 완료! (${node.summary})`
+      );
+    },
+    [notify]
+  );
+
+  const handleBulkUnlockConstellation = useCallback(
+    (element?: ElementType) => {
+      const curr = saveRef.current;
+      const plan = computeSchoolBulkConstellationUnlock(curr, element);
+      if (plan.nodeIds.length === 0) return;
+      const nextNodes = normalizeConstellationNodes([
+        ...(curr.unlockedConstellationNodes ?? []),
+        ...plan.nodeIds,
+      ]);
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        credits: curr.credits - plan.totalCredits,
+        gold: curr.gold - plan.totalGold,
+        unlockedConstellationNodes: nextNodes,
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare('victory');
+      const scopeLabel = element ? `${ELEMENTS[element].emoji}${ELEMENTS[element].label}` : '전체 성좌';
+      notify(
+        `🌌 ${scopeLabel} ${plan.nodeIds.length}개 노드 일괄 해금! (-${plan.totalCredits}학점 · -${plan.totalGold.toLocaleString()}G)`
+      );
+    },
+    [notify]
+  );
+
+  const handleDispatchExpedition = useCallback(
+    (slotIndex: 0 | 1 | 2, routeId: string, petIds: string[]) => {
+      const curr = saveRef.current;
+      const check = canDispatchExpedition(curr, slotIndex, routeId, petIds);
+      if (!check.ok) {
+        if (check.reason) notify(check.reason);
+        return;
+      }
+      const route = EXPEDITION_ROUTE_MAP[routeId];
+      if (!route) return;
+      const now = Date.now();
+      const nextSlots = normalizePetExpeditions(curr.petExpeditions);
+      nextSlots[slotIndex] = {
+        slotIndex,
+        routeId,
+        petIds: [...petIds],
+        startedAt: now,
+        durationMs: route.durationSec * 1000,
+      };
+      const nextSave: PlayerSaveState = { ...curr, petExpeditions: nextSlots };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      setHudNowMs(now);
+      soundEngine.playUiTap();
+      notify(`🧭 [${route.name}] 환수 ${petIds.length}마리 원정 출발!`);
+    },
+    [notify]
+  );
+
+  const handleAutoDispatchExpeditions = useCallback(() => {
+    const curr = saveRef.current;
+    const plan = buildAutoExpeditionPlan(curr);
+    if (plan.length === 0) return;
+    const now = Date.now();
+    const nextSlots = normalizePetExpeditions(curr.petExpeditions);
+    for (const entry of plan) {
+      const route = EXPEDITION_ROUTE_MAP[entry.routeId];
+      if (!route) continue;
+      nextSlots[entry.slotIndex] = {
+        slotIndex: entry.slotIndex,
+        routeId: entry.routeId,
+        petIds: [...entry.petIds],
+        startedAt: now,
+        durationMs: route.durationSec * 1000,
+      };
+    }
+    const nextSave: PlayerSaveState = { ...curr, petExpeditions: nextSlots };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+    setHudNowMs(now);
+    soundEngine.playFanfare('lesson');
+    notify(`✨ 최적 환수 ${plan.length}개 원정대 자동 편성 및 출발 완료!`);
+  }, [notify]);
+
+  const handleClaimExpeditions = useCallback(
+    (slotIndex?: 0 | 1 | 2) => {
+      const curr = saveRef.current;
+      const now = Date.now();
+      const slots = normalizePetExpeditions(curr.petExpeditions);
+      const indices: Array<0 | 1 | 2> =
+        slotIndex !== undefined ? [slotIndex] : [0, 1, 2];
+      const readyIndices = indices.filter((idx) => isExpeditionComplete(slots[idx], now));
+      if (readyIndices.length === 0) return;
+
+      let totalGold = 0;
+      let greatCount = 0;
+      let totalCards = 0;
+      const nextMaterials = { ...curr.materials };
+      const nextOwnedCards = { ...(curr.ownedMonsterCards ?? {}) };
+      const nextSlots = [...slots];
+
+      for (const idx of readyIndices) {
+        const slot = nextSlots[idx];
+        if (!slot) continue;
+        const reward = resolveExpeditionReward(curr, slot);
+        totalGold += reward.gold;
+        if (reward.isGreatSuccess) greatCount += 1;
+        for (const [matId, qty] of Object.entries(reward.materials)) {
+          if (qty > 0) {
+            nextMaterials[matId] = (nextMaterials[matId] ?? 0) + qty;
+          }
+        }
+        for (const monId of reward.cardMonsterIds) {
+          if (MONSTER_CARD_MAP[monId]) {
+            nextOwnedCards[monId] = (nextOwnedCards[monId] ?? 0) + 1;
+            totalCards += 1;
+          }
+        }
+        nextSlots[idx] = null;
+      }
+
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        gold: curr.gold + totalGold,
+        materials: nextMaterials,
+        ownedMonsterCards: nextOwnedCards,
+        petExpeditions: nextSlots,
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      setHudNowMs(now);
+      if (totalCards > 0) {
+        soundEngine.playCardDrop(greatCount > 0);
+      } else {
+        soundEngine.playFanfare('victory');
+      }
+      const greatTag = greatCount > 0 ? ` · 🌟대성공×${greatCount}!` : '';
+      const cardTag = totalCards > 0 ? ` · 🃏카드+${totalCards}` : '';
+      notify(
+        `🎁 원정 보상 ${readyIndices.length}건 수령! (+${totalGold.toLocaleString()}G${cardTag}${greatTag})`
+      );
+    },
+    [notify]
+  );
+
+  const handleClaimTrophies = useCallback(
+    (trophyIds?: string[]) => {
+      const curr = saveRef.current;
+      const existing = normalizeUnlockedTrophyIds(curr.unlockedTrophyIds);
+      const existingSet = new Set(existing);
+      const eligible = getEligibleTrophyIds(curr);
+      const filterSet = trophyIds ? new Set(trophyIds) : null;
+      const toClaim = eligible.filter(
+        (id) => !existingSet.has(id) && (!filterSet || filterSet.has(id))
+      );
+      if (toClaim.length === 0) return;
+
+      const nextUnlocked = normalizeUnlockedTrophyIds([...existing, ...toClaim]);
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        unlockedTrophyIds: nextUnlocked,
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare('victory');
+
+      let gainedMatk = 0;
+      let gainedHp = 0;
+      for (const id of toClaim) {
+        const t = TROPHY_MAP[id];
+        if (!t) continue;
+        gainedMatk += t.matkFlat;
+        gainedHp += t.hpFlat;
+      }
+      notify(
+        `🏆 마이룸 트로피 ${toClaim.length}개 진열 완료! (영구 마력+${gainedMatk} · HP+${gainedHp})`
+      );
+    },
+    [notify]
+  );
+
+  const handleSelectCampusEventChoice = useCallback(
+    (eventId: string, choiceIndex: number) => {
+      const ev = CAMPUS_EVENT_MAP[eventId];
+      const choice = ev?.choices[choiceIndex];
+      if (!ev || !choice) return;
+
+      const curr = saveRef.current;
+      const now = Date.now();
+      const nextMaterials = { ...curr.materials };
+      if ((choice.scrolls ?? 0) > 0) {
+        nextMaterials.item_scroll = (nextMaterials.item_scroll ?? 0) + (choice.scrolls ?? 0);
+      }
+      if ((choice.petTreats ?? 0) > 0) {
+        nextMaterials.item_pet_treat =
+          (nextMaterials.item_pet_treat ?? 0) + (choice.petTreats ?? 0);
+      }
+
+      const nextOwnedCards = { ...(curr.ownedMonsterCards ?? {}) };
+      const droppedCardCount = Math.max(0, choice.randomCardDrops ?? 0);
+      if (droppedCardCount > 0 && MONSTER_CARDS.length > 0) {
+        for (let i = 0; i < droppedCardCount; i += 1) {
+          const card = MONSTER_CARDS[Math.floor(Math.random() * MONSTER_CARDS.length)];
+          if (card) {
+            nextOwnedCards[card.monsterId] = (nextOwnedCards[card.monsterId] ?? 0) + 1;
+          }
+        }
+      }
+
+      const nextTeacherAffinity = { ...curr.teacherAffinity };
+      if (choice.teacherAffinity) {
+        const { teacherId, amount } = choice.teacherAffinity;
+        nextTeacherAffinity[teacherId] = Math.min(
+          100,
+          (nextTeacherAffinity[teacherId] ?? 0) + amount
+        );
+      }
+
+      const nextBuffs = {
+        ...(curr.activeCampusBuffs ?? {}),
+        [choice.buffId]: now + CAMPUS_BUFF_DURATION_MS,
+      };
+
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        gold: curr.gold + Math.max(0, choice.gold),
+        credits: curr.credits + Math.max(0, choice.credits),
+        materials: nextMaterials,
+        ownedMonsterCards: nextOwnedCards,
+        teacherAffinity: nextTeacherAffinity,
+        activeCampusBuffs: nextBuffs,
+        seenCampusEventCount: (curr.seenCampusEventCount ?? 0) + 1,
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      setHudNowMs(now);
+      pendingCampusEventRef.current = null;
+      setPendingCampusEvent(null);
+      setShowCampusEventModal(false);
+
+      if (droppedCardCount > 0) {
+        soundEngine.playCardDrop(false);
+      } else {
+        soundEngine.playFanfare('lesson');
+      }
+      const buffDef = CAMPUS_BUFF_DEFS[choice.buffId];
+      notify(
+        `${buffDef.emoji} [${buffDef.name}] 30분 발동! (+${choice.gold.toLocaleString()}G · +${choice.credits}학점)`
+      );
+    },
+    [notify]
+  );
+
   const originUnlocked = isOriginSystemUnlocked(save);
   const activeOriginId =
     save.equippedOriginSpell ??
     (originUnlocked ? ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'] : null);
   const activeOriginSpell = activeOriginId ? SPELL_MAP[activeOriginId] : null;
   const activeOriginLv = activeOriginSpell ? save.spellLevels[activeOriginSpell.id] ?? 1 : 1;
+
+  const activeCampusBuffChips = useMemo(() => {
+    const activeMods = getActiveCampusBuffModifiers(save.activeCampusBuffs, hudNowMs);
+    return activeMods.activeBuffIds.map((buffId) => {
+      const def = CAMPUS_BUFF_DEFS[buffId];
+      const expiresAt = save.activeCampusBuffs?.[buffId] ?? 0;
+      const remainSec = Math.max(0, Math.ceil((expiresAt - hudNowMs) / 1000));
+      const mm = String(Math.floor(remainSec / 60)).padStart(2, '0');
+      const ss = String(remainSec % 60).padStart(2, '0');
+      return { def, timerText: `${mm}:${ss}` };
+    });
+  }, [save.activeCampusBuffs, hudNowMs]);
+
+  const readyExpeditionCount = useMemo(
+    () =>
+      normalizePetExpeditions(save.petExpeditions).filter((slot) =>
+        isExpeditionComplete(slot, hudNowMs)
+      ).length,
+    [save.petExpeditions, hudNowMs]
+  );
+  const unclaimedTrophyCount = useMemo(() => {
+    const ownedSet = new Set(normalizeUnlockedTrophyIds(save.unlockedTrophyIds));
+    return getEligibleTrophyIds(save).filter((id) => !ownedSet.has(id)).length;
+  }, [save]);
 
   const mainPetId = save.activePetIds[0] ?? save.activePetId;
   const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
@@ -2958,6 +3383,40 @@ export function App() {
           </button>
         )}
       </div>
+
+      {/* v8.0 Non-blocking Campus Event Banner & Active 30m Buff Timer Chips */}
+      {pendingCampusEvent && !showCampusEventModal && (
+        <div className="campus-event-banner" role="status">
+          <span className="campus-event-banner-text">
+            💌 캠퍼스 돌발 이벤트 도착!
+          </span>
+          <button
+            type="button"
+            className="btn-primary campus-event-open-btn"
+            onClick={() => setShowCampusEventModal(true)}
+          >
+            열기
+          </button>
+        </div>
+      )}
+
+      {activeCampusBuffChips.length > 0 && (
+        <div className="campus-buff-strip" aria-label="활성 캠퍼스 버프">
+          {activeCampusBuffChips.map(({ def, timerText }) => (
+            <span
+              key={def.id}
+              className="campus-buff-chip"
+              title={def.description}
+              style={{ borderColor: def.accentColor }}
+            >
+              <span>
+                {def.emoji} {def.name}
+              </span>
+              <strong>{timerText}</strong>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Scrollable Tab Workspace */}
       <main className="tab-content">
@@ -3210,6 +3669,12 @@ export function App() {
                 onTransmuteAlchemy={handleTransmuteAlchemy}
                 onUpgradeFoundingRelic={handleUpgradeFoundingRelic}
                 onUpgradeGoldFurnace={handleUpgradeGoldFurnace}
+                onUnlockConstellationNode={handleUnlockConstellationNode}
+                onBulkUnlockConstellation={handleBulkUnlockConstellation}
+                onDispatchExpedition={handleDispatchExpedition}
+                onAutoDispatchExpeditions={handleAutoDispatchExpeditions}
+                onClaimExpeditions={handleClaimExpeditions}
+                nowMs={hudNowMs}
               />
             )}
 
@@ -3240,6 +3705,7 @@ export function App() {
                 save={save}
                 onChangeUniformElement={handleChangeUniformElement}
                 onChangeSkinGrade={handleChangeSkinGrade}
+                onClaimTrophies={handleClaimTrophies}
               />
             )}
           </Suspense>
@@ -3271,6 +3737,7 @@ export function App() {
         >
           <Sparkles size={19} />
           <span>마법/펫</span>
+          {readyExpeditionCount > 0 && <span className="nav-dot" />}
         </button>
         <button
           type="button"
@@ -3288,6 +3755,7 @@ export function App() {
         >
           <BookOpen size={19} />
           <span>도감</span>
+          {unclaimedTrophyCount > 0 && <span className="nav-dot" />}
         </button>
       </nav>
 
@@ -3423,6 +3891,15 @@ export function App() {
             onClaimDaily={handleClaimDaily}
             onClaimAchievement={handleClaimAchievement}
             onEquipTitle={handleEquipTitle}
+          />
+        )}
+
+        {showCampusEventModal && pendingCampusEvent && (
+          <CampusEventModal
+            event={pendingCampusEvent}
+            save={save}
+            onSelectChoice={handleSelectCampusEventChoice}
+            onClose={() => setShowCampusEventModal(false)}
           />
         )}
       </Suspense>

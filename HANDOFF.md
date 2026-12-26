@@ -523,3 +523,41 @@ git push origin main --tags
 - Added `ownedMonsterCards`, `equippedMonsterCards`, `activeStrikerClassmateId`, `bossRushBestWave`, and `bossRushClaimedMilestones` to `PlayerSaveState`, initialized/normalized in `storage.ts`, and preserved across `LUMIA1`/`LUMIA2`/`LUMIA3` codecs.
 - Integrated gear set & 3-socket card bonuses into `computeHeroStats` without disturbing pre-existing flat/Abyss/G3 stat invariants; added offline monster card drops (`1/22` chance) in `calculateOfflineRewards`.
 - **Invariants preserved**: `615` unique WebPs, `155` artbook plates, `22` zones, `116` monsters, `0.00px` `.battle-stage` layout lock, Tier-5 Origin manual-only (`0` auto-casts, no hero face cut-in), `0` `5차`/`6차` occurrences in `src/`.
+
+## v8.0 Update — Astral Ascension & Campus Life Edition (`lumia-academy-v8.0-static`)
+
+### 1. 4-Grade × 32-Spell Visual Ascension Renderer & Live 60fps Showcase Theater (`src/components/BattleCanvasFx.tsx`, `src/components/BattleStage.tsx`, `src/components/SpellShowcaseModal.tsx`)
+- Upgraded `BattleCanvasFx.tsx` (`MAX_PARTICLES = 340`, `dpr <= 2`) with deterministic pure helper `computeSpellGradeVisualProfile(spellId, tier, heroGrade, spellLv, bonusProjectiles)` verified monotonically across all **128 combinations (32 spells × Grades 1–4)**:
+  - **1학년 (견습)**: 단층 룬 마법진 (`1 Ring`) + 기본 탄/스파크.
+  - **2학년 (상급)**: 이중 역회전 동심원 + 6각 별 (`2 Rings`) + 지팡이 이중 링 + 유도 서브탄 `+1` + `SpellVfx24f` `T2` 애디티브 크로스블렌딩 (`scale: 1.14`).
+  - **3학년 (수석)**: 삼중 황금 천구의 성좌진 (`3 Rings`) + 적 표적 소환진 + 내부 **림라이트 비네트 펄스** (`drawStageRimGlow`) + 8각 프리즘 스타 플래시 + 이중 충격파 + 유도 호위탄 `+2` + `T3` 크로스블렌딩 (`scale: 1.28`).
+  - **4학년 (졸업 대마도사)**: 4중 황금 12궁 성좌진 (`4 Rings`) + 4개 공전 마력 오브 + `0.55s` **반투명 성광 날개 잔영** (`drawArchmageAstralWings`, 얼굴 컷인 절대 없음!) + `0.75s` **속성별 룬 크레이터 잔광** (`GroundCraterDecal`) + 3발 황금 프리즘 수렴 호위탄 + `scale: 1.42`.
+- Added keystone delayed golden meteor follow-up (`astralMeteorFollowup`, `0.18s`) and 4 classmate striker ally-to-enemy signature canvas effects (`strikerId`: `leon` / `yuna` / `toby` / `fina`).
+- Added `SpellShowcaseModal.tsx` (`🎬 연출` button in `DeckAndGearTab` & `CodexTab`) with 4-grade live 60fps comparison tabs, `[⚡ 재시전]`, and `[💥 치명타 & 원소연쇄 ON/OFF]`.
+
+### 2. 48-Node Constellation Mastery Celestial Chart (`src/data/constellationTree.ts`, `src/components/ConstellationTreeSection.tsx`)
+- Added **48 stars** (4 schools × 12 stars, 3 orbital rings) consuming surplus `credits` + gold with crossing-free SVG astrolabe rendering (`viewBox="0 0 360 360"`), bulk school unlock, and **8 combat/visual Keystones**:
+  - `fire_06` (보너스 유도탄 +1, 불꽃 +14%), `fire_12` (치명타/반응 시 성광 유성 추격타 +18%, 치명타 피해 +18%)
+  - `ice_06` (보너스 유도탄 +1, 빙결/둔화 적 +16%), `ice_12` (전투 시작 최대 HP 15% 빙정 보호막)
+  - `earth_06` (보너스 유도탄 +1, 회복·흡혈 +20%), `earth_12` (받는 피해 -10%, 방어력 18% 마력 전환)
+  - `lightning_06` (보너스 유도탄 +1, 초기 ATB +12), `lightning_12` (연쇄 반응 +22%, 오리진 충전 +12%)
+
+### 3. 40 Campus Slice-of-Life Events & 6 30-Minute Academy Buffs (`src/data/campusEvents.ts`, `src/components/CampusEventModal.tsx`)
+- Added **40 penalty-free choice events** spanning all 11 faculty, 4 classmates, and 6 pets across Grades 1–4 (`G1: 12 / G2: 10 / G3: 10 / G4: 8`, 104 positive choices, reusing verified `TEACHERS`/`CLASSMATES`/`PET_MAP` sprites).
+- Non-blocking arrival banner (`💌 캠퍼스 돌발 이벤트 도착!`) triggers every 35 farm kills or on lesson completion without pausing auto-combat; displays live `mm:ss` chips for 6 buffs (`EXP +25%`, `Gold +30%`, `Drop 1.8x`, `MATK +12% & Origin +30%`, `Lesson +35%`, `Crit +8%p & Boss +15%`).
+
+### 4. 3-Party Idle Pet Expeditions (8 Routes) & Dormitory My-Room 24 Trophies (`src/data/expeditions.ts`, `src/components/PetExpeditionSection.tsx`, `src/data/trophies.ts`, `src/components/DormitoryRoomSection.tsx`)
+- Added **8 grade-gated expedition routes** (`15m ~ 120m`) across `3` dispatch slots strictly excluding active combat pets (`activePetIds`) and supporting auto-plan dispatch, great success (`15% ~ 75%`, `1.6x` loot + `+1` bonus card), and offline completion claims.
+- Added **Dormitory My-Room** (`🏠 마이룸` in `CodexTab`) featuring watercolor fireplace/study diorama with tap-to-cycle speech bubbles (hero, partner pet, active striker) and a 4-shelf **24-slot Trophy Cabinet** (`MATK +765 / HP +5,300 / Gold +56% / Credits +49%` at 24/24; zero drift when unclaimed).
+
+### 5. Save Schema & Verification Summary
+- Added `unlockedConstellationNodes`, `activeCampusBuffs`, `seenCampusEventCount`, `petExpeditions`, and `unlockedTrophyIds` to `PlayerSaveState` (`storage.ts` & `LUMIA3` lossless round-trip; zero drift on legacy empty fixtures).
+- Verified gates: `sim_playthrough.mjs` (4/4 OK, 0 retries), `audit_lumia_v3.mjs` (5/5 consecutive runs, Section 1~19, `0 errors`), `oxlint` (`54 files, 0 warnings, 0 errors`), `tsc -b && vite build` (`2.63s`, `0 warnings`, `index-DzhLo_CS.js` `439.80 kB`, `dist/sw.js` `lumia-academy-v8.0-static`).
+- **Invariants preserved**: `615` unique WebPs, `155` artbook plates, `0.00px` `.battle-stage` (`286px`, `contain: layout paint;`) lock, Tier-5 Origin manual-only (`0` auto-casts, no hero face cut-in), `0` `5차`/`6차` strings in `src/`.
+
+| Element | G1 min | G2 min | G3 min | Ch.6 min | Total Gold | Total Credits | Scrolls | Final Lv | Retries | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| fire | 27.6 | 187.2 | 541.6 | 596.1 | 19,446,560 | 8,810 | 1,512 | 100+M53 | 0 | OK |
+| ice | 27.8 | 187.4 | 541.9 | 599.2 | 27,274,229 | 9,463 | 1,467 | 100+M72 | 0 | OK |
+| earth | 28.2 | 187.9 | 542.3 | 598.4 | 19,465,967 | 8,898 | 1,431 | 100+M53 | 0 | OK |
+| lightning | 27.4 | 187.1 | 541.5 | 590.2 | 19,470,245 | 8,815 | 1,461 | 100+M53 | 0 | OK |

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import type { BattleVfx, ElementType, OriginSequenceState } from '../types/game';
+import type { BattleVfx, ClassmateId, ElementType, OriginSequenceState } from '../types/game';
 
 interface BattleCanvasFxProps {
   zoneId: string;
@@ -8,6 +8,118 @@ interface BattleCanvasFxProps {
   originSequence?: OriginSequenceState;
   enemyBound?: boolean;
   paused?: boolean;
+}
+
+export interface SpellGradeVisualProfile {
+  spellId: string;
+  tier: number;
+  heroGrade: 1 | 2 | 3 | 4;
+  sigilRings: 1 | 2 | 3 | 4;
+  projectileCount: number;
+  beamOrSpireCount: number;
+  hasRimGlow: boolean;
+  hasArchmageWings: boolean;
+  hasGroundCrater: boolean;
+  particleBudget: number;
+}
+
+const PROJECTILE_SPELL_BASE: Record<string, number> = {
+  fire_ball: 1,
+  fire_arrow: 1,
+  fire_phoenix: 2,
+  ice_shard: 1,
+  ice_blizzard: 3,
+  earth_boulder: 1,
+  lightning_bolt: 1,
+};
+
+const AREA_SPELL_BEAMS_BY_GRADE: Record<string, readonly [number, number, number, number]> = {
+  fire_shield: [1, 2, 3, 4],
+  fire_tempest: [2, 3, 4, 5],
+  fire_meteor_strike: [2, 3, 4, 5],
+  fire_crimson_supernova: [1, 2, 3, 5],
+  origin_fire_prominence_genesis: [5, 6, 7, 8],
+  ice_nova: [1, 2, 3, 4],
+  ice_barrier: [1, 2, 3, 4],
+  ice_glacier_fang: [3, 4, 5, 7],
+  ice_absolute_zero: [3, 4, 5, 7],
+  ice_eternal_blizzard_core: [1, 2, 3, 5],
+  origin_ice_eternal_palace: [5, 6, 7, 8],
+  earth_vine: [3, 4, 5, 6],
+  earth_heal: [1, 2, 3, 4],
+  earth_poison: [1, 2, 3, 4],
+  earth_briar_burst: [4, 5, 6, 7],
+  earth_gaia_wrath: [3, 4, 5, 7],
+  earth_avalon_sanctuary: [1, 2, 4, 6],
+  origin_earth_eden_tree: [5, 6, 7, 8],
+  lightning_chain: [2, 3, 4, 5],
+  lightning_haste: [1, 2, 3, 4],
+  lightning_storm: [3, 4, 5, 6],
+  lightning_twin_thunder: [2, 3, 4, 5],
+  lightning_thunder_judgment: [3, 4, 5, 6],
+  lightning_astral_thunder_god: [5, 6, 7, 8],
+  origin_lightning_chronos_spear: [6, 7, 8, 9],
+};
+
+// oxlint-disable-next-line react/only-export-components
+export function computeSpellGradeVisualProfile(
+  spellId: string,
+  tier: number,
+  heroGrade: 1 | 2 | 3 | 4,
+  spellLv = 1,
+  bonusProjectiles = 0
+): SpellGradeVisualProfile {
+  const g: 1 | 2 | 3 | 4 =
+    heroGrade >= 4 ? 4 : heroGrade === 3 ? 3 : heroGrade === 2 ? 2 : 1;
+  const safeTier = Math.max(1, Math.min(5, Math.floor(Number.isFinite(tier) ? tier : 1)));
+  const safeLv = Math.max(1, Math.min(50, Math.floor(Number.isFinite(spellLv) ? spellLv : 1)));
+  const bonusProj = Math.max(0, Math.floor(Number.isFinite(bonusProjectiles) ? bonusProjectiles : 0));
+  const lvStage = safeLv >= 20 ? 2 : safeLv >= 10 ? 1 : 0;
+
+  let projectileCount = 0;
+  let beamOrSpireCount = 0;
+
+  if (Object.prototype.hasOwnProperty.call(PROJECTILE_SPELL_BASE, spellId)) {
+    const base = PROJECTILE_SPELL_BASE[spellId];
+    projectileCount = base + (g - 1) + bonusProj;
+    if (spellId === 'lightning_bolt') {
+      beamOrSpireCount = g;
+    } else if (spellId === 'ice_blizzard') {
+      beamOrSpireCount = g >= 3 ? g - 2 : 0;
+    } else if (spellId === 'fire_phoenix') {
+      beamOrSpireCount = g >= 4 ? 1 : 0;
+    } else {
+      beamOrSpireCount = 0;
+    }
+  } else if (Object.prototype.hasOwnProperty.call(AREA_SPELL_BEAMS_BY_GRADE, spellId)) {
+    const row = AREA_SPELL_BEAMS_BY_GRADE[spellId];
+    beamOrSpireCount = row[g - 1];
+    projectileCount =
+      spellId === 'ice_eternal_blizzard_core' ? 4 + bonusProj : bonusProj;
+  } else {
+    projectileCount = 1 + (g - 1) + bonusProj;
+    beamOrSpireCount = safeTier >= 3 ? g : 0;
+  }
+
+  const tierBase =
+    safeTier >= 5 ? 110 : safeTier === 4 ? 86 : safeTier === 3 ? 68 : safeTier === 2 ? 52 : 36;
+  const particleBudget = Math.min(
+    MAX_PARTICLES,
+    tierBase + (g - 1) * 38 + lvStage * 18 + Math.min(40, bonusProj * 8)
+  );
+
+  return {
+    spellId,
+    tier: safeTier,
+    heroGrade: g,
+    sigilRings: g,
+    projectileCount,
+    beamOrSpireCount,
+    hasRimGlow: g >= 3,
+    hasArchmageWings: g === 4,
+    hasGroundCrater: g === 4,
+    particleBudget,
+  };
 }
 
 interface AmbientMote {
@@ -76,12 +188,71 @@ interface MagicSigil {
   radius: number;
   squashY: number;
   tier: number;
+  gradeRings: 1 | 2 | 3 | 4;
+  isZodiac?: boolean;
+  isStaffRing?: boolean;
+  color: string;
+  coreColor: string;
+  life: number;
+  delay?: number;
+  maxLife: number;
+  rotSpeed: number;
+  phase: number;
+}
+
+interface RimGlowPulse {
+  color: string;
+  secondaryColor: string;
+  life: number;
+  maxLife: number;
+  intensity: number;
+}
+
+interface ArchmageWingEffect {
+  x: number;
+  y: number;
+  color: string;
+  coreColor: string;
+  element: ElementType;
+  life: number;
+  maxLife: number;
+}
+
+interface GroundCraterDecal {
+  x: number;
+  y: number;
+  radius: number;
+  element: ElementType;
+  color: string;
+  coreColor: string;
+  life: number;
+  delay: number;
+  maxLife: number;
+  seed: number;
+}
+
+interface OrbitingOrbEffect {
+  cx: number;
+  cy: number;
+  orbitRx: number;
+  orbitRy: number;
+  count: number;
   color: string;
   coreColor: string;
   life: number;
   maxLife: number;
-  rotSpeed: number;
-  phase: number;
+}
+
+interface StrikerFxEffect {
+  strikerId: ClassmateId;
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  heroX: number;
+  heroY: number;
+  life: number;
+  maxLife: number;
 }
 
 interface LightningBolt {
@@ -134,6 +305,7 @@ interface HeroWardEffect {
   x: number;
   y: number;
   kind: 'shield' | 'heal' | 'haste';
+  ringCount?: number;
   color: string;
   coreColor: string;
   life: number;
@@ -152,7 +324,7 @@ interface StarFlash {
   maxLife: number;
 }
 
-const MAX_PARTICLES = 240;
+const MAX_PARTICLES = 340;
 
 const ELEMENT_PALETTE: Record<
   ElementType,
@@ -297,6 +469,11 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   const spiresRef = useRef<GroundSpire[]>([]);
   const wardsRef = useRef<HeroWardEffect[]>([]);
   const starsRef = useRef<StarFlash[]>([]);
+  const rimGlowsRef = useRef<RimGlowPulse[]>([]);
+  const wingsRef = useRef<ArchmageWingEffect[]>([]);
+  const cratersRef = useRef<GroundCraterDecal[]>([]);
+  const orbitingOrbsRef = useRef<OrbitingOrbEffect[]>([]);
+  const strikersRef = useRef<StrikerFxEffect[]>([]);
   const ambientRef = useRef<AmbientMote[]>([]);
   const originSeqRef = useRef<OriginSequenceState | undefined>(originSequence);
   const enemyBoundRef = useRef<boolean>(enemyBound);
@@ -314,7 +491,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     ambientRef.current = createAmbientMotes(zoneId, w, h);
   }, [zoneId]);
 
-  // Orchestrate spell-specific Retina 60fps choreography across all 32 spells!
+  // Orchestrate spell-specific Retina 60fps choreography across all 32 spells & 4 hero grades!
   useEffect(() => {
     if (paused || !activeVfx || activeVfx.id === lastVfxIdRef.current) return;
     lastVfxIdRef.current = activeVfx.id;
@@ -329,9 +506,25 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     const spellId = activeVfx.spellId ?? '';
     const spdScale = battleSpeed === 2 ? 0.72 : battleSpeed === 1.5 ? 0.85 : 1.0;
 
+    const heroGrade: 1 | 2 | 3 | 4 =
+      activeVfx.caster === 'hero' ? (activeVfx.heroGrade ?? 1) : 1;
+    const bonusProj =
+      activeVfx.caster === 'hero' ? Math.max(0, activeVfx.bonusProjectiles ?? 0) : 0;
+    const profile = computeSpellGradeVisualProfile(
+      spellId,
+      tier,
+      heroGrade,
+      rawSpellLv,
+      bonusProj
+    );
+    const projScale =
+      heroGrade === 4 ? 1.46 : heroGrade === 3 ? 1.32 : heroGrade === 2 ? 1.18 : 1.0;
+    const extraEscorts = (heroGrade - 1) + bonusProj;
+
     const lvMult =
       (lv === 3 ? 1.75 : lv === 2 ? 1.35 : 1.0) *
-      (tier >= 5 ? 1.9 : tier >= 4 ? 1.65 : tier >= 3 ? 1.45 : tier >= 2 ? 1.25 : 1.0);
+      (tier >= 5 ? 1.9 : tier >= 4 ? 1.65 : tier >= 3 ? 1.45 : tier >= 2 ? 1.25 : 1.0) *
+      (1 + (heroGrade - 1) * 0.16);
 
     const heroStaffX = w * 0.30;
     const heroStaffY = h * 0.61;
@@ -362,7 +555,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       shape: BurstParticle['shape'] = 'dot',
       withGroundBounce = false
     ) => {
-      const capped = Math.min(52, Math.max(6, Math.round(count)));
+      const budgetCap = Math.min(72, Math.max(12, Math.round(profile.particleBudget * 0.42)));
+      const capped = Math.min(budgetCap, Math.max(6, Math.round(count)));
       for (let i = 0; i < capped; i += 1) {
         const angle = (Math.PI * 2 * i) / capped + (Math.random() - 0.5) * 0.5;
         const mag = speed * (0.42 + Math.random() * 0.88);
@@ -373,7 +567,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           vy: Math.sin(angle) * mag - (shape === 'leaf' ? 26 : 18),
           r:
             (1.6 + Math.random() * 2.5) *
-            (tier >= 4 ? 1.45 : tier >= 3 ? 1.3 : tier >= 2 ? 1.18 : 1.0),
+            (tier >= 4 ? 1.45 : tier >= 3 ? 1.3 : tier >= 2 ? 1.18 : 1.0) *
+            (1 + (heroGrade - 1) * 0.08),
           life: 0,
           maxLife: (0.36 + Math.random() * 0.36) * (shape === 'prism' ? 1.35 : 1),
           color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
@@ -422,7 +617,11 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       sigilTier: number,
       maxLife: number,
       color = pal.main,
-      coreColor = pal.core
+      coreColor = pal.core,
+      gradeRings: 1 | 2 | 3 | 4 = heroGrade,
+      isZodiac = false,
+      isStaffRing = false,
+      delay = 0
     ) => {
       sigilsRef.current.push({
         x: cx,
@@ -430,45 +629,307 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         radius,
         squashY,
         tier: sigilTier,
+        gradeRings,
+        isZodiac,
+        isStaffRing,
         color,
         coreColor,
         life: 0,
+        delay: delay * spdScale,
         maxLife: maxLife * spdScale,
-        rotSpeed: (sigilTier >= 3 ? 2.6 : 1.9) * (sigilTier % 2 === 0 ? -1 : 1),
+        rotSpeed:
+          (gradeRings >= 3 || sigilTier >= 3 ? 2.6 : 1.9) *
+          ((sigilTier + gradeRings) % 2 === 0 ? -1 : 1),
         phase: Math.random() * Math.PI,
       });
     };
 
-    // 1. Hero Caster Ground Magic Circle & Staff Muzzle Sigil (scales Tier 1 -> Tier 5!)
+    const spawnEscortBolts = (
+      style: RibbonProjectile['style'],
+      baseArc: number,
+      baseDuration: number,
+      baseDelay: number,
+      baseRadius: number,
+      sx: number,
+      sy: number,
+      tx: number,
+      ty: number,
+      count: number
+    ) => {
+      if (count <= 0) return;
+      const safeCount = Math.min(8, count);
+      for (let eIdx = 0; eIdx < safeCount; eIdx += 1) {
+        const side = eIdx % 2 === 0 ? 1 : -1;
+        const rank = Math.floor(eIdx / 2);
+        const arc = baseArc + side * (18 + rank * 13);
+        orbsRef.current.push({
+          x: sx,
+          y: sy,
+          sx: sx + side * (rank * 3),
+          sy: sy + side * (6 + rank * 4),
+          tx: tx + side * (4 + rank * 3),
+          ty: ty + side * (3 + rank * 2),
+          arcHeight: arc,
+          t: 0,
+          delay: (baseDelay + (eIdx + 1) * 0.04) * spdScale,
+          duration: (baseDuration + 0.025 + rank * 0.015) * spdScale,
+          color: eIdx % 3 === 2 ? '#ffd978' : pal.main,
+          coreColor: '#ffffff',
+          element: activeVfx.element,
+          radius: Math.max(8, baseRadius * 0.68 * projScale),
+          style,
+          trail: [],
+          burstCount: Math.max(10, Math.round(11 * projScale)),
+          burstDone: false,
+        });
+      }
+    };
+
+    const spawnBonusHomingBolts = (count: number) => {
+      if (count <= 0 || activeVfx.target !== 'enemy') return;
+      spawnEscortBolts('wisp', 24, 0.23, 0.02, 12, heroStaffX, heroStaffY, enemyX, enemyY - 4, count);
+    };
+
+    const spawnGradeImpactPolish = (impactDelaySec: number, skipPillar = false) => {
+      if (activeVfx.caster !== 'hero' || activeVfx.target !== 'enemy') return;
+      if (heroGrade >= 3) {
+        starsRef.current.push({
+          x: enemyX,
+          y: enemyY - 8,
+          radius: heroGrade === 4 ? 72 : 56,
+          points: 8,
+          color: heroGrade === 4 ? '#fff8d6' : pal.core,
+          secondaryColor: heroGrade === 4 ? '#ffd978' : pal.main,
+          life: 0,
+          delay: impactDelaySec * spdScale,
+          maxLife: (heroGrade === 4 ? 0.50 : 0.40) * spdScale,
+        });
+        spawnRing(
+          enemyX,
+          enemyY - 4,
+          heroGrade === 4 ? 108 : 84,
+          0.46,
+          heroGrade === 4 ? 4.4 : 3.6,
+          heroGrade === 4 ? '#ffd978' : pal.main,
+          impactDelaySec * spdScale
+        );
+        spawnRing(
+          enemyX,
+          enemyY - 4,
+          heroGrade === 4 ? 76 : 58,
+          0.38,
+          heroGrade === 4 ? 3.2 : 2.6,
+          pal.core,
+          (impactDelaySec + 0.05) * spdScale
+        );
+      }
+      if (heroGrade === 4) {
+        if (!skipPillar) {
+          beamsRef.current.push({
+            element: activeVfx.element,
+            sx: enemyX,
+            sy: -10,
+            tx: enemyX,
+            ty: enemyFootY + 4,
+            width: 26,
+            life: 0,
+            delay: impactDelaySec * spdScale,
+            maxLife: 0.46 * spdScale,
+            isFinisher: false,
+            kind: 'pillar',
+            seed: activeVfx.id * 1.13 + 3.2,
+          });
+        }
+        spawnBurst(enemyX, enemyY - 6, 20, 122, 'prism', true);
+        spawnBurst(enemyX, enemyY - 4, 16, 108, 'shard', true);
+      }
+    };
+
+    const spawnKeystoneAndStriker = () => {
+      // Astral Meteor Keystone delayed golden follow-up beam
+      if (activeVfx.caster === 'hero' && activeVfx.astralMeteorFollowup) {
+        const gateX = w * 0.56;
+        const gateY = 22;
+        spawnSigil(gateX, gateY, 44, 0.34, 4, 0.72, '#ffd978', '#fff8d6', 3, true, false, 0.10);
+        beamsRef.current.push({
+          element: activeVfx.element,
+          sx: gateX,
+          sy: gateY,
+          tx: enemyX,
+          ty: enemyY + 2,
+          width: 36,
+          life: 0,
+          delay: 0.18 * spdScale,
+          maxLife: 0.50 * spdScale,
+          isFinisher: true,
+          kind: 'meteor',
+          seed: activeVfx.id * 0.91 + 7,
+        });
+        spawnRing(enemyX, enemyFootY, 96, 0.48, 4.0, '#ffd978', 0.34 * spdScale, 0.32);
+        starsRef.current.push({
+          x: enemyX,
+          y: enemyY - 8,
+          radius: 58,
+          points: 8,
+          color: '#fff8d6',
+          secondaryColor: '#ffbe42',
+          life: 0,
+          delay: 0.30 * spdScale,
+          maxLife: 0.42 * spdScale,
+        });
+      }
+
+      // Dedicated 60fps Ally-to-Enemy Striker Signature Choreography
+      if (activeVfx.strikerId) {
+        const sid = activeVfx.strikerId;
+        const sx = sid === 'toby' ? w * 0.16 : sid === 'yuna' ? w * 0.14 : w * 0.12;
+        const sy = sid === 'fina' ? h * 0.46 : sid === 'yuna' ? h * 0.56 : h * 0.64;
+        strikersRef.current.push({
+          strikerId: sid,
+          sx,
+          sy,
+          tx: enemyX,
+          ty: enemyY,
+          heroX: heroCenterX,
+          heroY: heroCenterY,
+          life: 0,
+          maxLife: (sid === 'toby' ? 0.72 : 0.64) * spdScale,
+        });
+        if (sid === 'leon') {
+          spawnRing(enemyX, enemyY, 82, 0.42, 3.8, '#ff5252', 0.24 * spdScale);
+          spawnBurst(enemyX, enemyY, 18, 118, 'shard', true);
+        } else if (sid === 'yuna') {
+          spawnSigil(sx, sy, 28, 0.85, 3, 0.58, '#80d8ff', '#ffffff', 3, true);
+          spawnRing(enemyX, enemyFootY, 84, 0.48, 3.4, '#81d4fa', 0.20 * spdScale, 0.34);
+        } else if (sid === 'toby') {
+          spawnBurst(heroCenterX, heroCenterY, 16, 62, 'leaf');
+          spawnRing(heroCenterX, heroCenterY, 62, 0.52, 3.2, '#81c784', 0.05 * spdScale);
+        } else {
+          spawnSigil(sx, sy, 22, 0.9, 3, 0.52, '#ffd54f', '#80d8ff', 3, true);
+          spawnRing(enemyX, enemyY, 78, 0.38, 3.6, '#ffd54f', 0.16 * spdScale);
+        }
+      }
+    };
+
+    // 1. 4-Stage Hero Caster Sigil, Rim Glow, Astral Wings & Ground Crater
     if (activeVfx.caster === 'hero') {
-      const groundR = tier >= 5 ? 88 : tier === 4 ? 68 : tier === 3 ? 56 : tier === 2 ? 46 : 36;
+      const baseGroundR = tier >= 5 ? 84 : tier === 4 ? 66 : tier === 3 ? 54 : tier === 2 ? 44 : 34;
+      const groundR = baseGroundR + (heroGrade - 1) * 10;
+      const sigilColor = heroGrade >= 3 || tier >= 3 ? '#ffd978' : pal.main;
       spawnSigil(
         heroFootX,
         heroFootY,
         groundR,
         0.31,
-        tier,
-        tier >= 4 ? 0.85 : 0.62,
-        tier >= 3 ? '#ffd978' : pal.main,
-        pal.core
+        Math.max(tier, heroGrade),
+        heroGrade >= 4 || tier >= 4 ? 0.88 : 0.64,
+        sigilColor,
+        pal.core,
+        profile.sigilRings,
+        heroGrade >= 3
       );
-      // Mini vertical arcane seal at staff crystal tip
+
+      // Primary staff-tip ring (G1: single, G2+: dual counter-rotating concentric rings)
       spawnSigil(
         heroStaffX,
         heroStaffY,
-        tier >= 3 ? 26 : 18,
+        (tier >= 3 ? 24 : 18) + (heroGrade - 1) * 3,
         0.85,
-        Math.max(1, tier - 1),
-        0.38,
+        Math.max(1, Math.min(4, tier - 1 + (heroGrade >= 3 ? 1 : 0))),
+        0.42 + (heroGrade - 1) * 0.05,
         pal.core,
-        pal.main
+        pal.main,
+        Math.min(2, profile.sigilRings) as 1 | 2,
+        heroGrade >= 3,
+        true
       );
+      if (heroGrade >= 2) {
+        spawnSigil(
+          heroStaffX,
+          heroStaffY,
+          (tier >= 3 ? 33 : 26) + (heroGrade - 2) * 3,
+          0.85,
+          heroGrade + 1,
+          0.46 + (heroGrade - 2) * 0.05,
+          heroGrade >= 3 ? '#ffd978' : pal.main,
+          pal.core,
+          1,
+          false,
+          true
+        );
+      }
+
+      // G3 & G4: Pre-impact target summon sigil + inner-canvas elemental rim-light vignette pulse
+      if (profile.hasRimGlow) {
+        if (activeVfx.target === 'enemy') {
+          spawnSigil(
+            enemyX,
+            enemyFootY,
+            heroGrade === 4 ? 66 : 52,
+            0.31,
+            heroGrade,
+            heroGrade === 4 ? 0.78 : 0.60,
+            heroGrade === 4 ? '#ffd978' : pal.main,
+            pal.core,
+            heroGrade === 4 ? 3 : 2,
+            true
+          );
+        }
+        rimGlowsRef.current.push({
+          color: pal.main,
+          secondaryColor: heroGrade === 4 ? '#ffd978' : pal.deep,
+          life: 0,
+          maxLife: (heroGrade === 4 ? 0.62 : 0.48) * spdScale,
+          intensity: heroGrade === 4 ? 0.46 : 0.32,
+        });
+      }
+
+      // G4: 4 orbiting astral mana orbs + 0.55s golden-elemental archmage light-wing silhouette (NO face cut-in!)
+      if (profile.hasArchmageWings) {
+        wingsRef.current.push({
+          x: heroCenterX - 14,
+          y: heroCenterY - 12,
+          color: '#ffd978',
+          coreColor: pal.core,
+          element: activeVfx.element,
+          life: 0,
+          maxLife: 0.55 * spdScale,
+        });
+        orbitingOrbsRef.current.push({
+          cx: heroFootX,
+          cy: heroFootY - 4,
+          orbitRx: Math.max(38, groundR * 0.72),
+          orbitRy: Math.max(12, groundR * 0.22),
+          count: 4,
+          color: pal.main,
+          coreColor: '#fff6c8',
+          life: 0,
+          maxLife: 0.85 * spdScale,
+        });
+      }
+
+      // G4: 0.75s elemental GroundCraterDecal at impact site
+      if (profile.hasGroundCrater && activeVfx.target === 'enemy') {
+        cratersRef.current.push({
+          x: enemyX,
+          y: enemyFootY + 2,
+          radius: tier >= 5 ? 64 : tier >= 3 ? 54 : 46,
+          element: activeVfx.element,
+          color: pal.main,
+          coreColor: activeVfx.element === 'lightning' ? '#ffd978' : pal.core,
+          life: 0,
+          delay: 0.14 * spdScale,
+          maxLife: 0.75 * spdScale,
+          seed: activeVfx.id * 1.47,
+        });
+      }
+
       spawnBurst(
         heroStaffX,
         heroStaffY,
-        8 + tier * 4,
-        46 + tier * 10,
-        activeVfx.element === 'ice' ? 'shard' : 'dot'
+        8 + tier * 4 + (heroGrade - 1) * 5,
+        46 + tier * 10 + (heroGrade - 1) * 10,
+        activeVfx.element === 'ice' ? 'shard' : heroGrade === 4 ? 'prism' : 'dot'
       );
     }
 
@@ -477,13 +938,13 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       starsRef.current.push({
         x: enemyX,
         y: enemyY - 8,
-        radius: tier >= 3 ? 52 : 38,
-        points: 4,
+        radius: (tier >= 3 ? 52 : 38) + (heroGrade - 1) * 6,
+        points: heroGrade >= 3 ? 8 : 4,
         color: '#fff6c4',
         secondaryColor: '#ffbe42',
         life: 0,
         delay: 0.14 * spdScale,
-        maxLife: 0.34 * spdScale,
+        maxLife: 0.36 * spdScale,
       });
     }
 
@@ -499,7 +960,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       starsRef.current.push({
         x: enemyX,
         y: enemyY - 6,
-        radius: 68,
+        radius: 68 + (heroGrade - 1) * 6,
         points: 8,
         color: pal.main,
         secondaryColor: secColor,
@@ -510,6 +971,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       spawnRing(enemyX, enemyY, 96, 0.48, 4.2, pal.main, 0.15 * spdScale);
       spawnRing(enemyX, enemyY, 74, 0.40, 3.4, secColor, 0.20 * spdScale);
     }
+
+    spawnKeystoneAndStriker();
 
     // 3. Tier-5 Manual Origin Multi-Hit Mythic Domain Choreography (ZERO hero face cut-in!)
     if (tier >= 5 && activeVfx.caster === 'hero') {
@@ -523,23 +986,37 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           : Math.max(w * 0.32, Math.min(w * 0.94, enemyX + angleSpread));
 
       // Upper-sky celestial gate sigil
-      spawnSigil(skyStartX, 26, isFin ? 62 : 40, 0.34, 5, isFin ? 0.65 : 0.4, '#ffe28a', pal.core);
+      spawnSigil(
+        skyStartX,
+        26,
+        (isFin ? 62 : 40) + (heroGrade - 1) * 4,
+        0.34,
+        5,
+        isFin ? 0.65 : 0.4,
+        '#ffe28a',
+        pal.core,
+        profile.sigilRings,
+        true
+      );
 
       if (activeVfx.element === 'lightning') {
-        boltsRef.current.push({
-          sx: skyStartX,
-          sy: -8,
-          tx: enemyX + (isFin ? 0 : ((hitIdx % 3) - 1) * 9),
-          ty: enemyY + 4,
-          color: '#ffd54f',
-          coreColor: '#ffffff',
-          width: isFin ? 9 : 5.5,
-          branches: isFin ? 5 : 3,
-          life: 0,
-          delay: 0,
-          maxLife: isFin ? 0.52 : 0.34,
-          seed: hitIdx * 2.37,
-        });
+        const boltCount = isFin ? Math.min(3, 1 + Math.floor(heroGrade / 2)) : 1;
+        for (let bIdx = 0; bIdx < boltCount; bIdx += 1) {
+          boltsRef.current.push({
+            sx: skyStartX + (bIdx - (boltCount - 1) * 0.5) * 26,
+            sy: -8,
+            tx: enemyX + (isFin ? 0 : ((hitIdx % 3) - 1) * 9),
+            ty: enemyY + 4,
+            color: bIdx % 2 === 1 ? '#80d8ff' : '#ffd54f',
+            coreColor: '#ffffff',
+            width: isFin ? 9 : 5.5 + (heroGrade - 1) * 0.8,
+            branches: (isFin ? 5 : 3) + (heroGrade - 1),
+            life: 0,
+            delay: bIdx * 0.04 * spdScale,
+            maxLife: isFin ? 0.52 : 0.34,
+            seed: hitIdx * 2.37 + bIdx * 1.9,
+          });
+        }
       } else {
         beamsRef.current.push({
           element: activeVfx.element,
@@ -547,7 +1024,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           sy: -12,
           tx: enemyX + (isFin ? 0 : ((hitIdx % 3) - 1) * 8),
           ty: enemyY + 6,
-          width: isFin ? 52 : 28,
+          width: (isFin ? 52 : 28) * (1 + (heroGrade - 1) * 0.1),
           life: 0,
           delay: 0,
           maxLife: isFin ? 0.58 : 0.36,
@@ -558,25 +1035,29 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       }
 
       if (activeVfx.element === 'ice') {
-        spiresRef.current.push({
-          x: enemyX + ((hitIdx % 3) - 1) * 20,
-          y: enemyFootY + 2,
-          width: isFin ? 42 : 26,
-          height: isFin ? 112 : 76,
-          tilt: ((hitIdx % 3) - 1) * 0.16,
-          kind: 'ice',
-          color: pal.main,
-          coreColor: pal.core,
-          life: 0,
-          delay: 0.04,
-          maxLife: isFin ? 0.62 : 0.42,
-        });
+        const spireCount = isFin ? 1 + Math.floor(heroGrade / 2) : 1;
+        for (let sIdx = 0; sIdx < spireCount; sIdx += 1) {
+          const ox = spireCount === 1 ? ((hitIdx % 3) - 1) * 20 : (sIdx - (spireCount - 1) * 0.5) * 26;
+          spiresRef.current.push({
+            x: enemyX + ox,
+            y: enemyFootY + 2,
+            width: isFin ? 42 : 26,
+            height: (isFin ? 112 : 76) + (heroGrade - 1) * 6,
+            tilt: ox * -0.007,
+            kind: 'ice',
+            color: pal.main,
+            coreColor: pal.core,
+            life: 0,
+            delay: 0.04 + sIdx * 0.03,
+            maxLife: isFin ? 0.62 : 0.42,
+          });
+        }
       } else if (activeVfx.element === 'earth' && (hitIdx === 1 || isFin)) {
         spiresRef.current.push({
           x: enemyX,
           y: enemyFootY + 4,
-          width: isFin ? 74 : 52,
-          height: isFin ? 132 : 98,
+          width: (isFin ? 74 : 52) + (heroGrade - 1) * 6,
+          height: (isFin ? 132 : 98) + (heroGrade - 1) * 6,
           tilt: 0,
           kind: 'worldtree',
           color: pal.main,
@@ -587,20 +1068,20 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         });
       }
 
+      spawnBonusHomingBolts(bonusProj);
       spawnBurst(
         enemyX,
         enemyY - 4,
-        isFin ? 48 : 24,
+        (isFin ? 48 : 24) + (heroGrade - 1) * 6,
         isFin ? 168 : 112,
         isFin ? 'prism' : activeVfx.element === 'ice' ? 'shard' : 'dot',
         true
       );
       if (isFin) {
-        // Dimensional Prism Shatter Finisher!
         starsRef.current.push({
           x: enemyX,
           y: enemyY - 8,
-          radius: 92,
+          radius: 92 + (heroGrade - 1) * 6,
           points: 8,
           color: '#fff8d6',
           secondaryColor: pal.main,
@@ -672,7 +1153,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       return;
     }
 
-    // 5. Defensive / Support Wards (Shield, Heal, Haste)
+    // 5. Defensive / Support Wards (Shield, Heal, Haste) — scale hex rings/columns with heroGrade!
     if (
       activeVfx.style === 'shield_aura' ||
       activeVfx.style === 'heal_aura' ||
@@ -690,16 +1171,28 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         x: tx,
         y: ty,
         kind,
+        ringCount: profile.beamOrSpireCount,
         color: pal.main,
         coreColor: pal.core,
         life: 0,
-        maxLife: 0.76 * spdScale,
+        maxLife: (0.76 + (heroGrade - 1) * 0.08) * spdScale,
       });
+      if (heroGrade >= 2) {
+        spawnRing(
+          tx,
+          ty,
+          56 + heroGrade * 12,
+          0.48,
+          2.8 + heroGrade * 0.4,
+          heroGrade >= 3 ? '#ffd978' : pal.core,
+          0.08 * spdScale
+        );
+      }
       spawnBurst(
         tx,
         ty + 10,
-        18,
-        54,
+        18 + (heroGrade - 1) * 8,
+        54 + (heroGrade - 1) * 10,
         kind === 'heal' ? 'leaf' : kind === 'shield' ? 'shard' : 'dot'
       );
       return;
@@ -707,7 +1200,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
     // 6. Dedicated 32-Spell Attack Choreography by spellId & Element!
     const spawnLifestealReturn = (delaySec: number) => {
-      for (let wIdx = 0; wIdx < 2; wIdx += 1) {
+      const wispCount = 2 + Math.floor(heroGrade / 2);
+      for (let wIdx = 0; wIdx < wispCount; wIdx += 1) {
         orbsRef.current.push({
           x: enemyX,
           y: enemyY,
@@ -715,14 +1209,14 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           sy: enemyY,
           tx: heroCenterX,
           ty: heroCenterY,
-          arcHeight: (wIdx === 0 ? -1 : 1) * 26,
+          arcHeight: (wIdx % 2 === 0 ? -1 : 1) * (24 + Math.floor(wIdx / 2) * 14),
           t: 0,
-          delay: (delaySec + wIdx * 0.07) * spdScale,
+          delay: (delaySec + wIdx * 0.06) * spdScale,
           duration: 0.28 * spdScale,
           color: '#72cb50',
           coreColor: '#fff6b8',
           element: 'earth',
-          radius: 9,
+          radius: 9 * (1 + (heroGrade - 1) * 0.08),
           style: 'wisp',
           trail: [],
           burstCount: 8,
@@ -748,13 +1242,15 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           color: pal.main,
           coreColor: pal.core,
           element: 'fire',
-          radius: 18,
+          radius: 18 * projScale,
           style: 'lance',
           trail: [],
           burstCount: Math.round(20 * lvMult),
           burstDone: false,
         });
-        spawnRing(enemyX, enemyY - 4, 62, 0.36, 3.0, pal.core, 0.16 * spdScale);
+        spawnEscortBolts('lance', 8, 0.17, 0.01, 15, heroStaffX, heroStaffY, enemyX, enemyY - 4, extraEscorts);
+        spawnRing(enemyX, enemyY - 4, 62 + (heroGrade - 1) * 10, 0.36, 3.0, pal.core, 0.16 * spdScale);
+        spawnGradeImpactPolish(0.17);
         break;
       }
       case 'fire_phoenix': {
@@ -774,79 +1270,106 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             color: '#ff6e30',
             coreColor: '#fff3b0',
             element: 'fire',
-            radius: 22,
+            radius: 22 * projScale,
             style: 'wing',
             trail: [],
             burstCount: Math.round(18 * lvMult),
             burstDone: false,
           });
         });
-        spawnRing(enemyX, enemyY - 6, 86, 0.46, 3.8, '#ffb347', 0.22 * spdScale);
+        spawnEscortBolts('wing', 0, 0.22, 0.04, 16, heroStaffX, heroStaffY, enemyX, enemyY - 6, extraEscorts);
+        if (heroGrade >= 4) {
+          beamsRef.current.push({
+            element: 'fire',
+            sx: enemyX,
+            sy: enemyFootY + 4,
+            tx: enemyX,
+            ty: enemyY - 88,
+            width: 34,
+            life: 0,
+            delay: 0.20 * spdScale,
+            maxLife: 0.48 * spdScale,
+            isFinisher: true,
+            kind: 'pillar',
+            seed: activeVfx.id * 2.1,
+          });
+        }
+        spawnRing(enemyX, enemyY - 6, 86 + (heroGrade - 1) * 12, 0.46, 3.8, '#ffb347', 0.22 * spdScale);
+        spawnGradeImpactPolish(0.22, heroGrade >= 4);
         break;
       }
       case 'fire_tempest': {
-        // Tier-2 Spiraling Dual Flame Vortex Columns!
-        [0, 0.11].forEach((d, idx) => {
+        // Tier-2 Spiraling Flame Vortex Columns (scales 2 -> 3 -> 4 -> 5!)
+        const count = profile.beamOrSpireCount;
+        for (let idx = 0; idx < count; idx += 1) {
+          const offset = (idx - (count - 1) * 0.5) * 14;
           beamsRef.current.push({
             element: 'fire',
-            sx: enemyX + (idx === 0 ? -10 : 10),
+            sx: enemyX + offset,
             sy: enemyFootY + 6,
-            tx: enemyX + (idx === 0 ? 8 : -8),
-            ty: enemyY - 78,
-            width: 34,
+            tx: enemyX - offset * 0.65,
+            ty: enemyY - 78 - (idx % 2) * 14,
+            width: 34 * (1 + (heroGrade - 1) * 0.08),
             life: 0,
-            delay: d * spdScale,
+            delay: idx * 0.075 * spdScale,
             maxLife: 0.48 * spdScale,
-            isFinisher: idx === 1,
+            isFinisher: idx === count - 1,
             kind: 'vortex',
             seed: idx * 3.1 + 1,
           });
-        });
-        spawnSigil(enemyX, enemyFootY, 54, 0.32, 2, 0.56, '#ff7033', '#ffe082');
+        }
+        spawnSigil(enemyX, enemyFootY, 54 + (heroGrade - 1) * 8, 0.32, Math.max(2, heroGrade), 0.56, '#ff7033', '#ffe082', profile.sigilRings, heroGrade >= 3);
         spawnBurst(enemyX, enemyY, Math.round(28 * lvMult), 108, 'dot', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.14);
         break;
       }
       case 'fire_meteor_strike': {
-        // Tier-3 Twin Blazing Sky Meteors crashing diagonally from upper-left astral portal!
-        spawnSigil(w * 0.36, 26, 48, 0.36, 3, 0.58, '#ffb347', '#fff5c8');
-        [0, 0.14].forEach((d, idx) => {
+        // Tier-3 Blazing Sky Meteors crashing diagonally from upper-left astral portal (2 -> 3 -> 4 -> 5!)
+        const count = profile.beamOrSpireCount;
+        spawnSigil(w * 0.36, 26, 48 + (heroGrade - 1) * 8, 0.36, Math.max(3, heroGrade), 0.64, '#ffb347', '#fff5c8', profile.sigilRings, heroGrade >= 3);
+        for (let idx = 0; idx < count; idx += 1) {
+          const d = idx * 0.095;
+          const spread = (idx - (count - 1) * 0.5) * 18;
           beamsRef.current.push({
             element: 'fire',
-            sx: w * 0.34 + idx * 24,
+            sx: w * 0.30 + idx * 18,
             sy: 18,
-            tx: enemyX + (idx === 0 ? -8 : 8),
+            tx: enemyX + spread * 0.55,
             ty: enemyY + 6,
-            width: 34,
+            width: (idx === count - 1 ? 38 : 30) * (1 + (heroGrade - 1) * 0.08),
             life: 0,
             delay: d * spdScale,
             maxLife: 0.42 * spdScale,
-            isFinisher: idx === 1,
+            isFinisher: idx === count - 1,
             kind: 'meteor',
             seed: idx * 2.7,
           });
           spawnRing(
-            enemyX,
+            enemyX + spread * 0.3,
             enemyFootY,
-            96 + idx * 18,
+            88 + idx * 14,
             0.48,
-            4.2,
-            idx === 1 ? '#ffe082' : '#ff6e30',
+            4.0,
+            idx === count - 1 ? '#ffe082' : '#ff6e30',
             (d + 0.16) * spdScale,
             0.34
           );
-        });
+        }
         spawnBurst(enemyX, enemyY, Math.round(36 * lvMult), 132, 'shard', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.20);
         break;
       }
       case 'fire_crimson_supernova': {
-        // Tier-4 Imploding Dark-Sun & Triple Solar Corona Supernova!
+        // Tier-4 Imploding Dark-Sun & Solar Corona Supernova (scales with heroGrade!)
         beamsRef.current.push({
           element: 'fire',
           sx: enemyX,
           sy: enemyY - 18,
           tx: enemyX,
           ty: enemyY - 18,
-          width: 68,
+          width: 68 * (1 + (heroGrade - 1) * 0.10),
           life: 0,
           delay: 0,
           maxLife: 0.68 * spdScale,
@@ -854,19 +1377,39 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           kind: 'supernova',
           seed: 4.2,
         });
-        spawnSigil(enemyX, enemyFootY, 76, 0.32, 4, 0.72, '#ff5722', '#fff3b0');
+        const extraFlares = Math.max(0, profile.beamOrSpireCount - 1);
+        for (let fIdx = 0; fIdx < extraFlares; fIdx += 1) {
+          const ox = (fIdx - (extraFlares - 1) * 0.5) * 28;
+          beamsRef.current.push({
+            element: 'fire',
+            sx: enemyX + ox * 0.85,
+            sy: -10,
+            tx: enemyX + ox * 0.35,
+            ty: enemyY - 8,
+            width: 24 + (heroGrade - 1) * 3,
+            life: 0,
+            delay: (0.08 + fIdx * 0.06) * spdScale,
+            maxLife: 0.44 * spdScale,
+            isFinisher: false,
+            kind: 'meteor',
+            seed: fIdx * 3.3 + 4,
+          });
+        }
+        spawnSigil(enemyX, enemyFootY, 76 + (heroGrade - 1) * 8, 0.32, 4, 0.72, '#ff5722', '#fff3b0', profile.sigilRings, heroGrade >= 3);
         [0.08, 0.2, 0.32].forEach((d, idx) => {
           spawnRing(
             enemyX,
             enemyY - 14,
-            78 + idx * 26,
+            78 + idx * 26 + (heroGrade - 1) * 8,
             0.46,
             4.6 - idx * 0.6,
             idx === 2 ? '#fff3b0' : '#ff6e30',
             d * spdScale
           );
         });
-        spawnBurst(enemyX, enemyY - 10, 44, 152, 'prism', true);
+        spawnBurst(enemyX, enemyY - 10, 44 + (heroGrade - 1) * 6, 152, 'prism', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.22);
         break;
       }
 
@@ -886,20 +1429,39 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           color: pal.main,
           coreColor: '#ffffff',
           element: 'ice',
-          radius: 17,
+          radius: 17 * projScale,
           style: 'lance',
           trail: [],
           burstCount: Math.round(18 * lvMult),
           burstDone: false,
         });
+        spawnEscortBolts('lance', 10, 0.18, 0.015, 14, heroStaffX, heroStaffY, enemyX, enemyY - 2, extraEscorts);
+        spawnGradeImpactPolish(0.18);
         break;
       }
       case 'ice_nova': {
-        spawnSigil(enemyX, enemyFootY, 52, 0.33, 2, 0.52, '#81d4fa', '#ffffff');
+        spawnSigil(enemyX, enemyFootY, 52 + (heroGrade - 1) * 8, 0.33, Math.max(2, heroGrade), 0.52, '#81d4fa', '#ffffff', profile.sigilRings, heroGrade >= 3);
+        const spireCount = profile.beamOrSpireCount;
+        for (let sIdx = 0; sIdx < spireCount; sIdx += 1) {
+          const ox = (sIdx - (spireCount - 1) * 0.5) * 20;
+          spiresRef.current.push({
+            x: enemyX + ox,
+            y: enemyFootY + 3,
+            width: 16 + (heroGrade - 1) * 3,
+            height: 44 + (heroGrade - 1) * 12 + (sIdx % 2) * 10,
+            tilt: ox * -0.01,
+            kind: 'ice',
+            color: '#81d4fa',
+            coreColor: '#ffffff',
+            life: 0,
+            delay: sIdx * 0.035 * spdScale,
+            maxLife: 0.48 * spdScale,
+          });
+        }
         starsRef.current.push({
           x: enemyX,
           y: enemyY,
-          radius: 56,
+          radius: 56 + (heroGrade - 1) * 8,
           points: 8,
           color: '#b3e5fc',
           secondaryColor: '#ffffff',
@@ -908,80 +1470,108 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           maxLife: 0.42 * spdScale,
         });
         spawnBurst(enemyX, enemyY, Math.round(24 * lvMult), 96, 'shard', true);
-        spawnRing(enemyX, enemyY, 68, 0.4, 3.2, '#b3e5fc');
+        spawnRing(enemyX, enemyY, 68 + (heroGrade - 1) * 10, 0.4, 3.2, '#b3e5fc');
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.10);
         break;
       }
       case 'ice_blizzard': {
-        // Sweeping diagonal frost-storm lances across the right battlefield!
-        for (let bIdx = 0; bIdx < 3; bIdx += 1) {
+        // Sweeping diagonal frost-storm lances across the right battlefield (3 + (g-1) + bonusProj!)
+        const count = profile.projectileCount;
+        for (let bIdx = 0; bIdx < count; bIdx += 1) {
+          const spread = (bIdx - (count - 1) * 0.5) * 15;
           orbsRef.current.push({
-            x: w * 0.46 + bIdx * 18,
+            x: w * 0.44 + (bIdx % 4) * 18,
             y: 16,
-            sx: w * 0.46 + bIdx * 18,
+            sx: w * 0.44 + (bIdx % 4) * 18,
             sy: 16,
-            tx: enemyX + (bIdx - 1) * 20,
+            tx: enemyX + spread,
             ty: enemyFootY - 6,
-            arcHeight: -10,
+            arcHeight: -10 + (bIdx % 2) * 6,
             t: 0,
-            delay: bIdx * 0.06 * spdScale,
+            delay: bIdx * 0.045 * spdScale,
             duration: 0.22 * spdScale,
             color: '#81d4fa',
             coreColor: '#ffffff',
             element: 'ice',
-            radius: 16,
+            radius: 16 * Math.min(1.3, projScale * 0.94),
             style: 'lance',
             trail: [],
             burstCount: 12,
             burstDone: false,
           });
         }
-        spawnSigil(enemyX, enemyFootY, 56, 0.32, 2, 0.58, '#66c8ff', '#ffffff');
+        for (let sIdx = 0; sIdx < profile.beamOrSpireCount; sIdx += 1) {
+          const ox = (sIdx - (profile.beamOrSpireCount - 1) * 0.5) * 28;
+          spiresRef.current.push({
+            x: enemyX + ox,
+            y: enemyFootY + 3,
+            width: 24,
+            height: 68 + sIdx * 10,
+            tilt: ox * -0.008,
+            kind: 'ice',
+            color: '#66c8ff',
+            coreColor: '#ffffff',
+            life: 0,
+            delay: (0.14 + sIdx * 0.04) * spdScale,
+            maxLife: 0.50 * spdScale,
+          });
+        }
+        spawnSigil(enemyX, enemyFootY, 56 + (heroGrade - 1) * 8, 0.32, Math.max(2, heroGrade), 0.58, '#66c8ff', '#ffffff', profile.sigilRings, heroGrade >= 3);
+        spawnGradeImpactPolish(0.20);
         break;
       }
       case 'ice_glacier_fang': {
-        // Tier-2 Sequential Jagged Translucent Glacier Spires erupting left -> right!
-        for (let sIdx = 0; sIdx < 4; sIdx += 1) {
-          const frac = sIdx / 3;
+        // Tier-2 Sequential Jagged Translucent Glacier Spires erupting left -> right (3 -> 4 -> 5 -> 7!)
+        const count = profile.beamOrSpireCount;
+        for (let sIdx = 0; sIdx < count; sIdx += 1) {
+          const frac = count === 1 ? 1 : sIdx / (count - 1);
           spiresRef.current.push({
-            x: w * 0.52 + frac * (enemyX - w * 0.5 + 14),
+            x: w * 0.48 + frac * (enemyX - w * 0.45 + 20),
             y: enemyFootY + 3,
-            width: 20 + sIdx * 5,
-            height: 46 + sIdx * 17,
-            tilt: 0.14 - sIdx * 0.06,
+            width: 18 + frac * 18,
+            height: 44 + frac * 54 + (heroGrade - 1) * 6,
+            tilt: 0.14 - frac * 0.2,
             kind: 'ice',
             color: '#66c8ff',
             coreColor: '#f2fcff',
             life: 0,
-            delay: sIdx * 0.045 * spdScale,
-            maxLife: 0.52 * spdScale,
+            delay: sIdx * 0.038 * spdScale,
+            maxLife: 0.54 * spdScale,
           });
         }
-        spawnRing(enemyX, enemyFootY, 82, 0.46, 3.6, '#b3e5fc', 0.14 * spdScale, 0.33);
-        spawnBurst(enemyX, enemyY, 28, 108, 'shard', true);
+        spawnRing(enemyX, enemyFootY, 82 + (heroGrade - 1) * 10, 0.46, 3.6, '#b3e5fc', 0.14 * spdScale, 0.33);
+        spawnBurst(enemyX, enemyY, Math.round(28 * lvMult), 108, 'shard', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.18);
         break;
       }
       case 'ice_absolute_zero': {
-        // Tier-3 Grand Cathedral Snowflake Seal + Triple Towering Glacier Spires!
-        spawnSigil(enemyX, enemyFootY, 74, 0.32, 3, 0.68, '#81d4fa', '#ffffff');
-        [-22, 0, 22].forEach((ox, idx) => {
+        // Tier-3 Grand Cathedral Snowflake Seal + Towering Glacier Spires (3 -> 4 -> 5 -> 7!)
+        const count = profile.beamOrSpireCount;
+        spawnSigil(enemyX, enemyFootY, 74 + (heroGrade - 1) * 8, 0.32, Math.max(3, heroGrade), 0.68, '#81d4fa', '#ffffff', profile.sigilRings, heroGrade >= 3);
+        for (let idx = 0; idx < count; idx += 1) {
+          const frac = count === 1 ? 0 : idx - (count - 1) * 0.5;
+          const ox = frac * (count >= 6 ? 15 : 21);
+          const isCenter = Math.abs(frac) < 0.6;
           spiresRef.current.push({
             x: enemyX + ox,
             y: enemyFootY + 4,
-            width: idx === 1 ? 38 : 26,
-            height: idx === 1 ? 108 : 82,
+            width: isCenter ? 38 : 24,
+            height: (isCenter ? 108 : 74) + (heroGrade - 1) * 7,
             tilt: ox * -0.008,
             kind: 'ice',
             color: '#4fc3f7',
             coreColor: '#ffffff',
             life: 0,
-            delay: idx * 0.04 * spdScale,
+            delay: idx * 0.032 * spdScale,
             maxLife: 0.62 * spdScale,
           });
-        });
+        }
         starsRef.current.push({
           x: enemyX,
           y: enemyY - 12,
-          radius: 76,
+          radius: 76 + (heroGrade - 1) * 8,
           points: 8,
           color: '#ffffff',
           secondaryColor: '#66c8ff',
@@ -989,12 +1579,14 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           delay: 0.08 * spdScale,
           maxLife: 0.54 * spdScale,
         });
-        spawnRing(enemyX, enemyY - 6, 104, 0.52, 4.4, '#e1f5fe', 0.06 * spdScale);
-        spawnBurst(enemyX, enemyY, 38, 128, 'prism', true);
+        spawnRing(enemyX, enemyY - 6, 104 + (heroGrade - 1) * 10, 0.52, 4.4, '#e1f5fe', 0.06 * spdScale);
+        spawnBurst(enemyX, enemyY, 38 + (heroGrade - 1) * 6, 128, 'prism', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.16);
         break;
       }
       case 'ice_eternal_blizzard_core': {
-        // Tier-4 4 Orbiting Cryo-Prism Nodes firing converging glacier lances into enemy core!
+        // Tier-4 4 Orbiting Cryo-Prism Nodes firing converging glacier lances + scaled glacier spires!
         const offsets = [
           [-56, -54],
           [56, -50],
@@ -1004,7 +1596,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         offsets.forEach(([ox, oy], idx) => {
           const sx = Math.min(w - 16, Math.max(16, enemyX + ox));
           const sy = Math.max(22, enemyY + oy);
-          spawnSigil(sx, sy, 16, 0.85, 2, 0.36, '#b3e5fc', '#ffffff');
+          spawnSigil(sx, sy, 16 + (heroGrade - 1) * 2, 0.85, 2, 0.36, '#b3e5fc', '#ffffff', Math.min(2, profile.sigilRings) as 1 | 2);
           orbsRef.current.push({
             x: sx,
             y: sy,
@@ -1019,28 +1611,34 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             color: '#66c8ff',
             coreColor: '#ffffff',
             element: 'ice',
-            radius: 16,
+            radius: 16 * Math.min(1.25, projScale * 0.9),
             style: 'lance',
             trail: [],
             burstCount: 12,
             burstDone: false,
           });
         });
-        spiresRef.current.push({
-          x: enemyX,
-          y: enemyFootY + 4,
-          width: 44,
-          height: 116,
-          tilt: 0,
-          kind: 'ice',
-          color: '#66c8ff',
-          coreColor: '#ffffff',
-          life: 0,
-          delay: 0.22 * spdScale,
-          maxLife: 0.56 * spdScale,
-        });
-        spawnRing(enemyX, enemyY - 4, 114, 0.54, 4.6, '#ffffff', 0.22 * spdScale);
-        spawnBurst(enemyX, enemyY - 4, 42, 142, 'prism', true);
+        const spireCount = profile.beamOrSpireCount;
+        for (let sIdx = 0; sIdx < spireCount; sIdx += 1) {
+          const ox = (sIdx - (spireCount - 1) * 0.5) * 18;
+          spiresRef.current.push({
+            x: enemyX + ox,
+            y: enemyFootY + 4,
+            width: Math.abs(ox) < 4 ? 44 : 26,
+            height: (Math.abs(ox) < 4 ? 116 : 82) + (heroGrade - 1) * 5,
+            tilt: ox * -0.008,
+            kind: 'ice',
+            color: '#66c8ff',
+            coreColor: '#ffffff',
+            life: 0,
+            delay: (0.20 + sIdx * 0.03) * spdScale,
+            maxLife: 0.56 * spdScale,
+          });
+        }
+        spawnRing(enemyX, enemyY - 4, 114 + (heroGrade - 1) * 10, 0.54, 4.6, '#ffffff', 0.22 * spdScale);
+        spawnBurst(enemyX, enemyY - 4, 42 + (heroGrade - 1) * 6, 142, 'prism', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.22);
         break;
       }
 
@@ -1060,93 +1658,121 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           color: '#8bc34a',
           coreColor: '#f4ffd8',
           element: 'earth',
-          radius: 19,
+          radius: 19 * projScale,
           style: 'boulder',
           trail: [],
           burstCount: Math.round(20 * lvMult),
           burstDone: false,
         });
-        spawnRing(enemyX, enemyFootY, 64, 0.38, 3.2, '#a5d6a7', 0.24 * spdScale, 0.34);
+        spawnEscortBolts('boulder', 38, 0.25, 0.02, 14, heroStaffX, heroStaffY, enemyX, enemyY, extraEscorts);
+        spawnRing(enemyX, enemyFootY, 64 + (heroGrade - 1) * 10, 0.38, 3.2, '#a5d6a7', 0.24 * spdScale, 0.34);
+        spawnGradeImpactPolish(0.24);
         break;
       }
       case 'earth_vine': {
-        [-16, 0, 16].forEach((ox, idx) => {
+        const count = profile.beamOrSpireCount;
+        for (let idx = 0; idx < count; idx += 1) {
+          const frac = idx - (count - 1) * 0.5;
           spiresRef.current.push({
-            x: enemyX + ox,
+            x: enemyX + frac * 14,
             y: enemyFootY + 3,
-            width: 16,
-            height: 68 + (idx === 1 ? 14 : 0),
-            tilt: (idx - 1) * 0.22,
+            width: 16 + (heroGrade - 1) * 2,
+            height: 68 + (Math.abs(frac) < 0.6 ? 16 : 0) + (heroGrade - 1) * 6,
+            tilt: frac * 0.14,
             kind: 'thorn',
             color: '#66bb6a',
             coreColor: '#e6ee9c',
             life: 0,
-            delay: idx * 0.04 * spdScale,
+            delay: idx * 0.036 * spdScale,
             maxLife: 0.48 * spdScale,
           });
-        });
-        spawnBurst(enemyX, enemyY, 20, 78, 'leaf');
+        }
+        spawnBurst(enemyX, enemyY, 20 + (heroGrade - 1) * 5, 78, 'leaf');
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.14);
         break;
       }
       case 'earth_poison': {
-        spawnSigil(enemyX, enemyFootY, 54, 0.32, 2, 0.56, '#9ccc65', '#e1bee7');
-        spawnBurst(enemyX, enemyY, 30, 82, 'dot');
-        spawnRing(enemyX, enemyY, 72, 0.46, 3.4, '#aed581');
+        spawnSigil(enemyX, enemyFootY, 54 + (heroGrade - 1) * 8, 0.32, Math.max(2, heroGrade), 0.56, '#9ccc65', '#e1bee7', profile.sigilRings, heroGrade >= 3);
+        const count = profile.beamOrSpireCount;
+        for (let rIdx = 0; rIdx < count; rIdx += 1) {
+          spawnRing(
+            enemyX + (rIdx - (count - 1) * 0.5) * 10,
+            enemyY + (rIdx % 2 === 0 ? -4 : 6),
+            62 + rIdx * 14,
+            0.46,
+            3.4 - rIdx * 0.3,
+            rIdx % 2 === 0 ? '#aed581' : '#ce93d8',
+            rIdx * 0.055 * spdScale
+          );
+        }
+        spawnBurst(enemyX, enemyY, 30 + (heroGrade - 1) * 8, 82, 'dot');
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.12);
         break;
       }
       case 'earth_briar_burst': {
-        // Tier-2 Multi-thorn Briar Eruption + Lifesteal Return Wisps!
-        [-24, -8, 8, 24].forEach((ox, idx) => {
+        // Tier-2 Multi-thorn Briar Eruption (4 -> 5 -> 6 -> 7!) + Lifesteal Return Wisps!
+        const count = profile.beamOrSpireCount;
+        for (let idx = 0; idx < count; idx += 1) {
+          const frac = idx - (count - 1) * 0.5;
           spiresRef.current.push({
-            x: enemyX + ox,
+            x: enemyX + frac * (count >= 6 ? 12 : 15),
             y: enemyFootY + 4,
-            width: 20,
-            height: 76 + (idx % 2) * 18,
-            tilt: (idx - 1.5) * 0.16,
+            width: 20 + (heroGrade - 1) * 2,
+            height: 76 + (idx % 2) * 18 + (heroGrade - 1) * 5,
+            tilt: frac * 0.12,
             kind: 'thorn',
             color: '#558b2f',
             coreColor: '#dce775',
             life: 0,
-            delay: idx * 0.035 * spdScale,
+            delay: idx * 0.032 * spdScale,
             maxLife: 0.54 * spdScale,
           });
-        });
-        spawnRing(enemyX, enemyFootY, 84, 0.46, 3.8, '#81c784', 0.08 * spdScale, 0.34);
-        spawnBurst(enemyX, enemyY, 28, 102, 'leaf', true);
+        }
+        spawnRing(enemyX, enemyFootY, 84 + (heroGrade - 1) * 10, 0.46, 3.8, '#81c784', 0.08 * spdScale, 0.34);
+        spawnBurst(enemyX, enemyY, 28 + (heroGrade - 1) * 6, 102, 'leaf', true);
         spawnLifestealReturn(0.18);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.16);
         break;
       }
       case 'earth_gaia_wrath': {
-        // Tier-3 3 Towering Rune Stone Monoliths + Tectonic Shockwave + Lifesteal!
-        spawnSigil(enemyX, enemyFootY, 74, 0.32, 3, 0.68, '#dce775', '#f4ffd8');
-        [-24, 0, 24].forEach((ox, idx) => {
+        // Tier-3 Towering Rune Stone Monoliths (3 -> 4 -> 5 -> 7!) + Tectonic Shockwave + Lifesteal!
+        const count = profile.beamOrSpireCount;
+        spawnSigil(enemyX, enemyFootY, 74 + (heroGrade - 1) * 8, 0.32, Math.max(3, heroGrade), 0.68, '#dce775', '#f4ffd8', profile.sigilRings, heroGrade >= 3);
+        for (let idx = 0; idx < count; idx += 1) {
+          const frac = idx - (count - 1) * 0.5;
+          const isCenter = Math.abs(frac) < 0.6;
           spiresRef.current.push({
-            x: enemyX + ox,
+            x: enemyX + frac * (count >= 6 ? 14 : 21),
             y: enemyFootY + 5,
-            width: idx === 1 ? 36 : 26,
-            height: idx === 1 ? 106 : 82,
-            tilt: (idx - 1) * 0.08,
+            width: isCenter ? 36 : 24,
+            height: (isCenter ? 106 : 78) + (heroGrade - 1) * 6,
+            tilt: frac * 0.06,
             kind: 'monolith',
             color: '#7cb342',
             coreColor: '#fff59d',
             life: 0,
-            delay: idx * 0.05 * spdScale,
+            delay: idx * 0.038 * spdScale,
             maxLife: 0.62 * spdScale,
           });
-        });
-        spawnRing(enemyX, enemyFootY, 106, 0.52, 4.4, '#dce775', 0.1 * spdScale, 0.34);
-        spawnBurst(enemyX, enemyY, 36, 122, 'shard', true);
+        }
+        spawnRing(enemyX, enemyFootY, 106 + (heroGrade - 1) * 10, 0.52, 4.4, '#dce775', 0.1 * spdScale, 0.34);
+        spawnBurst(enemyX, enemyY, 36 + (heroGrade - 1) * 6, 122, 'shard', true);
         spawnLifestealReturn(0.22);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.16);
         break;
       }
       case 'earth_avalon_sanctuary': {
-        // Tier-4 Luminous World-Tree Yggdrasil Canopy & Golden Sanctuary Seal!
-        spawnSigil(enemyX, enemyFootY, 82, 0.32, 4, 0.78, '#aed581', '#fff8c4');
+        // Tier-4 Luminous World-Tree Canopy + Golden Sanctuary Light Pillars & Fireflies!
+        spawnSigil(enemyX, enemyFootY, 82 + (heroGrade - 1) * 8, 0.32, 4, 0.78, '#aed581', '#fff8c4', profile.sigilRings, heroGrade >= 3);
         spiresRef.current.push({
           x: enemyX,
           y: enemyFootY + 4,
-          width: 66,
-          height: 126,
+          width: 66 + (heroGrade - 1) * 6,
+          height: 126 + (heroGrade - 1) * 6,
           tilt: 0,
           kind: 'worldtree',
           color: '#72cb50',
@@ -1155,148 +1781,182 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           delay: 0,
           maxLife: 0.76 * spdScale,
         });
-        spawnRing(enemyX, enemyY - 12, 112, 0.56, 4.4, '#fff59d', 0.12 * spdScale);
-        spawnBurst(enemyX, enemyY - 18, 42, 116, 'leaf');
+        const extraPillars = Math.max(0, profile.beamOrSpireCount - 1);
+        for (let pIdx = 0; pIdx < extraPillars; pIdx += 1) {
+          const ox = (pIdx - (extraPillars - 1) * 0.5) * 26;
+          beamsRef.current.push({
+            element: 'earth',
+            sx: enemyX + ox,
+            sy: enemyFootY + 4,
+            tx: enemyX + ox,
+            ty: enemyY - 92,
+            width: 14,
+            life: 0,
+            delay: (0.06 + pIdx * 0.045) * spdScale,
+            maxLife: 0.52 * spdScale,
+            isFinisher: false,
+            kind: 'pillar',
+            seed: pIdx * 2.1 + 5,
+          });
+        }
+        spawnRing(enemyX, enemyY - 12, 112 + (heroGrade - 1) * 10, 0.56, 4.4, '#fff59d', 0.12 * spdScale);
+        spawnBurst(enemyX, enemyY - 18, 42 + (heroGrade - 1) * 8, 116, 'leaf');
         spawnLifestealReturn(0.2);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.20, true);
         break;
       }
 
       // ===== ⚡ LIGHTNING SPELLS =====
       case 'lightning_bolt': {
-        boltsRef.current.push({
-          sx: enemyX - 18,
-          sy: 8,
-          tx: enemyX,
-          ty: enemyY,
-          color: '#ffd54f',
-          coreColor: '#ffffff',
-          width: 4.2,
-          branches: 2,
-          life: 0,
-          delay: 0,
-          maxLife: 0.3 * spdScale,
-          seed: activeVfx.id * 1.3,
-        });
+        const boltCount = profile.beamOrSpireCount;
+        if (heroGrade >= 3) {
+          spawnSigil(enemyX, 24, 38 + (heroGrade - 2) * 12, 0.34, heroGrade, 0.50, '#ffd54f', '#ffffff', heroGrade === 4 ? 3 : 2, true);
+        }
+        for (let bIdx = 0; bIdx < boltCount; bIdx += 1) {
+          const ox = (bIdx - (boltCount - 1) * 0.5) * 20;
+          boltsRef.current.push({
+            sx: enemyX - 18 + ox,
+            sy: 8,
+            tx: enemyX + ox * 0.35,
+            ty: enemyY,
+            color: bIdx % 2 === 1 ? '#80d8ff' : '#ffd54f',
+            coreColor: '#ffffff',
+            width: (bIdx === 0 ? 4.4 : 3.6) + (heroGrade - 1) * 0.6,
+            branches: 2 + (heroGrade - 1),
+            life: 0,
+            delay: bIdx * 0.045 * spdScale,
+            maxLife: 0.32 * spdScale,
+            seed: activeVfx.id * 1.3 + bIdx * 2.2,
+          });
+        }
+        spawnEscortBolts('lance', 12, 0.16, 0, 12, heroStaffX, heroStaffY, enemyX, enemyY, profile.projectileCount);
         spawnBurst(enemyX, enemyY, Math.round(18 * lvMult), 96, 'dot');
-        spawnRing(enemyX, enemyY, 54, 0.32, 2.8, '#fff59d');
+        spawnRing(enemyX, enemyY, 54 + (heroGrade - 1) * 10, 0.32, 2.8, '#fff59d');
+        spawnGradeImpactPolish(0.10);
         break;
       }
       case 'lightning_chain': {
-        // High-voltage relay chain arc snapping from Hero Staff -> Mid-Air Relay Node -> Enemy!
+        // High-voltage relay chain arcs snapping from Hero Staff -> Mid-Air Relay Node -> Enemy (2 -> 3 -> 4 -> 5!)
         const relayX = (heroStaffX + enemyX) * 0.52;
         const relayY = h * 0.38;
-        spawnSigil(relayX, relayY, 18, 0.85, 2, 0.34, '#80d8ff', '#ffffff');
-        boltsRef.current.push({
-          sx: heroStaffX,
-          sy: heroStaffY,
-          mx: relayX,
-          my: relayY,
-          tx: enemyX,
-          ty: enemyY - 4,
-          color: '#80d8ff',
-          coreColor: '#ffffff',
-          width: 4.6,
-          branches: 3,
-          life: 0,
-          delay: 0,
-          maxLife: 0.34 * spdScale,
-          seed: activeVfx.id * 1.9,
-        });
-        boltsRef.current.push({
-          sx: heroStaffX,
-          sy: heroStaffY,
-          mx: relayX + 8,
-          my: relayY + 14,
-          tx: enemyX,
-          ty: enemyY + 6,
-          color: '#ffd54f',
-          coreColor: '#ffffff',
-          width: 3.4,
-          branches: 2,
-          life: 0,
-          delay: 0.05 * spdScale,
-          maxLife: 0.32 * spdScale,
-          seed: activeVfx.id * 2.7,
-        });
-        spawnBurst(enemyX, enemyY, 24, 106, 'dot');
+        const count = profile.beamOrSpireCount;
+        spawnSigil(relayX, relayY, 18 + (heroGrade - 1) * 4, 0.85, Math.max(2, heroGrade), 0.38, '#80d8ff', '#ffffff', heroGrade >= 3 ? 3 : 2, heroGrade >= 3);
+        for (let idx = 0; idx < count; idx += 1) {
+          boltsRef.current.push({
+            sx: heroStaffX,
+            sy: heroStaffY,
+            mx: relayX + (idx - (count - 1) * 0.5) * 12,
+            my: relayY + (idx % 2 === 0 ? -6 : 12),
+            tx: enemyX,
+            ty: enemyY + ((idx % 3) - 1) * 6,
+            color: idx % 2 === 0 ? '#80d8ff' : '#ffd54f',
+            coreColor: '#ffffff',
+            width: idx === 0 ? 4.8 : 3.5,
+            branches: 2 + (heroGrade - 1),
+            life: 0,
+            delay: idx * 0.042 * spdScale,
+            maxLife: 0.34 * spdScale,
+            seed: activeVfx.id * 1.9 + idx * 1.3,
+          });
+        }
+        spawnBurst(enemyX, enemyY, 24 + (heroGrade - 1) * 5, 106, 'dot');
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.12);
         break;
       }
       case 'lightning_storm': {
-        spawnSigil(enemyX, 24, 44, 0.34, 2, 0.52, '#ffd54f', '#80d8ff');
-        [-18, 0, 18].forEach((ox, idx) => {
+        const count = profile.beamOrSpireCount;
+        spawnSigil(enemyX, 24, 44 + (heroGrade - 1) * 8, 0.34, Math.max(2, heroGrade), 0.58, '#ffd54f', '#80d8ff', profile.sigilRings, heroGrade >= 3);
+        for (let idx = 0; idx < count; idx += 1) {
+          const ox = (idx - (count - 1) * 0.5) * 16;
           boltsRef.current.push({
-            sx: enemyX + ox * 0.8,
+            sx: enemyX + ox * 0.85,
             sy: 24,
-            tx: enemyX + ox * 0.5,
+            tx: enemyX + ox * 0.45,
             ty: enemyY + 4,
-            color: idx === 1 ? '#ffd54f' : '#80d8ff',
+            color: idx % 2 === 1 ? '#ffd54f' : '#80d8ff',
             coreColor: '#ffffff',
-            width: idx === 1 ? 5.2 : 3.8,
-            branches: 3,
+            width: (idx === Math.floor(count / 2) ? 5.4 : 3.8) + (heroGrade - 1) * 0.5,
+            branches: 2 + (heroGrade - 1),
             life: 0,
-            delay: idx * 0.06 * spdScale,
+            delay: idx * 0.05 * spdScale,
             maxLife: 0.32 * spdScale,
             seed: activeVfx.id + idx * 3.1,
           });
-        });
-        spawnRing(enemyX, enemyFootY, 76, 0.42, 3.4, '#ffd54f', 0.1 * spdScale, 0.34);
-        spawnBurst(enemyX, enemyY, 28, 112, 'dot', true);
+        }
+        spawnRing(enemyX, enemyFootY, 76 + (heroGrade - 1) * 10, 0.42, 3.4, '#ffd54f', 0.1 * spdScale, 0.34);
+        spawnBurst(enemyX, enemyY, 28 + (heroGrade - 1) * 6, 112, 'dot', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.14);
         break;
       }
       case 'lightning_twin_thunder': {
-        // Tier-2 X-Cross Synchronized Twin Golden-Cyan Thunderbolts!
+        // Tier-2 X-Cross Synchronized Golden-Cyan Thunderbolts (2 -> 3 -> 4 -> 5!)
+        const count = profile.beamOrSpireCount;
         [-38, 38].forEach((ox, idx) => {
-          spawnSigil(enemyX + ox, 24, 28, 0.35, 2, 0.44, idx === 0 ? '#ffd54f' : '#80d8ff', '#ffffff');
+          spawnSigil(enemyX + ox, 24, 28 + (heroGrade - 1) * 4, 0.35, Math.max(2, heroGrade), 0.48, idx === 0 ? '#ffd54f' : '#80d8ff', '#ffffff', heroGrade >= 3 ? 3 : 2, heroGrade >= 3);
+        });
+        for (let idx = 0; idx < count; idx += 1) {
+          const ox = count === 2 ? (idx === 0 ? -38 : 38) : (idx - (count - 1) * 0.5) * 26;
           boltsRef.current.push({
             sx: enemyX + ox,
             sy: 24,
             tx: enemyX - ox * 0.22,
             ty: enemyY + 6,
-            color: idx === 0 ? '#ffd54f' : '#80d8ff',
+            color: idx % 2 === 0 ? '#ffd54f' : '#80d8ff',
             coreColor: '#ffffff',
-            width: 5.6,
-            branches: 3,
+            width: 5.4 + (heroGrade - 1) * 0.5,
+            branches: 2 + (heroGrade - 1),
             life: 0,
-            delay: idx * 0.07 * spdScale,
+            delay: idx * 0.055 * spdScale,
             maxLife: 0.36 * spdScale,
             seed: activeVfx.id + idx * 4.4,
           });
-        });
-        spawnRing(enemyX, enemyY, 86, 0.44, 3.8, '#fff59d', 0.07 * spdScale);
-        spawnBurst(enemyX, enemyY, 32, 118, 'shard', true);
+        }
+        spawnRing(enemyX, enemyY, 86 + (heroGrade - 1) * 10, 0.44, 3.8, '#fff59d', 0.07 * spdScale);
+        spawnBurst(enemyX, enemyY, 32 + (heroGrade - 1) * 6, 118, 'shard', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.14);
         break;
       }
       case 'lightning_thunder_judgment': {
-        // Tier-3 Giant Sky Clockwork Astrolabe dropping 3 Heavy Judgment Thunder-Spears!
-        spawnSigil(enemyX, 24, 62, 0.34, 3, 0.64, '#ffd54f', '#ffffff');
-        spawnSigil(enemyX, enemyFootY, 68, 0.32, 3, 0.64, '#ffd54f', '#80d8ff');
-        [0, 0.09, 0.18].forEach((d, idx) => {
-          const ox = (idx - 1) * 16;
+        // Tier-3 Giant Sky Clockwork Astrolabe dropping Judgment Thunder-Spears (3 -> 4 -> 5 -> 6!)
+        const count = profile.beamOrSpireCount;
+        spawnSigil(enemyX, 24, 62 + (heroGrade - 1) * 8, 0.34, Math.max(3, heroGrade), 0.64, '#ffd54f', '#ffffff', profile.sigilRings, true);
+        spawnSigil(enemyX, enemyFootY, 68 + (heroGrade - 1) * 6, 0.32, Math.max(3, heroGrade), 0.64, '#ffd54f', '#80d8ff', heroGrade >= 3 ? 3 : 2, heroGrade >= 3);
+        for (let idx = 0; idx < count; idx += 1) {
+          const d = idx * 0.068;
+          const ox = (idx - (count - 1) * 0.5) * 15;
           boltsRef.current.push({
             sx: enemyX + ox,
             sy: 24,
             tx: enemyX + ox * 0.35,
             ty: enemyY + 6,
-            color: idx === 2 ? '#ffd54f' : '#80d8ff',
+            color: idx === count - 1 ? '#ffd54f' : '#80d8ff',
             coreColor: '#ffffff',
-            width: idx === 2 ? 7.2 : 5.2,
-            branches: 4,
+            width: idx === count - 1 ? 7.4 : 5.2,
+            branches: 3 + (heroGrade - 1),
             life: 0,
             delay: d * spdScale,
             maxLife: 0.36 * spdScale,
             seed: activeVfx.id + idx * 5.3,
           });
-          spawnRing(enemyX, enemyY, 72 + idx * 18, 0.38, 3.6, '#ffe082', d * spdScale);
-        });
-        spawnBurst(enemyX, enemyY, 38, 134, 'prism', true);
+          spawnRing(enemyX, enemyY, 66 + idx * 14, 0.38, 3.6, '#ffe082', d * spdScale);
+        }
+        spawnBurst(enemyX, enemyY, 38 + (heroGrade - 1) * 6, 134, 'prism', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.18);
         break;
       }
       case 'lightning_astral_thunder_god': {
-        // Tier-4 5-Hit Omnidirectional Astral Thunder-God Slashes + ATB Surge!
-        spawnSigil(enemyX, enemyY - 4, 68, 0.88, 4, 0.66, '#ffd54f', '#d1b3ff');
-        const angles = [-0.65, 0.65, -1.25, 1.25, 0];
-        angles.forEach((ang, idx) => {
-          const len = 76;
+        // Tier-4 Omnidirectional Astral Thunder-God Slashes (5 -> 6 -> 7 -> 8!) + ATB Surge!
+        const count = profile.beamOrSpireCount;
+        spawnSigil(enemyX, enemyY - 4, 68 + (heroGrade - 1) * 8, 0.88, 4, 0.66, '#ffd54f', '#d1b3ff', profile.sigilRings, true);
+        const baseAngles = [-0.65, 0.65, -1.25, 1.25, 0, -0.32, 0.32, 0.95];
+        for (let idx = 0; idx < count; idx += 1) {
+          const ang = baseAngles[idx % baseAngles.length];
+          const len = 76 + (heroGrade - 1) * 8;
           const sx = enemyX - Math.sin(ang) * len;
           const sy = enemyY - Math.cos(ang) * len;
           const tx = enemyX + Math.sin(ang) * len * 0.72;
@@ -1309,17 +1969,17 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             color: idx === 4 ? '#ffd54f' : idx % 2 === 0 ? '#80d8ff' : '#d1b3ff',
             coreColor: '#ffffff',
             width: idx === 4 ? 7.8 : 5.2,
-            branches: 3,
+            branches: 3 + (heroGrade - 1),
             life: 0,
-            delay: idx * 0.055 * spdScale,
+            delay: idx * 0.048 * spdScale,
             maxLife: 0.32 * spdScale,
             seed: activeVfx.id + idx * 6.1,
           });
-        });
+        }
         starsRef.current.push({
           x: enemyX,
           y: enemyY - 4,
-          radius: 82,
+          radius: 82 + (heroGrade - 1) * 8,
           points: 8,
           color: '#ffffff',
           secondaryColor: '#ffd54f',
@@ -1327,8 +1987,10 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           delay: 0.22 * spdScale,
           maxLife: 0.48 * spdScale,
         });
-        spawnRing(enemyX, enemyY - 4, 114, 0.52, 4.6, '#ffd54f', 0.22 * spdScale);
-        spawnBurst(enemyX, enemyY - 4, 46, 148, 'prism', true);
+        spawnRing(enemyX, enemyY - 4, 114 + (heroGrade - 1) * 10, 0.52, 4.6, '#ffd54f', 0.22 * spdScale);
+        spawnBurst(enemyX, enemyY - 4, 46 + (heroGrade - 1) * 6, 148, 'prism', true);
+        spawnBonusHomingBolts(bonusProj);
+        spawnGradeImpactPolish(0.22);
         break;
       }
 
@@ -1342,14 +2004,15 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             ty: enemyY,
             color: pal.main,
             coreColor: pal.core,
-            width: 3.8,
-            branches: 2,
+            width: 3.8 + (heroGrade - 1) * 0.7,
+            branches: 2 + (heroGrade - 1),
             life: 0,
             delay: 0,
             maxLife: 0.26 * spdScale,
             seed: activeVfx.id * 1.7,
           });
-          spawnBurst(enemyX, enemyY, 16, 86);
+          spawnEscortBolts('lance', 14, 0.18, 0.01, 12, heroStaffX, heroStaffY, enemyX, enemyY, extraEscorts);
+          spawnBurst(enemyX, enemyY, 16 + (heroGrade - 1) * 5, 86);
         } else {
           orbsRef.current.push({
             x: heroStaffX,
@@ -1365,16 +2028,37 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             color: pal.main,
             coreColor: pal.core,
             element: activeVfx.element,
-            radius: tier >= 3 ? 26 : tier >= 2 ? 21 : lv >= 2 ? 17 : 14,
+            radius: (tier >= 3 ? 26 : tier >= 2 ? 21 : lv >= 2 ? 17 : 14) * projScale,
             style: activeVfx.element === 'ice' ? 'lance' : 'orb',
             trail: [],
             burstCount: Math.round(18 * lvMult),
             burstDone: false,
           });
+          spawnEscortBolts(
+            activeVfx.element === 'ice' ? 'lance' : 'orb',
+            activeVfx.element === 'earth' ? 28 : 18,
+            0.22,
+            0.02,
+            13,
+            heroStaffX,
+            heroStaffY,
+            enemyX,
+            enemyY,
+            extraEscorts
+          );
         }
-        if (lv >= 2 || tier >= 2) {
-          spawnRing(enemyX, enemyY, 54 + tier * 14, 0.38, 2.8 + tier * 0.4, pal.main, 0.2 * spdScale);
+        if (lv >= 2 || tier >= 2 || heroGrade >= 2) {
+          spawnRing(
+            enemyX,
+            enemyY,
+            54 + tier * 14 + (heroGrade - 1) * 10,
+            0.38,
+            2.8 + tier * 0.4,
+            pal.main,
+            0.2 * spdScale
+          );
         }
+        spawnGradeImpactPolish(0.21);
         break;
       }
     }
@@ -1415,35 +2099,19 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       rot: number,
       alpha: number,
       color: string,
-      coreColor: string
+      coreColor: string,
+      gradeRings: 1 | 2 | 3 | 4 = tier >= 5 ? 4 : tier >= 3 ? 3 : tier >= 2 ? 2 : 1,
+      isZodiac = false
     ) => {
       if (alpha <= 0.01 || radius <= 2) return;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.scale(1, squashY);
 
-      // Outer luminous ring
-      ctx.globalAlpha = alpha * 0.88;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = tier >= 4 ? 2.8 : 2.1;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inner rune ring
-      ctx.globalAlpha = alpha * 0.72;
-      ctx.strokeStyle = coreColor;
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius * 0.74, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Inscribed rotating polygon / hexagram star for Tier 2+
-      const polySides = tier >= 4 ? 6 : tier >= 2 ? 3 : 4;
-      const drawPoly = (rPoly: number, angOffset: number) => {
+      const drawPoly = (rPoly: number, sides: number, angOffset: number) => {
         ctx.beginPath();
-        for (let k = 0; k <= polySides; k += 1) {
-          const a = rot + angOffset + (k * Math.PI * 2) / polySides;
+        for (let k = 0; k <= sides; k += 1) {
+          const a = angOffset + (k * Math.PI * 2) / sides;
           const px = Math.cos(a) * rPoly;
           const py = Math.sin(a) * rPoly;
           if (k === 0) ctx.moveTo(px, py);
@@ -1452,28 +2120,428 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         ctx.stroke();
       };
 
-      ctx.globalAlpha = alpha * 0.68;
-      ctx.strokeStyle = coreColor;
-      ctx.lineWidth = 1.35;
-      drawPoly(radius * 0.74, 0);
-      if (tier >= 2) {
+      // Ring 1: Outer luminous arcane circle
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = gradeRings >= 4 || tier >= 4 ? 2.9 : 2.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (gradeRings === 1) {
+        // G1: Clean 1-ring arcane circle with minimal sparks
+        ctx.globalAlpha = alpha * 0.52;
+        ctx.strokeStyle = coreColor;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.86, rot, rot + Math.PI * 1.45);
+        ctx.stroke();
+      } else {
+        // Ring 2: Counter-rotating concentric rune ring + inner hexagram star
+        ctx.globalAlpha = alpha * 0.78;
+        ctx.strokeStyle = coreColor;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.76, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Hexagram star (two counter-rotated inscribed triangles)
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.strokeStyle = coreColor;
+        ctx.lineWidth = 1.3;
+        drawPoly(radius * 0.74, 3, -rot * 1.1);
         ctx.strokeStyle = color;
-        drawPoly(radius * 0.74, Math.PI / polySides);
+        drawPoly(radius * 0.74, 3, -rot * 1.1 + Math.PI);
       }
 
-      // Orbiting constellation nodes
-      const nodes = tier >= 5 ? 12 : tier >= 3 ? 8 : 4;
-      for (let k = 0; k < nodes; k += 1) {
-        const a = -rot * 1.15 + (k * Math.PI * 2) / nodes;
-        const nx = Math.cos(a) * radius;
-        const ny = Math.sin(a) * radius;
-        ctx.fillStyle = k % 2 === 0 ? coreColor : color;
-        ctx.globalAlpha = alpha * 0.94;
+      if (gradeRings >= 3 || isZodiac) {
+        // Ring 3: Golden Astrolabe zodiac ring + 12-zodiac inscribed polygon & ticks
+        ctx.globalAlpha = alpha * 0.84;
+        ctx.strokeStyle = '#ffd978';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(nx, ny, tier >= 4 ? 3.1 : 2.3, 0, Math.PI * 2);
+        ctx.arc(0, 0, radius * 0.58, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.68;
+        ctx.lineWidth = 1.15;
+        drawPoly(radius * 0.92, 12, rot * 0.85);
+
+        // 12 Astrolabe dial ticks
+        for (let t = 0; t < 12; t += 1) {
+          const a = rot * 0.65 + (t * Math.PI * 2) / 12;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * radius * 0.88, Math.sin(a) * radius * 0.88);
+          ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+          ctx.stroke();
+        }
+      }
+
+      if (gradeRings >= 4) {
+        // Ring 4: 4-layer Golden Zodiac Array crown & inner astral core ring
+        ctx.globalAlpha = alpha * 0.86;
+        ctx.strokeStyle = '#fff3b0';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.13, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.strokeStyle = coreColor;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.36, 0, Math.PI * 2);
+        ctx.stroke();
+
+        drawPoly(radius * 0.58, 6, rot * 1.45);
+        ctx.strokeStyle = '#ffd978';
+        drawPoly(radius * 0.58, 6, -rot * 1.45 + Math.PI / 6);
+
+        const coreGlow = ctx.createRadialGradient(0, 0, 2, 0, 0, radius * 0.52);
+        coreGlow.addColorStop(0, coreColor);
+        coreGlow.addColorStop(0.55, color);
+        coreGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = alpha * 0.36;
+        ctx.fillStyle = coreGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.52, 0, Math.PI * 2);
         ctx.fill();
       }
 
+      // Orbiting constellation jewel nodes
+      const nodes = gradeRings >= 3 || isZodiac ? 12 : gradeRings === 2 ? 6 : 4;
+      for (let k = 0; k < nodes; k += 1) {
+        const a = -rot * 1.15 + (k * Math.PI * 2) / nodes;
+        const rNode = gradeRings >= 4 && k % 2 === 1 ? radius * 1.13 : radius;
+        const nx = Math.cos(a) * rNode;
+        const ny = Math.sin(a) * rNode;
+        ctx.fillStyle = k % 2 === 0 ? coreColor : gradeRings >= 3 ? '#ffd978' : color;
+        ctx.globalAlpha = alpha * 0.94;
+        ctx.beginPath();
+        ctx.arc(nx, ny, gradeRings >= 4 ? 3.2 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    };
+
+    const drawStageRimGlow = (rg: RimGlowPulse, w: number, h: number) => {
+      const p = rg.life / rg.maxLife;
+      const env = p < 0.2 ? p / 0.2 : 1 - (p - 0.2) / 0.8;
+      const alpha = env * rg.intensity;
+      if (alpha <= 0.01) return;
+
+      const edge = Math.min(w, h) * 0.24;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      const drawEdge = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number, c: string) => {
+        const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, c);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = alpha * 0.52;
+        ctx.fillStyle = grad;
+        ctx.fillRect(rx, ry, rw, rh);
+      };
+
+      drawEdge(0, 0, 0, edge, 0, 0, w, edge, rg.secondaryColor);
+      drawEdge(0, h, 0, h - edge, 0, h - edge, w, edge, rg.color);
+      drawEdge(0, 0, edge, 0, 0, 0, edge, h, rg.color);
+      drawEdge(w, 0, w - edge, 0, w - edge, 0, edge, h, rg.secondaryColor);
+      ctx.restore();
+    };
+
+    const drawArchmageAstralWings = (wg: ArchmageWingEffect) => {
+      const p = wg.life / wg.maxLife;
+      const spread = p < 0.24 ? 0.55 + 0.45 * (1 - Math.pow(1 - p / 0.24, 3)) : 1 + (p - 0.24) * 0.14;
+      const alpha = p < 0.18 ? p / 0.18 : (1 - (p - 0.18) / 0.82);
+      if (alpha <= 0.01) return;
+      const pal = ELEMENT_PALETTE[wg.element];
+
+      ctx.save();
+      ctx.translate(wg.x, wg.y);
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side * spread, spread);
+
+        // Soft aura backdrop glow
+        const wingGlow = ctx.createRadialGradient(22, -16, 4, 32, -14, 62);
+        wingGlow.addColorStop(0, 'rgba(255, 240, 170, 0.72)');
+        wingGlow.addColorStop(0.5, pal.main);
+        wingGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = alpha * 0.34;
+        ctx.fillStyle = wingGlow;
+        ctx.beginPath();
+        ctx.arc(28, -14, 62, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3 layered translucent watercolor light-wing feather plumes
+        const feathers = [
+          { tipX: 74, tipY: -46, ctrlX: 46, ctrlY: -56, baseY: -6, width: 16, col: wg.color, op: 0.52 },
+          { tipX: 64, tipY: -18, ctrlX: 42, ctrlY: -26, baseY: 8, width: 14, col: pal.main, op: 0.46 },
+          { tipX: 48, tipY: 10, ctrlX: 30, ctrlY: -2, baseY: 20, width: 12, col: wg.coreColor, op: 0.48 },
+        ];
+        for (const f of feathers) {
+          ctx.globalAlpha = alpha * f.op;
+          ctx.fillStyle = f.col;
+          ctx.beginPath();
+          ctx.moveTo(4, f.baseY);
+          ctx.quadraticCurveTo(f.ctrlX, f.ctrlY, f.tipX, f.tipY);
+          ctx.quadraticCurveTo(f.ctrlX * 0.88, f.tipY + f.width * 1.45, 8, f.baseY + f.width * 0.7);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.globalAlpha = alpha * (f.op + 0.25);
+          ctx.strokeStyle = '#fff8d6';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(4, f.baseY);
+          ctx.quadraticCurveTo(f.ctrlX, f.ctrlY, f.tipX, f.tipY);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+
+    const drawGroundCraterDecal = (cr: GroundCraterDecal) => {
+      const p = cr.life / cr.maxLife;
+      const env = p < 0.14 ? p / 0.14 : Math.max(0, 1 - (p - 0.14) / 0.86);
+      if (env <= 0.01) return;
+
+      ctx.save();
+      ctx.translate(cr.x, cr.y);
+      ctx.scale(1, 0.32);
+
+      // Scorched/luminous crater base wash
+      const bg = ctx.createRadialGradient(0, 0, 4, 0, 0, cr.radius);
+      bg.addColorStop(0, cr.coreColor);
+      bg.addColorStop(0.5, cr.color);
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = env * 0.42;
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(0, 0, cr.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (cr.element === 'fire') {
+        // Lava fissure cracks radiating from center
+        ctx.strokeStyle = '#ff9800';
+        ctx.lineWidth = 3.2;
+        ctx.globalAlpha = env * 0.9;
+        for (let k = 0; k < 7; k += 1) {
+          const a = cr.seed + (k * Math.PI * 2) / 7;
+          const r1 = cr.radius * 0.55;
+          const r2 = cr.radius * (0.95 + (k % 2) * 0.18);
+          const jitter = Math.sin(cr.seed + k * 4.3) * 0.18;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a + jitter) * r1, Math.sin(a + jitter) * r1);
+          ctx.lineTo(Math.cos(a - jitter * 0.6) * r2, Math.sin(a - jitter * 0.6) * r2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#fff5c8';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, cr.radius * 0.35, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (cr.element === 'ice') {
+        // Crystalline 6-petal frost ice-flower
+        ctx.strokeStyle = '#e1f5fe';
+        ctx.fillStyle = 'rgba(129, 212, 250, 0.55)';
+        ctx.lineWidth = 2.0;
+        for (let k = 0; k < 6; k += 1) {
+          const a = cr.seed + (k * Math.PI) / 3;
+          ctx.save();
+          ctx.rotate(a);
+          ctx.globalAlpha = env * 0.85;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(cr.radius * 0.45, -cr.radius * 0.18);
+          ctx.lineTo(cr.radius * 0.96, 0);
+          ctx.lineTo(cr.radius * 0.45, cr.radius * 0.18);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (cr.element === 'earth') {
+        // Blooming world-tree blossom seal
+        ctx.strokeStyle = '#fff59d';
+        ctx.fillStyle = 'rgba(129, 199, 132, 0.55)';
+        ctx.lineWidth = 2.0;
+        for (let k = 0; k < 8; k += 1) {
+          const a = cr.seed + (k * Math.PI) / 4;
+          ctx.save();
+          ctx.rotate(a);
+          ctx.globalAlpha = env * 0.82;
+          ctx.beginPath();
+          ctx.ellipse(cr.radius * 0.54, 0, cr.radius * 0.34, cr.radius * 0.16, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.globalAlpha = env * 0.92;
+        ctx.fillStyle = '#fff59d';
+        ctx.beginPath();
+        ctx.arc(0, 0, cr.radius * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Golden thunder seal
+        ctx.strokeStyle = '#ffd54f';
+        ctx.lineWidth = 2.8;
+        ctx.globalAlpha = env * 0.92;
+        ctx.beginPath();
+        ctx.arc(0, 0, cr.radius * 0.92, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#80d8ff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k += 1) {
+          const a = cr.seed + (k * Math.PI * 3) / 4;
+          const r = k % 2 === 0 ? cr.radius * 0.86 : cr.radius * 0.38;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
+    const drawStrikerFx = (st: StrikerFxEffect) => {
+      const p = st.life / st.maxLife;
+      const env = p < 0.18 ? p / 0.18 : 1 - (p - 0.18) / 0.82;
+      if (env <= 0.01) return;
+
+      ctx.save();
+      if (st.strikerId === 'leon') {
+        // Crimson spiral dragon-flame lance
+        const headT = Math.min(1, p * 1.9);
+        const tailT = Math.max(0, headT - 0.52);
+        const dx = st.tx - st.sx;
+        const dy = st.ty - st.sy;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len;
+        const ny = dx / len;
+        for (let strand = 0; strand < 2; strand += 1) {
+          ctx.beginPath();
+          for (let i = 0; i <= 18; i += 1) {
+            const u = tailT + (headT - tailT) * (i / 18);
+            const wave = Math.sin(u * 16 - p * 18 + strand * Math.PI) * 14 * (1 - u * 0.35);
+            const px = st.sx + dx * u + nx * wave;
+            const py = st.sy + dy * u + ny * wave;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.globalAlpha = env * 0.88;
+          ctx.strokeStyle = strand === 0 ? '#ff3d00' : '#ffd54f';
+          ctx.lineWidth = strand === 0 ? 7.5 : 3.4;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+        const hx = st.sx + dx * headT;
+        const hy = st.sy + dy * headT;
+        ctx.translate(hx, hy);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.fillStyle = '#fff5c8';
+        ctx.beginPath();
+        ctx.moveTo(24, 0);
+        ctx.lineTo(-10, -9);
+        ctx.lineTo(-4, 0);
+        ctx.lineTo(-10, 9);
+        ctx.closePath();
+        ctx.fill();
+      } else if (st.strikerId === 'yuna') {
+        // Glacier hex prism mantra & frost wave sweeping to enemy
+        const waveX = st.sx + (st.tx - st.sx) * Math.min(1, p * 1.45);
+        const waveY = st.sy + (st.ty - st.sy) * Math.min(1, p * 1.45);
+        ctx.translate(waveX, waveY);
+        ctx.globalAlpha = env * 0.85;
+        ctx.strokeStyle = '#80d8ff';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26 + p * 22, -Math.PI * 0.45, Math.PI * 0.45);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.rotate(p * 3.2);
+        ctx.beginPath();
+        for (let k = 0; k <= 6; k += 1) {
+          const a = (k * Math.PI) / 3;
+          const r = 18;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.stroke();
+      } else if (st.strikerId === 'toby') {
+        // Emerald world-tree shield wave protecting hero & sweeping to enemy
+        const arcR = 36 + p * 18;
+        ctx.globalAlpha = env * 0.78;
+        ctx.strokeStyle = '#66bb6a';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(st.heroX, st.heroY, arcR, -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.stroke();
+
+        const waveX = st.heroX + (st.tx - st.heroX) * Math.min(1, p * 1.3);
+        const waveY = st.heroY + (st.ty - st.heroY) * Math.min(1, p * 1.3);
+        ctx.strokeStyle = '#dce775';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(waveX, waveY, 24, -Math.PI * 0.4, Math.PI * 0.4);
+        ctx.stroke();
+
+        for (let m = 0; m < 5; m += 1) {
+          const mx = st.heroX + (m - 2) * 14;
+          const my = st.heroY + 24 - p * (36 + (m % 3) * 16);
+          ctx.fillStyle = m % 2 === 0 ? '#a5d6a7' : '#fff59d';
+          ctx.beginPath();
+          ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // Fina: Golden magitech twin railgun lightning beams
+        const dx = st.tx - st.sx;
+        const dy = st.ty - st.sy;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len;
+        const ny = dx / len;
+        const beamEnd = Math.min(1, p * 2.5);
+        [-7, 7].forEach((offset, idx) => {
+          const x0 = st.sx + nx * offset;
+          const y0 = st.sy + ny * offset;
+          const x1 = st.sx + dx * beamEnd + nx * offset * 0.45;
+          const y1 = st.sy + dy * beamEnd + ny * offset * 0.45;
+          ctx.globalAlpha = env * 0.92;
+          ctx.strokeStyle = idx === 0 ? '#ffd54f' : '#80d8ff';
+          ctx.lineWidth = 5.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        });
+        // Cross-arc pulses between the twin rails
+        ctx.globalAlpha = env * 0.85;
+        ctx.strokeStyle = '#fff59d';
+        ctx.lineWidth = 1.6;
+        for (let c = 1; c <= 4; c += 1) {
+          const u = (c / 5) * beamEnd;
+          const cx = st.sx + dx * u;
+          const cy = st.sy + dy * u;
+          ctx.beginPath();
+          ctx.moveTo(cx - nx * 7, cy - ny * 7);
+          ctx.lineTo(cx + nx * (Math.sin(p * 30 + c) * 4), cy + ny * (Math.sin(p * 30 + c) * 4));
+          ctx.lineTo(cx + nx * 7, cy + ny * 7);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     };
 
@@ -1509,21 +2577,61 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         ctx.fill();
       }
 
+      // 1.2. Inner-canvas elemental rim-light vignette pulse (G3/G4, 0px layout shift)
+      const nextRimGlows: RimGlowPulse[] = [];
+      for (const rg of rimGlowsRef.current) {
+        rg.life += dt;
+        if (rg.life >= rg.maxLife) continue;
+        drawStageRimGlow(rg, w, h);
+        nextRimGlows.push(rg);
+      }
+      rimGlowsRef.current = nextRimGlows;
+
+      // 1.3. G4 Archmage Astral Light-Wing Silhouette behind hero (NO face cut-in!)
+      const nextWings: ArchmageWingEffect[] = [];
+      for (const wg of wingsRef.current) {
+        wg.life += dt;
+        if (wg.life >= wg.maxLife) continue;
+        drawArchmageAstralWings(wg);
+        nextWings.push(wg);
+      }
+      wingsRef.current = nextWings;
+
       ctx.globalCompositeOperation = 'lighter';
 
       // 1.5. Full-Stage Golden Celestial Zodiac Grand Domain Array during Manual Tier-5 Origin (NO face cut-in!)
       if (originSeqRef.current) {
         const oPal = ELEMENT_PALETTE[originSeqRef.current.element];
         const rot = now * 0.0018;
-        drawMagicSigil(w * 0.5, h * 0.77, w * 0.42, 0.24, 5, rot, 0.72, '#ffd978', oPal.main);
-        drawMagicSigil(w * 0.77, h * 0.78, 62, 0.30, 4, -rot * 1.6, 0.88, oPal.main, '#fff6d1');
+        drawMagicSigil(w * 0.5, h * 0.77, w * 0.42, 0.24, 5, rot, 0.72, '#ffd978', oPal.main, 4, true);
+        drawMagicSigil(w * 0.77, h * 0.78, 62, 0.30, 4, -rot * 1.6, 0.88, oPal.main, '#fff6d1', 3, true);
       } else if (enemyBoundRef.current) {
-        drawMagicSigil(w * 0.77, h * 0.78, 54, 0.31, 3, now * 0.0022, 0.7, '#ffd978', '#fff4c4');
+        drawMagicSigil(w * 0.77, h * 0.78, 54, 0.31, 3, now * 0.0022, 0.7, '#ffd978', '#fff4c4', 3, true);
       }
 
-      // 2. Rotating Caster & Target Magic Sigils
+      // 1.8. G4 Elemental Ground Crater Decals (lava fissure / frost ice-flower / blossom / thunder seal)
+      const nextCraters: GroundCraterDecal[] = [];
+      for (const cr of cratersRef.current) {
+        if (cr.delay > 0) {
+          cr.delay -= dt;
+          nextCraters.push(cr);
+          continue;
+        }
+        cr.life += dt;
+        if (cr.life >= cr.maxLife) continue;
+        drawGroundCraterDecal(cr);
+        nextCraters.push(cr);
+      }
+      cratersRef.current = nextCraters;
+
+      // 2. Rotating Caster, Staff-Tip & Target Magic Sigils
       const nextSigils: MagicSigil[] = [];
       for (const sg of sigilsRef.current) {
+        if (sg.delay && sg.delay > 0) {
+          sg.delay -= dt;
+          nextSigils.push(sg);
+          continue;
+        }
         sg.life += dt;
         if (sg.life >= sg.maxLife) continue;
         const p = sg.life / sg.maxLife;
@@ -1538,11 +2646,48 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           sg.phase + sg.life * sg.rotSpeed,
           alpha,
           sg.color,
-          sg.coreColor
+          sg.coreColor,
+          sg.gradeRings,
+          Boolean(sg.isZodiac)
         );
         nextSigils.push(sg);
       }
       sigilsRef.current = nextSigils;
+
+      // 2.5. G4 Orbiting Astral Mana Orbs at hero feet
+      const nextOrbitOrbs: OrbitingOrbEffect[] = [];
+      for (const oo of orbitingOrbsRef.current) {
+        oo.life += dt;
+        if (oo.life >= oo.maxLife) continue;
+        const p = oo.life / oo.maxLife;
+        const env = p < 0.18 ? p / 0.18 : 1 - (p - 0.18) / 0.82;
+        for (let k = 0; k < oo.count; k += 1) {
+          const a = oo.life * 4.4 + (k * Math.PI * 2) / oo.count;
+          const ox = oo.cx + Math.cos(a) * oo.orbitRx;
+          const oy = oo.cy + Math.sin(a) * oo.orbitRy - Math.abs(Math.sin(a * 1.5)) * 6;
+          const og = ctx.createRadialGradient(ox, oy, 1, ox, oy, 9);
+          og.addColorStop(0, oo.coreColor);
+          og.addColorStop(0.5, oo.color);
+          og.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = env * 0.92;
+          ctx.fillStyle = og;
+          ctx.beginPath();
+          ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        nextOrbitOrbs.push(oo);
+      }
+      orbitingOrbsRef.current = nextOrbitOrbs;
+
+      // 2.8. Ally-to-Enemy Striker Signature Choreography
+      const nextStrikers: StrikerFxEffect[] = [];
+      for (const st of strikersRef.current) {
+        st.life += dt;
+        if (st.life >= st.maxLife) continue;
+        drawStrikerFx(st);
+        nextStrikers.push(st);
+      }
+      strikersRef.current = nextStrikers;
 
       // 3. Ground Eruption Spires (Glacier Fangs, Rune Monoliths, Thorn Briars, World-Tree Canopy)
       const nextSpires: GroundSpire[] = [];
@@ -1628,60 +2773,75 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       }
       spiresRef.current = nextSpires;
 
-      // 4. Hero Defensive Wards, Sanctuary Heal & Haste Streaks
+      // 4. Hero Defensive Wards, Sanctuary Heal & Haste Streaks (scaled by heroGrade!)
       const nextWards: HeroWardEffect[] = [];
       for (const wd of wardsRef.current) {
         wd.life += dt;
         if (wd.life >= wd.maxLife) continue;
         const p = wd.life / wd.maxLife;
         const env = p < 0.2 ? p / 0.2 : 1 - (p - 0.2) / 0.8;
+        const ringCount = Math.max(1, wd.ringCount ?? 1);
         ctx.save();
         ctx.translate(wd.x, wd.y);
         if (wd.kind === 'shield') {
-          const r = 42 * (0.88 + 0.14 * Math.sin(p * Math.PI));
-          ctx.globalAlpha = env * 0.78;
-          ctx.strokeStyle = wd.color;
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          for (let k = 0; k <= 6; k += 1) {
-            const a = wd.life * 2.4 + (k * Math.PI) / 3;
-            const px = Math.cos(a) * r;
-            const py = Math.sin(a) * r * 1.12;
-            if (k === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
+          for (let rIdx = 0; rIdx < ringCount; rIdx += 1) {
+            const r = (36 + rIdx * 10) * (0.88 + 0.14 * Math.sin(p * Math.PI));
+            const dir = rIdx % 2 === 0 ? 1 : -1;
+            ctx.globalAlpha = env * Math.max(0.45, 0.82 - rIdx * 0.1);
+            ctx.strokeStyle = rIdx >= 2 ? '#ffd978' : wd.color;
+            ctx.lineWidth = rIdx === 0 ? 2.6 : 1.9;
+            ctx.beginPath();
+            for (let k = 0; k <= 6; k += 1) {
+              const a = wd.life * 2.4 * dir + (k * Math.PI) / 3;
+              const px = Math.cos(a) * r;
+              const py = Math.sin(a) * r * 1.12;
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
           }
-          ctx.stroke();
 
-          const g = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.15);
+          const outerR = 38 + (ringCount - 1) * 10;
+          const g = ctx.createRadialGradient(0, 0, outerR * 0.3, 0, 0, outerR * 1.15);
           g.addColorStop(0, 'rgba(0,0,0,0)');
           g.addColorStop(0.75, wd.color);
           g.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.globalAlpha = env * 0.32;
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+          ctx.arc(0, 0, outerR * 1.15, 0, Math.PI * 2);
           ctx.fill();
         } else if (wd.kind === 'heal') {
-          const colW = 36;
-          const g = ctx.createLinearGradient(0, 42, 0, -68);
+          const colW = 28 + (ringCount - 1) * 8;
+          const g = ctx.createLinearGradient(0, 42, 0, -68 - (ringCount - 1) * 8);
           g.addColorStop(0, wd.color);
           g.addColorStop(0.5, wd.coreColor);
           g.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.globalAlpha = env * 0.52;
           ctx.fillStyle = g;
-          ctx.fillRect(-colW, -68, colW * 2, 110);
-        } else {
-          // Haste golden speed streaks
-          ctx.strokeStyle = wd.coreColor;
-          ctx.lineWidth = 2.2;
-          ctx.globalAlpha = env * 0.85;
-          for (let s = -2; s <= 2; s += 1) {
-            const sy = s * 14;
-            const sx = -36 + p * 46;
+          ctx.fillRect(-colW, -68 - (ringCount - 1) * 8, colW * 2, 110 + (ringCount - 1) * 8);
+          for (let cIdx = 1; cIdx < ringCount; cIdx += 1) {
+            ctx.strokeStyle = cIdx >= 2 ? '#fff59d' : wd.coreColor;
+            ctx.lineWidth = 1.6;
+            ctx.globalAlpha = env * 0.7;
             ctx.beginPath();
-            ctx.moveTo(sx, sy);
-            ctx.lineTo(sx + 34, sy);
+            ctx.ellipse(0, 26 - p * (36 + cIdx * 16), 24 + cIdx * 8, 7, 0, 0, Math.PI * 2);
             ctx.stroke();
+          }
+        } else {
+          // Haste golden speed streaks (multiple layered waves)
+          for (let wIdx = 0; wIdx < ringCount; wIdx += 1) {
+            ctx.strokeStyle = wIdx >= 2 ? '#ffd978' : wd.coreColor;
+            ctx.lineWidth = 2.2;
+            ctx.globalAlpha = env * Math.max(0.45, 0.85 - wIdx * 0.12);
+            for (let s = -2; s <= 2; s += 1) {
+              const sy = s * 14 + (wIdx - (ringCount - 1) * 0.5) * 3;
+              const sx = -42 + p * (48 + wIdx * 16) - wIdx * 14;
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(sx + 34, sy);
+              ctx.stroke();
+            }
           }
         }
         ctx.restore();
