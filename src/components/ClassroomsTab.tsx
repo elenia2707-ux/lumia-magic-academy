@@ -286,11 +286,11 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               <span>
                 호감도 Lv.{affinityLv} ({affinityPts}/100)
               </span>
-              <div style={{ display: 'flex', gap: 4 }}>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className={`btn-secondary ${speechMode === 'normal' && isGraduated ? 'active' : ''}`}
-                  style={{ padding: '4px 7px', fontSize: 11 }}
+                  style={{ padding: '5px 8px', fontSize: 11, minHeight: 30, whiteSpace: 'nowrap' }}
                   onClick={() => {
                     setSpeechMode('normal');
                     setGreetingIdx((prev) => (prev + 1) % teacher.greetings.length);
@@ -302,7 +302,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   <button
                     type="button"
                     className={`btn-secondary ${speechMode === 'abyss' ? 'active' : ''}`}
-                    style={{ padding: '4px 7px', fontSize: 11 }}
+                    style={{ padding: '5px 8px', fontSize: 11, minHeight: 30, whiteSpace: 'nowrap' }}
                     onClick={() => {
                       if (speechMode !== 'abyss') {
                         setSpeechMode('abyss');
@@ -317,7 +317,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                 <button
                   type="button"
                   className="btn-secondary"
-                  style={{ padding: '4px 7px', fontSize: 11 }}
+                  style={{ padding: '5px 8px', fontSize: 11, minHeight: 30, whiteSpace: 'nowrap' }}
                   title={`${giftMat.name} 선물하기`}
                   disabled={giftHave <= 0 || affinityPts >= 100}
                   onClick={() => onGiftTeacher(selectedId, 1)}
@@ -328,7 +328,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   <button
                     type="button"
                     className="btn-primary"
-                    style={{ padding: '4px 7px', fontSize: 11 }}
+                    style={{ padding: '5px 8px', fontSize: 11, minHeight: 30, whiteSpace: 'nowrap' }}
                     onClick={() => onGiftTeacher(selectedId, bulkGiftQty)}
                   >
                     {giftHave >= 10 ? '×10' : 'MAX'}
@@ -1005,11 +1005,11 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     <span>
                       합동 스터디 Lv.{bondLv}/{MAX_CLASSMATE_BOND_LEVEL}
                     </span>
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="btn-secondary"
-                        style={{ padding: '4px 8px', fontSize: 11 }}
+                        style={{ padding: '5px 9px', fontSize: 11, minHeight: 32, whiteSpace: 'nowrap' }}
                         onClick={() => setClassmateLineIdx((prev) => prev + 1)}
                       >
                         💬 수다 떨기
@@ -1046,7 +1046,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                             <button
                               type="button"
                               className="btn-primary"
-                              style={{ padding: '4px 9px', fontSize: 11, whiteSpace: 'nowrap' }}
+                              style={{ padding: '5px 10px', fontSize: 11, minHeight: 32, whiteSpace: 'nowrap' }}
                               disabled={!studyCheck.ok}
                               title={studyCheck.reason}
                               onClick={() => onStudyWithClassmate(selectedClassmateId, 1)}
@@ -1056,7 +1056,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                             <button
                               type="button"
                               className="btn-secondary"
-                              style={{ padding: '4px 7px', fontSize: 10.5, whiteSpace: 'nowrap' }}
+                              style={{ padding: '5px 9px', fontSize: 10.5, minHeight: 32, whiteSpace: 'nowrap' }}
                               disabled={maxSteps < 2}
                               title={
                                 maxSteps > 1
@@ -1070,7 +1070,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                             <button
                               type="button"
                               className="btn-secondary"
-                              style={{ padding: '4px 7px', fontSize: 10.5, whiteSpace: 'nowrap' }}
+                              style={{ padding: '5px 9px', fontSize: 10.5, minHeight: 32, whiteSpace: 'nowrap' }}
                               disabled={maxSteps < 2}
                               title={
                                 maxSteps > 1
@@ -1114,7 +1114,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         <button
                           type="button"
                           className={isActive ? 'btn-secondary active' : 'btn-primary'}
-                          style={{ fontSize: 11, padding: '5px 10px' }}
+                          style={{ fontSize: 11, padding: '6px 10px', minHeight: 32 }}
                           disabled={!unlocked && !isActive}
                           title={
                             unlocked || isActive
@@ -1128,7 +1128,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         <button
                           type="button"
                           className="btn-secondary"
-                          style={{ fontSize: 11, padding: '5px 10px' }}
+                          style={{ fontSize: 11, padding: '6px 10px', minHeight: 32 }}
                           onClick={() => setShowcaseClassmateId(selectedClassmateId)}
                         >
                           🎬 합동 연출

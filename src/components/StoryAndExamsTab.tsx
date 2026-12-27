@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BOSS_RUSH_MAX_WAVE,
   BOSS_RUSH_MILESTONES,
@@ -25,6 +25,7 @@ interface StoryAndExamsTabProps {
   currentTowerFloor?: number;
   currentBossRushWave?: number;
   currentExamEpisodeId?: string;
+  focusGoalNonce?: number;
   onRetreatSpecialBattle?: () => void;
   onAutoRecommendBossRushDeck?: (wave: number) => void;
   onSelectZone: (zoneId: string) => void;
@@ -44,6 +45,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     currentTowerFloor,
     currentBossRushWave,
     currentExamEpisodeId,
+    focusGoalNonce = 0,
     onRetreatSpecialBattle,
     onAutoRecommendBossRushDeck,
     onSelectZone,
@@ -63,6 +65,31 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     const [storyChapterFilter, setStoryChapterFilter] = useState<
       'active' | 'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea' | 'tirnanog'
     >('all');
+    const goalCardRef = useRef<HTMLDivElement | null>(null);
+    const [lastHandledGoalNonce, setLastHandledGoalNonce] = useState(0);
+    const [activeHighlightNonce, setActiveHighlightNonce] = useState(0);
+
+    if (focusGoalNonce > 0 && focusGoalNonce !== lastHandledGoalNonce) {
+      setLastHandledGoalNonce(focusGoalNonce);
+      setStoryChapterFilter('all');
+      setActiveHighlightNonce(focusGoalNonce);
+    }
+
+    const goalHighlightActive = activeHighlightNonce > 0;
+
+    useEffect(() => {
+      if (activeHighlightNonce <= 0) return;
+      const rafId = window.requestAnimationFrame(() => {
+        goalCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      const timer = window.setTimeout(() => {
+        setActiveHighlightNonce(0);
+      }, 1600);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        window.clearTimeout(timer);
+      };
+    }, [activeHighlightNonce]);
 
     const g1Count = useMemo(() => ZONES.filter((z) => z.grade === 1).length, []);
     const g2Count = useMemo(() => ZONES.filter((z) => z.grade === 2).length, []);
@@ -335,7 +362,10 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     return (
       <>
         {/* v6.6 Pinned Current Academic Goal & Next Zone Unlock Guide */}
-        <div className="section-card goal-guide-card">
+        <div
+          ref={goalCardRef}
+          className={`section-card goal-guide-card${goalHighlightActive ? ' goal-highlight-pulse' : ''}`}
+        >
           <div className="section-heading">
             <h2 className="section-title">📌 현재 학업 목표 &amp; 다음 사냥터 해금 가이드</h2>
             <span className="grade-pill">
@@ -498,7 +528,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 )}
               </div>
 
-              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+              <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
                 {effectiveBattleMode === 'tower' ? (
                   <button
                     type="button"
@@ -643,7 +673,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
                     {effectiveBattleMode === 'boss_rush' ? (
                       <button
                         type="button"
@@ -742,7 +772,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
               <button
                 type="button"
                 className={`btn-secondary${unlockedZonesOnly ? ' active' : ''}`}
-                style={{ fontSize: 10.5, padding: '4px 8px', borderRadius: 999 }}
+                style={{ fontSize: 10.5, padding: '6px 10px', minHeight: 32, borderRadius: 999 }}
                 onClick={() => setUnlockedZonesOnly((prev) => !prev)}
               >
                 {unlockedZonesOnly ? '✓ 해금된 곳만 보기' : '해금된 곳만 보기'}
@@ -751,7 +781,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 <button
                   type="button"
                   className={`btn-secondary${save.autoAdvanceZone !== false ? ' active' : ''}`}
-                  style={{ fontSize: 10.5, padding: '4px 9px', borderRadius: 999 }}
+                  style={{ fontSize: 10.5, padding: '6px 10px', minHeight: 32, borderRadius: 999 }}
                   aria-pressed={save.autoAdvanceZone !== false}
                   onClick={onToggleAutoAdvanceZone}
                 >

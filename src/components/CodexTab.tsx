@@ -1260,7 +1260,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                           marginBottom: 5,
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: '1 1 180px' }}>
                           <img
                             src={shownSprite}
                             alt={cm.name}
@@ -1269,13 +1269,14 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                               height: 50,
                               objectFit: 'contain',
                               objectPosition: 'top center',
+                              flexShrink: 0,
                             }}
                           />
-                          <div>
-                            <div style={{ fontSize: 13, fontWeight: 800, color: cm.accentColor }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: cm.accentColor, wordBreak: 'keep-all', overflowWrap: 'break-word' }}>
                               {cmMeta.emoji} {cm.name} ({shownTag})
                             </div>
-                            <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>
+                            <div style={{ fontSize: 10, color: 'var(--ink-muted)', wordBreak: 'keep-all', overflowWrap: 'break-word' }}>
                               {shownTitle} · 우정 스터디 Lv.{bondLv}/5
                             </div>
                           </div>
@@ -1341,7 +1342,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           >
             <div className="artbook-modal-card" onClick={(e) => e.stopPropagation()}>
               <div className="artbook-modal-header">
-                <div>
+                <div style={{ minWidth: 0, flex: '1 1 auto' }}>
                   <div className="artbook-modal-eyebrow">{activeArtbook.eyebrow}</div>
                   <h3 className="artbook-modal-title">{activeArtbook.title}</h3>
                   {activeArtbook.subtitle && (
@@ -1351,7 +1352,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 <button
                   type="button"
                   className="btn-secondary"
-                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  style={{ padding: '5px 11px', fontSize: 12, minHeight: 32, flexShrink: 0, whiteSpace: 'nowrap' }}
                   onClick={() => setSelectedArtbookKey(null)}
                 >
                   닫기

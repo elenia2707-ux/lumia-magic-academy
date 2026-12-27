@@ -5205,11 +5205,120 @@ async function main() {
     `   -> v14.0 Striker Cameo, Mascot Awakening, My-Room & Ch.9 Tir Na Nog (3-Channel VFX, 4 Awakened Mascots, 5 Dorm Themes, 36 Watercolor Trophies, 70 Zones, 278 Monsters/Cards, 51 Gear Icons, 120 Stories, 16 BGMs & LUMIA3) 100% verified!`
   );
 
+  // ---------------------------------------------------------
+  // 26. v15.0 HERO 24F 5-KEYFRAME MULTI-POSE INTEGRITY, CAST-IMPACT SYNC & MOBILE UI GUARD
+  // ---------------------------------------------------------
+  console.log(
+    '26) Auditing v15.0 16 Hero 5-Keyframe 3/4-RIGHT 24f Cast Sheets, Cast-Impact Sync, Banner De-Collision & 2-Row Top Header...'
+  );
+
+  // 26A. Verify all 16 hero 24f sheets: (1920,1120) RGBA, 384/384 cell border_alpha==0, multi-phase variance > 0.8, locked boot ground y_max
+  const heroAuditPy = `
+import json
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+hero_dir = Path("public/assets/hero")
+names = [
+  f"hero_cast{sfx}_24f_{el}.webp"
+  for sfx in ("", "_g2", "_g3", "_g4")
+  for el in ("fire", "ice", "earth", "lightning")
+]
+CW, CH, COLS, ROWS = 320, 280, 6, 4
+errors = []
+for name in names:
+    p = hero_dir / name
+    if not p.exists():
+        errors.append(f"Missing {p}")
+        continue
+    im = Image.open(p)
+    arr = np.array(im)
+    if arr.shape != (1120, 1920, 4) or im.mode != "RGBA":
+        errors.append(f"{name}: bad shape/mode {arr.shape} {im.mode}")
+        continue
+    bmax = 0
+    for r in range(ROWS):
+        for c in range(COLS):
+            ca = arr[r*CH:(r+1)*CH, c*CW:(c+1)*CW, 3]
+            cb = int(max(ca[0,:].max(), ca[-1,:].max(), ca[:,0].max(), ca[:,-1].max()))
+            if cb > bmax: bmax = cb
+    if bmax != 0:
+        errors.append(f"{name}: border_alpha={bmax}")
+    def cell(i):
+        rr, cc = divmod(i, COLS)
+        return arr[rr*CH:(rr+1)*CH, cc*CW:(cc+1)*CW]
+    for a_i, b_i in ((0, 3), (3, 6), (6, 9), (9, 16)):
+        d = float(np.mean(np.abs(cell(a_i).astype(np.float32) - cell(b_i).astype(np.float32))))
+        if d <= 0.8:
+            errors.append(f"{name}: low variance f{a_i}-f{b_i}={d:.3f}")
+    ymaxs = []
+    for i in (0, 3, 6, 9, 16):
+        ys, _ = np.where(cell(i)[:, :, 3] > 30)
+        ym = int(ys.max())
+        if ym < 262 or ym > 270:
+            errors.append(f"{name}: f{i} y_max={ym} out of 262..270")
+        ymaxs.append(ym)
+    drift = max(ymaxs) - min(ymaxs)
+    if drift > 4:
+        errors.append(f"{name}: boot drift {drift}px > 4px ({ymaxs})")
+print(json.dumps({"checked": len(names), "errors": errors}))
+`;
+  const heroAuditOut = JSON.parse(
+    execFileSync('python3', ['-c', heroAuditPy], { cwd: ROOT, encoding: 'utf8' })
+  );
+  assert(
+    heroAuditOut.checked === 16 && heroAuditOut.errors.length === 0,
+    `v15.0 Hero 16-sheet audit failed: ${JSON.stringify(heroAuditOut)}`
+  );
+
+  // 26B. Cast-Impact Sync, Grounded Puppet Physics, Showcase 24f Preview & 2-Row Top-Header UI Contracts
+  const stageV15 = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  const fxV15 = fs.readFileSync(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'), 'utf8');
+  const showcaseV15 = fs.readFileSync(path.join(ROOT, 'src/components/SpellShowcaseModal.tsx'), 'utf8');
+  const appV15 = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const cssV15 = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+
+  assert(
+    stageV15.includes('11, 11, 12, 12, 12, 12, 12') &&
+      stageV15.includes('enemyFloaterBufferRef') &&
+      stageV15.includes('syncedEnemyHitId') &&
+      stageV15.includes('anim-spawn-in') &&
+      stageV15.includes('hasOriginDock={hasOriginDock}') &&
+      stageV15.includes('const lane = f.id % 3') &&
+      stageV15.includes("f.kind === 'pet_damage'"),
+    'v15.0 BattleStage 82ms release / floater buffer / spawn-in / layout context check failed'
+  );
+  assert(
+    fxV15.includes('HERO_RELEASE_DELAY_SEC = 0.068') &&
+      fxV15.includes('PET_RELEASE_DELAY_SEC = 0.055') &&
+      fxV15.includes('hasOriginDock') &&
+      !fxV15.includes('hero_grade'),
+    'v15.0 BattleCanvasFx release delay / hasOriginDock / zero hero_grade check failed'
+  );
+  assert(
+    showcaseV15.includes('getHeroCastSheetSrc') && showcaseV15.includes('dummyHitPulse'),
+    'v15.0 SpellShowcaseModal live 24f hero cast preview check failed'
+  );
+  assert(
+    appV15.includes('header-sub-row') &&
+      appV15.includes('handleJumpToPromotionExam') &&
+      appV15.includes('10_000') &&
+      cssV15.includes('min-width: 72px;') &&
+      cssV15.includes('max-width: 56%;') &&
+      cssV15.includes('left: 10px;'),
+    'v15.0 2-row top header / clickable promo pill / compact credits / left-lane spell callout check failed'
+  );
+
+  console.log(
+    '   -> v15.0 Combat Motion & Mobile UI Polish (16 Hero 5-Keyframe Sheets / 384 Cells Zero Border, 82ms+68ms Cast-Impact Sync, Grounded Puppets, 2-Row Header & Left-Lane Callouts) 100% verified!'
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v14.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v15.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

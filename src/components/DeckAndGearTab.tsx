@@ -840,7 +840,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 <button
                   type="button"
                   className={`btn-secondary ${elemFilter === 'all' ? 'active' : ''}`}
-                  style={{ padding: '4px 9px', fontSize: 11 }}
+                  style={{ padding: '6px 10px', fontSize: 11, minHeight: 32 }}
                   onClick={() => setElemFilter('all')}
                 >
                   전체
@@ -850,7 +850,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     key={el}
                     type="button"
                     className={`btn-secondary ${elemFilter === el ? 'active' : ''}`}
-                    style={{ padding: '4px 9px', fontSize: 11 }}
+                    style={{ padding: '6px 10px', fontSize: 11, minHeight: 32 }}
                     onClick={() => setElemFilter(el)}
                   >
                     {ELEMENTS[el].emoji} {ELEMENTS[el].label}
@@ -1966,7 +1966,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   key={fk}
                   type="button"
                   className={`btn-secondary ${gearFilter === fk ? 'active' : ''}`}
-                  style={{ padding: '4px 8px', fontSize: 10.5 }}
+                  style={{ padding: '6px 10px', fontSize: 10.5, minHeight: 32 }}
                   onClick={() => setGearFilter(fk)}
                 >
                   {flabel}
@@ -2463,7 +2463,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
                     gap: 4,
                     marginBottom: 10,
                   }}
@@ -2471,7 +2471,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   <button
                     type="button"
                     className={relicSchoolFilter === 'all' ? 'btn-primary' : 'btn-secondary'}
-                    style={{ fontSize: 10.5, padding: '5px 3px' }}
+                    style={{ fontSize: 10, padding: '5px 2px', minHeight: 32, whiteSpace: 'nowrap' }}
                     onClick={() => setRelicSchoolFilter('all')}
                   >
                     전체(12)
@@ -2484,7 +2484,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         key={el}
                         type="button"
                         className={relicSchoolFilter === el ? 'btn-primary' : 'btn-secondary'}
-                        style={{ fontSize: 10.5, padding: '5px 3px' }}
+                        style={{ fontSize: 10, padding: '5px 2px', minHeight: 32, whiteSpace: 'nowrap' }}
                         onClick={() => setRelicSchoolFilter(el)}
                       >
                         {meta.emoji} {meta.label}

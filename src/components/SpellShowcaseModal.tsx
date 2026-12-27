@@ -6,6 +6,7 @@ import { SPELL_MAP } from '../data/spells';
 import {
   getBossVfxSheetSrc,
   getHeroAegisVfxSheetSrc,
+  getHeroCastSheetSrc,
   getHeroPortraitSrc,
   getSpellVfxSheetSrc,
   getStrikerVfxSheetSrc,
@@ -39,6 +40,160 @@ export interface SpellShowcaseModalProps {
 
 const SHEET_COLS = 6;
 const SHEET_ROWS = 4;
+const HERO_CELL_W = 320;
+const HERO_CELL_H = 280;
+const HERO_CAST_FRAME_DURATIONS_MS = [
+  0, 11, 11, 12, 12, 12, 12, 12, 38, 38, 36, 36, 34, 34, 28, 28, 27, 26, 26, 25, 25, 24, 24, 23,
+];
+const HERO_CAST_FRAME_TIMESTAMPS_MS: number[] = (() => {
+  const out: number[] = [0];
+  let acc = 0;
+  for (let i = 1; i < HERO_CAST_FRAME_DURATIONS_MS.length; i += 1) {
+    acc += HERO_CAST_FRAME_DURATIONS_MS[i];
+    out.push(acc);
+  }
+  return out;
+})();
+const HERO_TOTAL_CAST_MS =
+  HERO_CAST_FRAME_TIMESTAMPS_MS[HERO_CAST_FRAME_TIMESTAMPS_MS.length - 1] + 24;
+
+const HeroShowcaseSprite24f: React.FC<{
+  grade: 1 | 2 | 3 | 4;
+  element: ElementType;
+  castTriggerId: number;
+  alt: string;
+}> = ({ grade, element, castTriggerId, alt }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sheetRef = useRef<HTMLImageElement | null>(null);
+  const lastTriggerRef = useRef<number>(0);
+  const lastFrameRef = useRef<number>(0);
+
+  const drawFrame = useCallback((frameIdx: number) => {
+    const canvas = canvasRef.current;
+    const img = sheetRef.current;
+    if (!canvas || !img || !img.complete || img.naturalWidth === 0) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const clamped = Math.max(0, Math.min(23, frameIdx));
+    lastFrameRef.current = clamped;
+    const col = clamped % SHEET_COLS;
+    const row = Math.floor(clamped / SHEET_COLS);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      img,
+      col * HERO_CELL_W,
+      row * HERO_CELL_H,
+      HERO_CELL_W,
+      HERO_CELL_H,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const img = new Image();
+    img.src = getHeroCastSheetSrc(grade, element);
+    img.onload = () => {
+      if (!active) return;
+      sheetRef.current = img;
+      drawFrame(lastFrameRef.current);
+    };
+    if (img.complete && img.naturalWidth > 0) {
+      sheetRef.current = img;
+      drawFrame(lastFrameRef.current);
+    }
+    return () => {
+      active = false;
+    };
+  }, [grade, element, drawFrame]);
+
+  useEffect(() => {
+    if (castTriggerId === 0 || castTriggerId === lastTriggerRef.current) return;
+    lastTriggerRef.current = castTriggerId;
+
+    const startTime = performance.now();
+    let rafId = 0;
+    let lastDrawn = -1;
+
+    const resetTransform = () => {
+      if (canvasRef.current) {
+        canvasRef.current.style.transform = 'translate3d(0, 0, 0)';
+      }
+    };
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      if (elapsed >= HERO_TOTAL_CAST_MS) {
+        resetTransform();
+        drawFrame(0);
+        return;
+      }
+
+      let frameIdx = 1;
+      for (let i = HERO_CAST_FRAME_TIMESTAMPS_MS.length - 1; i >= 1; i -= 1) {
+        if (elapsed >= HERO_CAST_FRAME_TIMESTAMPS_MS[i - 1]) {
+          frameIdx = i;
+          break;
+        }
+      }
+
+      if (frameIdx !== lastDrawn) {
+        lastDrawn = frameIdx;
+        drawFrame(frameIdx);
+      }
+
+      if (canvasRef.current) {
+        const norm = Math.max(0, Math.min(1, elapsed / HERO_TOTAL_CAST_MS));
+        let dx = 0;
+        if (norm < 0.14) {
+          dx = -2.0 * Math.sin((norm / 0.14) * (Math.PI * 0.5));
+        } else if (norm < 0.28) {
+          dx = -2.0 + 6.5 * Math.sin(((norm - 0.14) / 0.14) * (Math.PI * 0.5));
+        } else {
+          dx = 4.5 * 0.5 * (1 + Math.cos(((norm - 0.28) / 0.72) * Math.PI));
+        }
+        canvasRef.current.style.transform = `translate3d(${dx.toFixed(2)}px, 0, 0)`;
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resetTransform();
+    };
+  }, [castTriggerId, drawFrame]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={HERO_CELL_W}
+      height={HERO_CELL_H}
+      role="img"
+      aria-label={alt}
+      style={{
+        position: 'absolute',
+        left: '7%',
+        bottom: '16%',
+        width: 128,
+        height: 112,
+        zIndex: 3,
+        filter: 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45))',
+        transform: 'translate3d(0, 0, 0)',
+        willChange: 'transform',
+        pointerEvents: 'none',
+      }}
+    />
+  );
+};
 
 const GRADE_TABS: Array<{ grade: 1 | 2 | 3 | 4; label: string }> = [
   { grade: 1, label: '1학년 견습' },
@@ -159,7 +314,10 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   const bossActiveVfx = bossVfxState?.key === bossKey ? bossVfxState.vfx : null;
 
   const [castPulse, setCastPulse] = useState<boolean>(false);
+  const [dummyHitPulse, setDummyHitPulse] = useState<boolean>(false);
   const [heroHitPulse, setHeroHitPulse] = useState<boolean>(false);
+  const [heroCastTriggerId, setHeroCastTriggerId] = useState<number>(0);
+  const heroCastCounterRef = useRef<number>(1);
   const vfxIdRef = useRef<number>(1);
   const timersRef = useRef<number[]>([]);
   const bossSpriteRef = useRef<HTMLImageElement | null>(null);
@@ -278,11 +436,27 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
       const target: BattleVfx['target'] = isSupport ? 'hero' : 'enemy';
 
       setCastPulse(true);
+      setDummyHitPulse(false);
+      const nextCastTrigger = heroCastCounterRef.current;
+      heroCastCounterRef.current += 1;
+      setHeroCastTriggerId(nextCastTrigger);
       timersRef.current.push(
         window.setTimeout(() => {
           setCastPulse(false);
         }, 340)
       );
+      if (!isSupport) {
+        timersRef.current.push(
+          window.setTimeout(() => {
+            setDummyHitPulse(true);
+            timersRef.current.push(
+              window.setTimeout(() => {
+                setDummyHitPulse(false);
+              }, 260)
+            );
+          }, 165)
+        );
+      }
 
       if (tier >= 5) {
         const totalHits = Math.max(5, targetSpell.hits ?? 5);
@@ -1475,7 +1649,6 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   }
 
   const elem = ELEMENTS[spell.element];
-  const heroPortrait = getHeroPortraitSrc(previewGrade, spell.element);
   const tier = spell.tier ?? 1;
   const isSupport =
     spell.kind === 'heal' || spell.kind === 'shield' || spell.kind === 'buff';
@@ -1636,23 +1809,12 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
             }}
           />
 
-          {/* Hero Unit */}
-          <img
-            src={heroPortrait}
+          {/* Hero Unit (live 60fps 24f cast sheet aligned to mini-stage staff crystal) */}
+          <HeroShowcaseSprite24f
+            grade={previewGrade}
+            element={spell.element}
+            castTriggerId={heroCastTriggerId}
             alt={`주인공 ${previewGrade}학년`}
-            style={{
-              position: 'absolute',
-              left: '11%',
-              bottom: '16%',
-              width: 82,
-              height: 112,
-              objectFit: 'contain',
-              zIndex: 3,
-              filter: 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45))',
-              transform: castPulse ? 'translateX(4px) scale(1.04)' : 'translateX(0) scale(1)',
-              transition: 'transform 160ms ease-out',
-              pointerEvents: 'none',
-            }}
           />
 
           {/* Target Dummy */}
@@ -1668,11 +1830,11 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
               objectFit: 'contain',
               zIndex: 3,
               filter:
-                castPulse && !isSupport
+                dummyHitPulse && !isSupport
                   ? 'brightness(1.38) drop-shadow(0 4px 8px rgba(255, 224, 130, 0.65))'
                   : 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45))',
               transform:
-                castPulse && !isSupport ? 'translateX(3px) scale(0.97)' : 'translateX(0) scale(1)',
+                dummyHitPulse && !isSupport ? 'translateX(3px) scale(0.97)' : 'translateX(0) scale(1)',
               transition: 'transform 140ms ease-out, filter 160ms ease-out',
               pointerEvents: 'none',
             }}

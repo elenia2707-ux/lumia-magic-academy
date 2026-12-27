@@ -211,13 +211,14 @@ const CONDITION_TOAST: Record<SlotCondition, string> = {
 
 function formatCompactNum(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 100_000) return `${(n / 1_000).toFixed(1)}k`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
   return n.toLocaleString();
 }
 
 export function App() {
   const [save, setSave] = useState<PlayerSaveState>(() => loadSave());
   const [activeTab, setActiveTab] = useState<MainTab>('battle');
+  const [storyFocusGoalNonce, setStoryFocusGoalNonce] = useState(0);
   const [battle, setBattle] = useState<BattleState>(() =>
     createBattleState(loadSave(), 'farm')
   );
@@ -240,6 +241,10 @@ export function App() {
   const [quickZoneFilter, setQuickZoneFilter] = useState<
     'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea' | 'tirnanog'
   >('all');
+  const handleJumpToPromotionExam = useCallback(() => {
+    setActiveTab('story');
+    setStoryFocusGoalNonce((prev) => prev + 1);
+  }, []);
   const [farmSession, setFarmSession] = useState(() => {
     const now = Date.now();
     return {
@@ -3632,13 +3637,29 @@ export function App() {
               Lv.{save.level}
               {save.starlightMasteryLv > 0 ? `✦${save.starlightMasteryLv}` : ''} {save.playerName}
             </h1>
+          </div>
+          <div className="header-sub-row">
+            <div
+              className="header-exp-track"
+              title={
+                save.level >= MAX_HERO_LEVEL
+                  ? `별빛 각성 EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
+                  : isWaitingForPromotion
+                    ? `🎓 진급 대기 (학년 상한 Lv.${gradeLevelCap} · EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()} 보관 중)`
+                    : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
+              }
+            >
+              <div className="header-exp-fill" style={{ width: `${expPct}%` }} />
+            </div>
             {isWaitingForPromotion && (
-              <span
-                className="promo-wait-pill"
-                title={`현재 학년 권장 상한(Lv.${gradeLevelCap})에 도달해 레벨업이 대기 중입니다. 진급시험에 합격하면 보관된 EXP로 즉시 레벨업이 재개됩니다.`}
+              <button
+                type="button"
+                className="promo-wait-pill clickable"
+                onClick={handleJumpToPromotionExam}
+                title={`현재 학년 권장 상한(Lv.${gradeLevelCap})에 도달해 레벨업이 대기 중입니다. 터치하여 진급시험 목표로 이동합니다.`}
               >
                 🎓 진급 대기
-              </span>
+              </button>
             )}
             {save.equippedTitleId && HONOR_TITLE_MAP[save.equippedTitleId] ? (
               <button
@@ -3667,18 +3688,6 @@ export function App() {
                 </button>
               )
             )}
-          </div>
-          <div
-            className="header-exp-track"
-            title={
-              save.level >= MAX_HERO_LEVEL
-                ? `별빛 각성 EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
-                : isWaitingForPromotion
-                  ? `🎓 진급 대기 (학년 상한 Lv.${gradeLevelCap} · EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()} 보관 중)`
-                  : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
-            }
-          >
-            <div className="header-exp-fill" style={{ width: `${expPct}%` }} />
           </div>
         </div>
 
@@ -3853,8 +3862,12 @@ export function App() {
               <div className="telemetry-row">
                 <div className="telemetry-metrics">
                   <span>📊 {killsPerMin}/분</span>
-                  <span>🪙 {goldPerMin.toLocaleString()}G/분</span>
-                  <span>✨ {expPerMin.toLocaleString()} EXP/분</span>
+                  <span title={`${goldPerMin.toLocaleString()}G/분`}>
+                    🪙 {formatCompactNum(goldPerMin)}G/분
+                  </span>
+                  <span title={`${expPerMin.toLocaleString()} EXP/분`}>
+                    ✨ {formatCompactNum(expPerMin)} EXP/분
+                  </span>
                 </div>
                 <div className="telemetry-actions">
                   <button
@@ -4197,6 +4210,7 @@ export function App() {
                 currentTowerFloor={battle.towerFloor}
                 currentBossRushWave={battle.bossRushWave}
                 currentExamEpisodeId={battle.examEpisodeId}
+                focusGoalNonce={storyFocusGoalNonce}
                 onRetreatSpecialBattle={() => handleRetreatSpecialBattle()}
                 onAutoRecommendBossRushDeck={(wave) =>
                   handleAutoRecommendDeck(getBossRushWaveConfig(wave).monsterId)
