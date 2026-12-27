@@ -1,4 +1,4 @@
-import type { ElementType, HeroSkinGrade } from '../types/game';
+import type { BossProjectileSpriteId, ElementType, HeroSkinGrade } from '../types/game';
 
 /**
  * Centralized hero & VFX asset path resolver.
@@ -56,6 +56,31 @@ export function getSpellVfxSheetSrc(
     return `./assets/vfx/vfx_${element}_t2_24f_sheet.webp`;
   }
   return `./assets/vfx/vfx_${element}_24f_sheet.webp`;
+}
+
+export function getBossVfxSheetSrc(
+  element: ElementType,
+  rank: 'signature' | 'ultimate'
+): string {
+  return `./assets/vfx/vfx_boss_${element}_${rank === 'ultimate' ? 'ult' : 'sig'}_24f_sheet.webp`;
+}
+
+export function getHeroAegisVfxSheetSrc(): string {
+  return './assets/vfx/vfx_hero_aegis_ward_24f_sheet.webp';
+}
+
+export const BOSS_PROJECTILE_SPRITES: Record<BossProjectileSpriteId, string> = {
+  crimson_claw: './assets/vfx/proj_boss_crimson_claw.webp',
+  frost_lance: './assets/vfx/proj_boss_frost_lance.webp',
+  thorn_scythe: './assets/vfx/proj_boss_thorn_scythe.webp',
+  thunder_spear: './assets/vfx/proj_boss_thunder_spear.webp',
+  mirror_prism: './assets/vfx/proj_boss_mirror_prism.webp',
+  clockwork_rose: './assets/vfx/proj_boss_clockwork_rose.webp',
+  abyss_eclipse: './assets/vfx/proj_boss_abyss_eclipse.webp',
+};
+
+export function getBossProjectileSpriteSrc(id: BossProjectileSpriteId): string {
+  return BOSS_PROJECTILE_SPRITES[id];
 }
 
 export function getOriginDomainBgSrc(element: ElementType): string {

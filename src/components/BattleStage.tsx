@@ -5,6 +5,8 @@ import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP, ZONES } from '../data/monsters';
 import {
   getActorSheetSrc,
+  getBossVfxSheetSrc,
+  getHeroAegisVfxSheetSrc,
   getHeroCastSheetSrc,
   getOriginDomainBgSrc,
   getSpellVfxSheetSrc,
@@ -14,6 +16,7 @@ import { soundEngine } from '../engine/sound';
 import type {
   BattleState,
   BattleVfx,
+  BossSkillRank,
   ElementType,
   EnemyChargingVisualState,
   SpellData,
@@ -45,6 +48,12 @@ const VFX_CELL_S = 240;
 const VFX_RENDER_S = 480; // 2x Retina High-DPI buffer for silky 60fps sub-frame cross-dissolve
 
 const VFX_ELEMENTS: ElementType[] = ['fire', 'ice', 'earth', 'lightning'];
+const ELEMENT_GLOW_HEX: Record<ElementType, string> = {
+  fire: '#ff7043',
+  ice: '#6ecbff',
+  earth: '#7be382',
+  lightning: '#ffe259',
+};
 
 const FLOATING_ENEMY_IDS = new Set<string>([
   'mon_cursed_tome',
@@ -113,17 +122,36 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'boss_aurora_crystal_empress',
   'boss_starship_admiral_chrononaut',
   'boss_genesis_eternity_ouroboros',
+  // v13.0 flying monsters & bosses
+  'mon_lantern_sugar_moth',
+  'mon_moon_swan_spirit',
+  'mon_dragonbone_wyvern',
+  'mon_ash_altar_lich',
+  'mon_lighthouse_seagull_mage',
+  'mon_starlight_jelly_ray',
+  'mon_zero_grav_pendulum_eye',
+  'mon_nebula_doppel_wisp',
+  'mon_astral_prism_valkyrie',
+  'mon_void_anchor_drake',
+  'mon_dawn_seraph_sentinel',
+  'mon_primordial_star_griffin',
+  'boss_starsea_coral_siren_lorelei',
+  'boss_starsea_nebula_twins_castor',
+  'boss_starsea_ark_leviathan_tiamat',
+  'boss_starsea_dawn_creator_lumiere',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
   switch (zoneId) {
     case 'coral_beach_cove':
+    case 'moonlit_waterlily_lake':
       return 'atmo-coastal';
     case 'misty_forest':
     case 'fairy_herb_pond':
       return 'atmo-forest';
     case 'firefly_willow_creek':
     case 'aetheria_chronos_garden':
+    case 'starlight_candy_attic':
       return 'atmo-firefly';
     case 'sundial_rose_labyrinth':
       return 'atmo-rose';
@@ -148,17 +176,22 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'demon_eclipse_barracks':
     case 'demon_ashen_catacombs':
     case 'demon_eclipse_treasury':
+    case 'abyss_dragonbone_altar':
       return 'atmo-abyss';
     case 'aetheria_rainbow_cloud_dock':
     case 'aetheria_windsong_plateau':
       return 'atmo-aetheria';
     case 'aetheria_inverted_starfall':
     case 'aetheria_sunken_starship_ruins':
+    case 'starsea_lighthouse_pier':
+    case 'starsea_meteor_atoll':
       return 'atmo-starfall';
     case 'aetheria_skywhale_nebula_sea':
     case 'aetheria_empyrean_crown_sanctum':
     case 'aetheria_prism_aurora_ridge':
     case 'aetheria_genesis_star_sea':
+    case 'starsea_zero_gravity_ruins':
+    case 'starsea_nebula_mirror_hall':
       return 'atmo-aurora';
     case 'ancient_altar':
     case 'sky_floating_garden':
@@ -167,6 +200,9 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'aetheria_jade_sky_library':
     case 'aetheria_equinox_scale_temple':
     case 'celestial_orrery_dome':
+    case 'twilight_astrolabe_terrace':
+    case 'starsea_primordial_ark_deck':
+    case 'starsea_eternal_dawn_throne':
       return 'atmo-celestial';
     case 'clover_honey_orchard':
     default:
@@ -197,13 +233,27 @@ const HeroSprite24f: React.FC<{
   skinGrade: 1 | 2 | 3 | 4;
   element: BattleVfx['element'];
   castTriggerId: number;
+  shieldBlockTriggerId?: number;
+  heavyHitTriggerId?: number;
   battleSpeed: 1 | 1.5 | 2;
   isHit: boolean;
   paused?: boolean;
-}> = ({ skinGrade, element, castTriggerId, battleSpeed, isHit, paused = false }) => {
+}> = ({
+  skinGrade,
+  element,
+  castTriggerId,
+  shieldBlockTriggerId = 0,
+  heavyHitTriggerId = 0,
+  battleSpeed,
+  isHit,
+  paused = false,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sheetRef = useRef<HTMLImageElement | null>(null);
   const lastTriggerRef = useRef<number>(0);
+  const lastShieldBlockRef = useRef<number>(0);
+  const lastHeavyHitRef = useRef<number>(0);
+  const isCastingRef = useRef(false);
   const [isCasting, setIsCasting] = useState(false);
 
   const drawFrame = useCallback((frameIdx: number) => {
@@ -260,8 +310,10 @@ const HeroSprite24f: React.FC<{
     let rafId = 0;
     let lastDrawn = -1;
     let startedFlag = false;
+    isCastingRef.current = true;
 
     const resetTransform = () => {
+      isCastingRef.current = false;
       if (canvasRef.current) {
         canvasRef.current.style.transform = '';
       }
@@ -317,6 +369,98 @@ const HeroSprite24f: React.FC<{
     };
   }, [castTriggerId, battleSpeed, paused, drawFrame]);
 
+  // Tactile hero defensive brace & sapphire-gold rim glow on Aegis shield absorption
+  useEffect(() => {
+    if (paused || shieldBlockTriggerId === 0 || shieldBlockTriggerId === lastShieldBlockRef.current) {
+      return;
+    }
+    lastShieldBlockRef.current = shieldBlockTriggerId;
+    const start = performance.now();
+    let rafId = 0;
+    const durationMs = 260;
+
+    const resetStyle = () => {
+      if (canvasRef.current) {
+        if (!isCastingRef.current) {
+          canvasRef.current.style.transform = '';
+        }
+        canvasRef.current.style.filter = '';
+      }
+    };
+
+    const stepBlock = (now: number) => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const ms = now - start;
+      if (ms >= durationMs) {
+        resetStyle();
+        return;
+      }
+      const norm = ms / durationMs;
+      const pulse = Math.sin(norm * Math.PI);
+      if (!isCastingRef.current) {
+        const dx = norm < 0.25 ? -3.5 * (norm / 0.25) : -3.5 * 0.5 * (1 + Math.cos(((norm - 0.25) / 0.75) * Math.PI));
+        el.style.transform = `translate3d(${dx.toFixed(2)}px, 0, 0)`;
+      }
+      const glowAlpha = (0.85 * pulse).toFixed(2);
+      el.style.filter = `brightness(${(1 + 0.14 * pulse).toFixed(2)}) drop-shadow(0 0 10px rgba(96, 184, 255, ${glowAlpha}))`;
+      rafId = window.requestAnimationFrame(stepBlock);
+    };
+
+    rafId = window.requestAnimationFrame(stepBlock);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resetStyle();
+    };
+  }, [shieldBlockTriggerId, paused]);
+
+  // Tactile hero recoil on unblocked boss signature/ultimate HP damage
+  useEffect(() => {
+    if (paused || heavyHitTriggerId === 0 || heavyHitTriggerId === lastHeavyHitRef.current) {
+      return;
+    }
+    lastHeavyHitRef.current = heavyHitTriggerId;
+    const start = performance.now();
+    let rafId = 0;
+    const durationMs = 280;
+
+    const resetStyle = () => {
+      if (canvasRef.current) {
+        if (!isCastingRef.current) {
+          canvasRef.current.style.transform = '';
+        }
+        canvasRef.current.style.filter = '';
+      }
+    };
+
+    const stepHeavy = (now: number) => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const ms = now - start;
+      if (ms >= durationMs) {
+        resetStyle();
+        return;
+      }
+      const norm = ms / durationMs;
+      if (!isCastingRef.current) {
+        const dx =
+          norm < 0.22
+            ? -7.0 * Math.sin((norm / 0.22) * (Math.PI * 0.5))
+            : -7.0 * 0.5 * (1 + Math.cos(((norm - 0.22) / 0.78) * Math.PI));
+        el.style.transform = `translate3d(${dx.toFixed(2)}px, 0, 0)`;
+      }
+      el.style.filter =
+        ms < 90 ? 'brightness(1.26) saturate(1.12) drop-shadow(0 0 8px rgba(255, 96, 72, 0.72))' : '';
+      rafId = window.requestAnimationFrame(stepHeavy);
+    };
+
+    rafId = window.requestAnimationFrame(stepHeavy);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resetStyle();
+    };
+  }, [heavyHitTriggerId, paused]);
+
   return (
     <canvas
       ref={canvasRef}
@@ -353,6 +497,10 @@ const ActorSprite24f: React.FC<{
   cellSize: number;
   castTriggerId: number;
   hitTriggerId?: number;
+  actorRole?: 'enemy' | 'pet';
+  isBoss?: boolean;
+  attackRank?: BossSkillRank;
+  element?: ElementType;
   battleSpeed: 1 | 1.5 | 2;
   baseClass: string;
   idleClass: string;
@@ -364,6 +512,10 @@ const ActorSprite24f: React.FC<{
   cellSize,
   castTriggerId,
   hitTriggerId = 0,
+  actorRole,
+  isBoss = false,
+  attackRank,
+  element = 'fire',
   battleSpeed,
   baseClass,
   idleClass,
@@ -375,6 +527,7 @@ const ActorSprite24f: React.FC<{
   const sheetRef = useRef<HTMLImageElement | null>(null);
   const lastTriggerRef = useRef<number>(0);
   const lastHitRef = useRef<number>(0);
+  const isActingRef = useRef(false);
   const [isActing, setIsActing] = useState(false);
 
   const drawFrame = useCallback(
@@ -414,6 +567,7 @@ const ActorSprite24f: React.FC<{
     img.onload = () => {
       if (!active) return;
       sheetRef.current = img;
+      isActingRef.current = false;
       setIsActing(false);
       drawFrame(0);
     };
@@ -435,6 +589,38 @@ const ActorSprite24f: React.FC<{
     let rafId = 0;
     let lastDrawn = -1;
     let startedFlag = false;
+    const glowHex = ELEMENT_GLOW_HEX[element];
+    const isBossSpecial = Boolean(
+      isBoss && (attackRank === 'signature' || attackRank === 'ultimate')
+    );
+    const windUpX = isBossSpecial ? 13 : 8;
+    const strikeX =
+      isBoss && attackRank === 'ultimate'
+        ? -38
+        : isBoss && attackRank === 'signature'
+          ? -28
+          : -16;
+    const strikeSx =
+      isBoss && attackRank === 'ultimate'
+        ? 1.12
+        : isBoss && attackRank === 'signature'
+          ? 1.07
+          : 1.03;
+    const strikeSy =
+      isBoss && attackRank === 'ultimate'
+        ? 0.96
+        : isBoss && attackRank === 'signature'
+          ? 0.97
+          : 0.98;
+
+    isActingRef.current = true;
+    const clearActionStyle = () => {
+      isActingRef.current = false;
+      if (canvasRef.current) {
+        canvasRef.current.style.transform = '';
+        canvasRef.current.style.filter = '';
+      }
+    };
 
     const tick = (now: number) => {
       if (!startedFlag) {
@@ -443,6 +629,7 @@ const ActorSprite24f: React.FC<{
       }
       const elapsed = (now - startTime) * speedDiv;
       if (elapsed >= TOTAL_ACTOR_MS) {
+        clearActionStyle();
         drawFrame(0);
         setIsActing(false);
         return;
@@ -460,16 +647,56 @@ const ActorSprite24f: React.FC<{
         lastDrawn = frameIdx;
         drawFrame(frameIdx);
       }
+
+      const el = canvasRef.current;
+      if (el) {
+        const norm = Math.max(0, Math.min(1, elapsed / TOTAL_ACTOR_MS));
+        if (actorRole === 'enemy') {
+          if (norm < 0.2) {
+            // Phase 1: wind-up right with element rim aura
+            const ease = Math.sin((norm / 0.2) * (Math.PI * 0.5));
+            const tx = windUpX * ease;
+            const sx = 1 - 0.04 * ease;
+            const sy = 1 + 0.04 * ease;
+            el.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+            el.style.filter = `brightness(1.18) drop-shadow(0 0 10px ${glowHex})`;
+          } else if (norm < 0.44) {
+            // Phase 2: snap left toward hero
+            const ease = Math.sin(((norm - 0.2) / 0.24) * (Math.PI * 0.5));
+            const tx = windUpX + (strikeX - windUpX) * ease;
+            const sx = 0.96 + (strikeSx - 0.96) * ease;
+            const sy = 1.04 + (strikeSy - 1.04) * ease;
+            el.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+            el.style.filter = `brightness(1.14) drop-shadow(0 0 10px ${glowHex})`;
+          } else {
+            // Phase 3: smooth cosine settle back to 0px, scale(1, 1)
+            const settle = 0.5 * (1 + Math.cos(((norm - 0.44) / 0.56) * Math.PI));
+            const tx = strikeX * settle;
+            const sx = 1 + (strikeSx - 1) * settle;
+            const sy = 1 + (strikeSy - 1) * settle;
+            el.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+            el.style.filter =
+              settle > 0.22 ? `brightness(${(1 + 0.1 * settle).toFixed(2)})` : '';
+          }
+        } else if (actorRole === 'pet') {
+          // Cute rightward hop lunge arc
+          const arc = Math.sin(norm * Math.PI);
+          const dx = 10 * arc;
+          const dy = -4 * arc;
+          el.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
+        }
+      }
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
+      clearActionStyle();
     };
-  }, [castTriggerId, battleSpeed, paused, drawFrame]);
+  }, [castTriggerId, battleSpeed, paused, drawFrame, actorRole, isBoss, attackRank, element]);
 
-  // 60fps tactile 42ms Hit-Stop + damped spring micro-recoil on struck target (0.00px stage shake!)
+  // 60fps tactile 42ms Hit-Stop + damped spring micro-recoil on struck target (Hit-Priority Lock when acting!)
   useEffect(() => {
     if (paused || hitTriggerId === 0 || hitTriggerId === lastHitRef.current) return;
     lastHitRef.current = hitTriggerId;
@@ -478,8 +705,10 @@ const ActorSprite24f: React.FC<{
 
     const resetHitStyle = () => {
       if (canvasRef.current) {
-        canvasRef.current.style.transform = '';
-        canvasRef.current.style.filter = '';
+        if (!isActingRef.current) {
+          canvasRef.current.style.transform = '';
+          canvasRef.current.style.filter = '';
+        }
       }
     };
 
@@ -489,6 +718,15 @@ const ActorSprite24f: React.FC<{
       const ms = now - start;
       if (ms >= 210) {
         resetHitStyle();
+        return;
+      }
+      if (isActingRef.current) {
+        // Hit-Priority Lock: preserve active attack lunge transform; apply brief brightness flash only
+        el.style.filter = ms < 45 ? 'brightness(1.24)' : el.style.filter;
+        if (ms >= 45) {
+          return;
+        }
+        rafId = window.requestAnimationFrame(stepHit);
         return;
       }
       if (ms < 42) {
@@ -525,11 +763,20 @@ const ActorSprite24f: React.FC<{
 
 // High-DPI 480x480 60fps optical sub-frame cross-dissolve watercolor spell core renderer
 const SpellVfx24f: React.FC<{
+  channel: 'ally' | 'enemy';
   vfx: BattleVfx | null;
   battleSpeed: 1 | 1.5 | 2;
+  hasSubPet?: boolean;
   suppressTopBanner?: boolean;
   paused?: boolean;
-}> = ({ vfx, battleSpeed, suppressTopBanner = false, paused = false }) => {
+}> = ({
+  channel,
+  vfx,
+  battleSpeed,
+  hasSubPet = false,
+  suppressTopBanner = false,
+  paused = false,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sheetsRef = useRef<Record<string, HTMLImageElement>>({});
   const lastVfxIdRef = useRef<number>(0);
@@ -542,28 +789,40 @@ const SpellVfx24f: React.FC<{
         img.src = getSpellVfxSheetSrc(el, tier);
         sheetsRef.current[key] = img;
       });
+      (['signature', 'ultimate'] as const).forEach((rank) => {
+        const bossKey = `boss_${el}_${rank}`;
+        const img = new Image();
+        img.src = getBossVfxSheetSrc(el, rank);
+        sheetsRef.current[bossKey] = img;
+      });
     });
+    const aegisImg = new Image();
+    aegisImg.src = getHeroAegisVfxSheetSrc();
+    sheetsRef.current.hero_aegis = aegisImg;
   }, []);
 
-  const placementClass = !vfx
-    ? 'vfx-canvas-enemy'
-    : vfx.style === 'lightning_strike'
-      ? 'vfx-canvas-lightning'
-      : vfx.style === 'earth_rise'
-        ? 'vfx-canvas-earth'
-        : vfx.style === 'ice_lance'
-          ? 'vfx-canvas-ice'
-          : vfx.style === 'pet_orb'
-            ? 'vfx-canvas-pet'
-            : vfx.style === 'enemy_bolt'
-              ? 'vfx-canvas-hero-hit'
-              : vfx.style === 'heal_aura' ||
-                  vfx.style === 'shield_aura' ||
-                  vfx.style === 'buff_aura'
-                ? vfx.target === 'enemy'
-                  ? 'vfx-canvas-enemy'
-                  : 'vfx-canvas-hero'
-                : 'vfx-canvas-enemy';
+  const placementClass =
+    channel === 'enemy'
+      ? vfx?.target === 'enemy'
+        ? 'vfx-canvas-enemy'
+        : `vfx-canvas-hero-hit${hasSubPet ? ' with-subpet' : ''}`
+      : !vfx
+        ? 'vfx-canvas-enemy'
+        : vfx.style === 'lightning_strike'
+          ? 'vfx-canvas-lightning'
+          : vfx.style === 'earth_rise'
+            ? 'vfx-canvas-earth'
+            : vfx.style === 'ice_lance'
+              ? 'vfx-canvas-ice'
+              : vfx.style === 'pet_orb'
+                ? 'vfx-canvas-pet'
+                : vfx.style === 'heal_aura' ||
+                    vfx.style === 'shield_aura' ||
+                    vfx.style === 'buff_aura'
+                  ? vfx.target === 'enemy'
+                    ? 'vfx-canvas-enemy'
+                    : 'vfx-canvas-hero'
+                  : 'vfx-canvas-enemy';
 
   const rawSpellLv = vfx?.spellLevel ?? 1;
   const heroGrade = vfx?.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
@@ -586,11 +845,12 @@ const SpellVfx24f: React.FC<{
           ? 'vfx-lv-3 vfx-tier-2'
           : 'vfx-lv-1';
   const showCallout = Boolean(
-    !suppressTopBanner &&
+    channel === 'ally' &&
+      !suppressTopBanner &&
       vfx &&
       vfx.spellName &&
-      ((vfx.caster === 'hero' && (spellLv >= 3 || spellTier >= 2)) ||
-        (vfx.caster === 'enemy' && spellTier >= 2))
+      vfx.caster === 'hero' &&
+      (spellLv >= 3 || spellTier >= 2)
   );
 
   useEffect(() => {
@@ -606,8 +866,18 @@ const SpellVfx24f: React.FC<{
           : vfx.element;
     const resolvedTier =
       spellTier >= 5 ? 5 : spellTier === 4 ? 4 : spellTier >= 3 ? 3 : spellTier >= 2 ? 2 : 1;
-    const sheetKey = `${sheetEl}_t${resolvedTier}`;
-    const fallbackKey = `${sheetEl}_t1`;
+    const isBossSigOrUlt =
+      channel === 'enemy' &&
+      vfx.target === 'hero' &&
+      (vfx.bossSkillRank === 'signature' || vfx.bossSkillRank === 'ultimate');
+    const sheetKey =
+      channel === 'enemy'
+        ? isBossSigOrUlt
+          ? `boss_${vfx.element}_${vfx.bossSkillRank}`
+          : `${sheetEl}_t2`
+        : `${sheetEl}_t${resolvedTier}`;
+    const fallbackKey = channel === 'enemy' ? `${sheetEl}_t2` : `${sheetEl}_t1`;
+    const secondaryFallbackKey = `${sheetEl}_t1`;
 
     const isOriginMultiHit = spellTier >= 5 && Boolean(vfx.originHitIndex);
     const speedDiv = isOriginMultiHit
@@ -619,11 +889,11 @@ const SpellVfx24f: React.FC<{
           : 1;
     const onsetDelayMs = isOriginMultiHit
       ? 0
-      : vfx.caster === 'hero'
-        ? 185 / speedDiv
-        : vfx.caster === 'pet' || vfx.caster === 'subPet'
-          ? 180 / speedDiv
-          : 200 / speedDiv;
+      : channel === 'enemy'
+        ? 95 / speedDiv
+        : vfx.caster === 'hero'
+          ? 185 / speedDiv
+          : 180 / speedDiv;
     const totalAnimMs = isOriginMultiHit
       ? vfx.isOriginFinisher
         ? 640
@@ -689,10 +959,13 @@ const SpellVfx24f: React.FC<{
       }
 
       const primary = sheetsRef.current[sheetKey];
+      const fallback = sheetsRef.current[fallbackKey];
       const img =
         primary && primary.complete && primary.naturalWidth > 0
           ? primary
-          : sheetsRef.current[fallbackKey];
+          : fallback && fallback.complete && fallback.naturalWidth > 0
+            ? fallback
+            : sheetsRef.current[secondaryFallbackKey];
       const ctx = canvas.getContext('2d');
       if (ctx && img && img.complete && img.naturalWidth > 0) {
         const prog = Math.max(0, Math.min(0.9999, elapsed / totalAnimMs));
@@ -765,6 +1038,29 @@ const SpellVfx24f: React.FC<{
           );
         }
 
+        // Additive Hero Aegis Magic Barrier Ward flare when incoming damage is absorbed by shield
+        if (channel === 'enemy' && vfx.target === 'hero' && vfx.shieldBlocked) {
+          const aegisImg = sheetsRef.current.hero_aegis;
+          if (aegisImg && aegisImg.complete && aegisImg.naturalWidth > 0) {
+            const aegisAlpha = Math.min(0.92, Math.sin(prog * Math.PI) * 1.15) * fadeOut;
+            if (aegisAlpha > 0.02) {
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.globalAlpha = aegisAlpha;
+              ctx.drawImage(
+                aegisImg,
+                c0 * VFX_CELL_S,
+                r0 * VFX_CELL_S,
+                VFX_CELL_S,
+                VFX_CELL_S,
+                dx,
+                dy,
+                dw,
+                dh
+              );
+            }
+          }
+        }
+
         // Grade 2..4 hero spell visual escalation: additive cross-blend with higher-tier watercolor sheet
         const effectiveHeroGrade = vfx.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
         if (vfx.caster === 'hero' && effectiveHeroGrade >= 2 && resolvedTier === 1) {
@@ -806,10 +1102,13 @@ const SpellVfx24f: React.FC<{
       window.cancelAnimationFrame(rafId);
       clearCanvas();
     };
-  }, [vfx, battleSpeed, spellTier, paused]);
+  }, [vfx, battleSpeed, spellTier, paused, channel]);
 
   return (
-    <div className="stage-vfx-layer" aria-hidden="true">
+    <div
+      className={`stage-vfx-layer ${channel === 'enemy' ? 'channel-enemy' : 'channel-ally'}`}
+      aria-hidden="true"
+    >
       {showCallout && vfx && (
         <div
           key={`callout-${vfx.id}`}
@@ -825,25 +1124,16 @@ const SpellVfx24f: React.FC<{
                     : ''
           }`}
         >
-          {vfx.caster === 'enemy' ? (
-            <>
-              {spellTier >= 3 ? '⚠️ 보스 궁극 · ' : '⚠️ 보스 비기 · '}
-              {ELEMENTS[vfx.element].emoji} {vfx.spellName}!
-            </>
-          ) : (
-            <>
-              {spellTier >= 5
-                ? '🌟 T5 오리진 · '
-                : spellTier >= 4
-                  ? '✦ T4 각성 · '
-                  : spellTier >= 3
-                    ? '✦ 궁극 · '
-                    : spellTier >= 2
-                      ? '✦ 비기 · '
-                      : '✨ '}
-              {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{rawSpellLv}!
-            </>
-          )}
+          {spellTier >= 5
+            ? '🌟 T5 오리진 · '
+            : spellTier >= 4
+              ? '✦ T4 각성 · '
+              : spellTier >= 3
+                ? '✦ 궁극 · '
+                : spellTier >= 2
+                  ? '✦ 비기 · '
+                  : '✨ '}
+          {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{rawSpellLv}!
         </div>
       )}
       <canvas
@@ -917,20 +1207,120 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     return () => document.removeEventListener('pointerdown', handleOutside);
   }, [zoneMenuOpen]);
 
+  const allyVfxCandidate =
+    battle.activeVfx && battle.activeVfx.caster !== 'enemy' ? battle.activeVfx : null;
+  const enemyVfxCandidate =
+    battle.enemyActiveVfx ??
+    (battle.activeVfx?.caster === 'enemy' ? battle.activeVfx : null);
+
+  const [latchedAllyVfx, setLatchedAllyVfx] = useState<BattleVfx | null>(null);
+  const [latchedEnemyVfx, setLatchedEnemyVfx] = useState<BattleVfx | null>(null);
+  const lastAllyVfxIdRef = useRef<number>(0);
+  const lastEnemyVfxIdRef = useRef<number>(0);
+
+  const [latchedBossCallout, setLatchedBossCallout] = useState<{
+    id: number;
+    element: ElementType;
+    spellName: string;
+    rank: 'signature' | 'ultimate';
+  } | null>(null);
+  const lastBossCalloutIdRef = useRef<number>(0);
+  const bossCalloutTimerRef = useRef<number | null>(null);
+
+  const [heroHitVignetteId, setHeroHitVignetteId] = useState<number>(0);
+  const lastHeroVignetteIdRef = useRef<number>(0);
+  const heroVignetteTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!allyVfxCandidate || allyVfxCandidate.id === lastAllyVfxIdRef.current) return;
+    lastAllyVfxIdRef.current = allyVfxCandidate.id;
+    setLatchedAllyVfx(allyVfxCandidate);
+  }, [allyVfxCandidate]);
+
+  useEffect(() => {
+    if (!enemyVfxCandidate || enemyVfxCandidate.id === lastEnemyVfxIdRef.current) return;
+    lastEnemyVfxIdRef.current = enemyVfxCandidate.id;
+    setLatchedEnemyVfx(enemyVfxCandidate);
+  }, [enemyVfxCandidate]);
+
+  useEffect(() => {
+    if (
+      paused ||
+      !enemyVfxCandidate ||
+      enemyVfxCandidate.caster !== 'enemy' ||
+      !enemyVfxCandidate.spellName ||
+      (enemyVfxCandidate.bossSkillRank !== 'signature' &&
+        enemyVfxCandidate.bossSkillRank !== 'ultimate')
+    ) {
+      return;
+    }
+    if (enemyVfxCandidate.id === lastBossCalloutIdRef.current) return;
+    lastBossCalloutIdRef.current = enemyVfxCandidate.id;
+    setLatchedBossCallout({
+      id: enemyVfxCandidate.id,
+      element: enemyVfxCandidate.element,
+      spellName: enemyVfxCandidate.spellName,
+      rank: enemyVfxCandidate.bossSkillRank,
+    });
+    if (bossCalloutTimerRef.current !== null) {
+      window.clearTimeout(bossCalloutTimerRef.current);
+    }
+    bossCalloutTimerRef.current = window.setTimeout(() => {
+      setLatchedBossCallout(null);
+      bossCalloutTimerRef.current = null;
+    }, 1120);
+  }, [enemyVfxCandidate, paused]);
+
+  const shieldBlockTriggerId =
+    latchedEnemyVfx && latchedEnemyVfx.target === 'hero' && latchedEnemyVfx.shieldBlocked
+      ? latchedEnemyVfx.id
+      : 0;
+  const heavyHitTriggerId =
+    latchedEnemyVfx &&
+    latchedEnemyVfx.target === 'hero' &&
+    !latchedEnemyVfx.shieldBlocked &&
+    (latchedEnemyVfx.hpDamageDealt ?? 0) > 0 &&
+    (latchedEnemyVfx.bossSkillRank === 'signature' ||
+      latchedEnemyVfx.bossSkillRank === 'ultimate')
+      ? latchedEnemyVfx.id
+      : 0;
+
+  useEffect(() => {
+    if (paused || heavyHitTriggerId === 0 || heavyHitTriggerId === lastHeroVignetteIdRef.current) {
+      return;
+    }
+    lastHeroVignetteIdRef.current = heavyHitTriggerId;
+    setHeroHitVignetteId(heavyHitTriggerId);
+    if (heroVignetteTimerRef.current !== null) {
+      window.clearTimeout(heroVignetteTimerRef.current);
+    }
+    heroVignetteTimerRef.current = window.setTimeout(() => {
+      setHeroHitVignetteId(0);
+      heroVignetteTimerRef.current = null;
+    }, 520);
+  }, [heavyHitTriggerId, paused]);
+
+  useEffect(() => {
+    return () => {
+      if (bossCalloutTimerRef.current !== null) {
+        window.clearTimeout(bossCalloutTimerRef.current);
+      }
+      if (heroVignetteTimerRef.current !== null) {
+        window.clearTimeout(heroVignetteTimerRef.current);
+      }
+    };
+  }, []);
+
   const heroCastId =
-    battle.activeVfx && battle.activeVfx.caster === 'hero' ? battle.activeVfx.id : 0;
+    allyVfxCandidate && allyVfxCandidate.caster === 'hero' ? allyVfxCandidate.id : 0;
   const petCastId =
-    battle.activeVfx && battle.activeVfx.caster === 'pet' ? battle.activeVfx.id : 0;
+    allyVfxCandidate && allyVfxCandidate.caster === 'pet' ? allyVfxCandidate.id : 0;
   const subPetCastId =
-    battle.activeVfx && battle.activeVfx.caster === 'subPet' ? battle.activeVfx.id : 0;
-  const enemyCastId =
-    battle.activeVfx && battle.activeVfx.caster === 'enemy' ? battle.activeVfx.id : 0;
+    allyVfxCandidate && allyVfxCandidate.caster === 'subPet' ? allyVfxCandidate.id : 0;
+  const enemyCastId = enemyVfxCandidate?.id ?? 0;
   const enemyHitId =
-    battle.activeVfx &&
-    battle.activeVfx.target === 'enemy' &&
-    battle.activeVfx.caster !== 'enemy' &&
-    battle.enemy.hp > 0
-      ? battle.activeVfx.id
+    allyVfxCandidate && allyVfxCandidate.target === 'enemy' && battle.enemy.hp > 0
+      ? allyVfxCandidate.id
       : 0;
 
   const petSheetSrc = battle.pet ? getActorSheetSrc(battle.pet.sprite) : '';
@@ -1291,9 +1681,27 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                     ? `📖 금서 환영 일식 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 차징 캔슬!`
                     : battle.enemy.bossPattern === 'cult_gideon'
                       ? `⚖️ 이단 심판의 흑염창 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결로 차징 캔슬!`
-                      : battle.enemy.bossPattern === 'archbishop_malakai'
-                        ? `🌑 대주교 칠흑 성식진 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬!`
-                        : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
+                        : battle.enemy.bossPattern === 'archbishop_malakai'
+                          ? `🌑 대주교 칠흑 성식진 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬!`
+                          : battle.enemy.bossPattern === 'pharos_keeper'
+                            ? `🏮 은하 등대 성광포 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                            : battle.enemy.bossPattern === 'siren_lorelei'
+                              ? `🐚 별바다 해류 아리아 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                              : battle.enemy.bossPattern === 'sphinx_aion'
+                                ? `⏳ 무중력 모래시계 정지 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                                : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
+        </div>
+      )}
+
+      {/* v13.0 Independent Boss Signature/Ultimate Callout Pill (never collides with .spell-callout-pill) */}
+      {!activeOriginSeq && latchedBossCallout && (
+        <div
+          key={`boss-callout-${latchedBossCallout.id}`}
+          className={`boss-attack-callout-pill elem-${latchedBossCallout.element} rank-${latchedBossCallout.rank}`}
+          aria-hidden="true"
+        >
+          {latchedBossCallout.rank === 'ultimate' ? '⚠️ 보스 궁극 · ' : '⚠️ 보스 비기 · '}
+          {ELEMENTS[latchedBossCallout.element].emoji} {latchedBossCallout.spellName}!
         </div>
       )}
 
@@ -1308,6 +1716,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 sheetSrc={subPetSheetSrc}
                 cellSize={180}
                 castTriggerId={subPetCastId}
+                actorRole="pet"
                 battleSpeed={battleSpeed}
                 baseClass="subpet-anim-frame"
                 idleClass="pet-idle-bob"
@@ -1324,6 +1733,8 @@ export const BattleStage: React.FC<BattleStageProps> = ({
               skinGrade={battle.skinGrade}
               element={battle.hero.element}
               castTriggerId={heroCastId}
+              shieldBlockTriggerId={shieldBlockTriggerId}
+              heavyHitTriggerId={heavyHitTriggerId}
               battleSpeed={battleSpeed}
               isHit={battle.heroAnim === 'hit'}
               paused={paused}
@@ -1357,6 +1768,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                 sheetSrc={petSheetSrc}
                 cellSize={180}
                 castTriggerId={petCastId}
+                actorRole="pet"
                 battleSpeed={battleSpeed}
                 baseClass="pet-anim-frame"
                 idleClass="pet-idle-bob"
@@ -1383,6 +1795,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
             cellSize={battle.enemy.isBoss ? 280 : 220}
             castTriggerId={enemyCastId}
             hitTriggerId={enemyHitId}
+            actorRole="enemy"
+            isBoss={battle.enemy.isBoss}
+            attackRank={enemyVfxCandidate?.bossSkillRank ?? latchedEnemyVfx?.bossSkillRank}
+            element={battle.enemy.element}
             battleSpeed={battleSpeed}
             baseClass={`enemy-anim-frame ${battle.enemy.isBoss ? 'is-boss' : ''}`}
             idleClass={isFloatingEnemy ? 'enemy-idle-float' : 'enemy-idle-breath'}
@@ -1444,11 +1860,20 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           </div>
         </div>
 
-        {/* High-DPI 480x480 60fps sub-frame cross-dissolved watercolor spell VFX core */}
+        {/* High-DPI 480x480 60fps dual-channel sub-frame cross-dissolved watercolor spell VFX cores */}
         <SpellVfx24f
-          vfx={battle.activeVfx}
+          channel="ally"
+          vfx={latchedAllyVfx}
           battleSpeed={battleSpeed}
           suppressTopBanner={Boolean(activeOriginSeq)}
+          paused={paused}
+        />
+        <SpellVfx24f
+          channel="enemy"
+          vfx={latchedEnemyVfx}
+          battleSpeed={battleSpeed}
+          hasSubPet={Boolean(battle.subPet)}
+          suppressTopBanner
           paused={paused}
         />
       </div>
@@ -1456,10 +1881,20 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       {/* Subtle foreground ground-bounce veil */}
       <div className="stage-ground-veil" aria-hidden="true" />
 
+      {/* v13.0 Left-edge crimson-gold opacity pulse on unblocked boss signature/ultimate hit */}
+      {heroHitVignetteId > 0 && (
+        <div
+          key={`hero-vignette-${heroHitVignetteId}`}
+          className="stage-hero-hit-vignette"
+          aria-hidden="true"
+        />
+      )}
+
       {/* Retina 60fps Multi-Layer 32-Spell Choreography, Magic Circles, Reactions & Tier-5 Zodiac Domain */}
       <BattleCanvasFx
         zoneId={battle.zoneId}
         activeVfx={battle.activeVfx}
+        enemyActiveVfx={latchedEnemyVfx}
         battleSpeed={battleSpeed}
         originSequence={activeOriginSeq}
         enemyBound={enemyBound}

@@ -66,7 +66,9 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
   ({ save, onEquipCard, onAutoEquipCards, onSelectZone }) => {
     const [slotFilter, setSlotFilter] = useState<'all' | MonsterCardSlot>('all');
     const [elementFilter, setElementFilter] = useState<'all' | ElementType>('all');
-    const [regionFilter, setRegionFilter] = useState<'all' | 'academy' | 'abyss' | 'aetheria'>('all');
+    const [regionFilter, setRegionFilter] = useState<
+      'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea'
+    >('all');
     const [ownedOnly, setOwnedOnly] = useState(false);
 
     const bonuses = useMemo(() => computeMonsterCardBonuses(save), [save]);
@@ -108,16 +110,21 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
         if (!mon) return false;
         if (slotFilter !== 'all' && card.slot !== slotFilter) return false;
         if (elementFilter !== 'all' && mon.element !== elementFilter) return false;
+        if (regionFilter === 'starsea' && !mon.zoneId.startsWith('starsea_')) return false;
         if (regionFilter === 'aetheria' && !mon.zoneId.startsWith('aetheria_')) return false;
         if (
           regionFilter === 'abyss' &&
-          (mon.zoneId.startsWith('aetheria_') || (ZONE_MAP[mon.zoneId]?.grade ?? 1) < 4)
+          (mon.zoneId.startsWith('aetheria_') ||
+            mon.zoneId.startsWith('starsea_') ||
+            (ZONE_MAP[mon.zoneId]?.grade ?? 1) < 4)
         ) {
           return false;
         }
         if (
           regionFilter === 'academy' &&
-          (mon.zoneId.startsWith('aetheria_') || (ZONE_MAP[mon.zoneId]?.grade ?? 1) >= 4)
+          (mon.zoneId.startsWith('aetheria_') ||
+            mon.zoneId.startsWith('starsea_') ||
+            (ZONE_MAP[mon.zoneId]?.grade ?? 1) >= 4)
         ) {
           return false;
         }
@@ -380,6 +387,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                 ['academy', '학원'],
                 ['abyss', '심연·마계'],
                 ['aetheria', '☁️ 에테리아'],
+                ['starsea', '🌌 별바다'],
               ] as const
             ).map(([rKey, label]) => (
               <button

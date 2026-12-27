@@ -1,4 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
+import {
+  BOSS_PROJECTILE_SPRITES,
+  getBossProjectileSpriteSrc,
+} from '../engine/assets';
 import {
   drawBossChargingVortex,
   spawnBossAttackChoreography,
@@ -7,6 +11,8 @@ import {
 } from '../engine/bossVfxChoreography';
 import type {
   BattleVfx,
+  BossProjectileSpriteId,
+  BossSkillRank,
   ClassmateId,
   ElementType,
   EnemyChargingVisualState,
@@ -16,6 +22,7 @@ import type {
 export interface BattleCanvasFxProps {
   zoneId: string;
   activeVfx: BattleVfx | null;
+  enemyActiveVfx?: BattleVfx | null;
   battleSpeed?: 1 | 1.5 | 2;
   originSequence?: OriginSequenceState;
   enemyBound?: boolean;
@@ -185,6 +192,10 @@ interface RibbonProjectile {
   trail: Array<{ x: number; y: number }>;
   burstCount: number;
   burstDone: boolean;
+  projectileSprite?: BossProjectileSpriteId;
+  spinSpeed?: number;
+  shieldBlocked?: boolean;
+  isBossRank?: BossSkillRank;
 }
 
 interface ShockRing {
@@ -597,6 +608,35 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
     }
   })();
 
+  if (zoneId.startsWith('starsea_')) {
+    const seaPalette = [
+      'rgba(125,232,255,0.9)',
+      'rgba(165,180,252,0.88)',
+      'rgba(253,230,138,0.92)',
+      'rgba(103,245,226,0.86)',
+      'rgba(216,180,254,0.84)',
+    ];
+    return Array.from({ length: 30 }, (_, idx) => {
+      const mode = idx % 3;
+      const kind: AmbientMote['kind'] =
+        mode === 0 ? 'bubble' : mode === 1 ? 'sparkle' : 'star';
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: (Math.random() - 0.5) * (mode === 0 ? 7 : 5),
+        vy: mode === 0 ? -(7 + Math.random() * 11) : -(3 + Math.random() * 8),
+        r: mode === 0 ? 2.1 + Math.random() * 2.9 : 1.7 + Math.random() * 2.2,
+        alpha: 0.42 + Math.random() * 0.44,
+        phase: Math.random() * Math.PI * 2,
+        color: seaPalette[idx % seaPalette.length],
+        kind,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 2.2,
+        driftAmp: mode === 0 ? 9 : 6,
+      };
+    });
+  }
+
   if (newPreset) {
     return Array.from({ length: newPreset.count }, () => ({
       x: Math.random() * w,
@@ -711,6 +751,7 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
 export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   zoneId,
   activeVfx,
+  enemyActiveVfx = null,
   battleSpeed = 1,
   originSequence,
   enemyBound = false,
@@ -734,10 +775,20 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   const strikersRef = useRef<StrikerFxEffect[]>([]);
   const bossOverlaysRef = useRef<BossOverlayEffect[]>([]);
   const ambientRef = useRef<AmbientMote[]>([]);
+  const bossProjImgsRef = useRef<Partial<Record<BossProjectileSpriteId, HTMLImageElement>>>({});
   const originSeqRef = useRef<OriginSequenceState | undefined>(originSequence);
   const enemyBoundRef = useRef<boolean>(enemyBound);
   const enemyChargingRef = useRef<EnemyChargingVisualState | undefined>(enemyCharging);
-  const lastVfxIdRef = useRef<number>(0);
+  const lastAllyVfxIdRef = useRef<number>(0);
+  const lastEnemyVfxIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    (Object.keys(BOSS_PROJECTILE_SPRITES) as BossProjectileSpriteId[]).forEach((id) => {
+      const img = new Image();
+      img.src = getBossProjectileSpriteSrc(id);
+      bossProjImgsRef.current[id] = img;
+    });
+  }, []);
 
   useEffect(() => {
     originSeqRef.current = originSequence;
@@ -755,25 +806,22 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     ambientRef.current = createAmbientMotes(zoneId, w, h);
   }, [zoneId]);
 
-  // Orchestrate spell-specific Retina 60fps choreography across all 32 spells & 4 hero grades!
-  useEffect(() => {
-    if (paused || !activeVfx || activeVfx.id === lastVfxIdRef.current) return;
-    lastVfxIdRef.current = activeVfx.id;
-
+  // Orchestrate spell-specific Retina 60fps choreography across all 32 spells, 4 grades & 56 bosses!
+  const spawnVfxEffect = useCallback((vfx: BattleVfx) => {
     const canvas = canvasRef.current;
     const w = canvas?.clientWidth || 390;
     const h = canvas?.clientHeight || 286;
-    const pal = ELEMENT_PALETTE[activeVfx.element];
-    const rawSpellLv = activeVfx.spellLevel ?? 1;
+    const pal = ELEMENT_PALETTE[vfx.element];
+    const rawSpellLv = vfx.spellLevel ?? 1;
     const lv = rawSpellLv >= 20 ? 3 : rawSpellLv >= 10 ? 2 : 1;
-    const tier = activeVfx.spellTier ?? 1;
-    const spellId = activeVfx.spellId ?? '';
+    const tier = vfx.spellTier ?? 1;
+    const spellId = vfx.spellId ?? '';
     const spdScale = battleSpeed === 2 ? 0.72 : battleSpeed === 1.5 ? 0.85 : 1.0;
 
     const heroGrade: 1 | 2 | 3 | 4 =
-      activeVfx.caster === 'hero' ? (activeVfx.heroGrade ?? 1) : 1;
+      vfx.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
     const bonusProj =
-      activeVfx.caster === 'hero' ? Math.max(0, activeVfx.bonusProjectiles ?? 0) : 0;
+      vfx.caster === 'hero' ? Math.max(0, vfx.bonusProjectiles ?? 0) : 0;
     const profile = computeSpellGradeVisualProfile(
       spellId,
       tier,
@@ -839,7 +887,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           gravity:
             shape === 'leaf'
               ? -28
-              : activeVfx.element === 'fire' && shape === 'dot'
+              : vfx.element === 'fire' && shape === 'dot'
                 ? -48
                 : 115,
           shape,
@@ -939,7 +987,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           duration: (baseDuration + 0.025 + rank * 0.015) * spdScale,
           color: eIdx % 3 === 2 ? '#ffd978' : pal.main,
           coreColor: '#ffffff',
-          element: activeVfx.element,
+          element: vfx.element,
           radius: Math.max(8, baseRadius * 0.68 * projScale),
           style,
           trail: [],
@@ -950,12 +998,12 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     };
 
     const spawnBonusHomingBolts = (count: number) => {
-      if (count <= 0 || activeVfx.target !== 'enemy') return;
+      if (count <= 0 || vfx.target !== 'enemy') return;
       spawnEscortBolts('wisp', 24, 0.23, 0.02, 12, heroStaffX, heroStaffY, enemyX, enemyY - 4, count);
     };
 
     const spawnGradeImpactPolish = (impactDelaySec: number, skipPillar = false) => {
-      if (activeVfx.caster !== 'hero' || activeVfx.target !== 'enemy') return;
+      if (vfx.caster !== 'hero' || vfx.target !== 'enemy') return;
       if (heroGrade >= 3) {
         starsRef.current.push({
           x: enemyX,
@@ -990,7 +1038,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       if (heroGrade === 4) {
         if (!skipPillar) {
           beamsRef.current.push({
-            element: activeVfx.element,
+            element: vfx.element,
             sx: enemyX,
             sy: -10,
             tx: enemyX,
@@ -1001,7 +1049,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             maxLife: 0.46 * spdScale,
             isFinisher: false,
             kind: 'pillar',
-            seed: activeVfx.id * 1.13 + 3.2,
+            seed: vfx.id * 1.13 + 3.2,
           });
         }
         spawnBurst(enemyX, enemyY - 6, 20, 122, 'prism', true);
@@ -1011,12 +1059,12 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
     const spawnKeystoneAndStriker = () => {
       // Astral Meteor Keystone delayed golden follow-up beam
-      if (activeVfx.caster === 'hero' && activeVfx.astralMeteorFollowup) {
+      if (vfx.caster === 'hero' && vfx.astralMeteorFollowup) {
         const gateX = w * 0.56;
         const gateY = 22;
         spawnSigil(gateX, gateY, 44, 0.34, 4, 0.72, '#ffd978', '#fff8d6', 3, true, false, 0.10);
         beamsRef.current.push({
-          element: activeVfx.element,
+          element: vfx.element,
           sx: gateX,
           sy: gateY,
           tx: enemyX,
@@ -1027,7 +1075,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           maxLife: 0.50 * spdScale,
           isFinisher: true,
           kind: 'meteor',
-          seed: activeVfx.id * 0.91 + 7,
+          seed: vfx.id * 0.91 + 7,
         });
         spawnRing(enemyX, enemyFootY, 96, 0.48, 4.0, '#ffd978', 0.34 * spdScale, 0.32);
         starsRef.current.push({
@@ -1044,8 +1092,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       }
 
       // Dedicated 60fps Ally-to-Enemy Striker Signature Choreography
-      if (activeVfx.strikerId) {
-        const sid = activeVfx.strikerId;
+      if (vfx.strikerId) {
+        const sid = vfx.strikerId;
         const sx = sid === 'toby' ? w * 0.16 : sid === 'yuna' ? w * 0.14 : w * 0.12;
         const sy = sid === 'fina' ? h * 0.46 : sid === 'yuna' ? h * 0.56 : h * 0.64;
         strikersRef.current.push({
@@ -1076,7 +1124,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     };
 
     // 1. 4-Stage Hero Caster Sigil, Rim Glow, Astral Wings & Ground Crater
-    if (activeVfx.caster === 'hero') {
+    if (vfx.caster === 'hero') {
       const baseGroundR = tier >= 5 ? 84 : tier === 4 ? 66 : tier === 3 ? 54 : tier === 2 ? 44 : 34;
       const groundR = baseGroundR + (heroGrade - 1) * 10;
       const sigilColor = heroGrade >= 3 || tier >= 3 ? '#ffd978' : pal.main;
@@ -1125,7 +1173,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
       // G3 & G4: Pre-impact target summon sigil + inner-canvas elemental rim-light vignette pulse
       if (profile.hasRimGlow) {
-        if (activeVfx.target === 'enemy') {
+        if (vfx.target === 'enemy') {
           spawnSigil(
             enemyX,
             enemyFootY,
@@ -1155,7 +1203,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           y: heroCenterY - 12,
           color: '#ffd978',
           coreColor: pal.core,
-          element: activeVfx.element,
+          element: vfx.element,
           life: 0,
           maxLife: 0.55 * spdScale,
         });
@@ -1173,18 +1221,18 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       }
 
       // G4: 0.75s elemental GroundCraterDecal at impact site
-      if (profile.hasGroundCrater && activeVfx.target === 'enemy') {
+      if (profile.hasGroundCrater && vfx.target === 'enemy') {
         cratersRef.current.push({
           x: enemyX,
           y: enemyFootY + 2,
           radius: tier >= 5 ? 64 : tier >= 3 ? 54 : 46,
-          element: activeVfx.element,
+          element: vfx.element,
           color: pal.main,
-          coreColor: activeVfx.element === 'lightning' ? '#ffd978' : pal.core,
+          coreColor: vfx.element === 'lightning' ? '#ffd978' : pal.core,
           life: 0,
           delay: 0.14 * spdScale,
           maxLife: 0.75 * spdScale,
-          seed: activeVfx.id * 1.47,
+          seed: vfx.id * 1.47,
         });
       }
 
@@ -1193,12 +1241,12 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         heroStaffY,
         8 + tier * 4 + (heroGrade - 1) * 5,
         46 + tier * 10 + (heroGrade - 1) * 10,
-        activeVfx.element === 'ice' ? 'shard' : heroGrade === 4 ? 'prism' : 'dot'
+        vfx.element === 'ice' ? 'shard' : heroGrade === 4 ? 'prism' : 'dot'
       );
     }
 
     // 2. Critical Strike Star Flash & 4-Element Combo Reaction Dual-Spiral Burst!
-    if (activeVfx.isCrit && activeVfx.target === 'enemy') {
+    if (vfx.isCrit && vfx.target === 'enemy') {
       starsRef.current.push({
         x: enemyX,
         y: enemyY - 8,
@@ -1212,8 +1260,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       });
     }
 
-    if (activeVfx.reactionLabel) {
-      const lbl = activeVfx.reactionLabel;
+    if (vfx.reactionLabel) {
+      const lbl = vfx.reactionLabel;
       const secColor = lbl.includes('❄️')
         ? '#66c8ff'
         : lbl.includes('⚡')
@@ -1239,13 +1287,13 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     spawnKeystoneAndStriker();
 
     // 3. Tier-5 Manual Origin Multi-Hit Mythic Domain Choreography (ZERO hero face cut-in!)
-    if (tier >= 5 && activeVfx.caster === 'hero') {
-      const hitIdx = activeVfx.originHitIndex ?? 1;
-      const isFin = Boolean(activeVfx.isOriginFinisher);
+    if (tier >= 5 && vfx.caster === 'hero') {
+      const hitIdx = vfx.originHitIndex ?? 1;
+      const isFin = Boolean(vfx.isOriginFinisher);
       const angleSpread =
         ((hitIdx % 3) - 1) * 30 + (isFin ? 0 : hitIdx % 2 === 0 ? 16 : -16);
       const skyStartX =
-        activeVfx.element === 'lightning'
+        vfx.element === 'lightning'
           ? w * 0.40 + (hitIdx - 1) * 24
           : Math.max(w * 0.32, Math.min(w * 0.94, enemyX + angleSpread));
 
@@ -1263,7 +1311,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         true
       );
 
-      if (activeVfx.element === 'lightning') {
+      if (vfx.element === 'lightning') {
         const boltCount = isFin ? Math.min(3, 1 + Math.floor(heroGrade / 2)) : 1;
         for (let bIdx = 0; bIdx < boltCount; bIdx += 1) {
           boltsRef.current.push({
@@ -1283,7 +1331,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         }
       } else {
         beamsRef.current.push({
-          element: activeVfx.element,
+          element: vfx.element,
           sx: skyStartX,
           sy: -12,
           tx: enemyX + (isFin ? 0 : ((hitIdx % 3) - 1) * 8),
@@ -1293,12 +1341,12 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           delay: 0,
           maxLife: isFin ? 0.58 : 0.36,
           isFinisher: isFin,
-          kind: activeVfx.element === 'fire' && isFin ? 'supernova' : 'pillar',
+          kind: vfx.element === 'fire' && isFin ? 'supernova' : 'pillar',
           seed: hitIdx * 1.71,
         });
       }
 
-      if (activeVfx.element === 'ice') {
+      if (vfx.element === 'ice') {
         const spireCount = isFin ? 1 + Math.floor(heroGrade / 2) : 1;
         for (let sIdx = 0; sIdx < spireCount; sIdx += 1) {
           const ox = spireCount === 1 ? ((hitIdx % 3) - 1) * 20 : (sIdx - (spireCount - 1) * 0.5) * 26;
@@ -1316,7 +1364,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             maxLife: isFin ? 0.62 : 0.42,
           });
         }
-      } else if (activeVfx.element === 'earth' && (hitIdx === 1 || isFin)) {
+      } else if (vfx.element === 'earth' && (hitIdx === 1 || isFin)) {
         spiresRef.current.push({
           x: enemyX,
           y: enemyFootY + 4,
@@ -1338,7 +1386,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         enemyY - 4,
         (isFin ? 48 : 24) + (heroGrade - 1) * 6,
         isFin ? 168 : 112,
-        isFin ? 'prism' : activeVfx.element === 'ice' ? 'shard' : 'dot',
+        isFin ? 'prism' : vfx.element === 'ice' ? 'shard' : 'dot',
         true
       );
       if (isFin) {
@@ -1364,9 +1412,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     }
 
     // 4. Companion Pet & Enemy Attacks
-    if (activeVfx.style === 'pet_orb') {
-      const ox = activeVfx.caster === 'subPet' ? subPetX : petX;
-      const oy = activeVfx.caster === 'subPet' ? subPetY : petY;
+    if (vfx.style === 'pet_orb') {
+      const ox = vfx.caster === 'subPet' ? subPetX : petX;
+      const oy = vfx.caster === 'subPet' ? subPetY : petY;
       orbsRef.current.push({
         x: ox,
         y: oy,
@@ -1380,8 +1428,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         duration: 0.23 * spdScale,
         color: pal.main,
         coreColor: pal.core,
-        element: activeVfx.element,
-        radius: activeVfx.caster === 'subPet' ? 11 : 13,
+        element: vfx.element,
+        radius: vfx.caster === 'subPet' ? 11 : 13,
         style: 'orb',
         trail: [],
         burstCount: 16,
@@ -1390,9 +1438,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       return;
     }
 
-    if (activeVfx.style === 'enemy_bolt') {
-      if (activeVfx.caster === 'enemy' && activeVfx.bossMonsterId) {
-        spawnBossAttackChoreography(activeVfx, {
+    if (vfx.style === 'enemy_bolt') {
+      if (vfx.caster === 'enemy' && vfx.bossMonsterId) {
+        spawnBossAttackChoreography(vfx, {
           w,
           h,
           enemyX,
@@ -1413,7 +1461,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
               arcHeight: opts.arcHeight,
               t: 0,
               delay: opts.delay,
-              duration: opts.duration,
+              duration: opts.projectileSprite ? Math.max(0.28, opts.duration) : opts.duration,
               color: opts.color,
               coreColor: opts.coreColor,
               element: opts.element,
@@ -1422,6 +1470,10 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
               trail: [],
               burstCount: opts.burstCount,
               burstDone: false,
+              projectileSprite: opts.projectileSprite,
+              spinSpeed: opts.spinSpeed,
+              shieldBlocked: opts.shieldBlocked ?? vfx.shieldBlocked,
+              isBossRank: vfx.bossSkillRank,
             });
           },
           spawnRing,
@@ -1455,7 +1507,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
               life: 0,
               delay: opts.delay,
               maxLife: opts.maxLife,
-              seed: activeVfx.id * 1.37 + boltsRef.current.length * 0.73,
+              seed: vfx.id * 1.37 + boltsRef.current.length * 0.73,
             });
           },
           spawnBeam: (opts) => {
@@ -1471,7 +1523,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
               maxLife: opts.maxLife,
               isFinisher: opts.isFinisher,
               kind: opts.kind,
-              seed: activeVfx.id * 1.19 + beamsRef.current.length * 0.87,
+              seed: vfx.id * 1.19 + beamsRef.current.length * 0.87,
             });
           },
           spawnSpire: (opts) => {
@@ -1528,7 +1580,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         duration: 0.24 * spdScale,
         color: pal.main,
         coreColor: pal.core,
-        element: activeVfx.element,
+        element: vfx.element,
         radius: tier >= 3 ? 24 : tier >= 2 ? 19 : 13,
         style: tier >= 2 ? 'lance' : 'orb',
         trail: [],
@@ -1543,16 +1595,16 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
     // 5. Defensive / Support Wards (Shield, Heal, Haste) — scale hex rings/columns with heroGrade!
     if (
-      activeVfx.style === 'shield_aura' ||
-      activeVfx.style === 'heal_aura' ||
-      activeVfx.style === 'buff_aura'
+      vfx.style === 'shield_aura' ||
+      vfx.style === 'heal_aura' ||
+      vfx.style === 'buff_aura'
     ) {
-      const tx = activeVfx.target === 'enemy' ? enemyX : heroCenterX;
-      const ty = activeVfx.target === 'enemy' ? enemyY : heroCenterY;
+      const tx = vfx.target === 'enemy' ? enemyX : heroCenterX;
+      const ty = vfx.target === 'enemy' ? enemyY : heroCenterY;
       const kind: HeroWardEffect['kind'] =
-        activeVfx.style === 'shield_aura'
+        vfx.style === 'shield_aura'
           ? 'shield'
-          : activeVfx.style === 'heal_aura'
+          : vfx.style === 'heal_aura'
             ? 'heal'
             : 'haste';
       wardsRef.current.push({
@@ -1679,7 +1731,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             maxLife: 0.48 * spdScale,
             isFinisher: true,
             kind: 'pillar',
-            seed: activeVfx.id * 2.1,
+            seed: vfx.id * 2.1,
           });
         }
         spawnRing(enemyX, enemyY - 6, 86 + (heroGrade - 1) * 12, 0.46, 3.8, '#ffb347', 0.22 * spdScale);
@@ -2215,7 +2267,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             life: 0,
             delay: bIdx * 0.045 * spdScale,
             maxLife: 0.32 * spdScale,
-            seed: activeVfx.id * 1.3 + bIdx * 2.2,
+            seed: vfx.id * 1.3 + bIdx * 2.2,
           });
         }
         spawnEscortBolts('lance', 12, 0.16, 0, 12, heroStaffX, heroStaffY, enemyX, enemyY, profile.projectileCount);
@@ -2245,7 +2297,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             life: 0,
             delay: idx * 0.042 * spdScale,
             maxLife: 0.34 * spdScale,
-            seed: activeVfx.id * 1.9 + idx * 1.3,
+            seed: vfx.id * 1.9 + idx * 1.3,
           });
         }
         spawnBurst(enemyX, enemyY, 24 + (heroGrade - 1) * 5, 106, 'dot');
@@ -2270,7 +2322,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             life: 0,
             delay: idx * 0.05 * spdScale,
             maxLife: 0.32 * spdScale,
-            seed: activeVfx.id + idx * 3.1,
+            seed: vfx.id + idx * 3.1,
           });
         }
         spawnRing(enemyX, enemyFootY, 76 + (heroGrade - 1) * 10, 0.42, 3.4, '#ffd54f', 0.1 * spdScale, 0.34);
@@ -2299,7 +2351,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             life: 0,
             delay: idx * 0.055 * spdScale,
             maxLife: 0.36 * spdScale,
-            seed: activeVfx.id + idx * 4.4,
+            seed: vfx.id + idx * 4.4,
           });
         }
         spawnRing(enemyX, enemyY, 86 + (heroGrade - 1) * 10, 0.44, 3.8, '#fff59d', 0.07 * spdScale);
@@ -2328,7 +2380,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             life: 0,
             delay: d * spdScale,
             maxLife: 0.36 * spdScale,
-            seed: activeVfx.id + idx * 5.3,
+            seed: vfx.id + idx * 5.3,
           });
           spawnRing(enemyX, enemyY, 66 + idx * 14, 0.38, 3.6, '#ffe082', d * spdScale);
         }
@@ -2361,7 +2413,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             life: 0,
             delay: idx * 0.048 * spdScale,
             maxLife: 0.32 * spdScale,
-            seed: activeVfx.id + idx * 6.1,
+            seed: vfx.id + idx * 6.1,
           });
         }
         starsRef.current.push({
@@ -2384,7 +2436,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
       // Default / Basic Fireball & Wand Strike fallback
       default: {
-        if (activeVfx.element === 'lightning') {
+        if (vfx.element === 'lightning') {
           boltsRef.current.push({
             sx: heroStaffX,
             sy: heroStaffY,
@@ -2397,7 +2449,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             life: 0,
             delay: 0,
             maxLife: 0.26 * spdScale,
-            seed: activeVfx.id * 1.7,
+            seed: vfx.id * 1.7,
           });
           spawnEscortBolts('lance', 14, 0.18, 0.01, 12, heroStaffX, heroStaffY, enemyX, enemyY, extraEscorts);
           spawnBurst(enemyX, enemyY, 16 + (heroGrade - 1) * 5, 86);
@@ -2409,22 +2461,22 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             sy: heroStaffY,
             tx: enemyX,
             ty: enemyY,
-            arcHeight: activeVfx.element === 'earth' ? 34 : 20,
+            arcHeight: vfx.element === 'earth' ? 34 : 20,
             t: 0,
             delay: 0,
             duration: 0.22 * spdScale,
             color: pal.main,
             coreColor: pal.core,
-            element: activeVfx.element,
+            element: vfx.element,
             radius: (tier >= 3 ? 26 : tier >= 2 ? 21 : lv >= 2 ? 17 : 14) * projScale,
-            style: activeVfx.element === 'ice' ? 'lance' : 'orb',
+            style: vfx.element === 'ice' ? 'lance' : 'orb',
             trail: [],
             burstCount: Math.round(18 * lvMult),
             burstDone: false,
           });
           spawnEscortBolts(
-            activeVfx.element === 'ice' ? 'lance' : 'orb',
-            activeVfx.element === 'earth' ? 28 : 18,
+            vfx.element === 'ice' ? 'lance' : 'orb',
+            vfx.element === 'earth' ? 28 : 18,
             0.22,
             0.02,
             13,
@@ -2450,7 +2502,24 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         break;
       }
     }
-  }, [activeVfx, battleSpeed, paused]);
+  }, [battleSpeed]);
+
+  // Independent ally & enemy VFX channels so simultaneous/2x-speed casts never drop boss projectiles!
+  useEffect(() => {
+    if (paused || !activeVfx || activeVfx.caster === 'enemy') return;
+    if (activeVfx.id === lastAllyVfxIdRef.current) return;
+    lastAllyVfxIdRef.current = activeVfx.id;
+    spawnVfxEffect(activeVfx);
+  }, [activeVfx, paused, spawnVfxEffect]);
+
+  useEffect(() => {
+    const enemyVfxCandidate =
+      enemyActiveVfx ?? (activeVfx?.caster === 'enemy' ? activeVfx : null);
+    if (paused || !enemyVfxCandidate) return;
+    if (enemyVfxCandidate.id === lastEnemyVfxIdRef.current) return;
+    lastEnemyVfxIdRef.current = enemyVfxCandidate.id;
+    spawnVfxEffect(enemyVfxCandidate);
+  }, [enemyActiveVfx, activeVfx, paused, spawnVfxEffect]);
 
   // Retina High-DPI 60fps Master Render Loop
   useEffect(() => {
@@ -3563,7 +3632,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       }
       boltsRef.current = nextBolts;
 
-      // 7. Tapered Ribbon-Trail Projectiles, Spears, Phoenix Wings, Boulders & Lifesteal Wisps
+      // 7. Tapered Ribbon-Trail Projectiles, Watercolor Boss Weapon Cutouts, Spears, Boulders & Wisps
       const nextOrbs: RibbonProjectile[] = [];
       for (const orb of orbsRef.current) {
         if (orb.delay > 0) {
@@ -3581,9 +3650,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         orb.y = orb.sy + (orb.ty - orb.sy) * ease + arcY;
 
         orb.trail.push({ x: orb.x, y: orb.y });
-        if (orb.trail.length > 10) orb.trail.shift();
+        if (orb.trail.length > (orb.projectileSprite ? 14 : 10)) orb.trail.shift();
 
-        // Draw smooth tapered glowing mana ribbon trail
+        // Draw smooth tapered glowing mana ribbon wake
         if (orb.trail.length >= 2) {
           for (let k = 1; k < orb.trail.length; k += 1) {
             const tf = k / orb.trail.length;
@@ -3591,9 +3660,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             ctx.moveTo(orb.trail[k - 1].x, orb.trail[k - 1].y);
             ctx.lineTo(orb.trail[k].x, orb.trail[k].y);
             ctx.strokeStyle = tf > 0.72 ? orb.coreColor : orb.color;
-            ctx.lineWidth = orb.radius * 0.78 * tf;
+            ctx.lineWidth = (orb.projectileSprite ? Math.max(12, orb.radius * 1.15) : orb.radius * 0.78) * tf;
             ctx.lineCap = 'round';
-            ctx.globalAlpha = tf * 0.62;
+            ctx.globalAlpha = tf * (orb.projectileSprite ? 0.56 : 0.62);
             ctx.stroke();
           }
         }
@@ -3614,9 +3683,43 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           });
         }
 
+        const spriteImg = orb.projectileSprite
+          ? bossProjImgsRef.current[orb.projectileSprite]
+          : undefined;
+        const hasSprite = Boolean(spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0);
+
         ctx.save();
         ctx.translate(orb.x, orb.y);
-        if (orb.style === 'lance' || orb.style === 'wing') {
+        if (hasSprite && spriteImg) {
+          const drawSize =
+            orb.isBossRank === 'ultimate' ? 64 : orb.isBossRank === 'signature' ? 50 : 38;
+          // Soft multi-layered radial aura halo behind watercolor projectile
+          const outerHalo = ctx.createRadialGradient(0, 0, drawSize * 0.08, 0, 0, drawSize * 0.85);
+          outerHalo.addColorStop(0, orb.coreColor);
+          outerHalo.addColorStop(0.45, orb.color);
+          outerHalo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = 0.62;
+          ctx.fillStyle = outerHalo;
+          ctx.beginPath();
+          ctx.arc(0, 0, drawSize * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+
+          let vx = orb.x - prevX;
+          let vy = orb.y - prevY;
+          if (Math.hypot(vx, vy) < 0.01) {
+            vx = orb.tx - orb.sx;
+            vy = orb.ty - orb.sy;
+          }
+          // proj_boss_*.webp natively faces LEFT (<-), so align with velocity via atan2(vy, vx) - PI
+          const rot = orb.spinSpeed
+            ? orb.t * orb.spinSpeed
+            : Math.atan2(vy, vx) - Math.PI;
+          ctx.rotate(rot);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 0.98;
+          ctx.drawImage(spriteImg, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+          ctx.globalCompositeOperation = 'lighter';
+        } else if (orb.style === 'lance' || orb.style === 'wing') {
           const ang = Math.atan2(orb.y - prevY, orb.x - prevX);
           ctx.rotate(ang);
           const rl = orb.radius * (orb.style === 'wing' ? 1.55 : 1.75);
@@ -3674,30 +3777,100 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         } else if (!orb.burstDone) {
           orb.burstDone = true;
           const cnt = Math.min(36, orb.burstCount);
-          for (let i = 0; i < cnt; i += 1) {
-            if (particlesRef.current.length >= MAX_PARTICLES) particlesRef.current.shift();
-            const a = (Math.PI * 2 * i) / cnt + (Math.random() - 0.5) * 0.4;
-            const spd = 48 + Math.random() * 88;
-            particlesRef.current.push({
+          if (orb.shieldBlocked) {
+            // Hexagonal sapphire-gold Aegis deflect shockring + rightward-rebounding prism sparks (vx > 0)
+            ringsRef.current.push({
               x: orb.tx,
               y: orb.ty,
-              vx: Math.cos(a) * spd,
-              vy: Math.sin(a) * spd - 16,
-              r: 1.6 + Math.random() * 2.6,
+              maxR: orb.isBossRank === 'ultimate' ? 76 : 56,
               life: 0,
-              maxLife: 0.34 + Math.random() * 0.28,
-              color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
-              gravity: orb.element === 'fire' ? -40 : 105,
-              shape:
-                orb.element === 'ice' || orb.style === 'boulder'
-                  ? 'shard'
-                  : orb.style === 'wisp'
-                    ? 'leaf'
-                    : 'dot',
-              rot: Math.random() * Math.PI,
-              vrot: (Math.random() - 0.5) * 8,
-              groundY: orb.style === 'boulder' ? h * 0.80 : undefined,
+              delay: 0,
+              maxLife: 0.34,
+              color: '#38bdf8',
+              lineWidth: 4.4,
             });
+            ringsRef.current.push({
+              x: orb.tx,
+              y: orb.ty,
+              maxR: orb.isBossRank === 'ultimate' ? 54 : 38,
+              life: 0,
+              delay: 0.03,
+              maxLife: 0.28,
+              color: '#fde047',
+              lineWidth: 3.2,
+            });
+            if (wardsRef.current.length < 4) {
+              wardsRef.current.push({
+                x: orb.tx,
+                y: orb.ty,
+                kind: 'shield',
+                ringCount: 2,
+                color: '#38bdf8',
+                coreColor: '#fef08a',
+                life: 0,
+                maxLife: 0.34,
+              });
+            }
+            const deflectColors = ['#38bdf8', '#fde047', '#e0f2fe', '#93c5fd'];
+            for (let i = 0; i < Math.max(12, cnt); i += 1) {
+              if (particlesRef.current.length >= MAX_PARTICLES) particlesRef.current.shift();
+              const a = (Math.random() - 0.5) * Math.PI * 0.84; // guaranteed cos(a) > 0 => vx > 0!
+              const spd = 72 + Math.random() * 116;
+              particlesRef.current.push({
+                x: orb.tx,
+                y: orb.ty,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd - 14,
+                r: 2.0 + Math.random() * 2.5,
+                life: 0,
+                maxLife: 0.34 + Math.random() * 0.26,
+                color: deflectColors[i % deflectColors.length],
+                gravity: 65,
+                shape: 'prism',
+                rot: Math.random() * Math.PI,
+                vrot: (Math.random() - 0.5) * 11,
+              });
+            }
+          } else {
+            if (orb.projectileSprite && ringsRef.current.length < 18) {
+              ringsRef.current.push({
+                x: orb.tx,
+                y: orb.ty,
+                maxR: orb.isBossRank === 'ultimate' ? 72 : orb.isBossRank === 'signature' ? 54 : 40,
+                life: 0,
+                delay: 0,
+                maxLife: 0.34,
+                color: orb.color,
+                lineWidth: orb.isBossRank === 'ultimate' ? 4.2 : 3.0,
+              });
+            }
+            for (let i = 0; i < cnt; i += 1) {
+              if (particlesRef.current.length >= MAX_PARTICLES) particlesRef.current.shift();
+              const a = (Math.PI * 2 * i) / cnt + (Math.random() - 0.5) * 0.4;
+              const spd = 48 + Math.random() * 88;
+              particlesRef.current.push({
+                x: orb.tx,
+                y: orb.ty,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd - 16,
+                r: 1.6 + Math.random() * 2.6,
+                life: 0,
+                maxLife: 0.34 + Math.random() * 0.28,
+                color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
+                gravity: orb.element === 'fire' ? -40 : 105,
+                shape:
+                  orb.projectileSprite && i % 2 === 0
+                    ? 'prism'
+                    : orb.element === 'ice' || orb.style === 'boulder'
+                      ? 'shard'
+                      : orb.style === 'wisp'
+                        ? 'leaf'
+                        : 'dot',
+                rot: Math.random() * Math.PI,
+                vrot: (Math.random() - 0.5) * 8,
+                groundY: orb.style === 'boulder' ? h * 0.80 : undefined,
+              });
+            }
           }
         }
       }

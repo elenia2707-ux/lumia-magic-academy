@@ -41,12 +41,13 @@ interface CodexTabProps {
   onClaimTrophies?: (trophyIds?: string[]) => void;
 }
 
-type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character' | 'aetheria';
+type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character' | 'aetheria' | 'starsea';
 
 interface ArtbookGalleryItem {
   key: string;
-  category: Exclude<GalleryFilter, 'all' | 'aetheria'>;
+  category: Exclude<GalleryFilter, 'all' | 'aetheria' | 'starsea'>;
   isAetheria?: boolean;
+  isStarSea?: boolean;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -105,8 +106,8 @@ const HERO_ARTBOOK_META: Array<{
 export const CodexTab: React.FC<CodexTabProps> = React.memo(
   ({ save, onChangeUniformElement, onChangeSkinGrade, onClaimTrophies }) => {
     const [sub, setSub] = useState<'monsters' | 'spells' | 'gallery' | 'room' | 'stats'>('monsters');
-    const [monsterRegion, setMonsterRegion] = useState<'all' | 'academy' | 'abyss' | 'aetheria'>('all');
-    const [petRegion, setPetRegion] = useState<'all' | 'aetheria'>('all');
+    const [monsterRegion, setMonsterRegion] = useState<'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea'>('all');
+    const [petRegion, setPetRegion] = useState<'all' | 'aetheria' | 'starsea'>('all');
     const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all');
     const [selectedArtbookKey, setSelectedArtbookKey] = useState<string | null>(null);
     const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
@@ -167,6 +168,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           key: `mon:${mon.id}`,
           category: mon.isBoss ? 'boss' : 'monster',
           isAetheria: mon.zoneId.startsWith('aetheria_'),
+          isStarSea: mon.zoneId.startsWith('starsea_'),
           eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label}${
             mon.isBoss ? ' · BOSS' : ' · MONSTER'
           }`,
@@ -197,6 +199,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           key: `pet:${pet.id}`,
           category: 'pet',
           isAetheria: Boolean(pet.recruitStoryId?.startsWith('ep_7_')),
+          isStarSea: pet.id.startsWith('pet_starsea_'),
           eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label} · ${gradeTag}`,
           title: `${pet.name} (${pet.species})`,
           subtitle: pet.astralAuraLabel ?? `고유 기술: ${pet.skillName}`,
@@ -333,12 +336,15 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const filteredMonsters = useMemo(
       () =>
         MONSTERS.filter((m) => {
-          if (monsterRegion === 'aetheria') return m.zoneId.startsWith('aetheria_');
+          const isStarSea = m.zoneId.startsWith('starsea_');
+          const isAetheria = m.zoneId.startsWith('aetheria_');
+          if (monsterRegion === 'starsea') return isStarSea;
+          if (monsterRegion === 'aetheria') return isAetheria;
           if (monsterRegion === 'abyss') {
-            return !m.zoneId.startsWith('aetheria_') && (ZONE_MAP[m.zoneId]?.grade ?? 1) >= 4;
+            return !isAetheria && !isStarSea && (ZONE_MAP[m.zoneId]?.grade ?? 1) >= 4;
           }
           if (monsterRegion === 'academy') {
-            return !m.zoneId.startsWith('aetheria_') && (ZONE_MAP[m.zoneId]?.grade ?? 1) <= 3;
+            return !isAetheria && !isStarSea && (ZONE_MAP[m.zoneId]?.grade ?? 1) <= 3;
           }
           return true;
         }),
@@ -347,9 +353,11 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
     const filteredPets = useMemo(
       () =>
-        petRegion === 'aetheria'
-          ? PETS.filter((p) => Boolean(p.recruitStoryId?.startsWith('ep_7_')))
-          : PETS,
+        petRegion === 'starsea'
+          ? PETS.filter((p) => p.id.startsWith('pet_starsea_'))
+          : petRegion === 'aetheria'
+            ? PETS.filter((p) => Boolean(p.recruitStoryId?.startsWith('ep_7_')))
+            : PETS,
       [petRegion]
     );
 
@@ -357,9 +365,11 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       () =>
         galleryFilter === 'all'
           ? allArtbooks
-          : galleryFilter === 'aetheria'
-            ? allArtbooks.filter((item) => item.isAetheria)
-            : allArtbooks.filter((item) => item.category === galleryFilter),
+          : galleryFilter === 'starsea'
+            ? allArtbooks.filter((item) => item.isStarSea)
+            : galleryFilter === 'aetheria'
+              ? allArtbooks.filter((item) => item.isAetheria)
+              : allArtbooks.filter((item) => item.category === galleryFilter),
       [allArtbooks, galleryFilter]
     );
 
@@ -368,9 +378,11 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         const subset =
           cat === 'all'
             ? allArtbooks
-            : cat === 'aetheria'
-              ? allArtbooks.filter((i) => i.isAetheria)
-              : allArtbooks.filter((i) => i.category === cat);
+            : cat === 'starsea'
+              ? allArtbooks.filter((i) => i.isStarSea)
+              : cat === 'aetheria'
+                ? allArtbooks.filter((i) => i.isAetheria)
+                : allArtbooks.filter((i) => i.category === cat);
         const u = subset.filter((i) => i.unlocked).length;
         return { unlocked: u, total: subset.length };
       };
@@ -381,6 +393,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         pet: countFor('pet'),
         character: countFor('character'),
         aetheria: countFor('aetheria'),
+        starsea: countFor('starsea'),
       };
     }, [allArtbooks]);
 
@@ -463,6 +476,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   ['academy', '학원'],
                   ['abyss', '심연·마계'],
                   ['aetheria', '☁️ 에테리아'],
+                  ['starsea', '🌌 별바다'],
                 ] as const
               ).map(([rKey, label]) => (
                 <button
@@ -621,6 +635,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 [
                   ['all', `전체 펫(${PETS.length})`],
                   ['aetheria', '☁️ 에테리아'],
+                  ['starsea', '🌌 별바다'],
                 ] as const
               ).map(([rKey, label]) => (
                 <button
@@ -703,6 +718,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   {
                     id: 'aetheria',
                     label: `☁️ 에테리아 ${categoryCounts.aetheria.unlocked}/${categoryCounts.aetheria.total}`,
+                  },
+                  {
+                    id: 'starsea',
+                    label: `🌌 별바다 ${categoryCounts.starsea.unlocked}/${categoryCounts.starsea.total}`,
                   },
                 ] as Array<{ id: GalleryFilter; label: string }>
               ).map((tab) => (

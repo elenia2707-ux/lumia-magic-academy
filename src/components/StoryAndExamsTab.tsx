@@ -56,31 +56,44 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
   }) => {
     const effectiveBattleMode: BattleState['mode'] =
       battleMode ?? (isExamRunning ? 'exam' : 'farm');
-    const [zoneGradeFilter, setZoneGradeFilter] = useState<'all' | 1 | 2 | 3 | 4 | 'aetheria'>('all');
+    const [zoneGradeFilter, setZoneGradeFilter] = useState<
+      'all' | 1 | 2 | 3 | 4 | 'aetheria' | 'starsea'
+    >('all');
     const [unlockedZonesOnly, setUnlockedZonesOnly] = useState(false);
     const [storyChapterFilter, setStoryChapterFilter] = useState<
-      'active' | 'all' | 'academy' | 'abyss' | 'aetheria'
+      'active' | 'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea'
     >('all');
 
     const g1Count = useMemo(() => ZONES.filter((z) => z.grade === 1).length, []);
     const g2Count = useMemo(() => ZONES.filter((z) => z.grade === 2).length, []);
     const g3Count = useMemo(() => ZONES.filter((z) => z.grade === 3).length, []);
     const g4Count = useMemo(
-      () => ZONES.filter((z) => z.grade >= 4 && !z.id.startsWith('aetheria_')).length,
+      () =>
+        ZONES.filter(
+          (z) => z.grade >= 4 && !z.id.startsWith('aetheria_') && !z.id.startsWith('starsea_')
+        ).length,
       []
     );
     const aetheriaCount = useMemo(
       () => ZONES.filter((z) => z.id.startsWith('aetheria_')).length,
       []
     );
+    const starseaCount = useMemo(
+      () => ZONES.filter((z) => z.id.startsWith('starsea_')).length,
+      []
+    );
 
     const filteredZones = useMemo(
       () =>
         ZONES.filter((z) => {
-          if (zoneGradeFilter === 'aetheria') {
+          if (zoneGradeFilter === 'starsea') {
+            if (!z.id.startsWith('starsea_')) return false;
+          } else if (zoneGradeFilter === 'aetheria') {
             if (!z.id.startsWith('aetheria_')) return false;
           } else if (zoneGradeFilter === 4) {
-            if (z.grade < 4 || z.id.startsWith('aetheria_')) return false;
+            if (z.grade < 4 || z.id.startsWith('aetheria_') || z.id.startsWith('starsea_')) {
+              return false;
+            }
           } else if (zoneGradeFilter !== 'all' && z.grade !== zoneGradeFilter) {
             return false;
           }
@@ -98,11 +111,20 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         mainStories.filter((s) => {
           if (storyChapterFilter === 'active') return !save.completedStories.includes(s.id);
           if (storyChapterFilter === 'academy') return s.grade <= 3;
+          if (storyChapterFilter === 'starsea') {
+            return s.id.startsWith('ep_8_') || s.code.startsWith('Ch.8');
+          }
           if (storyChapterFilter === 'aetheria') {
             return s.id.startsWith('ep_7_') || s.code.startsWith('Ch.7');
           }
           if (storyChapterFilter === 'abyss') {
-            return s.grade >= 4 && !s.id.startsWith('ep_7_') && !s.code.startsWith('Ch.7');
+            return (
+              s.grade >= 4 &&
+              !s.id.startsWith('ep_7_') &&
+              !s.code.startsWith('Ch.7') &&
+              !s.id.startsWith('ep_8_') &&
+              !s.code.startsWith('Ch.8')
+            );
           }
           return true;
         }),
@@ -668,7 +690,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         <div className="section-card">
           <div className="section-heading">
             <h2 className="section-title">
-              🗺️ 루미아 탐험 필드 (1~3학년 · 심연 · 에테리아 · {ZONES.length}구역)
+              🗺️ 루미아 탐험 필드 (1~3학년 · 심연 · 에테리아 · 별바다 · {ZONES.length}구역)
             </h2>
             <span className="section-sub">방치 사냥터 선택</span>
           </div>
@@ -682,6 +704,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                   [3, `3학년(${g3Count})`],
                   [4, `심연·마계(${g4Count})`],
                   ['aetheria', `☁️ 에테리아(${aetheriaCount})`],
+                  ['starsea', `🌌 별바다(${starseaCount})`],
                 ] as const
               ).map(([gradeKey, label]) => (
                 <button
@@ -797,7 +820,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         {/* Main Story & Exam Timeline */}
         <div className="section-card">
           <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
-            <h2 className="section-title">📖 메인 스토리 &amp; 진급·졸업·심연·에테리아</h2>
+            <h2 className="section-title">📖 메인 스토리 &amp; 진급·졸업·심연·에테리아·별바다</h2>
             <span className="section-sub">
               {mainDone} / {mainStories.length} 완료
             </span>
@@ -810,6 +833,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 ['academy', '학원편(Ch.0~3)'],
                 ['abyss', '심연·마왕편(Ch.5~6)'],
                 ['aetheria', '☁️ 에테리아편(Ch.7)'],
+                ['starsea', '🌌 별바다편(Ch.8)'],
               ] as const
             ).map(([cKey, label]) => (
               <button

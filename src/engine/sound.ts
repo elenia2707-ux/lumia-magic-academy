@@ -14,7 +14,9 @@ export type BgmTheme =
   | 'demon_realm'
   | 'malleus_finale'
   | 'aetheria_sky'
-  | 'empyrean_seraph';
+  | 'empyrean_seraph'
+  | 'starsea_voyage'
+  | 'eternal_dawn_finale';
 export type BgmTrackMode = 'auto' | BgmTheme;
 
 export const BGM_THEMES: readonly BgmTheme[] = [
@@ -30,6 +32,8 @@ export const BGM_THEMES: readonly BgmTheme[] = [
   'malleus_finale',
   'aetheria_sky',
   'empyrean_seraph',
+  'starsea_voyage',
+  'eternal_dawn_finale',
 ] as const;
 
 export const BGM_THEME_LABELS: Record<BgmTheme, string> = {
@@ -45,6 +49,8 @@ export const BGM_THEME_LABELS: Record<BgmTheme, string> = {
   malleus_finale: '👑 칠흑 마왕성 대성당',
   aetheria_sky: '☁️ 천공 부유대륙 에테리아',
   empyrean_seraph: '🕊️ 에테리아 천상 왕좌',
+  starsea_voyage: '🌌 별바다 성좌 항해',
+  eternal_dawn_finale: '🌅 영원한 새벽 창세신',
 };
 
 export interface SoundPrefs {
@@ -651,6 +657,98 @@ const EMPYREAN_SERAPH_BASS: (number | null)[] = [
   40, null, 47, null, 40, null, null, null,
 ];
 
+// Track 13 (v13.0 NEW): Star-Sea Sanctum Voyage — Lighthouse Pier & Nebula Mirror Hall
+// D Major / B Minor shimmering celesta barcarolle, sweeping strings, tidal harp & warm bass
+const STARSEA_VOYAGE_MELODY: (number | null)[] = [
+  78, null, 81, 86, 85, null, 81, 78,
+  74, null, 78, 81, 79, null, 76, null,
+  78, null, 81, 86, 88, null, 86, 83,
+  81, null, 78, 76, 74, null, null, null,
+  86, null, 88, 90, 88, null, 86, 81,
+  83, null, 86, 81, 79, null, 76, null,
+  78, null, 83, 86, 85, null, 81, 78,
+  86, null, 81, null, 74, null, null, null,
+];
+
+const STARSEA_VOYAGE_COUNTER: (number | null)[] = [
+  69, null, 74, null, 73, null, 69, 73,
+  66, null, 71, null, 67, null, 64, 67,
+  69, null, 74, null, 71, null, 67, 71,
+  69, null, 73, null, 66, null, 69, 62,
+  74, null, 78, null, 73, null, 69, 73,
+  71, null, 74, null, 67, null, 64, 67,
+  66, null, 71, null, 69, null, 73, 69,
+  74, null, 78, null, 69, null, 74, null,
+];
+
+const STARSEA_VOYAGE_HARP: (number | null)[] = [
+  50, 57, 62, 66, 49, 57, 61, 64,
+  47, 54, 59, 62, 43, 50, 55, 59,
+  50, 57, 62, 66, 43, 50, 55, 59,
+  45, 52, 57, 61, 50, 57, 62, 66,
+  50, 57, 62, 66, 45, 52, 57, 61,
+  47, 54, 59, 62, 43, 50, 55, 59,
+  47, 54, 59, 62, 45, 52, 57, 61,
+  50, 57, 62, 66, 50, 57, 62, null,
+];
+
+const STARSEA_VOYAGE_BASS: (number | null)[] = [
+  38, null, null, null, 37, null, null, null,
+  35, null, null, null, 43, null, null, null,
+  38, null, null, null, 43, null, null, null,
+  45, null, null, null, 38, null, null, null,
+  38, null, null, null, 45, null, null, null,
+  35, null, null, null, 43, null, null, null,
+  35, null, null, null, 45, null, null, null,
+  38, null, null, null, 45, null, 38, null,
+];
+
+// Track 14 (v13.0 NEW): Eternal Dawn Throne — Creator Lumiere Grand Finale
+// G Major / E Minor radiant sunrise cathedral organ, soaring brass-strings, celestial harp & timpani
+const ETERNAL_DAWN_FINALE_MELODY: (number | null)[] = [
+  79, null, 83, 86, 91, null, 90, 86,
+  88, null, 86, 83, 86, null, 81, null,
+  83, 86, 88, 91, 95, null, 93, 91,
+  90, null, 88, 86, 90, null, null, null,
+  91, null, 93, 95, 98, null, 95, 91,
+  93, null, 90, 86, 88, null, 83, null,
+  84, null, 88, 91, 90, null, 86, 83,
+  91, null, 86, null, 79, null, null, null,
+];
+
+const ETERNAL_DAWN_FINALE_COUNTER: (number | null)[] = [
+  71, null, 74, null, 71, null, 66, 71,
+  72, null, 67, null, 69, null, 66, 69,
+  67, null, 71, null, 72, null, 67, 72,
+  69, null, 74, null, 74, null, 69, 66,
+  71, null, 74, null, 76, null, 71, 67,
+  69, null, 74, null, 72, null, 67, 71,
+  72, null, 67, null, 69, null, 74, 71,
+  71, null, 74, null, 67, null, 71, null,
+];
+
+const ETERNAL_DAWN_FINALE_HARP: (number | null)[] = [
+  55, 62, 67, 71, 50, 57, 62, 66,
+  48, 55, 60, 64, 50, 57, 62, 66,
+  52, 59, 64, 67, 48, 55, 60, 64,
+  50, 57, 62, 66, 50, 57, 62, 66,
+  55, 62, 67, 71, 52, 59, 64, 67,
+  50, 57, 62, 66, 48, 55, 60, 64,
+  48, 55, 60, 64, 50, 57, 62, 66,
+  55, 62, 67, 71, 55, 62, 67, null,
+];
+
+const ETERNAL_DAWN_FINALE_BASS: (number | null)[] = [
+  43, null, 43, null, 38, null, 50, null,
+  36, null, 48, null, 38, null, 50, null,
+  40, null, 52, null, 36, null, 48, null,
+  38, null, 50, null, 38, null, 45, null,
+  43, null, 50, null, 40, null, 47, null,
+  38, null, 50, null, 36, null, 48, null,
+  36, null, 48, null, 38, null, 50, null,
+  43, null, 50, null, 43, null, null, null,
+];
+
 export const BGM_SCORE_BANK: Record<
   BgmTheme,
   {
@@ -701,6 +799,18 @@ export const BGM_SCORE_BANK: Record<
     counter: EMPYREAN_SERAPH_COUNTER,
     harp: EMPYREAN_SERAPH_HARP,
     bass: EMPYREAN_SERAPH_BASS,
+  },
+  starsea_voyage: {
+    melody: STARSEA_VOYAGE_MELODY,
+    counter: STARSEA_VOYAGE_COUNTER,
+    harp: STARSEA_VOYAGE_HARP,
+    bass: STARSEA_VOYAGE_BASS,
+  },
+  eternal_dawn_finale: {
+    melody: ETERNAL_DAWN_FINALE_MELODY,
+    counter: ETERNAL_DAWN_FINALE_COUNTER,
+    harp: ETERNAL_DAWN_FINALE_HARP,
+    bass: ETERNAL_DAWN_FINALE_BASS,
   },
 };
 
@@ -924,12 +1034,14 @@ class LumiaSoundEngine {
   }
 
   private getStepSec(theme: BgmTheme): number {
+    if (theme === 'eternal_dawn_finale') return 0.246;
     if (theme === 'empyrean_seraph') return 0.252;
     if (theme === 'malleus_finale') return 0.258;
     if (theme === 'tower_trial') return 0.26;
     if (theme === 'demon_realm') return 0.268;
     if (theme === 'boss') return 0.275;
     if (theme === 'genesis') return 0.285;
+    if (theme === 'starsea_voyage') return 0.29;
     if (theme === 'aetheria_sky') return 0.295;
     if (theme === 'astra') return 0.3;
     if (theme === 'fairy_garden') return 0.315;
@@ -953,11 +1065,12 @@ class LumiaSoundEngine {
       const isGrandBass =
         eff === 'malleus_finale' ||
         eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
         eff === 'demon_realm' ||
         eff === 'boss' ||
         eff === 'genesis';
       const bassDur =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 0.96
           : eff === 'demon_realm' || eff === 'boss'
             ? 0.62
@@ -965,7 +1078,7 @@ class LumiaSoundEngine {
               ? 0.72
               : 1.15;
       const bassGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 0.032
           : eff === 'demon_realm' || eff === 'genesis'
             ? 0.028
@@ -979,11 +1092,11 @@ class LumiaSoundEngine {
         bassDur,
         bassGain,
         isGrandBass ? 'triangle' : 'sine',
-        eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 480
           : eff === 'demon_realm'
             ? 510
-            : eff === 'genesis' || eff === 'aetheria_sky'
+            : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
               ? 460
               : 380,
         bgmDest
@@ -995,6 +1108,7 @@ class LumiaSoundEngine {
       eff === 'demon_realm' ||
       eff === 'malleus_finale' ||
       eff === 'empyrean_seraph' ||
+      eff === 'eternal_dawn_finale' ||
       eff === 'tower_trial';
     if (hasTimpani) {
       const isDownbeat = idx % 8 === 0;
@@ -1003,12 +1117,13 @@ class LumiaSoundEngine {
         (eff === 'boss' ||
           eff === 'demon_realm' ||
           eff === 'malleus_finale' ||
-          eff === 'empyrean_seraph');
+          eff === 'empyrean_seraph' ||
+          eff === 'eternal_dawn_finale');
       if (isDownbeat || isMidAccent) {
         const timpMidi = bassMidi !== null && bassMidi !== undefined ? bassMidi : 38;
         const timpGain =
           (isDownbeat
-            ? eff === 'malleus_finale' || eff === 'empyrean_seraph'
+            ? eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
               ? 0.054
               : eff === 'demon_realm'
                 ? 0.05
@@ -1028,11 +1143,11 @@ class LumiaSoundEngine {
       const isHarpsichord = eff === 'demon_realm' || eff === 'boss';
       const isLute = eff === 'fairy_garden' || eff === 'campus';
       const harpGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 0.026
           : eff === 'demon_realm'
             ? 0.024
-            : eff === 'boss' || eff === 'genesis' || eff === 'aetheria_sky'
+            : eff === 'boss' || eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
               ? 0.027
               : eff === 'tower_trial'
                 ? 0.025
@@ -1048,9 +1163,9 @@ class LumiaSoundEngine {
               ? 1150
               : eff === 'abyss'
                 ? 1380
-                : eff === 'malleus_finale' || eff === 'empyrean_seraph'
+                : eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
                   ? 2150
-                  : eff === 'genesis' || eff === 'aetheria_sky'
+                  : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
                     ? 1950
                     : eff === 'fairy_garden'
                       ? 1720
@@ -1061,7 +1176,7 @@ class LumiaSoundEngine {
         ? 0.3
         : eff === 'tower_trial'
           ? 0.4
-          : eff === 'abyss' || eff === 'aetheria_sky'
+          : eff === 'abyss' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
             ? 0.6
             : eff === 'fairy_garden'
               ? 0.56
@@ -1086,30 +1201,32 @@ class LumiaSoundEngine {
         eff === 'campus' ||
         eff === 'genesis' ||
         eff === 'aetheria_sky' ||
+        eff === 'starsea_voyage' ||
         eff === 'malleus_finale' ||
-        eff === 'empyrean_seraph'
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale'
           ? 1620
           : eff === 'demon_realm' || eff === 'dungeon'
             ? 1320
             : 1500;
       const padDur =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 1.18
-          : eff === 'abyss' || eff === 'fairy_garden' || eff === 'genesis' || eff === 'aetheria_sky'
+          : eff === 'abyss' || eff === 'fairy_garden' || eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
             ? 1.06
             : eff === 'tower_trial'
               ? 0.78
               : 0.92;
       const padGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 0.019
-          : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'fairy_garden' || eff === 'abyss'
+          : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage' || eff === 'fairy_garden' || eff === 'abyss'
             ? 0.016
             : eff === 'demon_realm' || eff === 'boss'
               ? 0.015
               : 0.014) * vol;
       const padWave: OscillatorType =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'demon_realm' || eff === 'boss'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale' || eff === 'demon_realm' || eff === 'boss'
           ? 'sawtooth'
           : 'triangle';
       this.playWarmPadTone(
@@ -1128,17 +1245,17 @@ class LumiaSoundEngine {
     const melMidi = melody[idx];
     if (melMidi !== null) {
       const leadMode: 'organ' | 'harpsichord' | 'celesta' | 'lute' | 'chime' =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 'organ'
           : eff === 'demon_realm'
             ? 'harpsichord'
-            : eff === 'fairy_garden' || eff === 'aetheria_sky'
+            : eff === 'fairy_garden' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
               ? 'celesta'
               : eff === 'campus'
                 ? 'lute'
                 : 'chime';
       const baseWave: OscillatorType =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 'triangle'
           : eff === 'demon_realm'
             ? 'sawtooth'
@@ -1146,7 +1263,7 @@ class LumiaSoundEngine {
               ? 'triangle'
               : 'sine';
       const melFilter =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 3750
           : eff === 'demon_realm'
             ? 2650
@@ -1154,7 +1271,7 @@ class LumiaSoundEngine {
               ? 2300
               : eff === 'abyss'
                 ? 2950
-                : eff === 'genesis' || eff === 'aetheria_sky'
+                : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
                   ? 3550
                   : eff === 'fairy_garden'
                     ? 3550
@@ -1162,23 +1279,23 @@ class LumiaSoundEngine {
                       ? 3200
                       : 2850;
       const melDur =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 0.86
           : eff === 'tower_trial'
             ? 0.56
             : eff === 'demon_realm'
               ? 0.52
-              : eff === 'abyss' || eff === 'aetheria_sky'
+              : eff === 'abyss' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
                 ? 0.78
                 : eff === 'fairy_garden'
                   ? 0.74
                   : 0.68;
       const melGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph'
+        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
           ? 0.031
           : eff === 'demon_realm'
             ? 0.025
-            : eff === 'fairy_garden' || eff === 'aetheria_sky'
+            : eff === 'fairy_garden' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
               ? 0.032
               : 0.031) * vol;
       this.playLeadTone(ctx, bgmDest, mtof(melMidi), playAt, melDur, melGain, baseWave, melFilter, leadMode);

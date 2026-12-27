@@ -2540,6 +2540,7 @@ export function App() {
       }
 
       if ((item.grade ?? 1) > curr.grade) return;
+      if (item.requiresStoryId && !curr.completedStories.includes(item.requiresStoryId)) return;
       const matHave = item.costMaterialId ? curr.materials[item.costMaterialId] ?? 0 : 999;
       if (curr.gold < item.costGold || (item.costMaterialQty && matHave < item.costMaterialQty)) {
         return;

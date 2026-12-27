@@ -48,6 +48,9 @@ const LATE_ASTRAL_PATTERNS = new Set([
   'admiral_nautilus',
   'forge_vulcan',
   'eternity_ouroboros',
+  'nebula_castor',
+  'ark_tiamat',
+  'dawn_lumiere',
 ]);
 
 const STARTER_SPELL_BY_ELEMENT = {
@@ -128,6 +131,7 @@ function makeTracker(save) {
       g3Min: null,
       ch6Min: null,
       ch7Min: null,
+      ch8Min: null,
     },
   };
 }
@@ -588,7 +592,11 @@ function buyAndEquipBestGear(eng, save, preferredEl) {
 
   for (const slot of slotPriority) {
     const candidates = eng.GEAR_ITEMS.filter(
-      (g) => g.slot === slot && (g.grade ?? 1) <= next.grade && g.costGold > 0
+      (g) =>
+        g.slot === slot &&
+        (g.grade ?? 1) <= next.grade &&
+        g.costGold > 0 &&
+        (!g.requiresStoryId || next.completedStories.includes(g.requiresStoryId))
     ).sort((a, b) => scoreGearForHero(b, preferredEl) - scoreGearForHero(a, preferredEl));
 
     const best = candidates[0];
@@ -725,8 +733,11 @@ function managePets(eng, save, tracker) {
     };
   }
 
-  // Recruit Ch.7 Aetheria Grade 4 mythic pets directly after ep_7_1 when affordable
-  if (next.completedStories.includes('ep_7_1') && typeof eng.canRecruitPet === 'function') {
+  // Recruit Ch.7 Aetheria (ep_7_1) and Ch.8 Star-Sea (ep_8_1) Grade 4 mythic pets when unlocked & affordable
+  if (
+    (next.completedStories.includes('ep_7_1') || next.completedStories.includes('ep_8_1')) &&
+    typeof eng.canRecruitPet === 'function'
+  ) {
     for (const pet of eng.PETS) {
       if (!pet.recruitStoryId || next.ownedPets[pet.id]) continue;
       if (!eng.canRecruitPet(next, pet.id).ok) continue;
@@ -1552,6 +1563,7 @@ function simulateElement(eng, starterEl) {
           if (ep.id === 'ep_2_4') tracker.milestones.g2Min = tracker.virtualSec / 60;
           if (ep.id === 'ep_3_5') tracker.milestones.g3Min = tracker.virtualSec / 60;
           if (ep.id === 'ep_7_7') tracker.milestones.ch7Min = tracker.virtualSec / 60;
+          if (ep.id === 'ep_8_6') tracker.milestones.ch8Min = tracker.virtualSec / 60;
 
           if (graduatedG4) {
             save = optimizeHero(eng, save, tracker, baseEpochMs, rng, undefined, true);
@@ -1593,14 +1605,14 @@ function simulateElement(eng, starterEl) {
       }
     }
 
-    const ownsAetheria = save.ownedGearIds.some((id) => eng.GEAR_MAP[id]?.setId === 'set_g4_aetheria');
-    if (!save.completedStories.includes('ep_7_7') || !ownsAetheria) {
+    const ownsStarSea = save.ownedGearIds.some((id) => eng.GEAR_MAP[id]?.setId === 'set_g4_starsea');
+    if (!save.completedStories.includes('ep_8_6') || !ownsStarSea) {
       return {
         element: starterEl,
         ok: false,
         tracker,
         save,
-        error: `Missing v11.0 finale requirement: ep_7_7=${save.completedStories.includes('ep_7_7')}, ownsAetheria=${ownsAetheria}`,
+        error: `Missing v13.0 finale requirement: ep_8_6=${save.completedStories.includes('ep_8_6')}, ownsStarSea=${ownsStarSea}`,
       };
     }
 
@@ -1626,6 +1638,7 @@ function printSummary(results) {
     'G3 min',
     'Ch.6 min',
     'Ch.7 min',
+    'Ch.8 min',
     'Total Gold',
     'Total Credits',
     'Scrolls',
@@ -1645,6 +1658,7 @@ function printSummary(results) {
       fmtMin(r.tracker.milestones.g3Min),
       fmtMin(r.tracker.milestones.ch6Min),
       fmtMin(r.tracker.milestones.ch7Min),
+      fmtMin(r.tracker.milestones.ch8Min),
       fmtNum(r.tracker.totalGoldEarned),
       fmtNum(r.tracker.totalCreditsEarned),
       fmtNum(r.tracker.totalScrollsEarned),
@@ -1658,7 +1672,7 @@ function printSummary(results) {
   const fmtRow = (row) => row.map((cell, i) => cell.padStart(widths[i])).join(' | ');
   const sep = widths.map((w) => '-'.repeat(w)).join('-+-');
 
-  console.log('\n=== Lumia Magic Academy v11.0 Full Playthrough Simulation Summary ===');
+  console.log('\n=== Lumia Magic Academy v13.0 Full Playthrough Simulation Summary ===');
   console.log(fmtRow(headers));
   console.log(sep);
   for (const row of rows) {
@@ -1681,7 +1695,7 @@ async function main() {
         console.error(`  [FAIL] ${el}: ${res.error}`);
       } else {
         console.log(
-          `  [OK] ${el}: cleared ep_7_7 in ${fmtMin(res.tracker.milestones.ch7Min)} min (Ch.6 ${fmtMin(res.tracker.milestones.ch6Min)} min, Lv.${res.save.level}, tower ${res.save.infiniteTowerBestFloor}F, retries=${res.tracker.retries})`
+          `  [OK] ${el}: cleared ep_8_6 in ${fmtMin(res.tracker.milestones.ch8Min)} min (Ch.7 ${fmtMin(res.tracker.milestones.ch7Min)} min, Lv.${res.save.level}, tower ${res.save.infiniteTowerBestFloor}F, retries=${res.tracker.retries})`
         );
       }
     }

@@ -691,3 +691,41 @@ git push origin main --tags
 - **신규 사냥터 +10곳 (`40 → 50`, `order: 1..50`)**: `1-8` 꿀사과 과수원, `2-8` 스테인드글라스 별빛 회랑, `3-8` 대천구 황금 돔, `4-13` 잿빛 고대 납골당, `4-14` 칠흑 보물고, `5-8` 오로라 수정 능선, `5-9` 침몰 성좌선 유적, `5-10` 시계꽃 정원, `5-11` 별불꽃 성소, `5-12` 창세의 수평선
 - **신규 몬스터·보스 +38종 (`186 → 224`: 일반 `174` + 보스 `50`)**: 보스 8종(`orchard_pomona`, `stained_vitrius`, `orrery_archimedes`, `treasury_mammon`, `aurora_borealis`, `admiral_nautilus`, `forge_vulcan`, `50번째` 4원소 순환+2× 초월 결계 `eternity_ouroboros`)
 - **전 시스템 연동**: `MONSTER_CARDS: 224` (`77/75/72`), `BOSS_RUSH_WAVES: 50` (마일스톤 `[5,10,15,20,25,30,36,42,50]`), `STORIES: 108` (`61` 메인 + `11` 인연 + `5` 외전 + `31` 사이드), `bossVfxChoreography.ts` `50/50` 고유 60fps 안무 (`150/150` 고유 타이틀), `ExamTipModal.tsx` 전 보스 팁, `public/sw.js` `lumia-academy-v12.0-static`
+
+
+---
+
+## v13.0 — Boss Combat Impact Remaster & Ch.8 Star-Sea Astral Finale (`v13.0-boss-combat-remaster-and-starsea-finale`, 1,130 WebPs)
+
+- **Baseline**: `v12.0-seamless-retreat-and-1000-webp` (`69b3df8` — 1,009 WebPs / 271 artbooks / 50 zones / 224 monsters / 50 bosses / 24 pets / 41 gear / 108 stories / 12 BGMs).
+- **Cache Key**: `public/sw.js` → `'lumia-academy-v13.0-static'` (all split chunks precached automatically).
+- **Strict Invariants Preserved**: 5-tab layout unchanged, `.battle-stage` `height: 286px; display: block; contain: layout paint;` (`0.00px` outer shift), Tier-5 Origin manual-only (`0` auto-casts, `0` hero face cut-in), `0` occurrences of `5차`/`6차` in `src/`, `MONSTERS[0..223]` order untouched, `BOSS_RUSH_WAVES[0..49]` order untouched, `LUMIA1`/`LUMIA2`/`LUMIA3` & overleveled `G1 Lv.58` saves 100% preserved, `100%` genuine `generate_image` sepia-ink watercolor art (zero procedural PIL/SVG placeholders).
+
+### 1. Boss Combat Impact Remaster (Fixes 1A ~ 1C)
+- **Dual-Channel Independent VFX (`src/types/game.ts`, `src/engine/combat.ts`, `src/components/BattleStage.tsx`, `src/index.css`)**:
+  - Added `BattleState.enemyActiveVfx`, `BattleVfx.shieldBlocked`, `BattleVfx.hpDamageDealt`, `BattleVfx.bossProjectileSprite`, and `BossProjectileSpriteId` (`7` types).
+  - Decoupled `<SpellVfx24f channel="ally" />` and `<SpellVfx24f channel="enemy" />` with independent latched refs so rapid 2x-speed ally multi-casts never cancel enemy/boss impacts.
+  - Enlarged `.vfx-canvas-hero-hit` to `172×172px` centered over hero with `95ms / speedDiv` onset, playing dedicated `vfx_boss_{fire,ice,earth,lightning}_{sig,ult}_24f_sheet.webp` (`1440×960` RGBA) and additively blending `vfx_hero_aegis_ward_24f_sheet.webp` on `shieldBlocked === true`.
+  - Added independent `.boss-attack-callout-pill` (`1120ms` latched timer, `pointer-events: none;`).
+- **60fps 3-Phase Boss Attack Lunge & Hit-Priority Lock (`BattleStage.tsx`)**:
+  - `ActorSprite24f` animates wind-up (`+8/+13px`), leftward strike lunge (`-16px` normal / `-28px` signature / `-38px` ultimate), and smooth cosine settle; `isActingRef` locks enemy transform against ally hit-stop overwrites.
+  - `HeroSprite24f` adds `-3.5px` sapphire-gold shield brace (`shieldBlocked`) and `-7px` impact recoil + opacity-only `.stage-hero-hit-vignette` on unshielded boss `signature`/`ultimate` hits.
+- **56-Boss Zero-Wireframe Choreography & Watercolor Projectiles (`src/engine/bossVfxChoreography.ts`, `src/components/BattleCanvasFx.tsx`, `src/components/CodexTab.tsx`, `src/components/SpellShowcaseModal.tsx`)**:
+  - Removed all thin full-stage `eff.x -> eff.tx` wireframe lines (`prism_web`, `puppet_threads`, `mirror_refract`, `rose_score_storm`, `clock_sword_gears`, `zephyr_storm_compass`, `skywhale_nebula_song`, `windmill_blades`).
+  - Preloaded all 7 leftward (`←`) `256×256` RGBA `proj_boss_*.webp` cutouts (`38/50/64px`, `duration >= 0.28s`), with weapon cast crests and hexagonal shield-deflect sparks on `shieldBlocked`.
+  - Upgraded `SpellShowcaseModal.tsx` (`🎬 패턴 연출`) to show 3-phase boss lunge, travelling watercolor projectiles, and 24f hero impact explosions across all 56 bosses (`168/168` unique Korean skill titles).
+
+### 2. World Finale Expansion — Ch.8 Star-Sea Astral Sanctum (`+121` New Genuine Watercolor WebPs → `1,130` Total / `301` Artbooks)
+- **+16 VFX & Projectile WebPs (`public/assets/vfx/`)**: 8 boss sig/ult `1440×960` RGBA 24f sheets + `vfx_hero_aegis_ward_24f_sheet.webp` + 7 `256×256` RGBA leftward boss projectiles (all `border_alpha = 0`).
+- **+10 Hunting Grounds (`ZONES: 50 → 60`, `order: 1..60`, `1280×720` RGB)**: 4 secret academy/abyss zones (`1-9 starlight_candy_attic`, `2-9 moonlit_waterlily_lake`, `3-9 twilight_astrolabe_terrace`, `4-15 abyss_dragonbone_altar`) + 6 Ch.8 Star-Sea zones (`6-1 starsea_lighthouse_pier` ~ `6-6 starsea_eternal_dawn_throne`).
+- **+26 Monsters & Ch.8 Primordial Bosses (`MONSTERS: 224 → 250`: `194` regular + `56` bosses, `+78` WebPs, all `3/4 LEFT`)**: 20 regular (`440×440`, `1320×880`, `720×960`) + 6 bosses (`560×560`, `1680×1120`, `720×960`): `pharos_keeper` (38M), `siren_lorelei` (42M), `sphinx_aion` (46M), `nebula_castor` (52M, `fire <-> ice` + Astral Barrier), `ark_tiamat` (58M, Astral Barrier), and 56th pinnacle boss `dawn_lumiere` (66M, 4-element cycle + 2× Astral Barrier).
+- **+4 Ch.8 Mythic Pets (`PETS: 24 → 28`, `+12` WebPs, all `3/4 RIGHT`, `recruitStoryId: 'ep_8_1'`)**: `pet_starsea_comet_otter`, `pet_starsea_nebula_owl`, `pet_starsea_coral_dragonet`, `pet_starsea_aurora_unicorn`.
+- **+5 Star-Sea Mythic Gear Items (`GEAR_ITEMS: 41 → 46`, `GEAR_SETS: 8 → 9`, `+5` WebPs in `public/assets/icons/gear/`)**: `set_g4_starsea` (`requiresStoryId: 'ep_8_1'`, 5pc `allElemPct: 64`, `bossDmgPct: 32`, `originDmgPct: 44`, `originChargePct: 20`).
+- **Cross-System Sync**: `MONSTER_CARDS: 250` (`86` weapon / `83` armor / `81` accessory), `BOSS_RUSH_WAVES: 56` (milestones incl. `56`), `STORIES: 114` (`67` main incl. `ep_8_1~ep_8_6` + `11` bond + `5` chronicle + `31` side), `EXPEDITION_ROUTES: 20`, `BGM_THEMES: 14` (`starsea_voyage`, `eternal_dawn_finale`), `BOSS_TIPS: 56/56`, `[🌌 별바다]` region filters across Hunting Grounds, Story, Codex, and Monster Card Vault.
+
+### 3. Verification Gates (`v13.0`)
+- **Gate 1 (`fuzz_lumia_v9.mjs`)**: PASS (`3,000` save/clock ops, `11,454` combat ticks, `0` auto-Origin casts, `0` violations).
+- **Gate 2 (`sim_playthrough.mjs`)**: PASS (`fire` 707.1m, `ice` 780.9m, `earth` 704.7m, `lightning` 698.8m — all 4/4 cleared `ep_8_6` with `retries=0` & `set_g4_starsea`).
+- **Gate 3 (`audit_lumia_v3.mjs` × 5 consecutive runs)**: `5/5` PASS (`1130` unique WebPs, `301` artbooks, Sections 1–24, `0 ERRORS`).
+- **Gate 4 (`npm run lint` + legacy tier grep)**: `0 warnings, 0 errors` (56 files, 116 rules), `0` occurrences of `5차`/`6차` in `src/`.
+- **Gate 5 (`npm run build`)**: `tsc -b && vite build` succeeded with `0` warnings/errors, `dist/sw.js` stamped `lumia-academy-v13.0-static`.

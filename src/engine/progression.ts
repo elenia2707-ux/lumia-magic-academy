@@ -1628,6 +1628,17 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       matk += 60;
       maxHp += 480;
     }
+    if (doneStories.includes('ep_8_6')) {
+      elementBonusPct.fire += 20;
+      elementBonusPct.ice += 20;
+      elementBonusPct.earth += 20;
+      elementBonusPct.lightning += 20;
+      extraBossDmgPct += 15;
+      originDamagePct += 20;
+      originChargeBonusPct += 12;
+      matk += 85;
+      maxHp += 680;
+    }
   }
 
   // v6.1 New Faculty Affinity Passives (Clara HP/DEF, Silvie SPD, Raven Boss/Crit; Lv.1 = +0 to preserve legacy baselines)
@@ -2354,13 +2365,14 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   if (!zone) return false;
   if (!zone.unlockStoryId) return true;
   if (save.completedStories.includes(zone.unlockStoryId)) return true;
-  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5/v10.0/v11.0/v12.0 added mid-semester zones
+  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5/v10.0/v11.0/v12.0/v13.0 added mid-semester zones
   if (
     (zoneId === 'coral_beach_cove' ||
       zoneId === 'fairy_herb_pond' ||
       zoneId === 'windmill_clover_meadow' ||
       zoneId === 'firefly_willow_creek' ||
-      zoneId === 'clover_honey_orchard') &&
+      zoneId === 'clover_honey_orchard' ||
+      zoneId === 'starlight_candy_attic') &&
     save.grade >= 2
   ) {
     return true;
@@ -2370,7 +2382,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
       zoneId === 'moonlight_alchemy_attic' ||
       zoneId === 'underground_crystal_aqueduct' ||
       zoneId === 'sundial_rose_labyrinth' ||
-      zoneId === 'starlight_stained_gallery') &&
+      zoneId === 'starlight_stained_gallery' ||
+      zoneId === 'moonlit_waterlily_lake') &&
     save.grade >= 3
   ) {
     return true;
@@ -2380,7 +2393,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
       zoneId === 'sky_floating_garden' ||
       zoneId === 'twilight_belltower_roof' ||
       zoneId === 'milkyway_glass_conservatory' ||
-      zoneId === 'celestial_orrery_dome') &&
+      zoneId === 'celestial_orrery_dome' ||
+      zoneId === 'twilight_astrolabe_terrace') &&
     save.grade >= 4
   ) {
     return true;
@@ -2799,7 +2813,8 @@ function buildRecommendedGearLoadout(
     targetBossId === 'boss_demon_king_malleus' ||
     targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
     targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
-    targetBossId === 'boss_genesis_eternity_ouroboros';
+    targetBossId === 'boss_genesis_eternity_ouroboros' ||
+    targetBossId === 'boss_starsea_dawn_creator_lumiere';
   const ownedBySlot: Record<GearSlot, GearItemData[]> = {
     staff: [],
     robe: [],
@@ -3073,7 +3088,8 @@ export function buildRecommendedDeck(
     targetBossId === 'boss_demon_king_malleus' ||
     targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
     targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
-    targetBossId === 'boss_genesis_eternity_ouroboros'
+    targetBossId === 'boss_genesis_eternity_ouroboros' ||
+    targetBossId === 'boss_starsea_dawn_creator_lumiere'
   ) {
     addSpell(bestFreeze?.id, 'default');
     const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
@@ -3164,7 +3180,8 @@ export function buildRecommendedDeck(
       (targetBossId === 'boss_astra_dragon' ||
         targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
         targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
-        targetBossId === 'boss_genesis_eternity_ouroboros') &&
+        targetBossId === 'boss_genesis_eternity_ouroboros' ||
+        targetBossId === 'boss_starsea_dawn_creator_lumiere') &&
       save.grade >= 2 &&
       ownedPetEntries.length >= 2
     ) {

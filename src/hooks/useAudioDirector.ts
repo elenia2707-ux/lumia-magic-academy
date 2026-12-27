@@ -68,10 +68,51 @@ const AETHERIA_EMPYREAN_BOSSES = new Set([
   'eternity_ouroboros',
 ]);
 
+const STARSEA_VOYAGE_ZONES = new Set([
+  'starsea_lighthouse_pier',
+  'starsea_meteor_atoll',
+  'starsea_zero_gravity_ruins',
+  'starsea_nebula_mirror_hall',
+]);
+
+const ETERNAL_DAWN_ZONES = new Set([
+  'starsea_primordial_ark_deck',
+  'starsea_eternal_dawn_throne',
+]);
+
+const STARSEA_VOYAGE_BOSSES = new Set([
+  'pharos_keeper',
+  'siren_lorelei',
+  'sphinx_aion',
+]);
+
+const ETERNAL_DAWN_BOSSES = new Set([
+  'nebula_castor',
+  'ark_tiamat',
+  'dawn_lumiere',
+]);
+
 export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
   const bossPattern = battle.enemy.bossPattern;
   const isCh5AstralBoss = Boolean(bossPattern && CH5_ASTRAL_BOSSES.has(bossPattern));
   const isEmpyreanBoss = Boolean(bossPattern && AETHERIA_EMPYREAN_BOSSES.has(bossPattern));
+  const isStarseaVoyageBoss = Boolean(bossPattern && STARSEA_VOYAGE_BOSSES.has(bossPattern));
+  const isEternalDawnBoss = Boolean(bossPattern && ETERNAL_DAWN_BOSSES.has(bossPattern));
+
+  if (
+    ETERNAL_DAWN_ZONES.has(battle.zoneId) ||
+    isEternalDawnBoss ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 54)
+  ) {
+    return 'eternal_dawn_finale';
+  }
+
+  if (
+    isStarseaVoyageBoss ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 51 && (battle.bossRushWave ?? 0) <= 53)
+  ) {
+    return 'starsea_voyage';
+  }
 
   if (
     AETHERIA_EMPYREAN_ZONES.has(battle.zoneId) ||
@@ -126,6 +167,10 @@ export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
     return 'genesis';
   }
 
+  if (STARSEA_VOYAGE_ZONES.has(battle.zoneId)) {
+    return 'starsea_voyage';
+  }
+
   if (AETHERIA_SKY_ZONES.has(battle.zoneId)) {
     return 'aetheria_sky';
   }
@@ -171,7 +216,7 @@ export function useAudioDirector(battle: BattleState): SoundPrefs {
   const bossPattern = battle.enemy.bossPattern;
   const trialId = battle.towerTrial?.id;
 
-  // Dynamic 12-track BGM theme switching
+  // Dynamic 14-track BGM theme switching
   useEffect(() => {
     soundEngine.setTheme(
       resolveAutoBgmTheme({

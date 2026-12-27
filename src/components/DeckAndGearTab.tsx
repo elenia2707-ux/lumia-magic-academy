@@ -2003,8 +2003,12 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   ? save.materials[item.costMaterialId] ?? 0
                   : 999;
                 const gradeLocked = (item.grade ?? 1) > save.grade;
+                const storyLocked = Boolean(
+                  item.requiresStoryId && !save.completedStories.includes(item.requiresStoryId)
+                );
                 const canAfford =
                   !gradeLocked &&
+                  !storyLocked &&
                   save.gold >= item.costGold &&
                   (!item.costMaterialQty || matHave >= item.costMaterialQty);
                 const setDef = item.setId ? GEAR_SETS[item.setId] : undefined;
@@ -2049,7 +2053,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   <div
                     key={item.id}
                     className={`item-row ${equipped ? 'equipped' : ''}`}
-                    style={{ opacity: gradeLocked && !owned ? 0.54 : 1 }}
+                    style={{ opacity: (gradeLocked || storyLocked) && !owned ? 0.54 : 1 }}
                   >
                     <img src={item.icon} alt={item.name} className="rpg-icon" />
                     <div className="item-info">
@@ -2105,6 +2109,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         </div>
                       )}
                       <div className="item-desc">{item.description}</div>
+                      {storyLocked && !owned && (
+                        <div style={{ fontSize: 10.5, color: '#9c4328', marginTop: 2, fontWeight: 600 }}>
+                          🔒 Ch.8-1 완료 후 해금
+                        </div>
+                      )}
                       {onEngraveGear && isGearEngravable(save, item) && (() => {
                         const lines = save.gearEngravings?.[item.id];
                         const hasLines = Boolean(lines && lines.length === 3);
@@ -2226,6 +2235,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           '착용하기'
                         ) : gradeLocked ? (
                           item.grade === 4 ? '🔒 졸업생' : `🔒 ${item.grade ?? 2}학년`
+                        ) : storyLocked ? (
+                          '🔒 Ch.8-1'
                         ) : (
                           <>
                             제작/구매

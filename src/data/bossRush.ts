@@ -1,8 +1,8 @@
 import { MONSTER_MAP } from './monsters';
 import type { BossPatternId, ElementType, PlayerSaveState } from '../types/game';
 
-export const BOSS_RUSH_MAX_WAVE = 50;
-export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36, 42, 50] as const;
+export const BOSS_RUSH_MAX_WAVE = 56;
+export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36, 42, 50, 56] as const;
 
 export interface BossRushMilestoneBonus {
   gold: number;
@@ -92,6 +92,13 @@ const BOSS_RUSH_ORDER: readonly string[] = [
   'boss_starship_admiral_chrononaut',  // Wave 48 (v12.0)
   'boss_astral_forge_master_vulcan',   // Wave 49 (v12.0)
   'boss_genesis_eternity_ouroboros',   // Wave 50 (v12.0, Milestone)
+  // Ch.8 Star-Sea Sanctum & Eternal Dawn Finale (Waves 51..56)
+  'boss_starsea_beacon_keeper_pharos', // Wave 51 (v13.0)
+  'boss_starsea_coral_siren_lorelei',  // Wave 52 (v13.0)
+  'boss_starsea_chrono_sphinx_aion',   // Wave 53 (v13.0)
+  'boss_starsea_nebula_twins_castor',  // Wave 54 (v13.0)
+  'boss_starsea_ark_leviathan_tiamat', // Wave 55 (v13.0)
+  'boss_starsea_dawn_creator_lumiere', // Wave 56 (v13.0, Milestone)
 ];
 
 const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
@@ -166,6 +173,14 @@ const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
     relicDust: 135,
     starCrystals: 90,
     guaranteedBossCardId: 'boss_genesis_eternity_ouroboros',
+  },
+  56: {
+    gold: 2200000,
+    credits: 1250,
+    scrolls: 80,
+    relicDust: 185,
+    starCrystals: 125,
+    guaranteedBossCardId: 'boss_starsea_dawn_creator_lumiere',
   },
 };
 

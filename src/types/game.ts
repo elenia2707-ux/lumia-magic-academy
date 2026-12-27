@@ -199,7 +199,13 @@ export type BossPatternId =
   | 'aurora_borealis'
   | 'admiral_nautilus'
   | 'forge_vulcan'
-  | 'eternity_ouroboros';
+  | 'eternity_ouroboros'
+  | 'pharos_keeper'
+  | 'siren_lorelei'
+  | 'sphinx_aion'
+  | 'nebula_castor'
+  | 'ark_tiamat'
+  | 'dawn_lumiere';
 
 export interface MonsterData {
   id: string;
@@ -247,6 +253,7 @@ export type GearSetId =
   | 'set_g4_abyss'
   | 'set_g4_eclipse'
   | 'set_g4_aetheria'
+  | 'set_g4_starsea'
   | 'set_elemental_school';
 
 export type MonsterCardSlot = 'weapon' | 'armor' | 'accessory';
@@ -333,6 +340,7 @@ export interface GearItemData {
   costGold: number;
   costMaterialId?: string;
   costMaterialQty?: number;
+  requiresStoryId?: string;
   description: string;
 }
 
@@ -568,6 +576,15 @@ export type BattleVfxStyle =
 
 export type BossSkillRank = 'normal' | 'signature' | 'ultimate';
 
+export type BossProjectileSpriteId =
+  | 'crimson_claw'
+  | 'frost_lance'
+  | 'thorn_scythe'
+  | 'thunder_spear'
+  | 'mirror_prism'
+  | 'clockwork_rose'
+  | 'abyss_eclipse';
+
 export interface EnemyChargingVisualState {
   active: boolean;
   isAstral: boolean;
@@ -611,6 +628,9 @@ export interface BattleVfx {
   bossPattern?: BossPatternId;
   bossSkillRank?: BossSkillRank;
   isAstralBarrierUnleash?: boolean;
+  shieldBlocked?: boolean;
+  hpDamageDealt?: number;
+  bossProjectileSprite?: BossProjectileSpriteId;
   createdAt: number;
 }
 
@@ -665,6 +685,7 @@ export interface BattleState {
   originSequence?: OriginSequenceState; // Active 1.9s Full-Screen Watercolor Origin Domain & sequential multi-hit state
   lastActionText: string;
   activeVfx: BattleVfx | null;
+  enemyActiveVfx?: BattleVfx | null;
   heroAnim: 'idle' | 'cast' | 'hit';
   enemyAnim: 'idle' | 'cast' | 'hit' | 'defeated';
   petAnim: 'idle' | 'cast';

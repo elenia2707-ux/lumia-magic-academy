@@ -2,7 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { ZONE_MAP } from '../data/monsters';
 import { SPELL_MAP } from '../data/spells';
-import { getHeroPortraitSrc } from '../engine/assets';
+import {
+  getBossVfxSheetSrc,
+  getHeroAegisVfxSheetSrc,
+  getHeroPortraitSrc,
+  getSpellVfxSheetSrc,
+} from '../engine/assets';
 import { getBossSignatureVisualSpec } from '../engine/bossVfxChoreography';
 import { soundEngine } from '../engine/sound';
 import type {
@@ -28,6 +33,9 @@ export interface SpellShowcaseModalProps {
   onClose: () => void;
 }
 
+const SHEET_COLS = 6;
+const SHEET_ROWS = 4;
+
 const GRADE_TABS: Array<{ grade: 1 | 2 | 3 | 4; label: string }> = [
   { grade: 1, label: '1학년 견습' },
   { grade: 2, label: '2학년 상급' },
@@ -49,6 +57,9 @@ const ASTRAL_BOSS_PATTERNS = new Set<BossPatternId>([
   'archduke_balor',
   'demon_king_malleus',
   'archbishop_malakai',
+  'nebula_castor',
+  'ark_tiamat',
+  'dawn_lumiere',
 ]);
 
 const ELEMENT_SHIFTING_BOSS_IDS = new Set<string>([
@@ -56,6 +67,7 @@ const ELEMENT_SHIFTING_BOSS_IDS = new Set<string>([
   'boss_demon_king_malleus',
   'boss_mirror_archmage',
   'boss_archbishop_malakai',
+  'boss_starsea_dawn_creator_lumiere',
 ]);
 
 function resolveSpellVfxStyle(spell: SpellData): BattleVfxStyle {
@@ -124,8 +136,30 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   const bossActiveVfx = bossVfxState?.key === bossKey ? bossVfxState.vfx : null;
 
   const [castPulse, setCastPulse] = useState<boolean>(false);
+  const [heroHitPulse, setHeroHitPulse] = useState<boolean>(false);
   const vfxIdRef = useRef<number>(1);
   const timersRef = useRef<number[]>([]);
+  const bossSpriteRef = useRef<HTMLImageElement | null>(null);
+  const bossImpactCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bossSheetsRef = useRef<Record<string, HTMLImageElement>>({});
+  const bossLungeRafRef = useRef<number>(0);
+  const bossImpactRafRef = useRef<number>(0);
+
+  useEffect(() => {
+    ELEMENT_ORDER.forEach((el) => {
+      (['signature', 'ultimate'] as const).forEach((rank) => {
+        const img = new Image();
+        img.src = getBossVfxSheetSrc(el, rank);
+        bossSheetsRef.current[`boss_${el}_${rank}`] = img;
+      });
+      const fallback = new Image();
+      fallback.src = getSpellVfxSheetSrc(el, 2);
+      bossSheetsRef.current[`t2_${el}`] = fallback;
+    });
+    const aegisImg = new Image();
+    aegisImg.src = getHeroAegisVfxSheetSrc();
+    bossSheetsRef.current.aegis = aegisImg;
+  }, []);
 
   const isAstralBoss = Boolean(
     boss?.bossPattern && ASTRAL_BOSS_PATTERNS.has(boss.bossPattern)
@@ -153,6 +187,22 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
       window.clearTimeout(tid);
     }
     timersRef.current = [];
+    if (bossLungeRafRef.current) {
+      window.cancelAnimationFrame(bossLungeRafRef.current);
+      bossLungeRafRef.current = 0;
+    }
+    if (bossImpactRafRef.current) {
+      window.cancelAnimationFrame(bossImpactRafRef.current);
+      bossImpactRafRef.current = 0;
+    }
+    if (bossSpriteRef.current) {
+      bossSpriteRef.current.style.transform = 'translateX(0px) scale(1)';
+    }
+    const impactCanvas = bossImpactCanvasRef.current;
+    if (impactCanvas) {
+      const ctx = impactCanvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, impactCanvas.width, impactCanvas.height);
+    }
   }, []);
 
   useEffect(() => {
@@ -273,10 +323,124 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
       const nextKey = `${targetBoss.id}:${targetBoss.element}`;
 
       setCastPulse(true);
+      setHeroHitPulse(false);
       timersRef.current.push(
         window.setTimeout(() => {
           setCastPulse(false);
-        }, rank === 'ultimate' ? 460 : 340)
+        }, rank === 'ultimate' ? 540 : rank === 'signature' ? 460 : 380)
+      );
+
+      // 60fps 3-phase leftward lunge matching live combat (+13px wind-up -> strike -> cosine settle)
+      const lungeDuration = rank === 'ultimate' ? 540 : rank === 'signature' ? 460 : 380;
+      const peakX = rank === 'ultimate' ? -38 : rank === 'signature' ? -28 : -16;
+      const lungeStart = performance.now();
+      const tickLunge = (now: number) => {
+        const el = bossSpriteRef.current;
+        if (!el) return;
+        const p = Math.min(1, (now - lungeStart) / lungeDuration);
+        let tx = 0;
+        let sc = 1;
+        if (p < 0.24) {
+          const u = p / 0.24;
+          const ease = u * u * (3 - 2 * u);
+          tx = 13 * ease;
+          sc = 1 + 0.05 * ease;
+        } else if (p < 0.46) {
+          const u = (p - 0.24) / 0.22;
+          const ease = 1 - Math.pow(1 - u, 3);
+          tx = 13 + (peakX - 13) * ease;
+          sc = 1.05 + 0.04 * ease;
+        } else {
+          const u = (p - 0.46) / 0.54;
+          const settle = 0.5 * (1 + Math.cos(u * Math.PI));
+          tx = peakX * settle;
+          sc = 1 + 0.09 * settle;
+        }
+        el.style.transform = `translateX(${tx.toFixed(2)}px) scale(${sc.toFixed(3)})`;
+        if (p < 1) {
+          bossLungeRafRef.current = window.requestAnimationFrame(tickLunge);
+        } else {
+          el.style.transform = 'translateX(0px) scale(1)';
+          bossLungeRafRef.current = 0;
+        }
+      };
+      bossLungeRafRef.current = window.requestAnimationFrame(tickLunge);
+
+      // Delayed hero recoil + 24-frame boss watercolor impact sheet at ~120ms
+      const impactDelayMs = 120;
+      const totalImpactMs = rank === 'ultimate' ? 880 : rank === 'signature' ? 760 : 620;
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setHeroHitPulse(true);
+          timersRef.current.push(
+            window.setTimeout(() => setHeroHitPulse(false), 260)
+          );
+
+          const canvas = bossImpactCanvasRef.current;
+          if (!canvas) return;
+          const primaryKey =
+            rank === 'ultimate'
+              ? `boss_${element}_ultimate`
+              : rank === 'signature'
+                ? `boss_${element}_signature`
+                : `t2_${element}`;
+          const fallbackKey = `t2_${element}`;
+          const impactStart = performance.now();
+          const tickImpact = (now: number) => {
+            const elapsed = now - impactStart;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            if (elapsed >= totalImpactMs) {
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              bossImpactRafRef.current = 0;
+              return;
+            }
+            const primaryImg = bossSheetsRef.current[primaryKey];
+            const img =
+              primaryImg && primaryImg.complete && primaryImg.naturalWidth > 0
+                ? primaryImg
+                : bossSheetsRef.current[fallbackKey];
+            if (img && img.complete && img.naturalWidth > 0) {
+              const cellW = img.naturalWidth / SHEET_COLS;
+              const cellH = img.naturalHeight / SHEET_ROWS;
+              const prog = Math.max(0, Math.min(0.9999, elapsed / totalImpactMs));
+              const exactF = prog * 23.99;
+              const f0 = Math.min(23, Math.floor(exactF));
+              const f1 = Math.min(23, f0 + 1);
+              const frac = exactF - f0;
+              const smoothFrac = frac * frac * (3 - 2 * frac);
+              const dynScale = 0.88 + 0.16 * Math.sin(Math.min(1, prog * 1.25) * Math.PI);
+              const fadeOut = prog > 0.82 ? Math.max(0, (1 - prog) / 0.18) : 1;
+              const dw = canvas.width * dynScale;
+              const dh = canvas.height * dynScale;
+              const dx = (canvas.width - dw) * 0.5;
+              const dy = (canvas.height - dh) * 0.5;
+
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              const c0 = f0 % SHEET_COLS;
+              const r0 = Math.floor(f0 / SHEET_COLS);
+              ctx.globalCompositeOperation = 'source-over';
+              ctx.globalAlpha = (1 - smoothFrac * 0.45) * fadeOut;
+              ctx.drawImage(img, c0 * cellW, r0 * cellH, cellW, cellH, dx, dy, dw, dh);
+              if (f1 !== f0 && smoothFrac > 0.01) {
+                const c1 = f1 % SHEET_COLS;
+                const r1 = Math.floor(f1 / SHEET_COLS);
+                ctx.globalAlpha = smoothFrac * fadeOut;
+                ctx.drawImage(img, c1 * cellW, r1 * cellH, cellW, cellH, dx, dy, dw, dh);
+              }
+              const glowAlpha = Math.sin(prog * Math.PI) * (rank === 'ultimate' ? 0.3 : 0.2) * fadeOut;
+              if (glowAlpha > 0.02) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.globalAlpha = glowAlpha;
+                ctx.drawImage(img, c0 * cellW, r0 * cellH, cellW, cellH, dx, dy, dw, dh);
+              }
+            }
+            bossImpactRafRef.current = window.requestAnimationFrame(tickImpact);
+          };
+          bossImpactRafRef.current = window.requestAnimationFrame(tickImpact);
+        }, impactDelayMs)
       );
 
       if (rank === 'signature' || rank === 'ultimate') {
@@ -563,19 +727,37 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
                 height: 112,
                 objectFit: 'contain',
                 zIndex: 3,
-                filter: castPulse
-                  ? 'brightness(1.26) drop-shadow(0 4px 8px rgba(255, 190, 126, 0.62))'
+                filter: heroHitPulse
+                  ? 'brightness(1.32) drop-shadow(0 4px 10px rgba(255, 180, 118, 0.72))'
                   : 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45))',
-                transform: castPulse
-                  ? 'translateX(-4px) scale(0.97)'
+                transform: heroHitPulse
+                  ? 'translateX(-7px) scale(0.96)'
                   : 'translateX(0) scale(1)',
                 transition: 'transform 140ms ease-out, filter 160ms ease-out',
                 pointerEvents: 'none',
               }}
             />
 
-            {/* Boss Sprite (right) */}
+            {/* 24-Frame Watercolor Boss Impact Explosion over Hero */}
+            <canvas
+              ref={bossImpactCanvasRef}
+              width={240}
+              height={240}
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                left: '2%',
+                bottom: '4%',
+                width: 150,
+                height: 150,
+                zIndex: 5,
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Boss Sprite (right) — driven by 60fps 3-phase leftward lunge rAF */}
             <img
+              ref={bossSpriteRef}
               src={boss.sprite}
               alt={boss.name}
               style={{
@@ -586,23 +768,23 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
                 height: 124,
                 objectFit: 'contain',
                 zIndex: 3,
+                willChange: 'transform',
                 filter: castPulse
                   ? isAstralBoss
                     ? 'drop-shadow(0 0 12px rgba(186, 126, 255, 0.78)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5))'
                     : 'drop-shadow(0 0 10px rgba(255, 198, 108, 0.7)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5))'
                   : 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.48))',
-                transform: castPulse
-                  ? 'translateX(-5px) scale(1.06)'
-                  : 'translateX(0) scale(1)',
-                transition: 'transform 160ms ease-out, filter 160ms ease-out',
+                transform: 'translateX(0px) scale(1)',
+                transition: 'filter 160ms ease-out',
                 pointerEvents: 'none',
               }}
             />
 
-            {/* Live 60fps Canvas VFX Layer */}
+            {/* Live 60fps Canvas VFX Layer (enemyActiveVfx drives boss projectiles cleanly) */}
             <BattleCanvasFx
               zoneId={boss.zoneId}
-              activeVfx={bossActiveVfx}
+              activeVfx={null}
+              enemyActiveVfx={bossActiveVfx}
               enemyCharging={enemyCharging}
               battleSpeed={1}
             />
