@@ -58,6 +58,55 @@ const BOSS_CARD_OVERRIDES: Record<string, BossCardOverride> = {
   boss_lumia_founder_echo: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [5, 10, 15] },
 };
 
+// Explicit v10.0 overrides for all 34 new monsters & bosses (+12 weapon / +10 armor / +12 accessory)
+// -> Final MONSTER_CARDS.length === 150 with exact { weapon: 52, armor: 50, accessory: 48 }
+const NEW_V10_CARD_OVERRIDES: Record<string, BossCardOverride> = {
+  // Weapon (+12: 10 regular + 2 bosses)
+  mon_butter_wool_lamb: { slot: 'weapon', statType: 'elem_pct', tierValues: [1, 2, 3] },
+  mon_aqueduct_salamander: { slot: 'weapon', statType: 'elem_pct', tierValues: [2, 4, 6] },
+  mon_sheet_music_phantom: { slot: 'weapon', statType: 'matk_pct', tierValues: [3, 5, 8] },
+  mon_weathervane_griffin: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [4, 7, 11] },
+  mon_marsh_lantern_imp: { slot: 'weapon', statType: 'elem_pct', tierValues: [3, 6, 9] },
+  mon_shadow_warg_rider: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [5, 9, 14] },
+  mon_clockwork_bomb_automaton: { slot: 'weapon', statType: 'elem_pct', tierValues: [3, 6, 9] },
+  mon_dark_wyvern_knight: { slot: 'weapon', statType: 'matk_pct', tierValues: [3, 6, 9] },
+  mon_crimson_guard_battlemage: { slot: 'weapon', statType: 'matk_pct', tierValues: [3, 6, 9] },
+  mon_black_lightning_dragoon: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [5, 9, 14] },
+  boss_hangar_magitek_colossus: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [6, 11, 17] },
+  boss_sanctum_eclipse_twin_knights: { slot: 'weapon', statType: 'matk_pct', tierValues: [6, 11, 17] },
+
+  // Armor (+10: 8 regular + 2 bosses)
+  mon_milk_bottle_pixie: { slot: 'armor', statType: 'hp_pct', tierValues: [1, 2, 3] },
+  mon_carrot_mole: { slot: 'armor', statType: 'def_pct', tierValues: [1, 2, 3] },
+  mon_moss_key_turtle: { slot: 'armor', statType: 'def_pct', tierValues: [2, 4, 6] },
+  mon_bronze_valve_golem: { slot: 'armor', statType: 'hp_pct', tierValues: [2, 4, 6] },
+  mon_belltower_chime_gargoyle: { slot: 'armor', statType: 'def_pct', tierValues: [3, 5, 8] },
+  mon_thorn_helm_shroom: { slot: 'armor', statType: 'hp_pct', tierValues: [3, 6, 9] },
+  mon_chained_cyclops_grunt: { slot: 'armor', statType: 'hp_pct', tierValues: [3, 6, 9] },
+  mon_magitek_siege_golem: { slot: 'armor', statType: 'def_pct', tierValues: [3, 6, 9] },
+  boss_windmill_scarecrow_baron: { slot: 'armor', statType: 'def_pct', tierValues: [3, 6, 10] },
+  boss_aqueduct_hydradrake: { slot: 'armor', statType: 'hp_pct', tierValues: [4, 8, 12] },
+
+  // Accessory (+12: 10 regular + 2 bosses)
+  mon_wheat_sparrow: { slot: 'accessory', statType: 'spd_flat', tierValues: [1, 2, 3] },
+  mon_waterdrop_harp_wisp: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [2, 4, 6] },
+  mon_starwind_ferret: { slot: 'accessory', statType: 'spd_flat', tierValues: [3, 6, 9] },
+  mon_demon_blowgun_frog: { slot: 'accessory', statType: 'reaction_pct', tierValues: [3, 6, 9] },
+  mon_jailer_key_goblin: { slot: 'accessory', statType: 'crit_rate_pct', tierValues: [2, 5, 7] },
+  mon_obsidian_crossbow_skeleton: { slot: 'accessory', statType: 'spd_flat', tierValues: [4, 7, 11] },
+  mon_eclipse_harpy_lancer: { slot: 'accessory', statType: 'spd_flat', tierValues: [4, 7, 11] },
+  mon_void_prism_watcher: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [3, 6, 9] },
+  mon_gale_phantom_halberdier: { slot: 'accessory', statType: 'boss_dmg_pct', tierValues: [3, 6, 9] },
+  mon_frost_executioner_armor: { slot: 'accessory', statType: 'boss_dmg_pct', tierValues: [3, 6, 9] },
+  boss_marsh_plague_alchemist: { slot: 'accessory', statType: 'reaction_pct', tierValues: [5, 9, 14] },
+  boss_dungeon_warden_cerberus: { slot: 'accessory', statType: 'crit_rate_pct', tierValues: [3, 6, 10] },
+};
+
+const ALL_CARD_OVERRIDES: Record<string, BossCardOverride> = {
+  ...BOSS_CARD_OVERRIDES,
+  ...NEW_V10_CARD_OVERRIDES,
+};
+
 function getRegularTierValues(
   statType: MonsterCardStatType,
   grade: number
@@ -128,7 +177,9 @@ function buildMonsterCards(monsters: MonsterData[]): MonsterCardData[] {
         ? 'elite'
         : 'normal';
 
-    const override = BOSS_CARD_OVERRIDES[mon.id];
+    const override = Object.prototype.hasOwnProperty.call(ALL_CARD_OVERRIDES, mon.id)
+      ? ALL_CARD_OVERRIDES[mon.id]
+      : undefined;
     if (override) {
       return {
         monsterId: mon.id,

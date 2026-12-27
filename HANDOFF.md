@@ -599,3 +599,33 @@ git push origin main --tags
   - `npm run lint` (`oxlint`): **56 files, 0 warnings, 0 errors**
   - `npm run build` (`tsc -b && vite build`): **1.52s, 0 warnings**, `dist/sw.js` `lumia-academy-v9.0-static` with all split chunks injected.
 - **Invariants preserved**: `615` unique WebPs, `155` artbook plates, `22` zones, `116` monsters (`30` bosses), `36` gear items, `10` BGM themes, `0.00px` `.battle-stage` (`286px`, `contain: layout paint;`) lock, Tier-5 Origin manual-only (`0` auto-casts, no hero face cut-in), `0` `5차`/`6차` strings in `src/`.
+
+## v10.0 Update — Grand World Expansion & Existing-System QoL Completeness (`lumia-academy-v10.0-static`)
+
+### 1. World Expansion: 22 → 30 Zones & 116 → 150 Genuine 2005 Watercolor Monsters/Bosses (+110 WebPs)
+- **Zero new game systems / zero new main tabs**; expanded strictly within the existing watercolor world architecture using genuine sepia-ink watercolor illustrations (`generate_image` + 2 user-supplied boss plates `boss_marsh_plague_alchemist` & `boss_dungeon_warden_cerberus`), processed through exterior-border-only flood-fill (`process_v10_assets.py`) protecting all interior whites (lamb wool, milk bottle, sheet-music parchment, skeleton bones, silver armor) plus clean hollow-halo removal (`9,928 px`) on `boss_sanctum_eclipse_twin_knights`.
+- **8 New Zones** (`ZONES: 22 → 30`, unique sequential `order: 1..30`, every BG `1280×720` RGB WebP):
+  - Academy (3): `1-6` `windmill_clover_meadow` (G1, Lv.18, `ep_1_autumn`), `2-6` `underground_crystal_aqueduct` (G2, Lv.38, `ep_2_winter`), `3-6` `twilight_belltower_roof` (G3, Lv.60, `ep_3_4`).
+  - Demon Realm (5): `4-8` `demon_crimson_briar_marsh` (Lv.98, `ep_6_1`), `4-9` `demon_beast_dungeon` (Lv.99, `ep_6_2`), `4-10` `demon_magitek_hangar` (Lv.100, `ep_6_2`), `4-11` `demon_shattered_skybridge` (Lv.101, `ep_6_3`), `4-12` `demon_inner_sanctum_hall` (Lv.102, `ep_6_4`).
+- **34 New Monsters** (`MONSTERS: 116 → 150`: `114` regular `440×440` / `1320×880` 24f + `36` bosses `560×560` / `1680×1120` 24f; all with `720×960` warm-paper artbooks):
+  - 28 regular monsters (12 Academy + 16 Demon) appended strictly after `mon_phantom_living_armor` so existing 116 card indices remain untouched.
+  - 6 new bosses (`boss_windmill_scarecrow_baron`, `boss_aqueduct_hydradrake`, `boss_marsh_plague_alchemist`, `boss_dungeon_warden_cerberus`, `boss_hangar_magitek_colossus`, `boss_sanctum_eclipse_twin_knights`), including Freeze-immune Astral Barrier Manual Tier-5 Origin counter mechanics on `magitek_colossus` and `eclipse_twins` (`ice ↔ lightning` element shift).
+
+### 2. Full Cross-System Integration (`30 / 150 / 36 / 12 / 92`)
+- **Monster Cards (`src/data/monsterCards.ts`)**: `116 → 150` unique cards (`weapon: 52, armor: 50, accessory: 48`, strictly increasing `tierValues`).
+- **Boss VFX & Audio (`src/engine/bossVfxChoreography.ts`, `src/hooks/useAudioDirector.ts`, `src/components/ExamTipModal.tsx`)**: `36/36` bespoke 60fps boss choreographies & unique Korean titles (108 titles total), `hasEclipseCorona: true` on `magitek_colossus` & `eclipse_twins`, live element shift VFX on `eclipse_twins`, BGM routing for all 8 new zones & 6 bosses, and `BOSS_TIPS` for all 6 new bosses.
+- **Boss Rush (`src/data/bossRush.ts`)**: `30 → 36` waves (`BOSS_RUSH_MAX_WAVE = 36`, milestones `[5, 10, 15, 20, 25, 30, 36]`, W35 `boss_demon_archduke_balor`, W36 `boss_demon_king_malleus`).
+- **Pet Expeditions & Stories (`src/data/expeditions.ts`, `src/data/stories.ts`)**: `8 → 12` expedition routes (`exp_g1_windmill_meadow`, `exp_g2_crystal_aqueduct`, `exp_g3_belltower_roof`, `exp_g4_magitek_sanctum`) and `86 → 92` stories (`+6` boss subjugation side stories `Side 1-D`, `Side 2-D`, `Side 4-A~4-D`).
+
+### 3. Existing-System QoL Completeness (Zero New Tabs)
+- **Full-Loadout Auto-Recommender (`src/engine/progression.ts`, `src/App.tsx`, `src/components/MonsterCardVaultSection.tsx`)**: Upgraded `buildRecommendedDeck` to recommend 5-slot gear (set-bonus aware), optimal 3-socket monster cards (`buildRecommendedMonsterCards`), and unlocked classmate striker (`recommendedStrikerId`). Added `[✨ 보유 카드 최적 3소켓 자동 장착]` and `[🗺️ 출현 사냥터로 이동]` shortcuts in `MonsterCardVaultSection`.
+- **Bulk Gear Enhance (`src/engine/progression.ts`, `src/components/DeckAndGearTab.tsx`)**: Added `computeBulkGearEnhance` (`[⚡ 최대 강화 (+N)]`) with 100.0% exact cost parity against summed single `getDiscountedGearEnhanceCost` calls (including Garen workshop affinity discount, stopping cleanly at the `+5 → +6` material boundary) + set-piece progress preview pills.
+- **30-Zone Grade Filters & Auto-Advance Switch (`src/components/StoryAndExamsTab.tsx`, `src/engine/storage.ts`)**: Added `[전체(30)] [1학년(6)] [2학년(6)] [3학년(6)] [졸업·마계(12)]`, `[해금된 곳만 보기]`, and `[🧭 새 사냥터 자동 이동 ON/OFF]` (`PlayerSaveState.autoAdvanceZone?: boolean`, default `true`, `LUMIA3` round-trip safe).
+- **Live Damage Share Breakdown (`src/engine/combat.ts`, `src/App.tsx`, `src/index.css`)**: Added `CombatDamageBreakdown` (`heroSpell`, `reaction`, `pet`, `striker`) + `[📊 딜 지분]` toggle inside `.telemetry-strip` outside `.battle-stage` (`0.00px` vertical stage lock preserved).
+
+### 4. 5-Gate Verification Results & Bundle Metrics
+- **Gate 1 (`node scripts/fuzz_lumia_v9.mjs`)**: **0 violations** (`3,000` save/clock ops + `11,451` combat ticks, `0` auto-Origin casts).
+- **Gate 2 (`node scripts/sim_playthrough.mjs`)**: **4/4 OK** (`fire` 595.3m / `ice` 597.4m / `earth` 592.4m / `lightning` 590.4m, `retries=0`, `0` deadlocks).
+- **Gate 3 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive)**: **5/5 PASS** (`Sections 1~21`, `725` unique WebPs, `189` artbook plates, `0 ERRORS`).
+- **Gate 4 (`npm run lint` & forbidden string check)**: **56 files, 0 warnings, 0 errors**, `0` `5차`/`6차` strings in `src/`.
+- **Gate 5 (`npm run build`)**: **`tsc -b && vite build` in `2.50s`, 0 warnings**; entry `index-Tc-LQ-hB.js` = **`76.25 kB`** (`24.18 kB` gzip), `dist/sw.js` `CACHE_NAME = 'lumia-academy-v10.0-static'` with all split chunks injected.

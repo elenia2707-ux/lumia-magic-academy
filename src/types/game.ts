@@ -177,7 +177,13 @@ export type BossPatternId =
   | 'cult_veronica'
   | 'cult_lucian'
   | 'cult_gideon'
-  | 'archbishop_malakai';
+  | 'archbishop_malakai'
+  | 'windmill_baron'
+  | 'aqueduct_hydradrake'
+  | 'marsh_alchemist'
+  | 'warden_cerberus'
+  | 'magitek_colossus'
+  | 'eclipse_twins';
 
 export interface MonsterData {
   id: string;
@@ -473,9 +479,18 @@ export interface PlayerSaveState {
   seenCampusEventCount: number;
   petExpeditions: Array<PetExpeditionSlot | null>;
   unlockedTrophyIds: string[];
+  // v10.0 QoL preference (default true)
+  autoAdvanceZone?: boolean;
   // Timestamps
   lastSavedAt: number;
   createdAt: number;
+}
+
+export interface CombatDamageBreakdown {
+  heroSpell: number;
+  reaction: number;
+  pet: number;
+  striker: number;
 }
 
 export interface FloatingText {

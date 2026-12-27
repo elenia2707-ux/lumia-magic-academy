@@ -188,13 +188,13 @@ async function main() {
     }
   }
   assert(
-    artbookCount === 155,
-    `Expected all 155 artbook plates (116 monsters/bosses + 16 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
+    artbookCount === 189,
+    `Expected all 189 artbook plates (150 monsters/bosses + 16 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
   );
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 30 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 30/30 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 36 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 36/36 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -216,7 +216,7 @@ async function main() {
     }
   }
 
-  assert(checkedPaths.size === 615, `Expected 615 unique WebP assets in v6.5, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 725, `Expected 725 unique WebP assets in v10.0, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -227,8 +227,8 @@ async function main() {
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
   assert(eng.GEAR_ITEMS.length === 36, `Expected 36 gear items (26 G1~G3 + 5 G4 Abyss + 5 G4 Eclipse Mythic), got ${eng.GEAR_ITEMS.length}`);
   assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 22, `Expected 22 zones (G1:5+G2:5+G3:5+Grad:7), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 116, `Expected 116 monsters (86 regular + 30 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.ZONES.length === 30, `Expected 30 zones (G1:6+G2:6+G3:6+Grad:12), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 150, `Expected 150 monsters (114 regular + 36 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -258,7 +258,7 @@ async function main() {
     }
   }
   console.log(
-    `   -> All 32 spells, 36 gear items, 16 pets, 22 zones, 7 graduation letters & drop chains valid.`
+    `   -> All 32 spells, 36 gear items, 16 pets, 30 zones, 150 monsters, 7 graduation letters & drop chains valid.`
   );
 
   // ---------------------------------------------------------
@@ -849,8 +849,8 @@ async function main() {
     mainStoryCount === 54 &&
       bondStories.length === 11 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 86,
-    `Expected 54 main (incl. 6 Eclipse Order/Classmate chapters) + 11 bond + 5 chronicle + 16 side = 86 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 92,
+    `Expected 54 main (incl. 6 Eclipse Order/Classmate chapters) + 11 bond + 5 chronicle + 22 side = 92 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -3335,8 +3335,8 @@ async function main() {
   ];
   const zoneOrders = eng.ZONES.map((z) => z.order);
   assert(
-    new Set(zoneOrders).size === 22 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 22,
-    `Expected unique sequential zone orders 1..22, got ${zoneOrders.join(',')}`
+    new Set(zoneOrders).size === 30 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 30,
+    `Expected unique sequential zone orders 1..30, got ${zoneOrders.join(',')}`
   );
 
   for (const nz of v65NewZones) {
@@ -3538,9 +3538,9 @@ async function main() {
 
   // 18C. 116 Monster Cards (1:1, 1★~3★, Codex T2 pity) & 7 Gear Sets (incl. 5pc Eclipse Mythic)
   assert(
-    eng.MONSTER_CARDS.length === 116 &&
-      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 116,
-    `Expected 116 unique monster cards, got ${eng.MONSTER_CARDS.length}`
+    eng.MONSTER_CARDS.length === 150 &&
+      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 150,
+    `Expected 150 unique monster cards, got ${eng.MONSTER_CARDS.length}`
   );
   for (const mon of eng.MONSTERS) {
     const card = eng.MONSTER_CARD_MAP[mon.id];
@@ -3552,8 +3552,8 @@ async function main() {
   const slotCounts = { weapon: 0, armor: 0, accessory: 0 };
   for (const c of eng.MONSTER_CARDS) slotCounts[c.slot] += 1;
   assert(
-    slotCounts.weapon >= 30 && slotCounts.armor >= 30 && slotCounts.accessory >= 30,
-    `Monster card slots imbalanced: ${JSON.stringify(slotCounts)}`
+    slotCounts.weapon === 52 && slotCounts.armor === 50 && slotCounts.accessory === 48,
+    `Monster card slots mismatch (expected 52/50/48): ${JSON.stringify(slotCounts)}`
   );
 
   const regularMob = eng.MONSTERS.find((m) => !m.isBoss);
@@ -3716,17 +3716,17 @@ async function main() {
 
   // 30-Wave Boss Rush hierarchy & +25% HP/MP carry-over
   assert(
-    eng.BOSS_RUSH_WAVES.length === 30 &&
-      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 30 &&
+    eng.BOSS_RUSH_WAVES.length === 36 &&
+      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 36 &&
       eng.BOSS_RUSH_WAVES.every((w) => eng.MONSTER_MAP[w.monsterId]?.isBoss === true) &&
       eng.BOSS_RUSH_WAVES[0].monsterId === 'boss_scarecrow_golem' &&
-      eng.BOSS_RUSH_WAVES[9].monsterId === 'boss_masked_raven' &&
-      eng.BOSS_RUSH_WAVES[17].monsterId === 'boss_archbishop_malakai' &&
-      eng.BOSS_RUSH_WAVES[19].monsterId === 'boss_astra_dragon' &&
-      eng.BOSS_RUSH_WAVES[25].monsterId === 'boss_lumia_founder_echo' &&
-      eng.BOSS_RUSH_WAVES[28].monsterId === 'boss_demon_archduke_balor' &&
-      eng.BOSS_RUSH_WAVES[29].monsterId === 'boss_demon_king_malleus',
-    'BOSS_RUSH_WAVES 30-boss hierarchy check failed'
+      eng.BOSS_RUSH_WAVES[10].monsterId === 'boss_masked_raven' &&
+      eng.BOSS_RUSH_WAVES[19].monsterId === 'boss_archbishop_malakai' &&
+      eng.BOSS_RUSH_WAVES[21].monsterId === 'boss_astra_dragon' &&
+      eng.BOSS_RUSH_WAVES[29].monsterId === 'boss_lumia_founder_echo' &&
+      eng.BOSS_RUSH_WAVES[34].monsterId === 'boss_demon_archduke_balor' &&
+      eng.BOSS_RUSH_WAVES[35].monsterId === 'boss_demon_king_malleus',
+    'BOSS_RUSH_WAVES 36-boss hierarchy check failed'
   );
   const rushBaseStats = eng.computeHeroStats(baseCardSave);
   const rushCarry = eng.createBattleState(
@@ -3756,7 +3756,7 @@ async function main() {
     ['tower_trial', { mode: 'tower', zoneId: 'clocktower_interior', towerFloor: 10, enemy: {} }],
     ['fairy_garden', { mode: 'farm', zoneId: 'fairy_herb_pond', enemy: {} }],
     ['demon_realm', { mode: 'farm', zoneId: 'demon_obsidian_frontier', enemy: {} }],
-    ['malleus_finale', { mode: 'boss_rush', zoneId: 'demon_king_citadel', bossRushWave: 30, enemy: { bossPattern: 'demon_king_malleus' } }],
+    ['malleus_finale', { mode: 'boss_rush', zoneId: 'demon_king_citadel', bossRushWave: 36, enemy: { bossPattern: 'demon_king_malleus' } }],
   ];
   for (const [expectedTheme, input] of routeExpectations) {
     const got = eng.resolveAutoBgmTheme(input);
@@ -4001,7 +4001,7 @@ async function main() {
   );
 
   // 8 Pet Expedition Routes & 3-Slot Dispatch (active combat pet exclusion!)
-  assert(eng.EXPEDITION_ROUTES.length === 8, `Expected 8 expedition routes, got ${eng.EXPEDITION_ROUTES.length}`);
+  assert(eng.EXPEDITION_ROUTES.length === 12, `Expected 12 expedition routes, got ${eng.EXPEDITION_ROUTES.length}`);
   const expSave = eng.migrateSave({
     ...eng.createInitialSave(),
     grade: 4,
@@ -4087,7 +4087,7 @@ async function main() {
 
   // 20A. All 30/30 Bosses have unique normal/signature/ultimate titles & monotonic visual counts
   const v9Bosses = eng.MONSTERS.filter((m) => m.isBoss);
-  assert(v9Bosses.length === 30, `Expected 30 bosses, got ${v9Bosses.length}`);
+  assert(v9Bosses.length === 36, `Expected 36 bosses, got ${v9Bosses.length}`);
   const sigTitles = new Set();
   const ultTitles = new Set();
   for (const boss of v9Bosses) {
@@ -4125,7 +4125,7 @@ async function main() {
       battleSpeed: 1,
     });
     const telStats = eng.computeHeroStats(telSave);
-    let bTel = eng.createBattleState(telSave, 'boss_rush', undefined, undefined, undefined, undefined, 30);
+    let bTel = eng.createBattleState(telSave, 'boss_rush', undefined, undefined, undefined, undefined, 36);
     // Turn 1 normal (set low enemy matk so hero survives to observe all 3 ranks cleanly)
     bTel = {
       ...bTel,
@@ -4213,14 +4213,323 @@ async function main() {
   );
 
   console.log(
-    `   -> v9.0 Boss Spectacle (20A:30/30 Unique Specs, 20B:Live normal/signature/ultimate+Astral Telemetry, 20C:Clock Rollback & Corrupt Save Hardening) 100% verified!`
+    `   -> v9.0 Boss Spectacle (20A:36/36 Unique Specs, 20B:Live normal/signature/ultimate+Astral Telemetry, 20C:Clock Rollback & Corrupt Save Hardening) 100% verified!`
   );
+
+  // ---------------------------------------------------------
+  // 21. v10.0 GRAND WORLD EXPANSION (30 ZONES, 150 MONSTERS, 36 BOSSES) & QOL AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '21) Auditing v10.0 30 Zones, 150 Monsters (114 regular + 36 bosses), 6 New Boss VFX/Sims, Full-Loadout Recommender, Bulk Gear Enhance, Damage Breakdown & LUMIA3...'
+  );
+
+  const v10NewZones = [
+    { id: 'windmill_clover_meadow', grade: 1, story: 'ep_1_autumn', legacyGrade: 2 },
+    { id: 'underground_crystal_aqueduct', grade: 2, story: 'ep_2_winter', legacyGrade: 3 },
+    { id: 'twilight_belltower_roof', grade: 3, story: 'ep_3_4', legacyGrade: 4 },
+    { id: 'demon_crimson_briar_marsh', grade: 4, story: 'ep_6_1', legacyGrade: null },
+    { id: 'demon_beast_dungeon', grade: 4, story: 'ep_6_2', legacyGrade: null },
+    { id: 'demon_magitek_hangar', grade: 4, story: 'ep_6_2', legacyGrade: null },
+    { id: 'demon_shattered_skybridge', grade: 4, story: 'ep_6_3', legacyGrade: null },
+    { id: 'demon_inner_sanctum_hall', grade: 4, story: 'ep_6_4', legacyGrade: null },
+  ];
+
+  for (const nz of v10NewZones) {
+    const z = eng.ZONE_MAP[nz.id];
+    assert(Boolean(z && z.grade === nz.grade && z.monsterIds.length >= 3), `v10.0 zone ${nz.id} missing or invalid`);
+    const bgDim = readWebpDimensions(path.join(PUBLIC_DIR, z.background.replace(/^\.\//, '')));
+    assert(bgDim.width === 1280 && bgDim.height === 720, `v10.0 zone ${nz.id} BG must be 1280x720, got ${bgDim.width}x${bgDim.height}`);
+
+    const freshSave = eng.createInitialSave();
+    assert(!eng.isZoneUnlocked(freshSave, nz.id), `v10.0 zone ${nz.id} must start locked`);
+    assert(
+      eng.isZoneUnlocked({ ...freshSave, completedStories: [nz.story] }, nz.id),
+      `v10.0 zone ${nz.id} must unlock after ${nz.story}`
+    );
+    if (nz.legacyGrade) {
+      assert(
+        eng.isZoneUnlocked({ ...freshSave, grade: nz.legacyGrade }, nz.id),
+        `v10.0 zone ${nz.id} must unlock for legacy grade >= ${nz.legacyGrade}`
+      );
+    }
+
+    const farmSave = eng.migrateSave({
+      ...graduated,
+      currentZoneId: nz.id,
+      completedStories: [...graduated.completedStories, nz.story],
+    });
+    let bf = eng.createBattleState(farmSave, 'farm');
+    assert(bf.zoneId === nz.id && z.monsterIds.includes(bf.enemy.monsterId), `v10.0 farm spawn failed in ${nz.id}`);
+    const farmStats = eng.computeHeroStats(farmSave);
+    for (let t = 0; t < 20; t += 1) {
+      bf = eng.stepBattle(bf, farmSave, 50, farmStats).battle;
+      assertFiniteBattle(bf, `v10_${nz.id}`);
+    }
+  }
+
+  const v10RegularIds = [
+    'mon_milk_bottle_pixie',
+    'mon_wheat_sparrow',
+    'mon_carrot_mole',
+    'mon_butter_wool_lamb',
+    'mon_aqueduct_salamander',
+    'mon_moss_key_turtle',
+    'mon_waterdrop_harp_wisp',
+    'mon_bronze_valve_golem',
+    'mon_belltower_chime_gargoyle',
+    'mon_starwind_ferret',
+    'mon_sheet_music_phantom',
+    'mon_weathervane_griffin',
+    'mon_demon_blowgun_frog',
+    'mon_thorn_helm_shroom',
+    'mon_marsh_lantern_imp',
+    'mon_chained_cyclops_grunt',
+    'mon_jailer_key_goblin',
+    'mon_shadow_warg_rider',
+    'mon_clockwork_bomb_automaton',
+    'mon_obsidian_crossbow_skeleton',
+    'mon_magitek_siege_golem',
+    'mon_eclipse_harpy_lancer',
+    'mon_dark_wyvern_knight',
+    'mon_void_prism_watcher',
+    'mon_gale_phantom_halberdier',
+    'mon_crimson_guard_battlemage',
+    'mon_frost_executioner_armor',
+    'mon_black_lightning_dragoon',
+  ];
+  assert(v10RegularIds.length === 28, 'Expected 28 v10.0 regular monster IDs');
+  for (const mid of v10RegularIds) {
+    const m = eng.MONSTER_MAP[mid];
+    assert(Boolean(m && !m.isBoss && m.artbook), `Invalid v10.0 regular monster: ${mid}`);
+    const spDim = readWebpDimensions(path.join(PUBLIC_DIR, m.sprite.replace(/^\.\//, '')));
+    const shDim = readWebpDimensions(path.join(PUBLIC_DIR, eng.getActorSheetSrc(m.sprite).replace(/^\.\//, '')));
+    const abDim = readWebpDimensions(path.join(PUBLIC_DIR, m.artbook.replace(/^\.\//, '')));
+    assert(spDim.width === 440 && spDim.height === 440, `${mid} sprite must be 440x440, got ${spDim.width}x${spDim.height}`);
+    assert(shDim.width === 1320 && shDim.height === 880, `${mid} sheet must be 1320x880, got ${shDim.width}x${shDim.height}`);
+    assert(abDim.width === 720 && abDim.height === 960, `${mid} artbook must be 720x960, got ${abDim.width}x${abDim.height}`);
+  }
+
+  const examTipSrcV10 = fs.readFileSync(path.join(ROOT, 'src/components/ExamTipModal.tsx'), 'utf8');
+  const v10BossFixtures = [
+    { epId: 'side_windmill_baron', bossId: 'boss_windmill_scarecrow_baron', grade: 1, level: 18, astral: false },
+    { epId: 'side_aqueduct_hydradrake', bossId: 'boss_aqueduct_hydradrake', grade: 2, level: 38, astral: false },
+    { epId: 'side_marsh_alchemist', bossId: 'boss_marsh_plague_alchemist', grade: 4, level: 98, astral: false },
+    { epId: 'side_warden_cerberus', bossId: 'boss_dungeon_warden_cerberus', grade: 4, level: 99, astral: false },
+    { epId: 'side_magitek_colossus', bossId: 'boss_hangar_magitek_colossus', grade: 4, level: 100, astral: true },
+    { epId: 'side_eclipse_twins', bossId: 'boss_sanctum_eclipse_twin_knights', grade: 4, level: 100, astral: true },
+  ];
+
+  const baseG4V10 = eng.migrateSave({
+    ...eng.createInitialSave(),
+    grade: 4,
+    level: 100,
+    starlightMasteryLv: 18,
+    lessonLevels: { fire: 30, ice: 30, earth: 30, lightning: 30 },
+    completedStories: ['ep_0_1', 'ep_0_2', 'ep_0_3', 'ep_1_5', 'ep_2_4', 'ep_3_5', 'ep_5_5', 'ep_6_1', 'ep_6_2', 'ep_6_3', 'ep_6_4'],
+    decodedScrollIds: eng.SPELLS.filter((s) => s.requiresScrollDecode).map((s) => s.id),
+    spellLevels: Object.fromEntries(eng.SPELLS.map((s) => [s.id, 30])),
+    passiveLevels: Object.fromEntries(eng.PASSIVE_SKILLS.map((p) => [p.id, 15])),
+    ownedGearIds: eng.GEAR_ITEMS.map((g) => g.id),
+    equippedGear: eclipseEquipped,
+    gearEnhancements: Object.fromEntries(Object.values(eclipseEquipped).map((id) => [id, 10])),
+    ownedPets: { pet_fire_04: { level: 55, exp: 0 }, pet_ice_04: { level: 55, exp: 0 }, pet_earth_04: { level: 55, exp: 0 }, pet_lightning_04: { level: 55, exp: 0 } },
+    activePetId: 'pet_earth_04',
+    activePetIds: ['pet_earth_04', 'pet_lightning_04'],
+    classmateBondLevels: { leon: 3, yuna: 3, toby: 3, fina: 3 },
+    activeStrikerClassmateId: 'toby',
+    ownedMonsterCards: { boss_demon_king_malleus: 15, boss_void_eclipse_leviathan: 15, boss_chronos_archivist: 15 },
+    equippedMonsterCards: { weapon: 'boss_demon_king_malleus', armor: 'boss_void_eclipse_leviathan', accessory: 'boss_chronos_archivist' },
+    foundingRelicLevels: Object.fromEntries(eng.FOUNDING_RELICS.map((r) => [r.id, 2])),
+    goldFurnaceLevels: { solar: 20, aegis: 20, chrono: 20 },
+    battleSpeed: 1,
+  });
+
+  for (const fx of v10BossFixtures) {
+    const bData = eng.MONSTER_MAP[fx.bossId];
+    assert(Boolean(bData && bData.isBoss && bData.artbook), `Invalid v10.0 boss: ${fx.bossId}`);
+    const spDim = readWebpDimensions(path.join(PUBLIC_DIR, bData.sprite.replace(/^\.\//, '')));
+    const shDim = readWebpDimensions(path.join(PUBLIC_DIR, eng.getActorSheetSrc(bData.sprite).replace(/^\.\//, '')));
+    const abDim = readWebpDimensions(path.join(PUBLIC_DIR, bData.artbook.replace(/^\.\//, '')));
+    assert(spDim.width === 560 && spDim.height === 560, `${fx.bossId} sprite must be 560x560, got ${spDim.width}x${spDim.height}`);
+    assert(shDim.width === 1680 && shDim.height === 1120, `${fx.bossId} sheet must be 1680x1120, got ${shDim.width}x${shDim.height}`);
+    assert(abDim.width === 720 && abDim.height === 960, `${fx.bossId} artbook must be 720x960, got ${abDim.width}x${abDim.height}`);
+    assert(examTipSrcV10.includes(`${fx.bossId}:`), `ExamTipModal.tsx missing tip for ${fx.bossId}`);
+    assert(
+      eng.bossVfx.getBossSignatureVisualSpec(fx.bossId, 'ultimate').hasEclipseCorona === fx.astral,
+      `${fx.bossId} hasEclipseCorona expected ${fx.astral}`
+    );
+
+    const simSaveBase =
+      fx.grade === 1
+        ? eng.migrateSave({
+            ...eng.createInitialSave(),
+            grade: 1,
+            level: 18,
+            lessonLevels: { fire: 8, ice: 8, earth: 8, lightning: 8 },
+            spellLevels: { fire_ball: 8, ice_shard: 8, earth_boulder: 8, lightning_bolt: 8, ice_nova: 8, earth_heal: 6 },
+            equippedSpells: ['ice_nova', 'ice_shard', 'fire_ball', 'earth_heal'],
+            slotConditions: ['default', 'default', 'default', 'low_hp_60'],
+            ownedGearIds: eng.GEAR_ITEMS.filter((g) => (g.grade ?? 1) === 1).map((g) => g.id),
+            equippedGear: { staff: 'staff_ice', robe: 'gear_robe', hat: 'gear_hat', boots: 'gear_boots', accessory: 'gear_brooch' },
+            gearEnhancements: { staff_ice: 4, gear_robe: 3, gear_hat: 3 },
+            ownedPets: { pet_ice_01: { level: 16, exp: 0 } },
+            activePetId: 'pet_ice_01',
+            activePetIds: ['pet_ice_01', null],
+            completedStories: ['ep_0_1', 'ep_0_2', 'ep_0_3', 'ep_1_3', 'ep_1_autumn'],
+            battleSpeed: 1,
+          })
+        : fx.grade === 2
+          ? eng.migrateSave({
+              ...eng.createInitialSave(),
+              grade: 2,
+              level: 38,
+              lessonLevels: { fire: 18, ice: 18, earth: 18, lightning: 18 },
+              decodedScrollIds: eng.SPELLS.filter((s) => (s.tier ?? 1) <= 2 && s.requiresScrollDecode).map((s) => s.id),
+              spellLevels: Object.fromEntries(eng.SPELLS.filter((s) => (s.tier ?? 1) <= 2).map((s) => [s.id, 18])),
+              equippedSpells: ['fire_phoenix', 'fire_ball', 'ice_nova', 'earth_heal'],
+              slotConditions: ['default', 'default', 'default', 'low_hp_60'],
+              ownedGearIds: eng.GEAR_ITEMS.filter((g) => (g.grade ?? 1) <= 2).map((g) => g.id),
+              equippedGear: { staff: 'staff_g2_fire', robe: 'gear_g2_robe', hat: 'gear_g2_hat', boots: 'gear_g2_boots', accessory: 'gear_g2_ring' },
+              gearEnhancements: { staff_g2_fire: 5, gear_g2_robe: 4, gear_g2_hat: 4 },
+              ownedPets: { pet_fire_02: { level: 32, exp: 0 }, pet_lightning_02: { level: 30, exp: 0 } },
+              activePetId: 'pet_fire_02',
+              activePetIds: ['pet_fire_02', 'pet_lightning_02'],
+              completedStories: ['ep_0_1', 'ep_0_2', 'ep_0_3', 'ep_1_5', 'ep_2_winter'],
+              battleSpeed: 1,
+            })
+          : baseG4V10;
+
+    const rec = eng.buildRecommendedDeck(simSaveBase, { overrideBossId: fx.bossId });
+    assert(
+      Boolean(
+        rec.recommendedGear &&
+          rec.recommendedGear.staff &&
+          rec.recommendedCards &&
+          (fx.grade < 4 || rec.recommendedStrikerId)
+      ),
+      `Full-loadout buildRecommendedDeck incomplete for ${fx.bossId}`
+    );
+    const simSave =
+      fx.grade === 4
+        ? {
+            ...simSaveBase,
+            equippedSpells: rec.equippedSpells,
+            equippedOriginSpell: rec.equippedOriginSpell ?? simSaveBase.equippedOriginSpell,
+            slotConditions: rec.slotConditions,
+            activePetId: rec.activePetIds[0],
+            activePetIds: rec.activePetIds,
+            equippedGear: rec.recommendedGear ?? simSaveBase.equippedGear,
+            equippedMonsterCards: rec.recommendedCards ?? simSaveBase.equippedMonsterCards,
+            activeStrikerClassmateId: rec.recommendedStrikerId ?? simSaveBase.activeStrikerClassmateId,
+          }
+        : simSaveBase;
+
+    const st = eng.computeHeroStats(simSave);
+    let bs = eng.createBattleState(simSave, 'exam', fx.epId);
+    assert(bs.enemy.monsterId === fx.bossId, `Exam ${fx.epId} spawned ${bs.enemy.monsterId} instead of ${fx.bossId}`);
+    let won = false;
+    let totalHeroSpell = 0;
+    let sawAstralShatter = false;
+    for (let t = 0; t < 4000; t += 1) {
+      if (fx.astral && bs.enemy.isAstralCharge && bs.originGauge >= 100 && !bs.originSequence) {
+        const origRes = eng.castManualOriginSpell(bs, simSave, st);
+        bs = origRes.battle;
+        sawAstralShatter = true;
+        if (origRes.damageBreakdown) totalHeroSpell += origRes.damageBreakdown.heroSpell;
+        if (origRes.outcome === 'victory') {
+          won = true;
+          break;
+        }
+      }
+      const step = eng.stepBattle(bs, simSave, 50, st);
+      bs = step.battle;
+      if (step.damageBreakdown) {
+        assert(
+          Number.isFinite(step.damageBreakdown.heroSpell) &&
+            Number.isFinite(step.damageBreakdown.reaction) &&
+            Number.isFinite(step.damageBreakdown.pet) &&
+            Number.isFinite(step.damageBreakdown.striker) &&
+            step.damageBreakdown.heroSpell >= 0 &&
+            step.damageBreakdown.reaction >= 0 &&
+            step.damageBreakdown.pet >= 0 &&
+            step.damageBreakdown.striker >= 0,
+          `Invalid damageBreakdown in ${fx.bossId}: ${JSON.stringify(step.damageBreakdown)}`
+        );
+        totalHeroSpell += step.damageBreakdown.heroSpell;
+      }
+      if (step.outcome === 'victory') {
+        won = true;
+        break;
+      }
+      if (step.outcome === 'defeat') break;
+    }
+    assert(won && totalHeroSpell > 0, `v10.0 boss ${fx.bossId} simulation failed (won=${won}, hp=${bs.enemy.hp}/${bs.enemy.maxHp}, heroHp=${bs.hero.hp})`);
+    if (fx.astral) {
+      let ab = eng.createBattleState(simSave, 'exam', fx.epId);
+      ab = { ...ab, enemy: { ...ab.enemy, hp: Math.round(ab.enemy.maxHp * 0.5), isAstralCharge: true, chargeTurns: 2 }, originGauge: 100, originSequence: undefined };
+      const sh = eng.castManualOriginSpell(ab, simSave, st);
+      assert(
+        sh.battle.enemy.chargeTurns === 0 &&
+          !sh.battle.enemy.isAstralCharge &&
+          sh.battle.enemy.statuses.some((s) => s.id === 'astral_bind'),
+        `${fx.bossId} manual Tier-5 Origin failed to shatter Astral Barrier (sawNatural=${sawAstralShatter})`
+      );
+    }
+  }
+
+  // Verify computeBulkGearEnhance 100.0% parity with summed single discounted steps (Garen affinity 100)
+  const bulkSave = eng.migrateSave({
+    ...baseG4V10,
+    gold: 50_000_000,
+    teacherAffinity: { ...baseG4V10.teacherAffinity, workshop: 100 },
+    gearEnhancements: { staff_g4_eclipse_sovereign: 0 },
+    materials: { ...baseG4V10.materials, mat_relic_dust: 500, mat_star_crystal: 500, mat_clock_gear: 500 },
+  });
+  const bulkPlan = eng.computeBulkGearEnhance(bulkSave, 'staff_g4_eclipse_sovereign', 10);
+  let sumGold = 0;
+  let sumMat = 0;
+  for (let lv = bulkPlan.fromLv; lv < bulkPlan.toLv; lv += 1) {
+    const single = eng.getDiscountedGearEnhanceCost(bulkSave, eng.GEAR_MAP.staff_g4_eclipse_sovereign, lv);
+    assert(single.materialId === bulkPlan.materialId, 'Bulk enhance crossed material boundary!');
+    sumGold += single.gold;
+    sumMat += single.materialQty;
+  }
+  assert(
+    bulkPlan.steps === 5 && bulkPlan.toLv === 5 && bulkPlan.totalGold === sumGold && bulkPlan.totalMaterialQty === sumMat,
+    `Bulk enhance cost parity mismatch (0->5): plan=(${bulkPlan.steps}s,${bulkPlan.totalGold}G,${bulkPlan.totalMaterialQty}) vs sum=(${sumGold}G,${sumMat})`
+  );
+  const bulkSaveHi = { ...bulkSave, gearEnhancements: { staff_g4_eclipse_sovereign: 5 } };
+  const bulkPlanHi = eng.computeBulkGearEnhance(bulkSaveHi, 'staff_g4_eclipse_sovereign', 10);
+  let sumGoldHi = 0;
+  let sumMatHi = 0;
+  for (let lv = bulkPlanHi.fromLv; lv < bulkPlanHi.toLv; lv += 1) {
+    const single = eng.getDiscountedGearEnhanceCost(bulkSaveHi, eng.GEAR_MAP.staff_g4_eclipse_sovereign, lv);
+    assert(single.materialId === bulkPlanHi.materialId, 'Bulk enhance hi crossed material boundary!');
+    sumGoldHi += single.gold;
+    sumMatHi += single.materialQty;
+  }
+  assert(
+    bulkPlanHi.steps === 5 && bulkPlanHi.toLv === 10 && bulkPlanHi.totalGold === sumGoldHi && bulkPlanHi.totalMaterialQty === sumMatHi,
+    `Bulk enhance cost parity mismatch (5->10): plan=(${bulkPlanHi.steps}s,${bulkPlanHi.totalGold}G,${bulkPlanHi.totalMaterialQty}) vs sum=(${sumGoldHi}G,${sumMatHi})`
+  );
+
+  // Verify autoAdvanceZone LUMIA3 round-trip
+  const v10Save = eng.migrateSave({ ...baseG4V10, autoAdvanceZone: false });
+  const v10Decoded = eng.decodeSaveCode(eng.encodeSaveCode(v10Save));
+  assert(v10Decoded?.autoAdvanceZone === false, 'LUMIA3 round-trip lost autoAdvanceZone=false');
+  const legacyDefaultSave = eng.migrateSave({ ...eng.createInitialSave() });
+  assert(legacyDefaultSave.autoAdvanceZone === true, 'Default autoAdvanceZone must be true');
+
+  console.log(
+    `   -> v10.0 Grand World Completeness (30 Zones, 150 Monsters/Cards, 36 Bosses/Waves, 12 Expeditions, 92 Stories, Full-Loadout Auto-Builder, Bulk Enhance Parity, Damage Breakdown & LUMIA3) 100% verified!`
+  );
+
 
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v9.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v10.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

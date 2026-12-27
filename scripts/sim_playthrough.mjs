@@ -38,6 +38,8 @@ const LATE_ASTRAL_PATTERNS = new Set([
   'glacier_wyrm',
   'archduke_balor',
   'demon_king_malleus',
+  'magitek_colossus',
+  'eclipse_twins',
 ]);
 
 const STARTER_SPELL_BY_ELEMENT = {

@@ -194,6 +194,7 @@ export function createInitialSave(): PlayerSaveState {
     seenCampusEventCount: 0,
     petExpeditions: [null, null, null],
     unlockedTrophyIds: [],
+    autoAdvanceZone: true,
     lastSavedAt: now,
     createdAt: now,
   };
@@ -715,6 +716,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     seenCampusEventCount: toNonNegInt(parsed.seenCampusEventCount, 0),
     petExpeditions: normalizePetExpeditions(parsed.petExpeditions),
     unlockedTrophyIds: normalizeUnlockedTrophyIds(parsed.unlockedTrophyIds),
+    autoAdvanceZone: typeof parsed.autoAdvanceZone === 'boolean' ? parsed.autoAdvanceZone : true,
     lastSavedAt,
     createdAt,
   };

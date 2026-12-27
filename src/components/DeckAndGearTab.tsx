@@ -32,6 +32,7 @@ import {
   formatEngravingLine,
   getGearEngravingCost,
   isGearEngravable,
+  computeBulkGearEnhance,
   computeBulkPassiveUpgrade,
   computeBulkSpellUpgrade,
   expForNextPetLevel,
@@ -99,8 +100,11 @@ interface DeckAndGearTabProps {
   onAwakenPet?: (petId: string) => void;
   onBuyOrEquipGear: (gearId: string) => void;
   onEnhanceGear: (gearId: string) => void;
+  onEnhanceGearBulk?: (gearId: string, maxSteps?: number) => void;
   onEngraveGear?: (gearId: string, lockedIndices: number[], usePureGold?: boolean) => void;
   onEquipMonsterCard?: (slot: MonsterCardSlot, monsterId: string | null) => void;
+  onAutoEquipMonsterCards?: () => void;
+  onSelectZone?: (zoneId: string) => void;
   onBuyBiscuit: () => void;
   onBuyCampusMaterial?: (materialId: string, qty?: number) => void;
   onUpgradeRelic?: () => void;
@@ -144,8 +148,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onAwakenPet,
     onBuyOrEquipGear,
     onEnhanceGear,
+    onEnhanceGearBulk,
     onEngraveGear,
     onEquipMonsterCard,
+    onAutoEquipMonsterCards,
+    onSelectZone,
     onBuyBiscuit,
     onBuyCampusMaterial,
     onUpgradeRelic,
@@ -161,6 +168,14 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onClaimExpeditions,
     nowMs,
   }) => {
+    const equippedSetCounts = useMemo(() => {
+      const status = computeGearSetBonuses(save.equippedGear);
+      const map: Record<string, number> = {};
+      for (const s of status.activeSets) {
+        map[s.set.id] = s.equippedCount;
+      }
+      return map;
+    }, [save.equippedGear]);
     const [subTab, setSubTab] = useState<
       'deck' | 'passives' | 'constellation' | 'pets' | 'gear' | 'cards' | 'alchemy'
     >('deck');
@@ -1800,6 +1815,10 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 const nextEnhMult = 1 + (enhLv + 1) * 0.1;
                 const enhCost =
                   owned && enhLv < maxEnhLv ? getDiscountedGearEnhanceCost(save, item, enhLv) : null;
+                const bulkEnh =
+                  owned && enhLv < maxEnhLv && onEnhanceGearBulk
+                    ? computeBulkGearEnhance(save, item.id, maxEnhLv - enhLv)
+                    : null;
                 const canEnhance =
                   Boolean(enhCost) &&
                   save.gold >= enhCost!.gold &&
@@ -1812,6 +1831,14 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   !gradeLocked &&
                   save.gold >= item.costGold &&
                   (!item.costMaterialQty || matHave >= item.costMaterialQty);
+                const setDef = item.setId ? GEAR_SETS[item.setId] : undefined;
+                const curSetPieces = setDef ? equippedSetCounts[setDef.id] ?? 0 : 0;
+                const maxSetPieces = setDef
+                  ? setDef.tiers[setDef.tiers.length - 1]?.pieces ?? 5
+                  : 0;
+                const nextSetTier = setDef
+                  ? setDef.tiers.find((t) => t.pieces > curSetPieces)
+                  : undefined;
 
                 const statParts = [
                   item.matk > 0 ? `마력+${Math.round(item.matk * enhMult)}` : null,
@@ -1867,12 +1894,20 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         {item.rarity === 'mythic' && (
                           <span className="tier-pill t5">🌌신화</span>
                         )}
-                        {item.setId && GEAR_SETS[item.setId] && (
+                        {setDef && (
                           <span
                             className="gear-set-pill"
-                            style={{ borderColor: GEAR_SETS[item.setId].accentColor }}
+                            style={{ borderColor: setDef.accentColor }}
+                            title={
+                              equipped
+                                ? `${setDef.name} (${curSetPieces}/${maxSetPieces}피스 착용 중)`
+                                : `${setDef.name} (${curSetPieces}/${maxSetPieces}피스 착용 중${
+                                    nextSetTier ? ` · 다음 ${nextSetTier.pieces}피스: ${nextSetTier.label}` : ''
+                                  })`
+                            }
                           >
-                            {GEAR_SETS[item.setId].name}
+                            {setDef.name}
+                            {!equipped ? ` · 세트 ${curSetPieces}/${maxSetPieces}피스` : ''}
                           </span>
                         )}
                         <span className="section-sub">
@@ -2029,21 +2064,40 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       </button>
 
                       {owned && enhLv < maxEnhLv && enhCost && (
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          style={{ fontSize: 10, padding: '4px 6px', whiteSpace: 'nowrap' }}
-                          disabled={!canEnhance}
-                          title={`세공 비용: ${enhCost.gold}G + ${MATERIALS[enhCost.materialId]?.name ?? ''} ×${enhCost.materialQty}`}
-                          onClick={() => onEnhanceGear(item.id)}
-                        >
-                          {enhLv >= 5 ? `✦ 신화 +${enhLv + 1}` : `🔨 세공 +${enhLv + 1}`}
-                          <div style={{ fontSize: 9, color: 'var(--ink-muted)' }}>
-                            {enhCost.gold.toLocaleString()}G·
-                            {MATERIALS[enhCost.materialId]?.name.split(' ')[0]}
-                            {enhCost.materialQty}
-                          </div>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: 10, padding: '4px 6px', whiteSpace: 'nowrap' }}
+                            disabled={!canEnhance}
+                            title={`세공 비용: ${enhCost.gold}G + ${MATERIALS[enhCost.materialId]?.name ?? ''} ×${enhCost.materialQty}`}
+                            onClick={() => onEnhanceGear(item.id)}
+                          >
+                            {enhLv >= 5 ? `✦ 신화 +${enhLv + 1}` : `🔨 세공 +${enhLv + 1}`}
+                            <div style={{ fontSize: 9, color: 'var(--ink-muted)' }}>
+                              {enhCost.gold.toLocaleString()}G·
+                              {MATERIALS[enhCost.materialId]?.name.split(' ')[0]}
+                              {enhCost.materialQty}
+                            </div>
+                          </button>
+                          {bulkEnh && bulkEnh.steps >= 2 && onEnhanceGearBulk && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{
+                                fontSize: 9.5,
+                                padding: '3px 5px',
+                                whiteSpace: 'nowrap',
+                                borderColor: '#b58634',
+                                color: '#6b4714',
+                              }}
+                              title={`일괄 강화 비용: ${bulkEnh.totalGold.toLocaleString()}G + ${MATERIALS[bulkEnh.materialId]?.name ?? bulkEnh.materialId} ×${bulkEnh.totalMaterialQty}`}
+                              onClick={() => onEnhanceGearBulk(item.id, maxEnhLv - enhLv)}
+                            >
+                              ⚡ 최대 강화 (+{bulkEnh.steps})
+                            </button>
+                          )}
+                        </>
                       )}
                       {owned && enhLv >= maxEnhLv && (
                         <span className="grade-pill" style={{ textAlign: 'center' }}>
@@ -2063,6 +2117,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             <MonsterCardVaultSection
               save={save}
               onEquipCard={(slot, monsterId) => onEquipMonsterCard?.(slot, monsterId)}
+              onAutoEquipCards={onAutoEquipMonsterCards}
+              onSelectZone={onSelectZone}
             />
           </Suspense>
         )}

@@ -17,6 +17,7 @@ import type {
   BossPatternId,
   BossSkillRank,
   ClassmateId,
+  CombatDamageBreakdown,
   ElementType,
   FloatingText,
   OriginHitPacket,
@@ -395,6 +396,8 @@ export function createBattleState(
     enemyConfig.bossPattern === 'glacier_wyrm' ||
     enemyConfig.bossPattern === 'archduke_balor' ||
     enemyConfig.bossPattern === 'demon_king_malleus' ||
+    enemyConfig.bossPattern === 'magitek_colossus' ||
+    enemyConfig.bossPattern === 'eclipse_twins' ||
     (enemyConfig.bossPattern === 'archbishop_malakai' && enemyConfig.hp >= 1000000);
 
   // Wave HP/MP & Origin Gauge continuity in farm, tower & boss_rush modes
@@ -844,7 +847,11 @@ function applyDamageToEnemy(
       enemy.bossPattern === 'grimoire_archon' ||
       enemy.bossPattern === 'mandragora_queen' ||
       enemy.bossPattern === 'solar_lion' ||
-      enemy.bossPattern === 'clockwork_warden') &&
+      enemy.bossPattern === 'clockwork_warden' ||
+      enemy.bossPattern === 'windmill_baron' ||
+      enemy.bossPattern === 'aqueduct_hydradrake' ||
+      enemy.bossPattern === 'marsh_alchemist' ||
+      enemy.bossPattern === 'warden_cerberus') &&
     enemy.bossPhase === 1
   ) {
     const phaseGate = Math.floor(enemy.maxHp * 0.48);
@@ -901,12 +908,21 @@ function applyDamageToEnemy(
     const gate = Math.floor(enemy.maxHp * 0.5);
     if (nextHp < gate) nextHp = gate;
   }
-  if (enemy.bossPattern === 'glacier_wyrm' || enemy.bossPattern === 'archduke_balor') {
+  if (enemy.bossPattern === 'glacier_wyrm' || enemy.bossPattern === 'archduke_balor' || enemy.bossPattern === 'magitek_colossus') {
     if (enemy.bossPhase === 1) {
       const gate = Math.floor(enemy.maxHp * 0.58);
       if (nextHp < gate) nextHp = gate;
     } else if (enemy.bossPhase === 2) {
       const gate = Math.floor(enemy.maxHp * 0.26);
+      if (nextHp < gate) nextHp = gate;
+    }
+  }
+  if (enemy.bossPattern === 'eclipse_twins') {
+    if (enemy.bossPhase === 1) {
+      const gate = Math.floor(enemy.maxHp * 0.6);
+      if (nextHp < gate) nextHp = gate;
+    } else if (enemy.bossPhase === 2) {
+      const gate = Math.floor(enemy.maxHp * 0.28);
       if (nextHp < gate) nextHp = gate;
     }
   }
@@ -1226,6 +1242,66 @@ function checkRavenPhase2(
     }
   }
 
+  // v10.0 New Boss Phase Transitions (shield + 3 Freeze-cancellable 2-turn charges)
+  if (
+    enemy.bossPattern === 'windmill_baron' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    const barrier = Math.round(enemy.maxHp * 0.13);
+    enemy.shield = Math.max(enemy.shield, barrier);
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', `🌾호박 결계 +${formatCombatNumber(barrier)}`, 'reaction'));
+    return `🌾 풍차 남작: "황금 호박 들판의 바람은 멈추지 않는다!" (2페이즈 호박 방벽 +${formatCombatNumber(barrier)}!)`;
+  }
+
+  if (
+    enemy.bossPattern === 'aqueduct_hydradrake' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.14));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '💧빙류 브레스 차징!', 'reaction'));
+    return '💧 수로 히드라드레이크가 지하 수로의 냉기를 깊게 빨아들입니다! (2턴 차징 · ❄️빙결로 캔슬 가능!)';
+  }
+
+  if (
+    enemy.bossPattern === 'marsh_alchemist' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.14));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '⚗️맹독 플라스크 차징!', 'reaction'));
+    return '⚗️ 늪지 연금술사가 금단의 맹독 플라스크를 가열합니다! (2턴 차징 · ❄️빙결로 캔슬 가능!)';
+  }
+
+  if (
+    enemy.bossPattern === 'warden_cerberus' &&
+    enemy.bossPhase === 1 &&
+    enemy.hp > 0 &&
+    enemy.hp <= enemy.maxHp * 0.5
+  ) {
+    enemy.bossPhase = 2;
+    enemy.chargeTurns = 2;
+    enemy.isAstralCharge = false;
+    enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.15));
+    enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+    floatingTexts.push(nextFloating('enemy', '🔥삼두 화뢰 폭주 차징!', 'reaction'));
+    return '🔥 파수견 케르베로스의 세 머리가 홍염과 뇌전을 모읍니다! (2턴 차징 · ❄️빙결로 캔슬 가능!)';
+  }
+
   // Ch.5 & EX-4 Origin-Counter Abyss Raid Bosses: deploy Astral Barrier (never re-raises mid-Origin shatter domain!)
   if (inOriginDomain) {
     return null;
@@ -1410,6 +1486,58 @@ function checkRavenPhase2(
     }
   }
 
+  if (enemy.bossPattern === 'magitek_colossus' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.6) {
+      enemy.bossPhase = 2;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟마도포 초월 결계!', 'reaction'));
+      return '🤖 마도 거신 콜로서스가 과출력 성좌 방벽을 가동합니다! (🌟초월 결계 · 빙결 면역 · 수동 [Tier-5 오리진]으로 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.28) {
+      enemy.bossPhase = 3;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟최종 포격 성좌 결계!', 'reaction'));
+      return '🤖 마도 거신 콜로서스의 주포 코어가 임계점을 돌파합니다! (🌟2차 초월 결계 차징!)';
+    }
+  }
+
+  if (enemy.bossPattern === 'eclipse_twins' && enemy.hp > 0) {
+    const ratio = enemy.hp / Math.max(1, enemy.maxHp);
+    if (enemy.bossPhase === 1 && ratio <= 0.62) {
+      enemy.bossPhase = 2;
+      enemy.element = 'lightning';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.22));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟쌍둥이 일식 · ⚡뇌전 전환!', 'reaction'));
+      return '⚔️ 일식 쌍둥이 기사: "얼음의 서약은 끝났다… 이제 쌍검의 흑뢰를 받아라!" (⚡번개 전환 · 🌟초월 결계 · 수동 [Tier-5 오리진] 파쇄!)';
+    }
+    if (enemy.bossPhase === 2 && ratio <= 0.3) {
+      enemy.bossPhase = 3;
+      enemy.element = 'ice';
+      enemy.elementShiftCount = (enemy.elementShiftCount ?? 0) + 1;
+      enemy.chargeTurns = 2;
+      enemy.isAstralCharge = true;
+      enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.23));
+      enemy.statuses = removeStatus(enemy.statuses, 'freeze');
+      enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+      floatingTexts.push(nextFloating('enemy', '🌟쌍둥이 종언 · ❄️빙결 회귀!', 'reaction'));
+      return '⚔️ 일식 쌍둥이 기사: "두 별의 궤도가 맞물린다! 종언의 성식 결계를 뚫어 보아라!" (❄️얼음 전환 · 2차 초월 결계!)';
+    }
+  }
+
   return null;
 }
 
@@ -1417,6 +1545,7 @@ export interface BattleStepResult {
   battle: BattleState;
   outcome: 'ongoing' | 'victory' | 'defeat';
   defeatedMonsterId?: string;
+  damageBreakdown?: CombatDamageBreakdown;
 }
 
 /**
@@ -1717,7 +1846,21 @@ export function castManualOriginSpell(
   };
 
   // Victory settles cleanly at the 1.9s finale so all 5~6 sequential hits play through uninterrupted!
-  return { battle: sanitizeBattleNumbers(nextBattle), outcome: 'ongoing' };
+  const firstHitDmg = clampNonNegFinite(Math.round(firstHit.damage), 0);
+  const firstReactDmg =
+    reaction && reactionMult > 1
+      ? Math.max(0, Math.min(firstHitDmg, Math.round(firstHitDmg * (1 - 1 / reactionMult))))
+      : 0;
+  return {
+    battle: sanitizeBattleNumbers(nextBattle),
+    outcome: 'ongoing',
+    damageBreakdown: {
+      heroSpell: Math.max(0, firstHitDmg - firstReactDmg),
+      reaction: firstReactDmg,
+      pet: 0,
+      striker: 0,
+    },
+  };
 }
 
 export function stepBattle(
@@ -1763,6 +1906,7 @@ export function stepBattle(
     const nextHits = seq.hits.map((h) => ({ ...h }));
     let lastActionText = prev.lastActionText;
     let firedThisTick = false;
+    let originTickDmg = 0;
 
     for (let idx = 0; idx < nextHits.length; idx += 1) {
       const pkt = nextHits[idx];
@@ -1770,6 +1914,7 @@ export function stepBattle(
         pkt.applied = true;
         firedThisTick = true;
         applyDamageToEnemy(enemy, pkt.damage);
+        originTickDmg += clampNonNegFinite(Math.round(pkt.damage), 0);
         const phaseMsg = checkRavenPhase2(enemy, floatingTexts, true);
 
         const fmtPkt = formatCombatNumber(pkt.damage);
@@ -1817,6 +1962,11 @@ export function stepBattle(
       }
     }
 
+    const originBreakdown =
+      originTickDmg > 0
+        ? { heroSpell: originTickDmg, reaction: 0, pet: 0, striker: 0 }
+        : undefined;
+
     if (nextElapsed >= seq.durationRealMs) {
       const totalDealt = nextHits.reduce((acc, h) => acc + h.damage, 0);
       if (enemy.hp <= 0) {
@@ -1837,6 +1987,7 @@ export function stepBattle(
           }),
           outcome: 'victory',
           defeatedMonsterId: enemy.monsterId,
+          ...(originBreakdown ? { damageBreakdown: originBreakdown } : {}),
         };
       }
       const postOriginPhaseMsg = checkRavenPhase2(enemy, floatingTexts, false);
@@ -1857,6 +2008,7 @@ export function stepBattle(
           floatingTexts: capFloaters(floatingTexts),
         }),
         outcome: 'ongoing',
+        ...(originBreakdown ? { damageBreakdown: originBreakdown } : {}),
       };
     }
 
@@ -1880,6 +2032,7 @@ export function stepBattle(
         floatingTexts: capFloaters(floatingTexts),
       }),
       outcome: 'ongoing',
+      ...(originBreakdown ? { damageBreakdown: originBreakdown } : {}),
     };
   }
 
@@ -1940,6 +2093,25 @@ export function stepBattle(
   let enemyAnim: BattleState['enemyAnim'] = 'idle';
   let petAnim: BattleState['petAnim'] = 'idle';
   let subPetAnim: BattleState['subPetAnim'] = 'idle';
+  const damageBreakdown: CombatDamageBreakdown = {
+    heroSpell: 0,
+    reaction: 0,
+    pet: 0,
+    striker: 0,
+  };
+  const recordDamage = (key: keyof CombatDamageBreakdown, amount: number) => {
+    if (Number.isFinite(amount) && amount > 0) {
+      damageBreakdown[key] += Math.round(amount);
+    }
+  };
+  const exportBreakdown = (): { damageBreakdown?: CombatDamageBreakdown } =>
+    damageBreakdown.heroSpell +
+      damageBreakdown.reaction +
+      damageBreakdown.pet +
+      damageBreakdown.striker >
+    0
+      ? { damageBreakdown }
+      : {};
 
   const gainOriginGauge = (baseGain: number) => {
     if (!originUnlocked || originLockoutMs > 0 || originGauge >= 100) return;
@@ -2161,6 +2333,7 @@ export function stepBattle(
           const perHitDef = (effectiveDef * 0.48) / hits;
 
           let totalDmg = 0;
+          let reactionShare = 0;
           let anyCrit = false;
           for (let h = 0; h < hits; h += 1) {
             const isCrit = !heroGlanced && Math.random() < critRate;
@@ -2180,18 +2353,29 @@ export function stepBattle(
               heroAtkMod *
               glanceMult *
               critMult;
-            totalDmg += Math.max(6, Math.round(raw - perHitDef));
+            const hitDmg = Math.max(6, Math.round(raw - perHitDef));
+            totalDmg += hitDmg;
+            if (reaction && reactionMult > 1) {
+              const noReactHit = Math.max(0, Math.round(raw / reactionMult - perHitDef));
+              reactionShare += Math.max(0, hitDmg - Math.min(hitDmg, noReactHit));
+            }
           }
           if (chosen.burnBonusBurst && hasStatus(enemy.statuses, 'burn')) {
             totalDmg += Math.round(hero.matk * chosen.burnBonusBurst * lvMult * elemPct);
           }
           if (reaction?.extraDmg) {
-            totalDmg += Math.round(reaction.extraDmg * reactionScale);
+            const extraReactDmg = Math.round(reaction.extraDmg * reactionScale);
+            totalDmg += extraReactDmg;
+            reactionShare += extraReactDmg;
           }
           if (enemy.isAstralCharge && (enemy.chargeTurns ?? 0) > 0) {
             totalDmg = Math.max(6, Math.round(totalDmg * 0.18));
+            reactionShare = Math.min(totalDmg, Math.round(reactionShare * 0.18));
             gainOriginGauge(6.5);
           }
+          reactionShare = Math.max(0, Math.min(totalDmg, reactionShare));
+          recordDamage('heroSpell', totalDmg - reactionShare);
+          recordDamage('reaction', reactionShare);
 
           applyDamageToEnemy(enemy, totalDmg);
           const triggerAstralMeteor =
@@ -2202,6 +2386,7 @@ export function stepBattle(
           if (triggerAstralMeteor) {
             meteorDmg = Math.max(1, Math.round(totalDmg * 0.18));
             applyDamageToEnemy(enemy, meteorDmg);
+            recordDamage('heroSpell', meteorDmg);
           }
           enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
           activeVfx = makeVfx(
@@ -2357,6 +2542,7 @@ export function stepBattle(
             ? Math.max(5, Math.round(rawWandDmg * 0.18))
             : rawWandDmg;
         applyDamageToEnemy(enemy, dmg);
+        recordDamage('heroSpell', dmg);
         enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
         activeVfx = makeVfx(
           hero.element,
@@ -2426,6 +2612,7 @@ export function stepBattle(
           }
 
           applyDamageToEnemy(enemy, strikerDmg);
+          recordDamage('striker', strikerDmg);
           enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
           const fmtStriker = formatCombatNumber(strikerDmg);
           let strikerMsg = `${ELEMENTS[cm.element].emoji} ${cm.name}의 지원 [${cm.strikerSkill.name}] ${fmtStriker} 피해!`;
@@ -2527,6 +2714,7 @@ export function stepBattle(
               }),
               outcome: 'victory',
               defeatedMonsterId: enemy.monsterId,
+              ...exportBreakdown(),
             };
           }
         }
@@ -2556,6 +2744,7 @@ export function stepBattle(
         }),
         outcome: 'victory',
         defeatedMonsterId: enemy.monsterId,
+        ...exportBreakdown(),
       };
     }
   }
@@ -2607,6 +2796,7 @@ export function stepBattle(
           ? Math.max(5, Math.round(rawPetDmg * 0.18))
           : rawPetDmg;
       applyDamageToEnemy(enemy, dmg);
+      recordDamage('pet', dmg);
       enemyAnim = enemy.hp <= 0 ? 'defeated' : 'hit';
       activeVfx = makeVfx(petData.element, caster, 'enemy', 'pet_orb');
       const fmtPet = formatCombatNumber(dmg);
@@ -2655,6 +2845,7 @@ export function stepBattle(
         }),
         outcome: 'victory',
         defeatedMonsterId: enemy.monsterId,
+        ...exportBreakdown(),
       };
     }
     return null;
@@ -2714,6 +2905,7 @@ export function stepBattle(
           }),
           outcome: 'victory',
           defeatedMonsterId: enemy.monsterId,
+          ...exportBreakdown(),
         };
       }
       const phaseMsg = checkRavenPhase2(enemy, floatingTexts);
@@ -2729,6 +2921,8 @@ export function stepBattle(
       enemy.bossPattern === 'glacier_wyrm' ||
       enemy.bossPattern === 'archduke_balor' ||
       enemy.bossPattern === 'demon_king_malleus' ||
+      enemy.bossPattern === 'magitek_colossus' ||
+      enemy.bossPattern === 'eclipse_twins' ||
       isCh6AwakenedMalakai;
 
     if (bound) {
@@ -2747,6 +2941,9 @@ export function stepBattle(
         enemy.bossPattern === 'cult_lucian' ||
         enemy.bossPattern === 'cult_gideon' ||
         enemy.bossPattern === 'archbishop_malakai' ||
+        enemy.bossPattern === 'aqueduct_hydradrake' ||
+        enemy.bossPattern === 'marsh_alchemist' ||
+        enemy.bossPattern === 'warden_cerberus' ||
         isCh5AstralBoss ||
         enemy.isAstralCharge) &&
       (enemy.chargeTurns ?? 0) > 1
@@ -2801,7 +2998,13 @@ export function stepBattle(
                       ? '⚖️ 기드온이 이단 심판의 흑염창을 모읍니다! (❄️빙결로 차징 캔슬 가능!)'
                       : enemy.bossPattern === 'archbishop_malakai'
                         ? '🌑 대주교 말라카이가 칠흑 성식진을 응축합니다! (❄️빙결·🌟오리진 캔슬 가능!)'
-                        : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
+                        : enemy.bossPattern === 'aqueduct_hydradrake'
+                          ? '💧 수로 히드라드레이크가 극한의 빙류 브레스를 응축합니다! (❄️빙결로 차징 캔슬 가능!)'
+                          : enemy.bossPattern === 'marsh_alchemist'
+                            ? '⚗️ 늪지 연금술사가 맹독 폭발 플라스크를 과열시킵니다! (❄️빙결로 차징 캔슬 가능!)'
+                            : enemy.bossPattern === 'warden_cerberus'
+                              ? '🔥 파수견 케르베로스가 삼두 화뢰 폭주를 준비합니다! (❄️빙결로 차징 캔슬 가능!)'
+                              : '⚡ 레이븐이 암흑 번개를 모으고 있습니다! (빙결로 차징 캔슬 가능!)';
     } else {
       // Blind (검은 해골): -22% accuracy & -10% ATK
       const blinded = hasStatus(enemy.statuses, 'blind_black');
@@ -2822,6 +3025,12 @@ export function stepBattle(
         enemy.bossPattern === 'archbishop_malakai' &&
         !isCh6AwakenedMalakai &&
         enemy.chargeTurns === 1;
+      const isHydradrakeUnleash =
+        enemy.bossPattern === 'aqueduct_hydradrake' && enemy.chargeTurns === 1;
+      const isMarshAlchemistUnleash =
+        enemy.bossPattern === 'marsh_alchemist' && enemy.chargeTurns === 1;
+      const isCerberusUnleash =
+        enemy.bossPattern === 'warden_cerberus' && enemy.chargeTurns === 1;
       const isAstralUnleash =
         (isCh5AstralBoss || Boolean(enemy.isAstralCharge)) && enemy.chargeTurns === 1;
       const isBigUnleash =
@@ -2834,6 +3043,9 @@ export function stepBattle(
         isLucianUnleash ||
         isGideonUnleash ||
         isSchoolMalakaiUnleash ||
+        isHydradrakeUnleash ||
+        isMarshAlchemistUnleash ||
+        isCerberusUnleash ||
         isAstralUnleash;
       const wasAstralUnleash = Boolean(isAstralUnleash);
 
@@ -2874,9 +3086,13 @@ export function stepBattle(
                       ? '🌟 홍련대공 발로르의 [지옥염 마갑 초신성 참격]!'
                       : enemy.bossPattern === 'demon_king_malleus'
                         ? '👑 마왕 말레우스의 [천년 칠흑 성식 · 종언의 심판검]!'
-                        : enemy.bossPattern === 'archbishop_malakai'
-                          ? '🌑 각성 대주교 말라카이의 [마왕혈 개기일식 대붕괴]!'
-                          : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
+                        : enemy.bossPattern === 'magitek_colossus'
+                          ? '🤖 마도 거신 콜로서스의 [성좌 주포 과출력 일제포격]!'
+                          : enemy.bossPattern === 'eclipse_twins'
+                            ? '⚔️ 일식 쌍둥이 기사의 [쌍성 개기일식 종언연격]!'
+                            : enemy.bossPattern === 'archbishop_malakai'
+                              ? '🌑 각성 대주교 말라카이의 [마왕혈 개기일식 대붕괴]!'
+                              : `🌟 ${enemy.name}의 [성좌 대시련 초월 폭발]!`;
         } else if (isMirrorUnleash) {
           enemy.chargeTurns = 0;
           atkMod *= 1.6;
@@ -2905,6 +3121,18 @@ export function stepBattle(
           enemy.chargeTurns = 0;
           atkMod *= 1.64;
           skillLabel = '🌑 일식회 대주교 말라카이의 [칠흑 성식 대붕괴진]!';
+        } else if (isHydradrakeUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.56;
+          skillLabel = '💧 수로 히드라드레이크의 [지하 빙류 대분출]!';
+        } else if (isMarshAlchemistUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.54;
+          skillLabel = '⚗️ 늪지 연금술사의 [맹독 안개 연쇄폭발]!';
+        } else if (isCerberusUnleash) {
+          enemy.chargeTurns = 0;
+          atkMod *= 1.6;
+          skillLabel = '🔥 파수견 케르베로스의 [삼두 화뢰 폭주연격]!';
         } else if (enemy.bossPattern === 'cult_veronica') {
           if (enemy.turnCount % 3 === 0) {
             atkMod *= 1.16;
@@ -3105,6 +3333,80 @@ export function stepBattle(
           } else {
             skillLabel = '❄️ 베르글라의 [만년빙하 성광 숨결]!';
           }
+        } else if (enemy.bossPattern === 'magitek_colossus') {
+          if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟마도포 재차징!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.26;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            skillLabel = '🤖 마도 거신 콜로서스의 [성좌 주포 일제포격]!';
+          } else {
+            skillLabel = '⚡ 콜로서스의 [고출력 마도 포탄]!';
+          }
+        } else if (enemy.bossPattern === 'eclipse_twins') {
+          if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
+            enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
+            enemy.isAstralCharge = true;
+            enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.17));
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
+            floatingTexts = [...floatingTexts, nextFloating('enemy', '🌟쌍성 결계 재전개!', 'status')];
+          } else if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.28;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'blind_black', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            skillLabel = '⚔️ 일식 쌍둥이 기사의 [쌍성 일식 협공참]!';
+          } else {
+            skillLabel = `⚔️ 쌍둥이 기사의 [${ELEMENTS[enemy.element].emoji} 성식 쌍검격]!`;
+          }
+        } else if (enemy.bossPattern === 'windmill_baron') {
+          if (enemy.turnCount % 3 === 0) {
+            const barrier = Math.round(enemy.maxHp * 0.11);
+            enemy.shield = Math.max(enemy.shield, barrier);
+            enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            floatingTexts = [
+              ...floatingTexts,
+              nextFloating('enemy', `호박 결계 +${formatCombatNumber(barrier)}`, 'status'),
+            ];
+            atkMod *= 0.94;
+            skillLabel = '🌾 풍차 남작의 [풍차의 호박 결계파]!';
+          } else {
+            skillLabel = '🌿 풍차 남작의 [회전 덩굴 채찍]!';
+          }
+        } else if (enemy.bossPattern === 'aqueduct_hydradrake') {
+          if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.22;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'slow_yellow', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'def_down_blue', 2);
+            skillLabel = '💧 수로 히드라드레이크의 [수정 빙류 브레스]!';
+          } else {
+            skillLabel = '❄️ 히드라드레이크의 [지하 수압 냉탄]!';
+          }
+        } else if (enemy.bossPattern === 'marsh_alchemist') {
+          if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.18;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'poison', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'atk_down_red', 2);
+            skillLabel = '⚗️ 늪지 연금술사의 [자수정 맹독 안개]!';
+          } else {
+            skillLabel = '🌿 연금술사의 [부식 시약 투척]!';
+          }
+        } else if (enemy.bossPattern === 'warden_cerberus') {
+          if (enemy.turnCount % 3 === 0) {
+            atkMod *= 1.24;
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'burn', 2);
+            hero.statuses = addOrRefreshStatus(hero.statuses, 'shock', 2);
+            skillLabel = '🔥 파수견 케르베로스의 [삼두 잔불 물기]!';
+          } else {
+            skillLabel = '🔥 케르베로스의 [화뢰 송곳니]!';
+          }
         } else if (enemy.bossPattern === 'mirror_archmage') {
           if (enemy.turnCount % 3 === 0) {
             const nextEl = enemy.element === 'ice' ? 'lightning' : 'ice';
@@ -3241,6 +3543,20 @@ export function stepBattle(
           enemy.bossPattern === 'mandragora_queen' && (enemy.turnCount ?? 0) % 3 === 0;
         const isSolarLionRoar =
           enemy.bossPattern === 'solar_lion' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isWindmillBaronWave =
+          enemy.bossPattern === 'windmill_baron' && (enemy.turnCount ?? 0) % 3 === 0;
+        const isHydradrakeBreath =
+          !isHydradrakeUnleash &&
+          enemy.bossPattern === 'aqueduct_hydradrake' &&
+          (enemy.turnCount ?? 0) % 3 === 0;
+        const isMarshMist =
+          !isMarshAlchemistUnleash &&
+          enemy.bossPattern === 'marsh_alchemist' &&
+          (enemy.turnCount ?? 0) % 3 === 0;
+        const isCerberusBite =
+          !isCerberusUnleash &&
+          enemy.bossPattern === 'warden_cerberus' &&
+          (enemy.turnCount ?? 0) % 3 === 0;
         const isCh5Special =
           !isAstralUnleash && isCh5AstralBoss && (enemy.turnCount ?? 0) % 3 === 0;
 
@@ -3348,6 +3664,10 @@ export function stepBattle(
           isGrimoireStorm ||
           isMandragoraSpore ||
           isSolarLionRoar ||
+          isWindmillBaronWave ||
+          isHydradrakeBreath ||
+          isMarshMist ||
+          isCerberusBite ||
           isCh5Special;
         const bossSkillRank: BossSkillRank | undefined = enemy.isBoss
           ? isBigUnleash
@@ -3378,44 +3698,66 @@ export function stepBattle(
                     ? '지옥염 마갑 초신성 참격'
                     : enemy.bossPattern === 'demon_king_malleus'
                       ? '천년 칠흑 성식 종언의 심판검'
-                      : enemy.bossPattern === 'archbishop_malakai'
-                        ? '마왕혈 개기일식 대붕괴'
-                        : '성좌 대시련 초월 폭발'
+                      : enemy.bossPattern === 'magitek_colossus'
+                        ? '성좌 주포 과출력 일제포격'
+                        : enemy.bossPattern === 'eclipse_twins'
+                          ? '쌍성 개기일식 종언연격'
+                          : enemy.bossPattern === 'archbishop_malakai'
+                            ? '마왕혈 개기일식 대붕괴'
+                            : '성좌 대시련 초월 폭발'
           : isAstraUnleash
             ? '별빛 성좌 브레스'
             : isRavenUnleash
               ? '암흑 과부하 방출'
-              : isCh5Special
-                ? enemy.bossPattern === 'founder_echo'
-                  ? '창세 성좌의 심판광'
-                  : enemy.bossPattern === 'eclipse_leviathan'
-                    ? '개기일식 코로나 숨결'
-                    : enemy.bossPattern === 'glacier_wyrm'
-                      ? '영구동토의 성좌 빙람'
-                      : enemy.bossPattern === 'archduke_balor'
-                        ? '홍련 지옥화 미늘창'
-                        : enemy.bossPattern === 'demon_king_malleus'
-                          ? '칠흑 성식 왕권 검기'
-                          : enemy.bossPattern === 'archbishop_malakai'
-                            ? '일식회 대주교의 흑뢰 심판'
-                            : '역행의 모래시계'
-                : isNightCrowScythe
-                  ? '사신의 낫 베기'
-                  : isCrystalKingWall
-                    ? '수정 광선 방벽'
-                    : isCometDrakeBreath
-                      ? '성좌 혜성 브레스'
-                      : isChronoHoundRush
-                        ? '시침 가속 돌진'
-                        : isCoralTurtleTide
-                          ? '산호 해류 방벽'
-                          : isGrimoireStorm
-                            ? '금서 룬 폭뢰'
-                            : isMandragoraSpore
-                              ? '달빛 가시 포자진'
-                              : isSolarLionRoar
-                                ? '백양의 성염 포효'
-                                : undefined;
+              : isHydradrakeUnleash
+                ? '지하 빙류 대분출'
+                : isMarshAlchemistUnleash
+                  ? '맹독 안개 연쇄폭발'
+                  : isCerberusUnleash
+                    ? '삼두 화뢰 폭주연격'
+                    : isCh5Special
+                      ? enemy.bossPattern === 'founder_echo'
+                        ? '창세 성좌의 심판광'
+                        : enemy.bossPattern === 'eclipse_leviathan'
+                          ? '개기일식 코로나 숨결'
+                          : enemy.bossPattern === 'glacier_wyrm'
+                            ? '영구동토의 성좌 빙람'
+                            : enemy.bossPattern === 'archduke_balor'
+                              ? '홍련 지옥화 미늘창'
+                              : enemy.bossPattern === 'demon_king_malleus'
+                                ? '칠흑 성식 왕권 검기'
+                                : enemy.bossPattern === 'magitek_colossus'
+                                  ? '성좌 주포 일제포격'
+                                  : enemy.bossPattern === 'eclipse_twins'
+                                    ? '쌍성 일식 협공참'
+                                    : enemy.bossPattern === 'archbishop_malakai'
+                                      ? '일식회 대주교의 흑뢰 심판'
+                                      : '역행의 모래시계'
+                      : isNightCrowScythe
+                        ? '사신의 낫 베기'
+                        : isCrystalKingWall
+                          ? '수정 광선 방벽'
+                          : isCometDrakeBreath
+                            ? '성좌 혜성 브레스'
+                            : isChronoHoundRush
+                              ? '시침 가속 돌진'
+                              : isCoralTurtleTide
+                                ? '산호 해류 방벽'
+                                : isGrimoireStorm
+                                  ? '금서 룬 폭뢰'
+                                  : isMandragoraSpore
+                                    ? '달빛 가시 포자진'
+                                    : isSolarLionRoar
+                                      ? '백양의 성염 포효'
+                                      : isWindmillBaronWave
+                                        ? '풍차의 호박 결계파'
+                                        : isHydradrakeBreath
+                                          ? '수정 빙류 브레스'
+                                          : isMarshMist
+                                            ? '자수정 맹독 안개'
+                                            : isCerberusBite
+                                              ? '삼두 잔불 물기'
+                                              : undefined;
         if (enemy.isBoss && bossSkillRank && bossSkillRank !== 'normal' && !enemyCalloutName) {
           enemyCalloutName = getBossSignatureVisualSpec(enemy.monsterId, bossSkillRank).title;
         }
@@ -3512,6 +3854,7 @@ export function stepBattle(
               waveTransitionMs: 800,
             }),
             outcome: 'defeat',
+            ...exportBreakdown(),
           };
         }
       }
@@ -3538,5 +3881,6 @@ export function stepBattle(
       floatingTexts: capFloaters(floatingTexts),
     }),
     outcome: 'ongoing',
+    ...exportBreakdown(),
   };
 }

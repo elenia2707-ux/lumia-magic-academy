@@ -22,11 +22,16 @@ const DEMON_REALM_ZONES = new Set([
   'demon_obsidian_frontier',
   'demon_lava_forge',
   'demon_eclipse_barracks',
+  'demon_crimson_briar_marsh',
+  'demon_beast_dungeon',
+  'demon_magitek_hangar',
+  'demon_shattered_skybridge',
 ]);
 
 const FAIRY_GARDEN_ZONES = new Set([
   'coral_beach_cove',
   'fairy_herb_pond',
+  'windmill_clover_meadow',
   'sky_floating_garden',
 ]);
 
@@ -41,12 +46,14 @@ export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
 
   if (
     battle.zoneId === 'demon_king_citadel' ||
+    battle.zoneId === 'demon_inner_sanctum_hall' ||
     bossPattern === 'demon_king_malleus' ||
     bossPattern === 'archduke_balor' ||
+    bossPattern === 'eclipse_twins' ||
     ((battle.mode === 'exam' || battle.mode === 'mock') &&
       bossPattern === 'archbishop_malakai' &&
       battle.zoneId === 'demon_king_citadel') ||
-    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 29)
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 35)
   ) {
     return 'malleus_finale';
   }

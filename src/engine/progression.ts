@@ -85,7 +85,12 @@ export {
   MAX_CLASSMATE_BOND_LEVEL,
   normalizeClassmateBondLevels,
 } from '../data/classmates';
-import { computeClassmateSynergyBonuses } from '../data/classmates';
+import {
+  ALL_CLASSMATE_IDS,
+  CLASSMATES,
+  computeClassmateSynergyBonuses,
+  isClassmateStrikerUnlocked,
+} from '../data/classmates';
 export {
   BOSS_RUSH_MAX_WAVE,
   BOSS_RUSH_MILESTONES,
@@ -106,7 +111,11 @@ export {
   normalizeEquippedMonsterCards,
   normalizeOwnedMonsterCards,
 } from '../data/monsterCards';
-import { computeMonsterCardBonuses } from '../data/monsterCards';
+import {
+  computeMonsterCardBonuses,
+  getMonsterCardStarTier,
+  MONSTER_CARDS,
+} from '../data/monsterCards';
 export {
   MAX_HERO_LEVEL,
   getEffectiveLevelCap,
@@ -195,6 +204,8 @@ import type {
   ElementType,
   GearEngravingLine,
   GearItemData,
+  GearSetId,
+  GearSlot,
   GoldFurnaceTrackId,
   MonsterCardSlot,
   OfflineRewardSummary,
@@ -681,6 +692,77 @@ export function getDiscountedGearEnhanceCost(
     discountPct,
     materialId: raw.materialId,
     materialQty: raw.materialQty,
+  };
+}
+
+export interface BulkGearEnhancePlan {
+  steps: number;
+  fromLv: number;
+  toLv: number;
+  totalGold: number;
+  materialId: string;
+  totalMaterialQty: number;
+}
+
+export function computeBulkGearEnhance(
+  save: PlayerSaveState,
+  gearId: string,
+  maxSteps = 10
+): BulkGearEnhancePlan {
+  const item = GEAR_MAP[gearId];
+  const fromLv = Math.max(0, Math.floor(save.gearEnhancements?.[gearId] ?? 0));
+  const maxEnhLv = getMaxGearEnhanceLevel(save.grade);
+  if (!item || !save.ownedGearIds.includes(gearId) || fromLv >= maxEnhLv || maxSteps <= 0) {
+    const fallbackMat = item
+      ? getDiscountedGearEnhanceCost(save, item, Math.min(fromLv, Math.max(0, maxEnhLv - 1)))
+          .materialId
+      : 'mat_herb';
+    return {
+      steps: 0,
+      fromLv,
+      toLv: fromLv,
+      totalGold: 0,
+      materialId: fallbackMat,
+      totalMaterialQty: 0,
+    };
+  }
+
+  let lv = fromLv;
+  let goldLeft = Math.max(0, save.gold);
+  let totalGold = 0;
+  let totalMaterialQty = 0;
+  let materialId = '';
+  let matLeft = 0;
+  let steps = 0;
+
+  while (steps < maxSteps && lv < maxEnhLv) {
+    const cost = getDiscountedGearEnhanceCost(save, item, lv);
+    if (steps === 0) {
+      materialId = cost.materialId;
+      matLeft = Math.max(0, save.materials?.[materialId] ?? 0);
+    } else if (cost.materialId !== materialId) {
+      // Stop at +5 -> +6 mythic material boundary so single materialId/totalMaterialQty matches 1:1.
+      break;
+    }
+    if (goldLeft < cost.gold || matLeft < cost.materialQty) break;
+    goldLeft -= cost.gold;
+    matLeft -= cost.materialQty;
+    totalGold += cost.gold;
+    totalMaterialQty += cost.materialQty;
+    lv += 1;
+    steps += 1;
+  }
+
+  if (!materialId) {
+    materialId = getDiscountedGearEnhanceCost(save, item, fromLv).materialId;
+  }
+  return {
+    steps,
+    fromLv,
+    toLv: lv,
+    totalGold,
+    materialId,
+    totalMaterialQty,
   };
 }
 
@@ -2125,10 +2207,31 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   if (!zone) return false;
   if (!zone.unlockStoryId) return true;
   if (save.completedStories.includes(zone.unlockStoryId)) return true;
-  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5 added mid-semester zones
-  if ((zoneId === 'coral_beach_cove' || zoneId === 'fairy_herb_pond') && save.grade >= 2) return true;
-  if ((zoneId === 'festival_lantern_street' || zoneId === 'moonlight_alchemy_attic') && save.grade >= 3) return true;
-  if ((zoneId === 'blizzard_spire_wall' || zoneId === 'sky_floating_garden') && save.grade >= 4) return true;
+  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5/v10.0 added mid-semester zones
+  if (
+    (zoneId === 'coral_beach_cove' ||
+      zoneId === 'fairy_herb_pond' ||
+      zoneId === 'windmill_clover_meadow') &&
+    save.grade >= 2
+  ) {
+    return true;
+  }
+  if (
+    (zoneId === 'festival_lantern_street' ||
+      zoneId === 'moonlight_alchemy_attic' ||
+      zoneId === 'underground_crystal_aqueduct') &&
+    save.grade >= 3
+  ) {
+    return true;
+  }
+  if (
+    (zoneId === 'blizzard_spire_wall' ||
+      zoneId === 'sky_floating_garden' ||
+      zoneId === 'twilight_belltower_roof') &&
+    save.grade >= 4
+  ) {
+    return true;
+  }
   if (zoneId === 'astral_abyss_archive' && save.grade >= 4) return true;
   return false;
 }
@@ -2432,12 +2535,227 @@ export function calculateOfflineRewards(
   };
 }
 
+export function buildRecommendedMonsterCards(
+  save: PlayerSaveState,
+  targetEl: ElementType,
+  isBossTarget: boolean
+): Record<MonsterCardSlot, string | null> {
+  const counterEl = ELEMENTS[targetEl].weakTo;
+  const result: Record<MonsterCardSlot, string | null> = {
+    weapon: null,
+    armor: null,
+    accessory: null,
+  };
+  const bestScore: Record<MonsterCardSlot, number> = {
+    weapon: -1,
+    armor: -1,
+    accessory: -1,
+  };
+  const rarityBonus: Record<'normal' | 'elite' | 'boss', number> = {
+    boss: 0.4,
+    elite: 0.2,
+    normal: 0,
+  };
+
+  for (const card of MONSTER_CARDS) {
+    const starTier = getMonsterCardStarTier(save, card.monsterId);
+    if (starTier === 0) continue;
+    const val = card.tierValues[starTier - 1];
+    let weight = 1.5;
+    switch (card.statType) {
+      case 'elem_pct':
+        weight = card.element === counterEl ? 3.8 : card.element === targetEl ? 1.1 : 1.5;
+        break;
+      case 'matk_pct':
+        weight = 3.5;
+        break;
+      case 'crit_dmg_pct':
+        weight = 2.1;
+        break;
+      case 'crit_rate_pct':
+        weight = 3.2;
+        break;
+      case 'boss_dmg_pct':
+        weight = isBossTarget ? 3.9 : 0.8;
+        break;
+      case 'origin_charge_pct':
+        weight = isBossTarget ? 3.1 : 2.2;
+        break;
+      case 'reaction_pct':
+        weight = 2.6;
+        break;
+      case 'hp_pct':
+        weight = 1.9;
+        break;
+      case 'def_pct':
+        weight = 1.7;
+        break;
+      case 'spd_flat':
+        weight = 2.3;
+        break;
+    }
+    const score = val * weight * (1 + (starTier - 1) * 0.02) + rarityBonus[card.rarity];
+    if (score > bestScore[card.slot]) {
+      bestScore[card.slot] = score;
+      result[card.slot] = card.monsterId;
+    }
+  }
+
+  return result;
+}
+
+const RECOMMEND_GEAR_SLOTS: readonly GearSlot[] = ['staff', 'robe', 'hat', 'boots', 'accessory'];
+
+function scoreSingleGearPiece(
+  save: PlayerSaveState,
+  item: GearItemData,
+  counterEl: ElementType,
+  isDualTarget: boolean
+): number {
+  const maxEnh = getMaxGearEnhanceLevel(save.grade);
+  const enhLv = Math.max(0, Math.min(maxEnh, save.gearEnhancements?.[item.id] ?? 0));
+  const enhMult = 1 + enhLv * 0.1;
+  const omniScore = (item.allElementPct ?? 0) * 6.5;
+  const elemScore = item.elementBonus
+    ? item.elementBonus === counterEl
+      ? (item.elementPct ?? 0) * 5.2
+      : isDualTarget && (item.elementBonus === 'ice' || item.elementBonus === 'fire' || item.elementBonus === 'earth')
+        ? (item.elementPct ?? 0) * 2.4
+        : (item.elementPct ?? 0) * 1.1
+    : 0;
+  const hasEngravingBonus = (save.gearEngravings?.[item.id]?.length ?? 0) >= 3 ? 18 : 0;
+  return (
+    item.matk * enhMult * 2.4 +
+    item.hp * enhMult * 0.16 +
+    item.def * enhMult * 0.8 +
+    item.spd * enhMult * 2.2 +
+    omniScore +
+    elemScore +
+    hasEngravingBonus
+  );
+}
+
+function buildRecommendedGearLoadout(
+  save: PlayerSaveState,
+  counterEl: ElementType,
+  targetBossId?: string
+): Partial<Record<GearSlot, string>> {
+  const isBoss = Boolean(targetBossId);
+  const isDualTarget =
+    targetBossId === 'boss_astra_dragon' ||
+    targetBossId === 'boss_demon_king_malleus' ||
+    targetBossId === 'boss_sanctum_eclipse_twin_knights';
+  const ownedBySlot: Record<GearSlot, GearItemData[]> = {
+    staff: [],
+    robe: [],
+    hat: [],
+    boots: [],
+    accessory: [],
+  };
+  const uniqueOwned = Array.from(new Set(save.ownedGearIds));
+  const ownedSetIds = new Set<GearSetId>();
+
+  for (const id of uniqueOwned) {
+    const item = GEAR_MAP[id];
+    if (!item) continue;
+    ownedBySlot[item.slot].push(item);
+    if (item.setId) ownedSetIds.add(item.setId);
+  }
+
+  for (const slot of RECOMMEND_GEAR_SLOTS) {
+    ownedBySlot[slot].sort(
+      (a, b) =>
+        scoreSingleGearPiece(save, b, counterEl, isDualTarget) -
+        scoreSingleGearPiece(save, a, counterEl, isDualTarget)
+    );
+  }
+
+  const scoreLoadout = (loadout: Partial<Record<GearSlot, string>>): number => {
+    let total = 0;
+    for (const slot of RECOMMEND_GEAR_SLOTS) {
+      const id = loadout[slot];
+      const item = id ? GEAR_MAP[id] : undefined;
+      if (item) {
+        total += scoreSingleGearPiece(save, item, counterEl, isDualTarget);
+      }
+    }
+    const setBonuses = computeGearSetBonuses(loadout);
+    total +=
+      setBonuses.matkFlat * 2.4 +
+      setBonuses.hpFlat * 0.16 +
+      setBonuses.defFlat * 0.8 +
+      setBonuses.spdFlat * 2.2 +
+      setBonuses.allElemPct * 6.5 +
+      setBonuses.bossDmgPct * (isBoss ? 5.5 : 1.5) +
+      setBonuses.reactionPct * 3.0 +
+      setBonuses.originDmgPct * 3.5 +
+      setBonuses.originChargePct * (isBoss ? 3.2 : 1.8) +
+      setBonuses.critRatePct * 4.5 +
+      setBonuses.critDmgPct * 2.6;
+    return total;
+  };
+
+  const refineLoadout = (seed: Partial<Record<GearSlot, string>>): Partial<Record<GearSlot, string>> => {
+    const cur: Partial<Record<GearSlot, string>> = { ...seed };
+    let curScore = scoreLoadout(cur);
+    for (let pass = 0; pass < 2; pass += 1) {
+      let improved = false;
+      for (const slot of RECOMMEND_GEAR_SLOTS) {
+        const candidates = ownedBySlot[slot];
+        for (const cand of candidates) {
+          if (cur[slot] === cand.id) continue;
+          const trial: Partial<Record<GearSlot, string>> = { ...cur, [slot]: cand.id };
+          const trialScore = scoreLoadout(trial);
+          if (trialScore > curScore) {
+            cur[slot] = cand.id;
+            curScore = trialScore;
+            improved = true;
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    return cur;
+  };
+
+  const greedy: Partial<Record<GearSlot, string>> = {};
+  for (const slot of RECOMMEND_GEAR_SLOTS) {
+    if (ownedBySlot[slot][0]) greedy[slot] = ownedBySlot[slot][0].id;
+    else if (save.equippedGear[slot]) greedy[slot] = save.equippedGear[slot];
+  }
+
+  const seeds: Partial<Record<GearSlot, string>>[] = [greedy, { ...save.equippedGear }];
+  for (const setId of ownedSetIds) {
+    const setSeed: Partial<Record<GearSlot, string>> = { ...greedy };
+    for (const slot of RECOMMEND_GEAR_SLOTS) {
+      const match = ownedBySlot[slot].find((it) => it.setId === setId);
+      if (match) setSeed[slot] = match.id;
+    }
+    seeds.push(setSeed);
+  }
+
+  let bestLoadout = greedy;
+  let bestScore = -Infinity;
+  for (const seed of seeds) {
+    const refined = refineLoadout(seed);
+    const sc = scoreLoadout(refined);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestLoadout = refined;
+    }
+  }
+  return bestLoadout;
+}
+
 export interface RecommendedDeckResult {
   equippedSpells: string[];
   equippedOriginSpell?: string | null;
   slotConditions: SlotCondition[];
   activePetIds: [string | null, string | null];
   staffId?: string;
+  recommendedGear?: Partial<Record<GearSlot, string>>;
+  recommendedCards?: Record<MonsterCardSlot, string | null>;
+  recommendedStrikerId?: ClassmateId | null;
   targetLabel: string;
   counterElement: ElementType;
 }
@@ -2450,10 +2768,11 @@ const FREEZE_SPELL_PRIORITY = [
 ];
 
 /**
- * Smart boss/zone/tower deck auto-builder:
- * - Strictly excludes 6th-Job Origin skills from auto slots 1..4 (assigns optimal counter Origin to 5th manual slot if graduated!).
+ * Smart boss/zone/tower full-loadout auto-builder:
+ * - Strictly excludes Tier-5 Origin skills from auto slots 1..4 (assigns optimal counter Origin to 5th manual slot if graduated!).
  * - Prevents cooldown deadlock by guaranteeing at least one low-CD (<=2t) attack spell.
- * - Counters Raven Phase 2 & Astra Dragon Starlight Breath with top unlocked Freeze spell, and counters Ch.5 Abyss bosses with optimal counter Origin!
+ * - Counters Raven Phase 2, Astra Dragon, and Eclipse Twin Knights with top unlocked Freeze/dual-element coverage,
+ *   and recommends optimal 5-slot gear (with set synergy), 3-socket monster cards, and classmate striker!
  */
 export function buildRecommendedDeck(
   save: PlayerSaveState,
@@ -2492,7 +2811,23 @@ export function buildRecommendedDeck(
   }
 
   const counterEl = ELEMENTS[targetEl].weakTo;
-  // Strictly exclude 6th-Job Origin skills from auto slots 1..4!
+  const recommendedGear = buildRecommendedGearLoadout(save, counterEl, targetBossId);
+  const recommendedCards = buildRecommendedMonsterCards(save, targetEl, Boolean(targetBossId));
+  const unlockedStrikers = ALL_CLASSMATE_IDS.filter((cid) =>
+    isClassmateStrikerUnlocked(save, cid)
+  );
+  const recommendedStrikerId: ClassmateId | null =
+    unlockedStrikers.length > 0
+      ? [...unlockedStrikers].sort((a, b) => {
+          const bondA = save.classmateBondLevels?.[a] ?? 0;
+          const bondB = save.classmateBondLevels?.[b] ?? 0;
+          const scoreA = (CLASSMATES[a].element === counterEl ? 100 : 0) + bondA * 10;
+          const scoreB = (CLASSMATES[b].element === counterEl ? 100 : 0) + bondB * 10;
+          return scoreB - scoreA;
+        })[0]
+      : null;
+
+  // Strictly exclude Tier-5 Origin skills from auto slots 1..4!
   const unlocked = SPELLS.filter((s) => !s.isOrigin && isSpellUnlocked(save, s.id));
   const attacks = unlocked.filter((s) => s.kind === 'single' || s.kind === 'aoe');
   const utils = unlocked.filter((s) => s.kind === 'heal' || s.kind === 'shield' || s.kind === 'buff');
@@ -2578,13 +2913,31 @@ export function buildRecommendedDeck(
     for (const sp of sortedByCounter) {
       if (chosenIds.length < 4) addSpell(sp.id, 'default');
     }
-  } else if (targetBossId === 'boss_astra_dragon' || targetBossId === 'boss_demon_king_malleus') {
+  } else if (
+    targetBossId === 'boss_astra_dragon' ||
+    targetBossId === 'boss_demon_king_malleus' ||
+    targetBossId === 'boss_sanctum_eclipse_twin_knights'
+  ) {
     addSpell(bestFreeze?.id, 'default');
     const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
-    const heavyDistinct = sortedByRawPower.find((s) => !usedEls.has(s.element));
-    if (heavyDistinct) {
-      addSpell(heavyDistinct.id, 'default');
-      usedEls.add(heavyDistinct.element);
+    if (targetBossId === 'boss_sanctum_eclipse_twin_knights') {
+      // Twin Knights oscillate ice <-> lightning; cover fire & earth distinct heavy attacks
+      const fireTop = sortedByRawPower.find((s) => s.element === 'fire' && !usedEls.has('fire'));
+      if (fireTop) {
+        addSpell(fireTop.id, 'default');
+        usedEls.add('fire');
+      }
+      const earthTop = sortedByRawPower.find((s) => s.element === 'earth' && !usedEls.has('earth'));
+      if (earthTop) {
+        addSpell(earthTop.id, 'default');
+        usedEls.add('earth');
+      }
+    } else {
+      const heavyDistinct = sortedByRawPower.find((s) => !usedEls.has(s.element));
+      if (heavyDistinct) {
+        addSpell(heavyDistinct.id, 'default');
+        usedEls.add(heavyDistinct.element);
+      }
     }
     const lowCdDistinct = sortedByRawPower.find(
       (s) => s.cooldownTurns <= 2 && !usedEls.has(s.element) && !chosenIds.includes(s.id)
@@ -2628,39 +2981,14 @@ export function buildRecommendedDeck(
       equippedOriginSpell: recommendedOrigin,
       slotConditions: [...save.slotConditions],
       activePetIds: [save.activePetIds[0], save.activePetIds[1]],
-      staffId: save.equippedGear.staff,
+      staffId: recommendedGear.staff ?? save.equippedGear.staff,
+      recommendedGear,
+      recommendedCards,
+      recommendedStrikerId,
       targetLabel,
       counterElement: counterEl,
     };
   }
-
-  // Best owned staff (accounts for omni-element Grade 4 Abyss Staff!)
-  const ownedStaves = save.ownedGearIds
-    .map((id) => GEAR_MAP[id])
-    .filter((g) => Boolean(g && g.slot === 'staff'));
-  const bestStaff = ownedStaves.sort((a, b) => {
-    const omniA = (a.allElementPct ?? 0) * 1.65;
-    const omniB = (b.allElementPct ?? 0) * 1.65;
-    const bonusA =
-      omniA +
-      (targetBossId === 'boss_astra_dragon'
-        ? a.elementBonus === 'ice'
-          ? 25
-          : 0
-        : a.elementBonus === counterEl
-          ? 55
-          : 0);
-    const bonusB =
-      omniB +
-      (targetBossId === 'boss_astra_dragon'
-        ? b.elementBonus === 'ice'
-          ? 25
-          : 0
-        : b.elementBonus === counterEl
-          ? 55
-          : 0);
-    return b.matk + bonusB - (a.matk + bonusA);
-  })[0];
 
   const ownedPetEntries = Object.keys(save.ownedPets)
     .map((id) => PET_MAP[id])
@@ -2675,7 +3003,11 @@ export function buildRecommendedDeck(
       p.grade * 55 +
       (save.ownedPets[p.id]?.level ?? 1) * 2;
 
-    if (targetBossId === 'boss_astra_dragon' && save.grade >= 2 && ownedPetEntries.length >= 2) {
+    if (
+      (targetBossId === 'boss_astra_dragon' || targetBossId === 'boss_sanctum_eclipse_twin_knights') &&
+      save.grade >= 2 &&
+      ownedPetEntries.length >= 2
+    ) {
       let bestPairScore = -1;
       for (let i = 0; i < ownedPetEntries.length; i += 1) {
         for (let j = 0; j < ownedPetEntries.length; j += 1) {
@@ -2731,7 +3063,10 @@ export function buildRecommendedDeck(
     equippedOriginSpell: recommendedOrigin,
     slotConditions: chosenConds,
     activePetIds: [bestMain, bestSub],
-    staffId: bestStaff?.id,
+    staffId: recommendedGear.staff,
+    recommendedGear,
+    recommendedCards,
+    recommendedStrikerId,
     targetLabel,
     counterElement: counterEl,
   };

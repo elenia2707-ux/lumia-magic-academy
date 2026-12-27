@@ -109,12 +109,14 @@ import {
   applyHomeroomCreditBonus,
   applyPetExp,
   buildRecommendedDeck,
+  buildRecommendedMonsterCards,
   calculateOfflineRewards,
   canAttendTeacherSeminar,
   canAwakenPet,
   canDecodeScroll,
   formatTeacherSeminarActiveEffect,
   CAMPUS_SHOP_ITEMS,
+  computeBulkGearEnhance,
   computeBulkGoldFurnaceUpgrade,
   canStudyWithClassmate,
   getClassmateStudyCost,
@@ -161,6 +163,7 @@ import { useAudioDirector } from './hooks/useAudioDirector';
 import { useSaveVault } from './hooks/useSaveVault';
 import type {
   AutoDeckMode,
+  CombatDamageBreakdown,
   GoldFurnaceTrackId,
   BattleState,
   DeckPreset,
@@ -227,10 +230,34 @@ export function App() {
   const [hudNowMs, setHudNowMs] = useState(() => Date.now());
   const [pendingCampusEvent, setPendingCampusEvent] = useState<CampusEventData | null>(null);
   const [showCampusEventModal, setShowCampusEventModal] = useState(false);
+  const [showDamageBreakdown, setShowDamageBreakdown] = useState(false);
   const [farmSession, setFarmSession] = useState(() => {
     const now = Date.now();
-    return { startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 };
+    return {
+      startedAt: now,
+      updatedAt: now,
+      kills: 0,
+      gold: 0,
+      exp: 0,
+      dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 } as CombatDamageBreakdown,
+    };
   });
+  const accumulateDamageBreakdown = useCallback((bd?: CombatDamageBreakdown) => {
+    if (!bd) return;
+    const total = bd.heroSpell + bd.reaction + bd.pet + bd.striker;
+    if (!Number.isFinite(total) || total <= 0) return;
+    const now = Date.now();
+    setFarmSession((fs) => ({
+      ...fs,
+      updatedAt: now,
+      dmg: {
+        heroSpell: fs.dmg.heroSpell + (Number.isFinite(bd.heroSpell) && bd.heroSpell > 0 ? bd.heroSpell : 0),
+        reaction: fs.dmg.reaction + (Number.isFinite(bd.reaction) && bd.reaction > 0 ? bd.reaction : 0),
+        pet: fs.dmg.pet + (Number.isFinite(bd.pet) && bd.pet > 0 ? bd.pet : 0),
+        striker: fs.dmg.striker + (Number.isFinite(bd.striker) && bd.striker > 0 ? bd.striker : 0),
+      },
+    }));
+  }, []);
   const [docHidden, setDocHidden] = useState(
     () => typeof document !== 'undefined' && document.hidden
   );
@@ -845,7 +872,10 @@ export function App() {
             skinGrade: nextSkinGrade,
             equippedOriginSpell: nextOrigin,
             completedStories: nextStories,
-            currentZoneId: examEp.unlocksZoneId ?? nextState.currentZoneId,
+            currentZoneId:
+              nextState.autoAdvanceZone !== false
+                ? examEp.unlocksZoneId ?? nextState.currentZoneId
+                : nextState.currentZoneId,
             teacherAffinity: {
               ...nextState.teacherAffinity,
               homeroom: Math.min(100, (nextState.teacherAffinity.homeroom ?? 0) + 10),
@@ -957,7 +987,14 @@ export function App() {
         setHudNowMs(now);
         const elapsedMs = now - lastSavedAtRef.current;
         if (elapsedMs >= 60_000) {
-          setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
+          setFarmSession({
+            startedAt: now,
+            updatedAt: now,
+            kills: 0,
+            gold: 0,
+            exp: 0,
+            dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 },
+          });
         }
         if (elapsedMs >= 60_000 && !pendingOfflineRef.current) {
           const snapshot: PlayerSaveState = {
@@ -1170,6 +1207,7 @@ export function App() {
             const queuedRes = castManualOriginSpell(nextWave, currSave, statsRef.current);
             if (queuedRes.battle !== nextWave) {
               nextWave = queuedRes.battle;
+              accumulateDamageBreakdown(queuedRes.damageBreakdown);
               soundEngine.playFanfare('origin');
               battleRef.current = nextWave;
               setBattle(nextWave);
@@ -1195,6 +1233,7 @@ export function App() {
       }
 
       const res = stepBattle(prevBattle, currSave, 50, statsRef.current);
+      accumulateDamageBreakdown(res.damageBreakdown);
       battleRef.current = res.battle;
       setBattle(res.battle);
 
@@ -1222,7 +1261,14 @@ export function App() {
     }, 50);
 
     return () => window.clearInterval(timer);
-  }, [paused, notify, settleBattleVictory, setManualOriginQueue, queueCampusEvent]);
+  }, [
+    paused,
+    notify,
+    settleBattleVictory,
+    setManualOriginQueue,
+    queueCampusEvent,
+    accumulateDamageBreakdown,
+  ]);
 
   // Manual-Only 6th-Job Origin Activation Handler (triggered strictly by user tap!)
   // - If an enemy is alive right now: casts immediately.
@@ -1248,6 +1294,7 @@ export function App() {
     const res = castManualOriginSpell(prevBattle, currSave, statsRef.current);
     if (res.battle === prevBattle) return;
 
+    accumulateDamageBreakdown(res.damageBreakdown);
     battleRef.current = res.battle;
     setBattle(res.battle);
     soundEngine.playFanfare('origin');
@@ -1255,7 +1302,7 @@ export function App() {
     if (res.outcome === 'victory' && res.defeatedMonsterId) {
       settleBattleVictory(prevBattle, currSave, res.defeatedMonsterId);
     }
-  }, [paused, settleBattleVictory, setManualOriginQueue]);
+  }, [paused, settleBattleVictory, setManualOriginQueue, accumulateDamageBreakdown]);
 
   // Derived next available story/exam CTA (v6.6: main stories strictly prioritized over side/bond stories)
   const nextReadyStory = useMemo(() => {
@@ -1380,7 +1427,10 @@ export function App() {
           credits: prev.credits + rewardCredits,
           materials: nextMaterials,
           completedStories: [...prev.completedStories, story.id],
-          currentZoneId: story.unlocksZoneId ?? prev.currentZoneId,
+          currentZoneId:
+            prev.autoAdvanceZone !== false
+              ? story.unlocksZoneId ?? prev.currentZoneId
+              : prev.currentZoneId,
         };
       });
       const matSummary = rewardMats
@@ -1453,11 +1503,45 @@ export function App() {
       battleRef.current = fresh;
       setBattle(fresh);
       const now = Date.now();
-      setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
+      setFarmSession({
+        startedAt: now,
+        updatedAt: now,
+        kills: 0,
+        gold: 0,
+        exp: 0,
+        dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 },
+      });
       notify(`🗺️ ${ZONE_MAP[zoneId]?.name ?? '탐험 필드'}로 이동했습니다!`);
     },
     [notify, setManualOriginQueue]
   );
+
+  const handleJumpToZoneFromVault = useCallback(
+    (zoneId: string) => {
+      if (!isZoneUnlocked(saveRef.current, zoneId)) return;
+      if (battleRef.current.mode !== 'farm') {
+        notify('⚔️ 현재 특수 전투 진행 중에는 사냥터를 변경할 수 없습니다.');
+        return;
+      }
+      handleSelectZone(zoneId);
+      setActiveTab('battle');
+    },
+    [handleSelectZone, notify]
+  );
+
+  const handleToggleAutoAdvanceZone = useCallback(() => {
+    const nextVal = saveRef.current.autoAdvanceZone === false;
+    setSave((prev) => ({
+      ...prev,
+      autoAdvanceZone: nextVal,
+    }));
+    soundEngine.playUiTap();
+    notify(
+      nextVal
+        ? '🧭 새 사냥터 해금 시 자동 이동을 켰습니다.'
+        : '🧭 새 사냥터 해금 시 현재 사냥터를 유지합니다.'
+    );
+  }, [notify]);
 
   const handleStartTower = useCallback(
     (startFloor?: number) => {
@@ -1558,6 +1642,32 @@ export function App() {
     },
     [notify]
   );
+
+  const handleAutoEquipMonsterCards = useCallback(() => {
+    const curr = saveRef.current;
+    const isBossBattle = battleRef.current.enemy.isBoss && battleRef.current.mode !== 'farm';
+    const targetEl: ElementType = isBossBattle
+      ? battleRef.current.enemy.element
+      : ZONE_MAP[curr.currentZoneId]?.dominantElements[0] ?? 'fire';
+    const nextCards = buildRecommendedMonsterCards(curr, targetEl, isBossBattle);
+    const equippedCount = Object.values(nextCards).filter(Boolean).length;
+    if (equippedCount === 0) {
+      notify('🃏 장착할 보유 마물 카드가 아직 없습니다.');
+      return;
+    }
+    const nextSave: PlayerSaveState = {
+      ...curr,
+      equippedMonsterCards: nextCards,
+    };
+    saveRef.current = nextSave;
+    setSave(nextSave);
+    soundEngine.playUiTap();
+    notify(
+      `✨ [${ELEMENTS[targetEl].emoji}${ELEMENTS[targetEl].label} ${
+        isBossBattle ? '보스전' : '사냥터'
+      }] 최적 마물 카드 ${equippedCount}소켓 자동 장착 완료!`
+    );
+  }, [notify]);
 
   const handleToggleStriker = useCallback(
     (classmateId: ClassmateId) => {
@@ -1932,6 +2042,19 @@ export function App() {
       const rec = buildRecommendedDeck(curr, { overrideBossId, towerFloor });
       const [bestMain, bestSub] = rec.activePetIds;
 
+      const nextGear = rec.recommendedGear
+        ? { ...curr.equippedGear, ...rec.recommendedGear }
+        : rec.staffId
+          ? { ...curr.equippedGear, staff: rec.staffId }
+          : curr.equippedGear;
+      const nextCards = rec.recommendedCards ?? curr.equippedMonsterCards;
+      const nextStrikerId =
+        rec.recommendedStrikerId !== undefined &&
+        (rec.recommendedStrikerId === null ||
+          isClassmateStrikerUnlocked(curr, rec.recommendedStrikerId))
+          ? rec.recommendedStrikerId
+          : curr.activeStrikerClassmateId;
+
       const nextSave: PlayerSaveState = {
         ...curr,
         equippedSpells: rec.equippedSpells,
@@ -1939,15 +2062,22 @@ export function App() {
         slotConditions: rec.slotConditions,
         activePetId: bestMain,
         activePetIds: [bestMain, bestSub],
-        equippedGear: rec.staffId
-          ? { ...curr.equippedGear, staff: rec.staffId }
-          : curr.equippedGear,
+        equippedGear: nextGear,
+        equippedMonsterCards: nextCards,
+        activeStrikerClassmateId: nextStrikerId,
       };
 
       saveRef.current = nextSave;
       setSave(nextSave);
       setBattle((b) => ({
         ...b,
+        activeStrikerId: nextStrikerId,
+        strikerCooldownTurns:
+          nextStrikerId && b.activeStrikerId === nextStrikerId
+            ? b.strikerCooldownTurns
+            : nextStrikerId
+              ? 3
+              : 0,
         pet:
           bestMain && PET_MAP[bestMain]
             ? {
@@ -1969,8 +2099,10 @@ export function App() {
               }
             : null,
       }));
+      const cardCount = Object.values(nextCards ?? {}).filter(Boolean).length;
+      const strikerTag = nextStrikerId ? ` · 스트라이커 ${CLASSMATES[nextStrikerId].name}` : '';
       notify(
-        `✨ [${rec.targetLabel}] 맞춤 공략 덱·장비·펫 자동 세팅 완료! (${ELEMENTS[rec.counterElement].emoji}${ELEMENTS[rec.counterElement].label})`
+        `✨ [${rec.targetLabel}] 맞춤 풀세트 추천 완료! (덱·5장비·카드${cardCount}·펫${strikerTag} · ${ELEMENTS[rec.counterElement].emoji}${ELEMENTS[rec.counterElement].label})`
       );
     },
     [notify]
@@ -2334,6 +2466,43 @@ export function App() {
     [notify]
   );
 
+  const handleEnhanceGearBulk = useCallback(
+    (gearId: string, maxSteps = 10) => {
+      const curr = saveRef.current;
+      const item = GEAR_MAP[gearId];
+      if (!item || !curr.ownedGearIds.includes(gearId)) return;
+      const plan = computeBulkGearEnhance(curr, gearId, maxSteps);
+      if (plan.steps <= 0) return;
+      setSave((prev) => {
+        const base = ensureDailyReset(prev);
+        const freshPlan = computeBulkGearEnhance(base, gearId, maxSteps);
+        if (freshPlan.steps <= 0) return prev;
+        return {
+          ...base,
+          gold: base.gold - freshPlan.totalGold,
+          materials: {
+            ...base.materials,
+            [freshPlan.materialId]:
+              (base.materials[freshPlan.materialId] ?? 0) - freshPlan.totalMaterialQty,
+          },
+          gearEnhancements: {
+            ...base.gearEnhancements,
+            [gearId]: freshPlan.toLv,
+          },
+          dailyStats: {
+            ...base.dailyStats,
+            enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + freshPlan.steps,
+          },
+        };
+      });
+      soundEngine.playFanfare('levelup');
+      notify(
+        `⚡ [${item.name}] +${plan.fromLv} → +${plan.toLv} 일괄 강화 완료! (${plan.totalGold.toLocaleString()}G)`
+      );
+    },
+    [notify]
+  );
+
   const handleClaimDaily = useCallback(
     (questId: string) => {
       const def = DAILY_QUESTS.find((q) => q.id === questId);
@@ -2509,7 +2678,14 @@ export function App() {
 
   const handleResetFarmSession = useCallback(() => {
     const now = Date.now();
-    setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
+    setFarmSession({
+      startedAt: now,
+      updatedAt: now,
+      kills: 0,
+      gold: 0,
+      exp: 0,
+      dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 },
+    });
     notify('📊 파밍 효율 측정기를 초기화했습니다.');
   }, [notify]);
 
@@ -3196,6 +3372,17 @@ export function App() {
     farmSession.kills > 0 ? Math.round(farmSession.gold / farmElapsedMin) : 0;
   const expPerMin =
     farmSession.kills > 0 ? Math.round(farmSession.exp / farmElapsedMin) : 0;
+  const totalDmgTracked =
+    farmSession.dmg.heroSpell +
+    farmSession.dmg.reaction +
+    farmSession.dmg.pet +
+    farmSession.dmg.striker;
+  const dmgPct = (val: number) =>
+    totalDmgTracked > 0 ? Math.round((val / totalDmgTracked) * 1000) / 10 : 0;
+  const heroSpellPct = dmgPct(farmSession.dmg.heroSpell);
+  const reactionPct = dmgPct(farmSession.dmg.reaction);
+  const petDmgPct = dmgPct(farmSession.dmg.pet);
+  const strikerDmgPct = dmgPct(farmSession.dmg.striker);
 
   return (
     <div className="app-shell">
@@ -3442,19 +3629,59 @@ export function App() {
           <>
             {/* Live Farm Efficiency Telemetry Strip */}
             <div className="telemetry-strip">
-              <div className="telemetry-metrics">
-                <span>📊 {killsPerMin}/분</span>
-                <span>🪙 {goldPerMin.toLocaleString()}G/분</span>
-                <span>✨ {expPerMin.toLocaleString()} EXP/분</span>
+              <div className="telemetry-row">
+                <div className="telemetry-metrics">
+                  <span>📊 {killsPerMin}/분</span>
+                  <span>🪙 {goldPerMin.toLocaleString()}G/분</span>
+                  <span>✨ {expPerMin.toLocaleString()} EXP/분</span>
+                </div>
+                <div className="telemetry-actions">
+                  <button
+                    type="button"
+                    className={`btn-secondary${showDamageBreakdown ? ' active' : ''}`}
+                    style={{ padding: '2px 7px', fontSize: 10, whiteSpace: 'nowrap' }}
+                    aria-expanded={showDamageBreakdown}
+                    onClick={() => setShowDamageBreakdown((prev) => !prev)}
+                  >
+                    📊 딜 지분
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ padding: '2px 7px', fontSize: 10, whiteSpace: 'nowrap' }}
+                    onClick={handleResetFarmSession}
+                  >
+                    초기화
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ padding: '2px 7px', fontSize: 10 }}
-                onClick={handleResetFarmSession}
-              >
-                초기화
-              </button>
+              {showDamageBreakdown && (
+                <div className="dmg-breakdown-panel">
+                  <div className="dmg-breakdown-bar" role="img" aria-label="전투 딜 지분 비율 막대">
+                    <span
+                      className="dmg-seg hero"
+                      style={{ width: `${totalDmgTracked > 0 ? heroSpellPct : 100}%` }}
+                    />
+                    <span className="dmg-seg reaction" style={{ width: `${reactionPct}%` }} />
+                    <span className="dmg-seg pet" style={{ width: `${petDmgPct}%` }} />
+                    <span className="dmg-seg striker" style={{ width: `${strikerDmgPct}%` }} />
+                  </div>
+                  <div className="dmg-breakdown-legend">
+                    <span>
+                      <i className="dmg-dot hero" />🪄 주인공 마법 {heroSpellPct}%
+                    </span>
+                    <span>
+                      <i className="dmg-dot reaction" />💥 원소연쇄 {reactionPct}%
+                    </span>
+                    <span>
+                      <i className="dmg-dot pet" />🐾 파트너 환수 {petDmgPct}%
+                    </span>
+                    <span>
+                      <i className="dmg-dot striker" />⚔️ 동기 스트라이커 {strikerDmgPct}%
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Quick Active Deck Overview */}
@@ -3677,8 +3904,11 @@ export function App() {
                 onAwakenPet={handleAwakenPet}
                 onBuyOrEquipGear={handleBuyOrEquipGear}
                 onEnhanceGear={handleEnhanceGear}
+                onEnhanceGearBulk={handleEnhanceGearBulk}
                 onEngraveGear={handleEngraveGear}
                 onEquipMonsterCard={handleEquipMonsterCard}
+                onAutoEquipMonsterCards={handleAutoEquipMonsterCards}
+                onSelectZone={handleJumpToZoneFromVault}
                 onBuyBiscuit={handleBuyBiscuit}
                 onBuyCampusMaterial={handleBuyCampusMaterial}
                 onUpgradeRelic={handleUpgradeRelic}
@@ -3715,6 +3945,7 @@ export function App() {
                 onAutoRecommendTowerDeck={(floor) =>
                   handleAutoRecommendDeck(undefined, floor)
                 }
+                onToggleAutoAdvanceZone={handleToggleAutoAdvanceZone}
               />
             )}
 
@@ -3809,7 +4040,14 @@ export function App() {
               setSave(claimed);
               persistSave(claimed, now);
               setPendingOffline(null);
-              setFarmSession({ startedAt: now, updatedAt: now, kills: 0, gold: 0, exp: 0 });
+              setFarmSession({
+                startedAt: now,
+                updatedAt: now,
+                kills: 0,
+                gold: 0,
+                exp: 0,
+                dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 },
+              });
               notify('⭐ 오프라인 방치 보상을 모두 수령했습니다!');
             }}
           />

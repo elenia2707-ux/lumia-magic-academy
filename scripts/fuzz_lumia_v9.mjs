@@ -772,7 +772,8 @@ function createRandomBattle(eng, rng, savesByElement, examEpisodeIds) {
       ? pick(rng, examEpisodeIds)
       : undefined;
   const towerFloor = mode === 'tower' ? 1 + Math.floor(rng() * 60) : undefined;
-  const bossRushWave = mode === 'boss_rush' ? 1 + Math.floor(rng() * 30) : undefined;
+  const bossRushWave =
+    mode === 'boss_rush' ? 1 + Math.floor(rng() * (eng.BOSS_RUSH_MAX_WAVE ?? 36)) : undefined;
 
   const battle = eng.createBattleState(save, mode, examId, undefined, undefined, towerFloor, bossRushWave);
   return { save, stats, battle, mode };

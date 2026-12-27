@@ -9,11 +9,14 @@ import {
   MONSTER_CARDS,
 } from '../data/monsterCards';
 import { MONSTER_MAP, ZONE_MAP } from '../data/monsters';
+import { isZoneUnlocked } from '../engine/progression';
 import type { ElementType, MonsterCardData, MonsterCardSlot, PlayerSaveState } from '../types/game';
 
 interface MonsterCardVaultSectionProps {
   save: PlayerSaveState;
   onEquipCard: (slot: MonsterCardSlot, monsterId: string | null) => void;
+  onAutoEquipCards?: () => void;
+  onSelectZone?: (zoneId: string) => void;
 }
 
 const SLOT_META: Array<{
@@ -60,7 +63,7 @@ function renderStars(starTier: 0 | 1 | 2 | 3): string {
 }
 
 export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = React.memo(
-  ({ save, onEquipCard }) => {
+  ({ save, onEquipCard, onAutoEquipCards, onSelectZone }) => {
     const [slotFilter, setSlotFilter] = useState<'all' | MonsterCardSlot>('all');
     const [elementFilter, setElementFilter] = useState<'all' | ElementType>('all');
     const [ownedOnly, setOwnedOnly] = useState(false);
@@ -129,13 +132,26 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
 
     return (
       <section className="section-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div className="section-heading" style={{ marginBottom: 0 }}>
+        <div
+          className="section-heading"
+          style={{ marginBottom: 0, flexWrap: 'wrap', gap: '6px 8px', alignItems: 'center' }}
+        >
           <div>
             <h3 className="section-title">🃏 마물 카드 바인더</h3>
             <div className="section-sub">
               수집 {unlockedCount}/{MONSTER_CARDS.length}종 · 장착 {bonuses.equippedCount}/3 (도감 2단계 달성 시 1★ 확정)
             </div>
           </div>
+          {onAutoEquipCards && unlockedCount > 0 && (
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ fontSize: 10.5, padding: '5px 8px', whiteSpace: 'nowrap', flexShrink: 0 }}
+              onClick={onAutoEquipCards}
+            >
+              ✨ 보유 카드 최적 3소켓 자동 장착
+            </button>
+          )}
         </div>
 
         {/* Top 3 Equipped Socket Cards */}
@@ -625,22 +641,42 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                   </div>
 
                   {/* Action button */}
-                  <button
-                    type="button"
-                    className={isEquipped ? 'btn-secondary' : 'btn-primary'}
-                    disabled={!isUnlocked && !isEquipped}
-                    onClick={() =>
-                      onEquipCard(card.slot, isEquipped ? null : card.monsterId)
-                    }
-                    style={{
-                      width: '100%',
-                      padding: '5px 8px',
-                      fontSize: 11,
-                      marginTop: 'auto',
-                    }}
-                  >
-                    {isEquipped ? '해제' : isUnlocked ? '장착' : '미획득'}
-                  </button>
+                  {!isUnlocked &&
+                  onSelectZone &&
+                  ZONE_MAP[mon.zoneId] &&
+                  isZoneUnlocked(save, mon.zoneId) ? (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => onSelectZone(mon.zoneId)}
+                      style={{
+                        width: '100%',
+                        padding: '5px 6px',
+                        fontSize: 10.5,
+                        marginTop: 'auto',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      🗺️ 출현 사냥터로 이동
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={isEquipped ? 'btn-secondary' : 'btn-primary'}
+                      disabled={!isUnlocked && !isEquipped}
+                      onClick={() =>
+                        onEquipCard(card.slot, isEquipped ? null : card.monsterId)
+                      }
+                      style={{
+                        width: '100%',
+                        padding: '5px 8px',
+                        fontSize: 11,
+                        marginTop: 'auto',
+                      }}
+                    >
+                      {isEquipped ? '해제' : isUnlocked ? '장착' : '미획득'}
+                    </button>
+                  )}
                 </article>
               );
             })}

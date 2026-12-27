@@ -26,6 +26,7 @@ interface StoryAndExamsTabProps {
   onStartTower: (startFloor?: number) => void;
   onStartBossRush?: (startWave?: number) => void;
   onAutoRecommendTowerDeck?: (floor: number) => void;
+  onToggleAutoAdvanceZone?: () => void;
 }
 
 export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
@@ -38,7 +39,30 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     onStartTower,
     onStartBossRush,
     onAutoRecommendTowerDeck,
+    onToggleAutoAdvanceZone,
   }) => {
+    const [zoneGradeFilter, setZoneGradeFilter] = useState<'all' | 1 | 2 | 3 | 4>('all');
+    const [unlockedZonesOnly, setUnlockedZonesOnly] = useState(false);
+
+    const g1Count = useMemo(() => ZONES.filter((z) => z.grade === 1).length, []);
+    const g2Count = useMemo(() => ZONES.filter((z) => z.grade === 2).length, []);
+    const g3Count = useMemo(() => ZONES.filter((z) => z.grade === 3).length, []);
+    const g4Count = useMemo(() => ZONES.filter((z) => z.grade >= 4).length, []);
+
+    const filteredZones = useMemo(
+      () =>
+        ZONES.filter((z) => {
+          if (zoneGradeFilter === 4 ? z.grade < 4 : zoneGradeFilter !== 'all' && z.grade !== zoneGradeFilter) {
+            return false;
+          }
+          if (unlockedZonesOnly && !isZoneUnlocked(save, z.id)) {
+            return false;
+          }
+          return true;
+        }),
+      [zoneGradeFilter, unlockedZonesOnly, save]
+    );
+
     const mainStories = STORIES.filter((s) => !s.isSideStory);
     const chronicleStories = STORIES.filter((s) => s.isSideStory && s.isChronicleStory);
     const bondStories = STORIES.filter((s) => s.isSideStory && s.isBondStory);
@@ -413,8 +437,8 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
               {bossRushUnlocked ? (
                 <>
                   <p className="item-desc" style={{ margin: '0 0 8px' }}>
-                    역대 <strong>{BOSS_RUSH_MAX_WAVE}종의 핵심 보스</strong>를 연속으로 돌파하는 토벌 연전입니다.
-                    5·10·15·20·25·30 Wave 최초 돌파 시 대량 골드·주문서·<strong>확정 보스 카드</strong>를 획득합니다!
+                    역대 <strong>{BOSS_RUSH_MAX_WAVE}종의 핵심 보스</strong>를 연속으로 돌파하는 토벌 연전입니다.{' '}
+                    {BOSS_RUSH_MILESTONES.join('·')} Wave 최초 돌파 시 대량 골드·주문서·<strong>확정 보스 카드</strong>를 획득합니다!
                   </p>
 
                   <div className="milestone-chip-row" style={{ marginBottom: 8 }}>
@@ -487,7 +511,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 </>
               ) : (
                 <p className="item-desc" style={{ margin: 0 }}>
-                  🔒 <strong>2학년 진급(Ch.1-5 합격)</strong> 시 30연전 차원 성식 보스 러시와
+                  🔒 <strong>2학년 진급(Ch.1-5 합격)</strong> 시 {BOSS_RUSH_MAX_WAVE}연전 차원 성식 보스 러시와
                   마일스톤 확정 보스 카드 보상이 개방됩니다.
                 </p>
               )}
@@ -520,59 +544,118 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
             </h2>
             <span className="section-sub">방치 사냥터 선택</span>
           </div>
-          <div className="item-list">
-            {ZONES.map((zone) => {
-              const unlocked = isZoneUnlocked(save, zone.id);
-              const active = save.currentZoneId === zone.id;
-              const kills = save.zoneKills[zone.id] ?? 0;
-              const unlockStory = zone.unlockStoryId ? STORY_MAP[zone.unlockStoryId] : undefined;
-              return (
-                <div
-                  key={zone.id}
-                  className={`item-row ${active ? 'equipped' : ''}`}
-                  style={{ opacity: unlocked ? 1 : 0.62 }}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {(
+                [
+                  ['all', `전체(${ZONES.length})`],
+                  [1, `1학년(${g1Count})`],
+                  [2, `2학년(${g2Count})`],
+                  [3, `3학년(${g3Count})`],
+                  [4, `졸업·마계(${g4Count})`],
+                ] as const
+              ).map(([gradeKey, label]) => (
+                <button
+                  key={String(gradeKey)}
+                  type="button"
+                  className={`artbook-filter-pill${zoneGradeFilter === gradeKey ? ' active' : ''}`}
+                  onClick={() => setZoneGradeFilter(gradeKey)}
                 >
-                  <img
-                    src={zone.background}
-                    alt={zone.name}
-                    style={{
-                      width: 62,
-                      height: 48,
-                      borderRadius: 8,
-                      objectFit: 'cover',
-                      border: '1px solid var(--parchment-border)',
-                    }}
-                  />
-                  <div className="item-info">
-                    <div className="item-name-line">
-                      <span>{zone.name}</span>
-                      <span className="section-sub">권장 Lv.{zone.recommendedLv}</span>
-                    </div>
-                    <div className="item-desc">
-                      출현 속성:{' '}
-                      {zone.dominantElements
-                        .map((e) => `${ELEMENTS[e].emoji}${ELEMENTS[e].label}`)
-                        .join(' ')}
-                      {' · '}누적 처치 {kills}회
-                    </div>
-                    {!unlocked && unlockStory && (
-                      <div style={{ fontSize: 11, color: '#9c4328', marginTop: 2 }}>
-                        🔒 해금 조건: [{unlockStory.code} {unlockStory.title}] 클리어
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className={active ? 'btn-secondary active' : 'btn-primary'}
-                    style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-                    disabled={!unlocked || active || isExamRunning}
-                    onClick={() => onSelectZone(zone.id)}
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+              <button
+                type="button"
+                className={`btn-secondary${unlockedZonesOnly ? ' active' : ''}`}
+                style={{ fontSize: 10.5, padding: '4px 8px', borderRadius: 999 }}
+                onClick={() => setUnlockedZonesOnly((prev) => !prev)}
+              >
+                {unlockedZonesOnly ? '✓ 해금된 곳만 보기' : '해금된 곳만 보기'}
+              </button>
+              {onToggleAutoAdvanceZone && (
+                <button
+                  type="button"
+                  className={`btn-secondary${save.autoAdvanceZone !== false ? ' active' : ''}`}
+                  style={{ fontSize: 10.5, padding: '4px 9px', borderRadius: 999 }}
+                  aria-pressed={save.autoAdvanceZone !== false}
+                  onClick={onToggleAutoAdvanceZone}
+                >
+                  🧭 새 사냥터 자동 이동 {save.autoAdvanceZone !== false ? 'ON' : 'OFF'}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="item-list">
+            {filteredZones.length === 0 ? (
+              <div
+                style={{
+                  padding: '14px 10px',
+                  textAlign: 'center',
+                  fontSize: 11.5,
+                  color: 'var(--ink-muted)',
+                  background: 'var(--parchment-deep)',
+                  borderRadius: 9,
+                  border: '1px dashed var(--parchment-border)',
+                }}
+              >
+                선택한 조건에 해당하는 사냥터가 없습니다.
+              </div>
+            ) : (
+              filteredZones.map((zone) => {
+                const unlocked = isZoneUnlocked(save, zone.id);
+                const active = save.currentZoneId === zone.id;
+                const kills = save.zoneKills[zone.id] ?? 0;
+                const unlockStory = zone.unlockStoryId ? STORY_MAP[zone.unlockStoryId] : undefined;
+                return (
+                  <div
+                    key={zone.id}
+                    className={`item-row ${active ? 'equipped' : ''}`}
+                    style={{ opacity: unlocked ? 1 : 0.62 }}
                   >
-                    {!unlocked ? '🔒 잠김' : active ? '탐험중' : '이동'}
-                  </button>
-                </div>
-              );
-            })}
+                    <img
+                      src={zone.background}
+                      alt={zone.name}
+                      style={{
+                        width: 62,
+                        height: 48,
+                        borderRadius: 8,
+                        objectFit: 'cover',
+                        border: '1px solid var(--parchment-border)',
+                      }}
+                    />
+                    <div className="item-info">
+                      <div className="item-name-line">
+                        <span>{zone.name}</span>
+                        <span className="section-sub">권장 Lv.{zone.recommendedLv}</span>
+                      </div>
+                      <div className="item-desc">
+                        출현 속성:{' '}
+                        {zone.dominantElements
+                          .map((e) => `${ELEMENTS[e].emoji}${ELEMENTS[e].label}`)
+                          .join(' ')}
+                        {' · '}누적 처치 {kills}회
+                      </div>
+                      {!unlocked && unlockStory && (
+                        <div style={{ fontSize: 11, color: '#9c4328', marginTop: 2 }}>
+                          🔒 해금 조건: [{unlockStory.code} {unlockStory.title}] 클리어
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className={active ? 'btn-secondary active' : 'btn-primary'}
+                      style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+                      disabled={!unlocked || active || isExamRunning}
+                      onClick={() => onSelectZone(zone.id)}
+                    >
+                      {!unlocked ? '🔒 잠김' : active ? '탐험중' : '이동'}
+                    </button>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
 
