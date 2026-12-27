@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { ELEMENTS } from '../data/elements';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS } from '../data/monsters';
 import { PETS } from '../data/pets';
@@ -25,9 +25,14 @@ import {
 } from '../engine/progression';
 import { computeConstellationBonuses } from '../data/constellationTree';
 import { getEligibleTrophyIds, normalizeUnlockedTrophyIds } from '../data/trophies';
-import type { ElementType, HeroSkinGrade, PlayerSaveState } from '../types/game';
-import { DormitoryRoomSection } from './DormitoryRoomSection';
-import { SpellShowcaseModal } from './SpellShowcaseModal';
+import type { ElementType, HeroSkinGrade, MonsterData, PlayerSaveState } from '../types/game';
+
+const DormitoryRoomSection = lazy(() =>
+  import('./DormitoryRoomSection').then((m) => ({ default: m.DormitoryRoomSection }))
+);
+const SpellShowcaseModal = lazy(() =>
+  import('./SpellShowcaseModal').then((m) => ({ default: m.SpellShowcaseModal }))
+);
 
 interface CodexTabProps {
   save: PlayerSaveState;
@@ -102,6 +107,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all');
     const [selectedArtbookKey, setSelectedArtbookKey] = useState<string | null>(null);
     const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
+    const [showcaseBoss, setShowcaseBoss] = useState<MonsterData | null>(null);
     const stats = computeHeroStats(save);
 
     const unlockedTrophySet = useMemo(
@@ -479,6 +485,20 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         {mon.lore}
                       </div>
                     )}
+                    {mon.isBoss && discovered && (
+                      <button
+                        type="button"
+                        className="boss-showcase-btn"
+                        style={{ marginTop: 'auto' }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowcaseSpellId(null);
+                          setShowcaseBoss(mon);
+                        }}
+                      >
+                        🎬 패턴 연출
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -531,6 +551,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                       className="spell-showcase-btn"
                       onClick={(e) => {
                         e.stopPropagation();
+                        setShowcaseBoss(null);
                         setShowcaseSpellId(sp.id);
                       }}
                     >
@@ -663,10 +684,12 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         )}
 
         {sub === 'room' && (
-          <DormitoryRoomSection
-            save={save}
-            onClaimTrophies={onClaimTrophies ?? (() => {})}
-          />
+          <Suspense fallback={<div className="subtab-lazy-fallback">도감 화보 펼치는 중...</div>}>
+            <DormitoryRoomSection
+              save={save}
+              onClaimTrophies={onClaimTrophies ?? (() => {})}
+            />
+          </Suspense>
         )}
 
         {sub === 'stats' && (
@@ -1182,15 +1205,27 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           </div>
         )}
 
-        {showcaseSpell && (
-          <SpellShowcaseModal
-            spellId={showcaseSpell.id}
-            initialGrade={showcaseInitialGrade}
-            spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
-            bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
-            hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
-            onClose={() => setShowcaseSpellId(null)}
-          />
+        {showcaseBoss ? (
+          <Suspense fallback={<div className="subtab-lazy-fallback">도감 화보 펼치는 중...</div>}>
+            <SpellShowcaseModal
+              previewBoss={showcaseBoss}
+              initialGrade={showcaseInitialGrade}
+              onClose={() => setShowcaseBoss(null)}
+            />
+          </Suspense>
+        ) : (
+          showcaseSpell && (
+            <Suspense fallback={<div className="subtab-lazy-fallback">도감 화보 펼치는 중...</div>}>
+              <SpellShowcaseModal
+                spellId={showcaseSpell.id}
+                initialGrade={showcaseInitialGrade}
+                spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
+                bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
+                hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
+                onClose={() => setShowcaseSpellId(null)}
+              />
+            </Suspense>
+          )
         )}
       </>
     );

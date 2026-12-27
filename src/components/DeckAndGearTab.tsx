@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import {
   computeGearSetBonuses,
@@ -7,13 +7,10 @@ import {
   GEAR_SLOT_LABEL,
   getMaxGearEnhanceLevel,
 } from '../data/gear';
+import { MONSTER_CARDS, getMonsterCardStarTier } from '../data/monsterCards';
 import { MATERIALS } from '../data/monsters';
 import { PET_MAP, PETS } from '../data/pets';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
-import { MonsterCardVaultSection } from './MonsterCardVaultSection';
-import { SpellShowcaseModal } from './SpellShowcaseModal';
-import { ConstellationTreeSection } from './ConstellationTreeSection';
-import { PetExpeditionSection } from './PetExpeditionSection';
 import {
   computeConstellationBonuses,
   computeSchoolBulkConstellationUnlock,
@@ -68,6 +65,21 @@ import type {
   PlayerSaveState,
   SlotCondition,
 } from '../types/game';
+
+const MonsterCardVaultSection = lazy(() =>
+  import('./MonsterCardVaultSection').then((m) => ({ default: m.MonsterCardVaultSection }))
+);
+const ConstellationTreeSection = lazy(() =>
+  import('./ConstellationTreeSection').then((m) => ({ default: m.ConstellationTreeSection }))
+);
+const PetExpeditionSection = lazy(() =>
+  import('./PetExpeditionSection').then((m) => ({ default: m.PetExpeditionSection }))
+);
+const SpellShowcaseModal = lazy(() =>
+  import('./SpellShowcaseModal').then((m) => ({ default: m.SpellShowcaseModal }))
+);
+
+const CARD_SLOTS: readonly MonsterCardSlot[] = ['weapon', 'armor', 'accessory'];
 
 interface DeckAndGearTabProps {
   save: PlayerSaveState;
@@ -195,6 +207,22 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     const readyExpeditionCount = (save.petExpeditions ?? []).filter((slot) =>
       isExpeditionComplete(slot, effectiveNowMs)
     ).length;
+    const hasEmptyCardSocketWithOwned = useMemo(
+      () =>
+        CARD_SLOTS.some(
+          (slot) =>
+            !save.equippedMonsterCards?.[slot] &&
+            MONSTER_CARDS.some(
+              (card) =>
+                card.slot === slot &&
+                getMonsterCardStarTier(
+                  { ownedMonsterCards: save.ownedMonsterCards, monsterKills: save.monsterKills },
+                  card.monsterId
+                ) >= 1
+            )
+        ),
+      [save.equippedMonsterCards, save.ownedMonsterCards, save.monsterKills]
+    );
     const showcaseSpell = showcaseSpellId ? SPELL_MAP[showcaseSpellId] ?? null : null;
     const showcaseInitialGrade = Math.max(1, Math.min(4, save.grade)) as 1 | 2 | 3 | 4;
 
@@ -211,7 +239,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       if (!furnaceUnlocked || !onUpgradeGoldFurnace) return null;
       return (
         <div className="section-card gold-furnace-card" style={{ marginBottom: 12 }}>
-          <div className="section-heading">
+          <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
             <h2 className="section-title">
               🪙 황금 성좌 마력로 (총 Lv.{furnaceBonuses.totalLevels})
             </h2>
@@ -308,9 +336,16 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
     return (
       <>
-        <div className="subtab-row seven-cols">
+        <div
+          className="subtab-row seven-cols"
+          role="tablist"
+          aria-label="마법 및 장비 하위 메뉴"
+          style={{ gap: 5, marginBottom: 2 }}
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'deck'}
             className={`subtab-btn ${subTab === 'deck' ? 'active' : ''}`}
             onClick={() => setSubTab('deck')}
           >
@@ -318,6 +353,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'passives'}
             className={`subtab-btn ${subTab === 'passives' ? 'active' : ''}`}
             onClick={() => setSubTab('passives')}
           >
@@ -325,24 +362,70 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'constellation'}
             className={`subtab-btn ${subTab === 'constellation' ? 'active' : ''}`}
+            style={
+              bulkConstelCount > 0 && subTab !== 'constellation'
+                ? { borderColor: '#c99438', padding: '6px 2px' }
+                : undefined
+            }
+            title={
+              bulkConstelCount > 0
+                ? `성좌도 · 즉시 해금 가능한 노드 ${bulkConstelCount}개`
+                : '성좌도 스킬 트리'
+            }
             onClick={() => setSubTab('constellation')}
           >
             🌌 성좌도
             {bulkConstelCount > 0 && (
-              <span className="subtab-count-badge">{bulkConstelCount}</span>
+              <span
+                className="subtab-count-badge"
+                aria-label={`해금 가능한 성좌 노드 ${bulkConstelCount}개`}
+              >
+                {bulkConstelCount}
+              </span>
             )}
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'pets'}
             className={`subtab-btn ${subTab === 'pets' ? 'active' : ''}`}
+            style={
+              readyExpeditionCount > 0
+                ? {
+                    fontSize: 10,
+                    padding: '6px 2px',
+                    gap: 2,
+                    ...(subTab !== 'pets' ? { borderColor: '#c99438' } : undefined),
+                  }
+                : undefined
+            }
+            title={
+              readyExpeditionCount > 0
+                ? `환수 · 수령 가능한 탐험 보상 ${readyExpeditionCount}건`
+                : '파트너 환수 및 원정 탐험'
+            }
             onClick={() => setSubTab('pets')}
           >
             🐾 환수({Object.keys(save.ownedPets).length})
-            {readyExpeditionCount > 0 && <span className="subtab-ready-dot pulse" />}
+            {readyExpeditionCount > 0 && (
+              <>
+                <span aria-hidden="true" style={{ fontSize: 9.5, lineHeight: 1, flexShrink: 0 }}>
+                  🎁
+                </span>
+                <span
+                  className="subtab-ready-dot pulse"
+                  aria-label={`완료된 탐험 ${readyExpeditionCount}건`}
+                />
+              </>
+            )}
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'gear'}
             className={`subtab-btn ${subTab === 'gear' ? 'active' : ''}`}
             onClick={() => setSubTab('gear')}
           >
@@ -350,13 +433,30 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'cards'}
             className={`subtab-btn ${subTab === 'cards' ? 'active' : ''}`}
+            style={
+              hasEmptyCardSocketWithOwned && subTab !== 'cards'
+                ? { borderColor: '#c99438' }
+                : undefined
+            }
+            title={
+              hasEmptyCardSocketWithOwned
+                ? '카드 · 장착 가능한 빈 카드 슬롯이 있습니다'
+                : '몬스터 카드 보관함'
+            }
             onClick={() => setSubTab('cards')}
           >
             🃏 카드
+            {hasEmptyCardSocketWithOwned && (
+              <span className="subtab-ready-dot pulse" aria-label="장착 가능한 카드 있음" />
+            )}
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={subTab === 'alchemy'}
             className={`subtab-btn ${subTab === 'alchemy' ? 'active' : ''}`}
             onClick={() => setSubTab('alchemy')}
           >
@@ -369,12 +469,12 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           <>
             {/* 3 Deck Presets + Inline Rename + Weakness Auto-Recommend */}
             <div className="section-card">
-              <div className="section-heading">
+              <div className="section-heading" style={{ flexWrap: 'wrap', gap: '6px 8px' }}>
                 <h2 className="section-title">⚡ 덱 프리셋 &amp; 약점 세팅</h2>
                 <button
                   type="button"
                   className="btn-primary"
-                  style={{ fontSize: 11, padding: '5px 9px' }}
+                  style={{ fontSize: 11, padding: '5px 9px', whiteSpace: 'nowrap', flexShrink: 0 }}
                   onClick={onAutoRecommendDeck}
                 >
                   ✨ 약점 자동 추천
@@ -472,7 +572,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
             {/* Dedicated 5th Manual Slot: 6th-Job Origin Mythic Skill (NEVER auto-casts!) */}
             <div className="section-card origin-slot-card">
-              <div className="section-heading">
+              <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
                 <h2 className="section-title">🌟 제5슬롯 · Tier-5 오리진 신화 마법</h2>
                 <span className="tier-pill t5">수동 발동 전용 · 자동 OFF</span>
               </div>
@@ -622,7 +722,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             </div>
 
             <div className="section-card">
-              <div className="section-heading">
+              <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
                 <h2 className="section-title">장착 중인 자동 마법 덱 (1~4슬롯)</h2>
                 <span className="section-sub">조건 칩을 눌러 AI 시전 규칙 변경</span>
               </div>
@@ -713,7 +813,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             </div>
 
             <div className="section-card">
-              <div className="section-heading">
+              <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
                 <h3 className="section-title">보유 마법서 ({selectedSlot + 1}번 슬롯 · 상한 Lv.{maxSpellLv})</h3>
                 <span className="section-sub">
                   학점 {save.credits} · {save.gold.toLocaleString()}G · 📜{save.materials.item_scroll ?? 0}
@@ -941,7 +1041,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
         {/* 1B. PASSIVE MAGIC SKILLS (v4.1 Maple-style Passive Mastery Tree) */}
         {subTab === 'passives' && (
           <div className="section-card">
-            <div className="section-heading">
+            <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
               <h2 className="section-title">📖 마법 패시브 코어 (영구 숙련)</h2>
               <span className="section-sub">
                 학점 {save.credits} · {save.gold.toLocaleString()}G · 📜{save.materials.item_scroll ?? 0}
@@ -1058,25 +1158,27 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
         {/* 1C. CONSTELLATION SKILL TREE */}
         {subTab === 'constellation' && (
-          <ConstellationTreeSection
-            save={save}
-            onUnlockNode={(nodeId) => onUnlockConstellationNode?.(nodeId)}
-            onBulkUnlockSchool={(el) => onBulkUnlockConstellation?.(el)}
-          />
+          <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
+            <ConstellationTreeSection
+              save={save}
+              onUnlockNode={(nodeId) => onUnlockConstellationNode?.(nodeId)}
+              onBulkUnlockSchool={(el) => onBulkUnlockConstellation?.(el)}
+            />
+          </Suspense>
         )}
 
         {/* 2. PARTNER PETS & EXPEDITIONS */}
         {subTab === 'pets' && (
           <>
             <div className="section-card">
-              <div className="section-heading">
+              <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
                 <h2 className="section-title">
                   🐾 파트너 환수 {save.grade >= 2 ? '(메인 + 보조 2마리 동행!)' : '(1학년 4속성)'}
                 </h2>
                 <button
                   type="button"
                   className="btn-secondary"
-                  style={{ fontSize: 11, padding: '5px 8px' }}
+                  style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap', flexShrink: 0 }}
                   disabled={save.gold < 60}
                   onClick={onBuyBiscuit}
                 >
@@ -1097,15 +1199,17 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 </div>
               )}
 
-              <PetExpeditionSection
-                save={save}
-                nowMs={effectiveNowMs}
-                onDispatchExpedition={(slotIdx, routeId, petIds) =>
-                  onDispatchExpedition?.(slotIdx, routeId, petIds)
-                }
-                onAutoDispatchAll={() => onAutoDispatchExpeditions?.()}
-                onClaimCompletedExpeditions={(slotIdx) => onClaimExpeditions?.(slotIdx)}
-              />
+              <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
+                <PetExpeditionSection
+                  save={save}
+                  nowMs={effectiveNowMs}
+                  onDispatchExpedition={(slotIdx, routeId, petIds) =>
+                    onDispatchExpedition?.(slotIdx, routeId, petIds)
+                  }
+                  onAutoDispatchAll={() => onAutoDispatchExpeditions?.()}
+                  onClaimCompletedExpeditions={(slotIdx) => onClaimExpeditions?.(slotIdx)}
+                />
+              </Suspense>
 
               <div style={{ height: 10 }} />
 
@@ -1352,7 +1456,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
         {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5, 졸업생 +6..+10 신화 세공 & 심연 신화 세트) */}
         {subTab === 'gear' && (
           <div className="section-card">
-            <div className="section-heading">
+            <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
               <h2 className="section-title">
                 🎒 루미아 장비 · 마력 세공(+{getMaxGearEnhanceLevel(save.grade)}
                 {save.grade >= 4 ? ' 신화' : ''})
@@ -1413,8 +1517,10 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 <div
                   style={{
                     display: 'flex',
+                    flexWrap: 'wrap',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: '2px 6px',
                     marginBottom: 6,
                   }}
                 >
@@ -1445,11 +1551,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           fontSize: 11,
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                           <img
                             src={mat.icon}
                             alt={mat.name}
-                            style={{ width: 20, height: 20, borderRadius: 4 }}
+                            style={{ width: 20, height: 20, borderRadius: 4, flexShrink: 0 }}
                           />
                           <span>
                             <strong>{mat.name}</strong> ({entry.unitGold.toLocaleString()}G · 보유{' '}
@@ -1507,8 +1613,10 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     <div
                       style={{
                         display: 'flex',
+                        flexWrap: 'wrap',
                         justifyContent: 'space-between',
                         alignItems: 'center',
+                        gap: '2px 6px',
                         marginBottom: 5,
                       }}
                     >
@@ -1535,7 +1643,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                               fontSize: 11,
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                               <img
                                 src={mat.icon}
                                 alt={mat.name}
@@ -1951,10 +2059,12 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
         )}
 
         {subTab === 'cards' && (
-          <MonsterCardVaultSection
-            save={save}
-            onEquipCard={(slot, monsterId) => onEquipMonsterCard?.(slot, monsterId)}
-          />
+          <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
+            <MonsterCardVaultSection
+              save={save}
+              onEquipCard={(slot, monsterId) => onEquipMonsterCard?.(slot, monsterId)}
+            />
+          </Suspense>
         )}
 
         {subTab === 'alchemy' && (() => {
@@ -1971,7 +2081,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
               {/* 1. Material Inventory Ribbon */}
               <div className="section-card">
-                <div className="section-heading">
+                <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
                   <h2 className="section-title">⚗️ 루미아 마도 연금술 공방</h2>
                   <span className="section-sub">
                     정수 가루 {relicDustHave}개 · {save.gold.toLocaleString()}G
@@ -2085,7 +2195,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
               {/* 2. 12 Founding Relics Collection & 4-School Resonance */}
               <div className="section-card">
-                <div className="section-heading">
+                <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
                   <h2 className="section-title">
                     🏛️ 루미아 창립 성유물 도감 ({relicBonuses.restoredCount}/{FOUNDING_RELICS.length})
                   </h2>
@@ -2236,14 +2346,16 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
         })()}
 
         {showcaseSpell && (
-          <SpellShowcaseModal
-            spellId={showcaseSpell.id}
-            initialGrade={showcaseInitialGrade}
-            spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
-            bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
-            hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
-            onClose={() => setShowcaseSpellId(null)}
-          />
+          <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
+            <SpellShowcaseModal
+              spellId={showcaseSpell.id}
+              initialGrade={showcaseInitialGrade}
+              spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
+              bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
+              hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
+              onClose={() => setShowcaseSpellId(null)}
+            />
+          </Suspense>
         )}
       </>
     );

@@ -1,19 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ELEMENTS } from '../data/elements';
+import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
+import { ZONE_MAP } from '../data/monsters';
 import { SPELL_MAP } from '../data/spells';
 import { getHeroPortraitSrc } from '../engine/assets';
+import { getBossSignatureVisualSpec } from '../engine/bossVfxChoreography';
+import { soundEngine } from '../engine/sound';
 import type {
   BattleVfx,
   BattleVfxStyle,
+  BossPatternId,
+  BossSkillRank,
+  ElementType,
+  EnemyChargingVisualState,
+  MonsterData,
   OriginSequenceState,
   SpellData,
 } from '../types/game';
 import { BattleCanvasFx, computeSpellGradeVisualProfile } from './BattleCanvasFx';
 
 export interface SpellShowcaseModalProps {
-  spellId: string | null;
+  spellId?: string | null;
+  previewBoss?: MonsterData | null;
   initialGrade: 1 | 2 | 3 | 4;
-  spellLevel: number;
+  spellLevel?: number;
   bonusProjectiles?: number;
   hasMeteorKeystone?: boolean;
   onClose: () => void;
@@ -26,6 +35,29 @@ const GRADE_TABS: Array<{ grade: 1 | 2 | 3 | 4; label: string }> = [
   { grade: 4, label: '👑 졸업 대마도사' },
 ];
 
+const BOSS_RANK_TABS: Array<{ rank: BossSkillRank; label: string }> = [
+  { rank: 'normal', label: '일반 공격' },
+  { rank: 'signature', label: '⚡ 3턴 시그니처' },
+  { rank: 'ultimate', label: '🌋 2턴 차징 필살기' },
+];
+
+const ASTRAL_BOSS_PATTERNS = new Set<BossPatternId>([
+  'chronos_archivist',
+  'eclipse_leviathan',
+  'founder_echo',
+  'glacier_wyrm',
+  'archduke_balor',
+  'demon_king_malleus',
+  'archbishop_malakai',
+]);
+
+const ELEMENT_SHIFTING_BOSS_IDS = new Set<string>([
+  'boss_astra_dragon',
+  'boss_demon_king_malleus',
+  'boss_mirror_archmage',
+  'boss_archbishop_malakai',
+]);
+
 function resolveSpellVfxStyle(spell: SpellData): BattleVfxStyle {
   if (spell.kind === 'heal') return 'heal_aura';
   if (spell.kind === 'shield') return 'shield_aura';
@@ -37,14 +69,18 @@ function resolveSpellVfxStyle(spell: SpellData): BattleVfxStyle {
 }
 
 export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
-  spellId,
+  spellId = null,
+  previewBoss = null,
   initialGrade,
-  spellLevel,
+  spellLevel = 1,
   bonusProjectiles = 0,
   hasMeteorKeystone = false,
   onClose,
 }) => {
-  const spell = spellId ? SPELL_MAP[spellId] ?? null : null;
+  const boss = previewBoss?.isBoss ? previewBoss : null;
+  const spell = !boss && spellId ? SPELL_MAP[spellId] ?? null : null;
+
+  // Prop-keyed Hero spell state
   const gradeKey = `${spellId ?? ''}:${initialGrade}`;
   const [gradeOverride, setGradeOverride] = useState<{
     key: string;
@@ -55,9 +91,62 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   const [critCombo, setCritCombo] = useState<boolean>(false);
   const [activeVfx, setActiveVfx] = useState<BattleVfx | null>(null);
   const [originSequence, setOriginSequence] = useState<OriginSequenceState | undefined>(undefined);
+
+  // Prop-keyed Boss pattern state
+  const bossKey = boss ? `${boss.id}:${boss.element}` : '';
+  const [bossRankOverride, setBossRankOverride] = useState<{
+    key: string;
+    rank: BossSkillRank;
+  } | null>(null);
+  const selectedRank: BossSkillRank =
+    bossRankOverride?.key === bossKey ? bossRankOverride.rank : 'ultimate';
+
+  const [bossElemOverride, setBossElemOverride] = useState<{
+    key: string;
+    element: ElementType;
+  } | null>(null);
+  const previewElement: ElementType =
+    boss && bossElemOverride?.key === bossKey
+      ? bossElemOverride.element
+      : boss?.element ?? 'fire';
+
+  const [chargeAuraOverride, setChargeAuraOverride] = useState<{
+    key: string;
+    on: boolean;
+  } | null>(null);
+  const chargeAuraOn =
+    chargeAuraOverride?.key === bossKey ? chargeAuraOverride.on : true;
+
+  const [bossVfxState, setBossVfxState] = useState<{
+    key: string;
+    vfx: BattleVfx;
+  } | null>(null);
+  const bossActiveVfx = bossVfxState?.key === bossKey ? bossVfxState.vfx : null;
+
   const [castPulse, setCastPulse] = useState<boolean>(false);
   const vfxIdRef = useRef<number>(1);
   const timersRef = useRef<number[]>([]);
+
+  const isAstralBoss = Boolean(
+    boss?.bossPattern && ASTRAL_BOSS_PATTERNS.has(boss.bossPattern)
+  );
+  const isElementShiftingBoss = Boolean(boss && ELEMENT_SHIFTING_BOSS_IDS.has(boss.id));
+
+  const bossSpec = useMemo(() => {
+    if (!boss) return null;
+    return getBossSignatureVisualSpec(boss.id, selectedRank);
+  }, [boss, selectedRank]);
+
+  const enemyCharging = useMemo<EnemyChargingVisualState>(
+    () => ({
+      active: chargeAuraOn,
+      isAstral: isAstralBoss,
+      element: previewElement,
+      bossPattern: boss?.bossPattern,
+      bossMonsterId: boss?.id,
+    }),
+    [chargeAuraOn, isAstralBoss, previewElement, boss?.bossPattern, boss?.id]
+  );
 
   const clearTimers = useCallback(() => {
     for (const tid of timersRef.current) {
@@ -67,7 +156,7 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!spell) return;
+    if (!spell && !boss) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose();
@@ -75,7 +164,7 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [spell, onClose]);
+  }, [spell, boss, onClose]);
 
   const fireShowcase = useCallback(
     (targetSpell: SpellData, grade: 1 | 2 | 3 | 4, comboOn: boolean) => {
@@ -172,6 +261,51 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
     [bonusProjectiles, clearTimers, hasMeteorKeystone, spellLevel]
   );
 
+  const fireBossShowcase = useCallback(
+    (
+      targetBoss: MonsterData,
+      rank: BossSkillRank,
+      element: ElementType,
+      isAstral: boolean
+    ) => {
+      clearTimers();
+      const spec = getBossSignatureVisualSpec(targetBoss.id, rank);
+      const nextKey = `${targetBoss.id}:${targetBoss.element}`;
+
+      setCastPulse(true);
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setCastPulse(false);
+        }, rank === 'ultimate' ? 460 : 340)
+      );
+
+      if (rank === 'signature' || rank === 'ultimate') {
+        soundEngine.playBossUltimateSfx(element, rank, isAstral);
+      }
+
+      const nextId = vfxIdRef.current;
+      vfxIdRef.current += 1;
+      setBossVfxState({
+        key: nextKey,
+        vfx: {
+          id: nextId,
+          element,
+          caster: 'enemy',
+          target: 'hero',
+          style: 'enemy_bolt',
+          bossMonsterId: targetBoss.id,
+          bossPattern: targetBoss.bossPattern,
+          bossSkillRank: rank,
+          isAstralBarrierUnleash: rank === 'ultimate' && isAstral,
+          spellTier: rank === 'ultimate' ? 3 : rank === 'signature' ? 2 : 1,
+          spellName: spec.title,
+          createdAt: Date.now(),
+        },
+      });
+    },
+    [clearTimers]
+  );
+
   useEffect(() => {
     if (!spell) return undefined;
     const tid = window.setTimeout(() => {
@@ -183,6 +317,17 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
     };
   }, [spell, previewGrade, critCombo, fireShowcase, clearTimers]);
 
+  useEffect(() => {
+    if (!boss) return undefined;
+    const tid = window.setTimeout(() => {
+      fireBossShowcase(boss, selectedRank, previewElement, isAstralBoss);
+    }, 60);
+    return () => {
+      window.clearTimeout(tid);
+      clearTimers();
+    };
+  }, [boss, selectedRank, previewElement, isAstralBoss, fireBossShowcase, clearTimers]);
+
   const profile = useMemo(() => {
     if (!spell) return null;
     return computeSpellGradeVisualProfile(
@@ -193,6 +338,426 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
       bonusProjectiles
     );
   }, [spell, previewGrade, spellLevel, bonusProjectiles]);
+
+  if (boss && bossSpec) {
+    const elem = ELEMENTS[previewElement];
+    const zone = ZONE_MAP[boss.zoneId];
+    const arenaBg = zone?.background ?? './assets/backgrounds/bg_ancient_altar.webp';
+    const heroPortrait = getHeroPortraitSrc(initialGrade, previewElement);
+    const chargeHint = isAstralBoss
+      ? '초월 결계 · Tier-5 오리진 파쇄'
+      : '일반 차징 · ❄️빙결 캔슬';
+
+    const bossChips: Array<{ label: string; active: boolean; highlight: string }> = [
+      { label: `패턴: ${bossSpec.title}`, active: true, highlight: '#f3d286' },
+      { label: `광선 ${bossSpec.beamCount}`, active: bossSpec.beamCount > 0, highlight: '#fce6dc' },
+      { label: `투사체 ${bossSpec.projectileCount}`, active: bossSpec.projectileCount > 0, highlight: '#d8e8f8' },
+      { label: `기둥 ${bossSpec.spireCount}`, active: bossSpec.spireCount > 0, highlight: '#e3f1df' },
+      { label: `충격링 ${bossSpec.ringCount}`, active: bossSpec.ringCount > 0, highlight: '#f5e2c6' },
+    ];
+    if (bossSpec.hasEclipseCorona) {
+      bossChips.push({
+        label: '개기일식 코로나',
+        active: true,
+        highlight: '#ebd9fa',
+      });
+    }
+
+    return (
+      <div
+        className="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${boss.name} 고유 패턴 시연장`}
+        onClick={onClose}
+      >
+        <div
+          className="dialog-card"
+          style={{ maxWidth: 420, padding: 14 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Boss Header */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+              <img
+                src={boss.sprite}
+                alt={boss.name}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 10,
+                  border: `1.5px solid ${elem.borderColor}`,
+                  background: elem.softBg,
+                  objectFit: 'contain',
+                  flexShrink: 0,
+                }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      fontFamily: 'var(--font-serif)',
+                      fontSize: 15,
+                      fontWeight: 700,
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    {boss.name}
+                  </span>
+                  <span className="grade-pill">👹 보스 고유 패턴 시연장</span>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    flexWrap: 'wrap',
+                    fontSize: 11,
+                    color: 'var(--ink-secondary)',
+                    marginTop: 2,
+                  }}
+                >
+                  <span
+                    className="elem-pill"
+                    style={{
+                      background: elem.softBg,
+                      color: elem.color,
+                      borderColor: elem.borderColor,
+                    }}
+                  >
+                    {elem.emoji} {elem.label}
+                  </span>
+                  {boss.bossTitle && <span>{boss.bossTitle}</span>}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '5px 9px', fontSize: 11.5, flexShrink: 0 }}
+              onClick={onClose}
+            >
+              닫기
+            </button>
+          </div>
+
+          {/* 3-Rank Pattern Tabs */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: 5,
+              marginBottom: 8,
+            }}
+          >
+            {BOSS_RANK_TABS.map((tab) => {
+              const active = selectedRank === tab.rank;
+              return (
+                <button
+                  key={tab.rank}
+                  type="button"
+                  onClick={() => setBossRankOverride({ key: bossKey, rank: tab.rank })}
+                  style={{
+                    padding: '6px 4px',
+                    fontSize: 10.5,
+                    fontWeight: active ? 700 : 600,
+                    borderRadius: 9,
+                    border: active ? '1.5px solid #c9973b' : '1px solid #cbb796',
+                    background: active
+                      ? 'linear-gradient(180deg, #f3d792 0%, #d4a64a 100%)'
+                      : '#f4ecdc',
+                    color: active ? '#281809' : '#5f4d38',
+                    cursor: 'pointer',
+                    lineHeight: 1.2,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Element-Shifting Boss Selector Pills */}
+          {isElementShiftingBoss && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, 1fr)',
+                gap: 5,
+                marginBottom: 8,
+              }}
+            >
+              {ELEMENT_ORDER.map((el) => {
+                const elMeta = ELEMENTS[el];
+                const active = previewElement === el;
+                return (
+                  <button
+                    key={el}
+                    type="button"
+                    aria-label={`${elMeta.label} 원소 전환`}
+                    onClick={() => setBossElemOverride({ key: bossKey, element: el })}
+                    style={{
+                      padding: '4px 6px',
+                      fontSize: 10.5,
+                      fontWeight: active ? 700 : 600,
+                      borderRadius: 999,
+                      border: active
+                        ? `1.5px solid ${elMeta.borderColor}`
+                        : '1px solid #cbb796',
+                      background: active ? elMeta.softBg : '#f7f1e5',
+                      color: active ? elMeta.color : '#685742',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {elMeta.emoji} {elMeta.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 210px Live 60fps Mini Boss Arena */}
+          <div
+            style={{
+              position: 'relative',
+              height: 210,
+              borderRadius: 12,
+              overflow: 'hidden',
+              border: '2px solid var(--brass)',
+              backgroundImage: `url('${arenaBg}')`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              boxShadow: 'inset 0 0 24px rgba(12, 9, 22, 0.55)',
+              marginBottom: 9,
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background:
+                  'linear-gradient(180deg, rgba(16, 12, 30, 0.28) 0%, rgba(16, 12, 30, 0.08) 58%, rgba(16, 12, 30, 0.46) 100%)',
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Hero Target (left) */}
+            <img
+              src={heroPortrait}
+              alt={`주인공 ${initialGrade}학년`}
+              style={{
+                position: 'absolute',
+                left: '11%',
+                bottom: '16%',
+                width: 82,
+                height: 112,
+                objectFit: 'contain',
+                zIndex: 3,
+                filter: castPulse
+                  ? 'brightness(1.26) drop-shadow(0 4px 8px rgba(255, 190, 126, 0.62))'
+                  : 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45))',
+                transform: castPulse
+                  ? 'translateX(-4px) scale(0.97)'
+                  : 'translateX(0) scale(1)',
+                transition: 'transform 140ms ease-out, filter 160ms ease-out',
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Boss Sprite (right) */}
+            <img
+              src={boss.sprite}
+              alt={boss.name}
+              style={{
+                position: 'absolute',
+                right: '10%',
+                bottom: '14%',
+                width: 104,
+                height: 124,
+                objectFit: 'contain',
+                zIndex: 3,
+                filter: castPulse
+                  ? isAstralBoss
+                    ? 'drop-shadow(0 0 12px rgba(186, 126, 255, 0.78)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5))'
+                    : 'drop-shadow(0 0 10px rgba(255, 198, 108, 0.7)) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5))'
+                  : 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.48))',
+                transform: castPulse
+                  ? 'translateX(-5px) scale(1.06)'
+                  : 'translateX(0) scale(1)',
+                transition: 'transform 160ms ease-out, filter 160ms ease-out',
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Live 60fps Canvas VFX Layer */}
+            <BattleCanvasFx
+              zoneId={boss.zoneId}
+              activeVfx={bossActiveVfx}
+              enemyCharging={enemyCharging}
+              battleSpeed={1}
+            />
+
+            {/* Stage Corner Badge */}
+            <div
+              style={{
+                position: 'absolute',
+                top: 7,
+                left: 8,
+                zIndex: 8,
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: 'rgba(28, 19, 14, 0.74)',
+                color: '#f8e6bd',
+                fontSize: 10,
+                fontWeight: 700,
+                border: '1px solid rgba(224, 184, 98, 0.5)',
+                pointerEvents: 'none',
+              }}
+            >
+              {zone?.name ?? '고대 제단'} · 실시간 60fps
+            </div>
+
+            {chargeAuraOn && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 7,
+                  right: 8,
+                  zIndex: 8,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: isAstralBoss
+                    ? 'rgba(72, 28, 118, 0.88)'
+                    : 'rgba(130, 44, 24, 0.86)',
+                  color: '#fff1bf',
+                  fontSize: 9.5,
+                  fontWeight: 700,
+                  border: isAstralBoss
+                    ? '1px solid rgba(214, 168, 255, 0.78)'
+                    : '1px solid rgba(255, 206, 102, 0.72)',
+                  pointerEvents: 'none',
+                }}
+              >
+                {chargeHint}
+              </div>
+            )}
+          </div>
+
+          {/* Boss Playback Controls */}
+          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ flex: 0.9, padding: '8px 10px', fontSize: 12 }}
+              onClick={() =>
+                fireBossShowcase(boss, selectedRank, previewElement, isAstralBoss)
+              }
+            >
+              ⚡ 재시전
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{
+                flex: 1.55,
+                padding: '8px 10px',
+                fontSize: 11,
+                fontWeight: 700,
+                borderColor: chargeAuraOn
+                  ? isAstralBoss
+                    ? '#8a52c4'
+                    : '#c86030'
+                  : undefined,
+                background: chargeAuraOn
+                  ? isAstralBoss
+                    ? '#f1e4fc'
+                    : '#fce6dc'
+                  : undefined,
+                color: chargeAuraOn
+                  ? isAstralBoss
+                    ? '#4b1f78'
+                    : '#7e2514'
+                  : undefined,
+              }}
+              onClick={() =>
+                setChargeAuraOverride({ key: bossKey, on: !chargeAuraOn })
+              }
+            >
+              🌀 차징 기 모으기 오라 {chargeAuraOn ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          {/* Charging Mechanic Hint */}
+          <div
+            style={{
+              fontSize: 10.5,
+              fontWeight: 700,
+              color: isAstralBoss ? '#5b2b8e' : '#7a3b1f',
+              background: isAstralBoss ? '#f4ebfc' : '#fbf0e4',
+              border: isAstralBoss ? '1px solid #c9a7e8' : '1px solid #dfc19d',
+              borderRadius: 8,
+              padding: '4px 8px',
+              marginBottom: 8,
+              textAlign: 'center',
+            }}
+          >
+            {chargeHint}
+            {isElementShiftingBoss ? ' · 원소 전환 가능' : ''}
+          </div>
+
+          {/* Boss Visual Spec Chips */}
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 5,
+              marginBottom: 8,
+            }}
+          >
+            {bossChips.map((chip) => (
+              <span
+                key={chip.label}
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                  border: chip.active ? '1px solid #c29b50' : '1px solid #cfc4b2',
+                  background: chip.active ? chip.highlight : '#ece6dc',
+                  color: chip.active ? '#2b1c0e' : '#8b7e6d',
+                  opacity: chip.active ? 1 : 0.65,
+                }}
+              >
+                {chip.active ? '✦ ' : ''}
+                {chip.label}
+              </span>
+            ))}
+          </div>
+
+          <p
+            style={{
+              margin: 0,
+              fontSize: 11.5,
+              color: 'var(--ink-secondary)',
+              lineHeight: 1.45,
+            }}
+          >
+            {boss.lore}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!spell || !profile) {
     return null;
@@ -522,3 +1087,5 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
     </div>
   );
 };
+
+export default SpellShowcaseModal;

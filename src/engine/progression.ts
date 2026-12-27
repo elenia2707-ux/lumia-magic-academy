@@ -118,6 +118,7 @@ import {
   getEffectiveZoneKills,
   MAX_HERO_LEVEL,
 } from './pacing';
+export { getBossSignatureVisualSpec } from './bossVfxChoreography';
 export {
   ALCHEMY_RECIPE_MAP,
   ALCHEMY_RECIPES,
@@ -993,13 +994,27 @@ export function getDualPetResonance(
   return null;
 }
 
+const hasOwnKey = <T extends object>(obj: T, key: string): key is keyof T & string =>
+  Object.prototype.hasOwnProperty.call(obj, key);
+
+const finiteNonNeg = (v: unknown, fallback = 0): number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
+
 export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
-  const masteryLv = Math.max(0, save.starlightMasteryLv ?? 0);
-  let maxHp = 120 + (save.level - 1) * 24 + masteryLv * 28;
-  let maxMp = 48 + (save.level - 1) * 6;
-  let matk = 18 + (save.level - 1) * 5 + masteryLv * 6;
-  let def = 6 + (save.level - 1) * 2;
-  let spd = 20 + Math.floor((save.level - 1) * 0.8);
+  const safeLevel =
+    typeof save.level === 'number' && Number.isFinite(save.level)
+      ? Math.max(1, Math.floor(save.level))
+      : 1;
+  const safeGrade =
+    typeof save.grade === 'number' && Number.isFinite(save.grade)
+      ? Math.max(1, Math.floor(save.grade))
+      : 1;
+  const masteryLv = Math.max(0, finiteNonNeg(save.starlightMasteryLv, 0));
+  let maxHp = 120 + (safeLevel - 1) * 24 + masteryLv * 28;
+  let maxMp = 48 + (safeLevel - 1) * 6;
+  let matk = 18 + (safeLevel - 1) * 5 + masteryLv * 6;
+  let def = 6 + (safeLevel - 1) * 2;
+  let spd = 20 + Math.floor((safeLevel - 1) * 0.8);
 
   const elementBonusPct: Record<ElementType, number> = {
     fire: 0,
@@ -1021,10 +1036,10 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   let extraMpRegenFlat = 0;
 
   // Classroom lesson passives (scales smoothly through Grade 1 Lv.10, Grade 2 Lv.20, Grade 3 Lv.30)
-  const fireLv = save.lessonLevels.fire ?? 0;
-  const iceLv = save.lessonLevels.ice ?? 0;
-  const earthLv = save.lessonLevels.earth ?? 0;
-  const lightningLv = save.lessonLevels.lightning ?? 0;
+  const fireLv = finiteNonNeg(save.lessonLevels?.fire, 0);
+  const iceLv = finiteNonNeg(save.lessonLevels?.ice, 0);
+  const earthLv = finiteNonNeg(save.lessonLevels?.earth, 0);
+  const lightningLv = finiteNonNeg(save.lessonLevels?.lightning, 0);
 
   elementBonusPct.fire += fireLv * 6;
   matk += fireLv * 3;
@@ -1040,14 +1055,18 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   spd += lightningLv * 2;
 
   // Equipped gear + enhancement (+10% base stats per +1..+5, up to +10 for Graduates!) + Garen Workshop Affinity (+2.5%~+10%)
-  const workshopTier = Math.max(0, getAffinityLevel(save.teacherAffinity?.workshop ?? 5) - 1);
+  const workshopTier = Math.max(0, getAffinityLevel(finiteNonNeg(save.teacherAffinity?.workshop, 5)) - 1);
   const workshopGearMult = 1 + workshopTier * 0.025;
-  const maxEnh = getMaxGearEnhanceLevel(save.grade);
-  for (const gearId of Object.values(save.equippedGear)) {
-    if (!gearId) continue;
+  const maxEnh = getMaxGearEnhanceLevel(safeGrade);
+  const equippedGearMap =
+    save.equippedGear && typeof save.equippedGear === 'object' ? save.equippedGear : {};
+  const gearEnhMap =
+    save.gearEnhancements && typeof save.gearEnhancements === 'object' ? save.gearEnhancements : {};
+  for (const gearId of Object.values(equippedGearMap)) {
+    if (typeof gearId !== 'string' || !hasOwnKey(GEAR_MAP, gearId)) continue;
     const item = GEAR_MAP[gearId];
     if (!item) continue;
-    const enhLv = Math.max(0, Math.min(maxEnh, save.gearEnhancements[gearId] ?? 0));
+    const enhLv = Math.max(0, Math.min(maxEnh, finiteNonNeg(gearEnhMap[gearId], 0)));
     const enhMult = (1 + enhLv * 0.1) * workshopGearMult;
     matk += Math.round(item.matk * enhMult);
     maxHp += Math.round(item.hp * enhMult);
@@ -1064,8 +1083,9 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
     }
 
     const lines = save.gearEngravings?.[gearId];
-    if (lines && lines.length > 0) {
+    if (Array.isArray(lines) && lines.length > 0) {
       for (const line of lines) {
+        if (!line || typeof line.value !== 'number' || !Number.isFinite(line.value)) continue;
         if (line.stat === 'matk_pct') engravingMatkPct += line.value;
         else if (line.stat === 'hp_pct') engravingHpPct += line.value;
         else if (line.stat === 'all_elem_pct') {
@@ -1147,12 +1167,15 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
 
   // Main companion pet passive (100% * Pet Affinity companionMult * Silvie Bestiary Affinity mult)
   const bestiaryMult = getBestiaryPetBonusMult(save);
-  const mainPetId = save.activePetIds[0] ?? save.activePetId;
-  if (mainPetId && save.ownedPets[mainPetId]) {
+  const ownedPetsMap =
+    save.ownedPets && typeof save.ownedPets === 'object' ? save.ownedPets : {};
+  const activePetIdsArr = Array.isArray(save.activePetIds) ? save.activePetIds : [null, null];
+  const mainPetId = activePetIdsArr[0] ?? save.activePetId;
+  if (typeof mainPetId === 'string' && hasOwnKey(ownedPetsMap, mainPetId) && hasOwnKey(PET_MAP, mainPetId)) {
     const petData = PET_MAP[mainPetId];
-    const petLv = save.ownedPets[mainPetId].level;
+    const petLv = finiteNonNeg(ownedPetsMap[mainPetId]?.level, 1);
     if (petData) {
-      const mult = getPetAffinityMultiplier(save.petAffinity?.[mainPetId] ?? 0) * bestiaryMult;
+      const mult = getPetAffinityMultiplier(finiteNonNeg(save.petAffinity?.[mainPetId], 0)) * bestiaryMult;
       const gain = Math.round(petData.passivePerLv * petLv * mult);
       if (petData.passiveStat === 'matk') matk += gain;
       if (petData.passiveStat === 'def') def += gain;
@@ -1163,12 +1186,17 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // Sub companion pet passive (50% * Pet Affinity companionMult up to +20%, unlocked at Grade 2+)
-  const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
-  if (subPetId && subPetId !== mainPetId && save.ownedPets[subPetId]) {
+  const subPetId = safeGrade >= 2 ? activePetIdsArr[1] : null;
+  if (
+    typeof subPetId === 'string' &&
+    subPetId !== mainPetId &&
+    hasOwnKey(ownedPetsMap, subPetId) &&
+    hasOwnKey(PET_MAP, subPetId)
+  ) {
     const subData = PET_MAP[subPetId];
-    const subLv = save.ownedPets[subPetId].level;
+    const subLv = finiteNonNeg(ownedPetsMap[subPetId]?.level, 1);
     if (subData) {
-      const mult = getPetAffinityMultiplier(save.petAffinity?.[subPetId] ?? 0) * bestiaryMult;
+      const mult = getPetAffinityMultiplier(finiteNonNeg(save.petAffinity?.[subPetId], 0)) * bestiaryMult;
       const gain = Math.round(subData.passivePerLv * subLv * 0.5 * mult);
       if (subData.passiveStat === 'matk') matk += gain;
       if (subData.passiveStat === 'def') def += gain;
@@ -1179,10 +1207,10 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // Permanent All-16-Pet Dormitory Affinity Bond Stats (v3.8 + v5.3 Awakened Sovereign Pets)
-  if (save.petAffinity) {
+  if (save.petAffinity && typeof save.petAffinity === 'object') {
     for (const pet of PETS) {
-      if (!save.ownedPets[pet.id]) continue;
-      const pts = save.petAffinity[pet.id] ?? 0;
+      if (!hasOwnKey(ownedPetsMap, pet.id)) continue;
+      const pts = finiteNonNeg(save.petAffinity[pet.id], 0);
       if (pts < 20) continue;
       const b = getPetAffinityBonus(pet, pts);
       matk += b.matk;
@@ -1195,8 +1223,10 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // Codex research permanent bonuses (Bosses use [1, 3, 7] tiers, regular mobs [10, 50, 150])
+  const monsterKillsMap =
+    save.monsterKills && typeof save.monsterKills === 'object' ? save.monsterKills : {};
   for (const mon of MONSTERS) {
-    const tier = getCodexTier(save.monsterKills[mon.id] ?? 0, Boolean(mon.isBoss));
+    const tier = getCodexTier(finiteNonNeg(monsterKillsMap[mon.id], 0), Boolean(mon.isBoss));
     if (tier > 0) {
       const bonus = tier * mon.codexBonusValue;
       if (mon.codexBonusType === 'matk') matk += bonus;
@@ -1412,11 +1442,11 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
 
   // v4.0 Infinite Economy Sinks:
   // 1) Ancient Library 4-Element Arcane Degree Research (Credits + Scrolls + Gold)
-  if (save.arcaneResearchLevels) {
-    const rFire = Math.max(0, save.arcaneResearchLevels.fire ?? 0);
-    const rIce = Math.max(0, save.arcaneResearchLevels.ice ?? 0);
-    const rEarth = Math.max(0, save.arcaneResearchLevels.earth ?? 0);
-    const rLight = Math.max(0, save.arcaneResearchLevels.lightning ?? 0);
+  if (save.arcaneResearchLevels && typeof save.arcaneResearchLevels === 'object') {
+    const rFire = finiteNonNeg(save.arcaneResearchLevels.fire, 0);
+    const rIce = finiteNonNeg(save.arcaneResearchLevels.ice, 0);
+    const rEarth = finiteNonNeg(save.arcaneResearchLevels.earth, 0);
+    const rLight = finiteNonNeg(save.arcaneResearchLevels.lightning, 0);
 
     if (rFire > 0) {
       elementBonusPct.fire += rFire * 3;
@@ -1438,7 +1468,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // 2) Graduate Clocktower Starlight Relic (Gold + Star Crystals + Clock Gears)
-  const relicLv = Math.max(0, save.relicLevel ?? 0);
+  const relicLv = finiteNonNeg(save.relicLevel, 0);
   if (relicLv > 0) {
     matk += relicLv * 9;
     maxHp += relicLv * 65;
@@ -1450,7 +1480,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // 3) Partner Pet Starlight Feast (Pet Biscuits + Gold)
-  const feastLv = Math.max(0, save.petFeastLevel ?? 0);
+  const feastLv = finiteNonNeg(save.petFeastLevel, 0);
   if (feastLv > 0) {
     matk += feastLv * 5;
     maxHp += feastLv * 40;
@@ -1469,13 +1499,13 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // v4.1 Maple-style Passive Magic Skills (6 Passives)
-  const pMap = save.passiveLevels ?? {};
-  const ampLv = Math.max(0, Math.min(30, Math.floor(pMap.passive_spell_amp ?? 0)));
-  const vitLv = Math.max(0, Math.min(30, Math.floor(pMap.passive_vitality ?? 0)));
-  const critLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_crit_insight ?? 0)));
-  const manaLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_mana_flow ?? 0)));
-  const bossLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_boss_slayer ?? 0)));
-  const overLv = Math.max(0, Math.min(20, Math.floor(pMap.passive_arcane_overdrive ?? 0)));
+  const pMap = save.passiveLevels && typeof save.passiveLevels === 'object' ? save.passiveLevels : {};
+  const ampLv = Math.max(0, Math.min(30, Math.floor(finiteNonNeg(pMap.passive_spell_amp, 0))));
+  const vitLv = Math.max(0, Math.min(30, Math.floor(finiteNonNeg(pMap.passive_vitality, 0))));
+  const critLv = Math.max(0, Math.min(20, Math.floor(finiteNonNeg(pMap.passive_crit_insight, 0))));
+  const manaLv = Math.max(0, Math.min(20, Math.floor(finiteNonNeg(pMap.passive_mana_flow, 0))));
+  const bossLv = Math.max(0, Math.min(20, Math.floor(finiteNonNeg(pMap.passive_boss_slayer, 0))));
+  const overLv = Math.max(0, Math.min(20, Math.floor(finiteNonNeg(pMap.passive_arcane_overdrive, 0))));
 
   if (ampLv > 0) {
     matk = Math.round((matk + ampLv * 3) * (1 + ampLv * 0.02));
@@ -1492,15 +1522,15 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // v5.5 7-Teacher Post-Graduation Special Seminars (Lv.0..5 per teacher)
-  if (save.teacherSeminarLevels) {
+  if (save.teacherSeminarLevels && typeof save.teacherSeminarLevels === 'object') {
     const sem = save.teacherSeminarLevels;
-    const sHome = Math.max(0, Math.min(5, Math.floor(sem.homeroom ?? 0)));
-    const sFire = Math.max(0, Math.min(5, Math.floor(sem.fire ?? 0)));
-    const sIce = Math.max(0, Math.min(5, Math.floor(sem.ice ?? 0)));
-    const sEarth = Math.max(0, Math.min(5, Math.floor(sem.earth ?? 0)));
-    const sLight = Math.max(0, Math.min(5, Math.floor(sem.lightning ?? 0)));
-    const sHead = Math.max(0, Math.min(5, Math.floor(sem.headmaster ?? 0)));
-    const sLib = Math.max(0, Math.min(5, Math.floor(sem.librarian ?? 0)));
+    const sHome = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.homeroom, 0))));
+    const sFire = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.fire, 0))));
+    const sIce = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.ice, 0))));
+    const sEarth = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.earth, 0))));
+    const sLight = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.lightning, 0))));
+    const sHead = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.headmaster, 0))));
+    const sLib = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.librarian, 0))));
 
     if (sHome > 0) {
       maxHp += sHome * 95;
@@ -1539,10 +1569,10 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       extraCritRatePct += sLib * 1.2;
       extraMpRegenFlat += sLib * 2;
     }
-    const sInf = Math.max(0, Math.min(5, Math.floor(sem.infirmary ?? 0)));
-    const sWork = Math.max(0, Math.min(5, Math.floor(sem.workshop ?? 0)));
-    const sBest = Math.max(0, Math.min(5, Math.floor(sem.bestiary ?? 0)));
-    const sTac = Math.max(0, Math.min(5, Math.floor(sem.tactics ?? 0)));
+    const sInf = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.infirmary, 0))));
+    const sWork = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.workshop, 0))));
+    const sBest = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.bestiary, 0))));
+    const sTac = Math.max(0, Math.min(5, Math.floor(finiteNonNeg(sem.tactics, 0))));
     if (sInf > 0) {
       maxHp += sInf * 140;
       def += sInf * 10;
@@ -1615,7 +1645,7 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   }
 
   // v5.5 Equipped Honor Title Badge Aura
-  if (save.equippedTitleId) {
+  if (typeof save.equippedTitleId === 'string' && hasOwnKey(HONOR_TITLE_MAP, save.equippedTitleId)) {
     const title = HONOR_TITLE_MAP[save.equippedTitleId];
     if (title) {
       if (title.matkFlat) matk += title.matkFlat;
@@ -1719,21 +1749,26 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
   );
 
   return {
-    maxHp,
-    maxMp,
-    matk,
-    def,
-    spd,
-    elementBonusPct,
-    critRateBonus,
-    critDmgBonus,
-    mpRegenPerTurn,
-    bossDamagePct,
-    reactionBonusPct,
-    originDamagePct,
-    originChargeBonusPct,
-    astralBindBonusPct,
-    powerScore,
+    maxHp: Math.max(1, finiteNonNeg(maxHp, 1)),
+    maxMp: finiteNonNeg(maxMp, 0),
+    matk: finiteNonNeg(matk, 0),
+    def: finiteNonNeg(def, 0),
+    spd: Math.max(1, finiteNonNeg(spd, 1)),
+    elementBonusPct: {
+      fire: finiteNonNeg(elementBonusPct.fire, 0),
+      ice: finiteNonNeg(elementBonusPct.ice, 0),
+      earth: finiteNonNeg(elementBonusPct.earth, 0),
+      lightning: finiteNonNeg(elementBonusPct.lightning, 0),
+    },
+    critRateBonus: finiteNonNeg(critRateBonus, 0),
+    critDmgBonus: finiteNonNeg(critDmgBonus, 0),
+    mpRegenPerTurn: finiteNonNeg(mpRegenPerTurn, 0),
+    bossDamagePct: finiteNonNeg(bossDamagePct, 0),
+    reactionBonusPct: finiteNonNeg(reactionBonusPct, 0),
+    originDamagePct: finiteNonNeg(originDamagePct, 0),
+    originChargeBonusPct: finiteNonNeg(originChargeBonusPct, 0),
+    astralBindBonusPct: finiteNonNeg(astralBindBonusPct, 0),
+    powerScore: finiteNonNeg(powerScore, 0),
     resonance,
   };
 }
@@ -1803,8 +1838,9 @@ export function applyExpAndLevelUp(
   starlightMasteryLv: number;
   masteryLeveledUp: number;
 } {
-  let level = save.level;
-  let exp = save.exp + Math.max(0, gainedExp);
+  const safeExp = Number.isFinite(gainedExp) ? Math.max(0, Math.floor(gainedExp)) : 0;
+  let level = Number.isFinite(save.level) ? Math.max(1, Math.floor(save.level)) : 1;
+  let exp = (Number.isFinite(save.exp) ? Math.max(0, save.exp) : 0) + safeExp;
   let leveledUp = 0;
   const effectiveCap = getEffectiveLevelCap(save);
   while (level < effectiveCap && exp >= expForNextLevel(level)) {
@@ -1813,7 +1849,9 @@ export function applyExpAndLevelUp(
     leveledUp += 1;
   }
 
-  let starlightMasteryLv = Math.max(0, save.starlightMasteryLv ?? 0);
+  let starlightMasteryLv = Number.isFinite(save.starlightMasteryLv)
+    ? Math.max(0, Math.floor(save.starlightMasteryLv))
+    : 0;
   let masteryLeveledUp = 0;
   if (save.grade < 4 && level >= effectiveCap) {
     const capExp = expForNextLevel(level);
@@ -2173,6 +2211,9 @@ export function calculateOfflineRewards(
   save: PlayerSaveState,
   nowMs: number
 ): { summary: OfflineRewardSummary; nextSave: PlayerSaveState } | null {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(save.lastSavedAt) || nowMs <= save.lastSavedAt) {
+    return null;
+  }
   if (!save.completedStories.includes('ep_0_2')) return null;
 
   const rawElapsedSec = Math.floor((nowMs - save.lastSavedAt) / 1000);

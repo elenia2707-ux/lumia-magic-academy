@@ -47,6 +47,49 @@ function lumiaSwPrecachePlugin(): Plugin {
   };
 }
 
+const CAMPUS_LIFE_DATA = [
+  '/src/data/campusEvents',
+  '/src/data/expeditions',
+  '/src/data/trophies',
+];
+
+const WORLD_CODEX_DATA = [
+  '/src/data/elements',
+  '/src/data/monsters',
+  '/src/data/monsterCards',
+  '/src/data/constellationTree',
+  '/src/data/gear',
+  '/src/data/spells',
+  '/src/data/pets',
+  '/src/data/teachers',
+  '/src/data/classmates',
+  '/src/data/relics',
+  '/src/data/bossRush',
+  '/src/data/passives',
+  '/src/data/engravings',
+  '/src/data/furnace',
+  '/src/data/titles',
+];
+
+const CORE_ENGINE_MODULES = [
+  '/src/engine/pacing',
+  '/src/engine/assets',
+  '/src/engine/progression',
+  '/src/engine/storage',
+  '/src/engine/saveVault',
+  '/src/engine/combat',
+  '/src/data/quests',
+];
+
+const BATTLE_STAGE_VFX = [
+  '/src/components/BattleCanvasFx',
+  '/src/components/BattleStage',
+];
+
+function matchesAnyModule(id: string, targets: readonly string[]): boolean {
+  return targets.some((target) => id.includes(`${target}.`) || id.endsWith(target));
+}
+
 // Use relative base so assets work identically on GitHub Pages (/lumia-magic-academy/) and localhost.
 export default defineConfig({
   base: './',
@@ -54,10 +97,49 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) return 'vendor';
-          if (id.includes('/src/data/stories')) return 'stories-data';
-          return undefined;
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor',
+              priority: 50,
+              test: (id) => id.replace(/\\/g, '/').includes('node_modules'),
+            },
+            {
+              name: 'stories-data',
+              priority: 40,
+              test: (id) => id.replace(/\\/g, '/').includes('/src/data/stories'),
+            },
+            {
+              name: 'campus-life-data',
+              priority: 35,
+              test: (id) => matchesAnyModule(id.replace(/\\/g, '/'), CAMPUS_LIFE_DATA),
+            },
+            {
+              name: 'world-codex-data',
+              priority: 30,
+              test: (id) => matchesAnyModule(id.replace(/\\/g, '/'), WORLD_CODEX_DATA),
+            },
+            {
+              name: 'audio-engine',
+              priority: 25,
+              test: (id) => id.replace(/\\/g, '/').includes('/src/engine/sound'),
+            },
+            {
+              name: 'boss-vfx',
+              priority: 24,
+              test: (id) => id.replace(/\\/g, '/').includes('/src/engine/bossVfxChoreography'),
+            },
+            {
+              name: 'core-engine',
+              priority: 20,
+              test: (id) => matchesAnyModule(id.replace(/\\/g, '/'), CORE_ENGINE_MODULES),
+            },
+            {
+              name: 'battle-stage-vfx',
+              priority: 15,
+              test: (id) => matchesAnyModule(id.replace(/\\/g, '/'), BATTLE_STAGE_VFX),
+            },
+          ],
         },
       },
     },

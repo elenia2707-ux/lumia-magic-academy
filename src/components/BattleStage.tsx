@@ -10,7 +10,13 @@ import {
 } from '../engine/assets';
 import { formatCombatNumber } from '../engine/combat';
 import { soundEngine } from '../engine/sound';
-import type { BattleState, BattleVfx, ElementType, SpellData } from '../types/game';
+import type {
+  BattleState,
+  BattleVfx,
+  ElementType,
+  EnemyChargingVisualState,
+  SpellData,
+} from '../types/game';
 import { BattleCanvasFx } from './BattleCanvasFx';
 
 interface BattleStageProps {
@@ -599,6 +605,15 @@ const SpellVfx24f: React.FC<{
             vfx.originTotalHits ?? 5,
             Boolean(vfx.isOriginFinisher)
           );
+        } else if (
+          vfx.caster === 'enemy' &&
+          (vfx.bossSkillRank === 'ultimate' || vfx.bossSkillRank === 'signature')
+        ) {
+          soundEngine.playBossUltimateSfx(
+            vfx.element,
+            vfx.bossSkillRank,
+            Boolean(vfx.isAstralBarrierUnleash)
+          );
         } else {
           soundEngine.playSpellSfx(vfx.element, vfx.style, vfx.spellLevel ?? 1, spellTier);
         }
@@ -927,6 +942,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const heroTagCount = (battle.hero.shield > 0 ? 1 : 0) + heroVisibleStatuses.length;
   const enemyVisibleStatuses = battle.enemy.statuses.filter((s) => s.id !== 'shield');
   const enemyTagCount = (battle.enemy.shield > 0 ? 1 : 0) + enemyVisibleStatuses.length;
+  const enemyCharging: EnemyChargingVisualState = {
+    active: (battle.enemy.chargeTurns ?? 0) > 0 && battle.enemy.hp > 0,
+    isAstral: Boolean(battle.enemy.isAstralCharge),
+    element: battle.enemy.element,
+    bossPattern: battle.enemy.bossPattern,
+    bossMonsterId: battle.enemy.monsterId,
+  };
 
   return (
     <section
@@ -1366,6 +1388,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         battleSpeed={battleSpeed}
         originSequence={activeOriginSeq}
         enemyBound={enemyBound}
+        enemyCharging={enemyCharging}
         paused={paused}
       />
 

@@ -534,6 +534,27 @@ export type BattleVfxStyle =
   | 'pet_orb'
   | 'enemy_bolt';
 
+export type BossSkillRank = 'normal' | 'signature' | 'ultimate';
+
+export interface EnemyChargingVisualState {
+  active: boolean;
+  isAstral: boolean;
+  element: ElementType;
+  bossPattern?: BossPatternId;
+  bossMonsterId?: string;
+}
+
+export interface BossSignatureVisualSpec {
+  bossMonsterId: string;
+  rank: BossSkillRank;
+  title: string;
+  beamCount: number;
+  projectileCount: number;
+  spireCount: number;
+  ringCount: number;
+  hasEclipseCorona: boolean;
+}
+
 export interface BattleVfx {
   id: number;
   element: ElementType;
@@ -554,6 +575,10 @@ export interface BattleVfx {
   bonusProjectiles?: number;
   astralMeteorFollowup?: boolean;
   strikerId?: ClassmateId;
+  bossMonsterId?: string;
+  bossPattern?: BossPatternId;
+  bossSkillRank?: BossSkillRank;
+  isAstralBarrierUnleash?: boolean;
   createdAt: number;
 }
 

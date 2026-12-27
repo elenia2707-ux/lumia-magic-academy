@@ -1,12 +1,25 @@
 import React, { useEffect, useRef } from 'react';
-import type { BattleVfx, ClassmateId, ElementType, OriginSequenceState } from '../types/game';
+import {
+  drawBossChargingVortex,
+  spawnBossAttackChoreography,
+  stepAndDrawBossOverlayEffects,
+  type BossOverlayEffect,
+} from '../engine/bossVfxChoreography';
+import type {
+  BattleVfx,
+  ClassmateId,
+  ElementType,
+  EnemyChargingVisualState,
+  OriginSequenceState,
+} from '../types/game';
 
-interface BattleCanvasFxProps {
+export interface BattleCanvasFxProps {
   zoneId: string;
   activeVfx: BattleVfx | null;
   battleSpeed?: 1 | 1.5 | 2;
   originSequence?: OriginSequenceState;
   enemyBound?: boolean;
+  enemyCharging?: EnemyChargingVisualState;
   paused?: boolean;
 }
 
@@ -457,6 +470,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   battleSpeed = 1,
   originSequence,
   enemyBound = false,
+  enemyCharging,
   paused = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -474,15 +488,21 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   const cratersRef = useRef<GroundCraterDecal[]>([]);
   const orbitingOrbsRef = useRef<OrbitingOrbEffect[]>([]);
   const strikersRef = useRef<StrikerFxEffect[]>([]);
+  const bossOverlaysRef = useRef<BossOverlayEffect[]>([]);
   const ambientRef = useRef<AmbientMote[]>([]);
   const originSeqRef = useRef<OriginSequenceState | undefined>(originSequence);
   const enemyBoundRef = useRef<boolean>(enemyBound);
+  const enemyChargingRef = useRef<EnemyChargingVisualState | undefined>(enemyCharging);
   const lastVfxIdRef = useRef<number>(0);
 
   useEffect(() => {
     originSeqRef.current = originSequence;
     enemyBoundRef.current = enemyBound;
   }, [originSequence, enemyBound]);
+
+  useEffect(() => {
+    enemyChargingRef.current = enemyCharging;
+  }, [enemyCharging]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1127,6 +1147,130 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     }
 
     if (activeVfx.style === 'enemy_bolt') {
+      if (activeVfx.caster === 'enemy' && activeVfx.bossMonsterId) {
+        spawnBossAttackChoreography(activeVfx, {
+          w,
+          h,
+          enemyX,
+          enemyY,
+          enemyFootY,
+          heroCenterX,
+          heroCenterY,
+          heroFootY,
+          spdScale,
+          spawnOrb: (opts) => {
+            orbsRef.current.push({
+              x: opts.sx,
+              y: opts.sy,
+              sx: opts.sx,
+              sy: opts.sy,
+              tx: opts.tx,
+              ty: opts.ty,
+              arcHeight: opts.arcHeight,
+              t: 0,
+              delay: opts.delay,
+              duration: opts.duration,
+              color: opts.color,
+              coreColor: opts.coreColor,
+              element: opts.element,
+              radius: opts.radius,
+              style: opts.style,
+              trail: [],
+              burstCount: opts.burstCount,
+              burstDone: false,
+            });
+          },
+          spawnRing,
+          spawnSigil: (cx, cy, radius, squashY, sigilTier, maxLife, color, coreColor) => {
+            const bossRings = Math.max(1, Math.min(4, sigilTier)) as 1 | 2 | 3 | 4;
+            spawnSigil(
+              cx,
+              cy,
+              radius,
+              squashY,
+              sigilTier,
+              maxLife,
+              color,
+              coreColor,
+              bossRings,
+              sigilTier >= 3
+            );
+          },
+          spawnBolt: (opts) => {
+            boltsRef.current.push({
+              sx: opts.sx,
+              sy: opts.sy,
+              mx: opts.mx,
+              my: opts.my,
+              tx: opts.tx,
+              ty: opts.ty,
+              color: opts.color,
+              coreColor: opts.coreColor,
+              width: opts.width,
+              branches: opts.branches,
+              life: 0,
+              delay: opts.delay,
+              maxLife: opts.maxLife,
+              seed: activeVfx.id * 1.37 + boltsRef.current.length * 0.73,
+            });
+          },
+          spawnBeam: (opts) => {
+            beamsRef.current.push({
+              element: opts.element,
+              sx: opts.sx,
+              sy: opts.sy,
+              tx: opts.tx,
+              ty: opts.ty,
+              width: opts.width,
+              life: 0,
+              delay: opts.delay,
+              maxLife: opts.maxLife,
+              isFinisher: opts.isFinisher,
+              kind: opts.kind,
+              seed: activeVfx.id * 1.19 + beamsRef.current.length * 0.87,
+            });
+          },
+          spawnSpire: (opts) => {
+            spiresRef.current.push({
+              x: opts.x,
+              y: opts.y,
+              width: opts.width,
+              height: opts.height,
+              tilt: opts.tilt,
+              kind: opts.kind,
+              color: opts.color,
+              coreColor: opts.coreColor,
+              life: 0,
+              delay: opts.delay,
+              maxLife: opts.maxLife,
+            });
+          },
+          spawnStar: (cx, cy, radius, points, color, secondaryColor, delay = 0, maxLife = 0.42) => {
+            starsRef.current.push({
+              x: cx,
+              y: cy,
+              radius,
+              points,
+              color,
+              secondaryColor,
+              life: 0,
+              delay,
+              maxLife,
+            });
+          },
+          spawnBurst: (cx, cy, count, speed, shape) => {
+            spawnBurst(cx, cy, count, speed, shape);
+          },
+          pushOverlay: (effect) => {
+            if (bossOverlaysRef.current.length >= 24) {
+              bossOverlaysRef.current.shift();
+            }
+            bossOverlaysRef.current.push(effect);
+          },
+        });
+        return;
+      }
+
       orbsRef.current.push({
         x: enemyX,
         y: enemyY,
@@ -2577,6 +2721,17 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         ctx.fill();
       }
 
+      // 1.1. Boss Charging Vortex & Astral Eclipse Barrier Telegraph (behind projectiles/overlays)
+      if (enemyChargingRef.current?.active) {
+        drawBossChargingVortex(ctx, enemyChargingRef.current, now * 0.001, {
+          enemyX: w * 0.77,
+          enemyY: h * 0.66,
+          enemyFootY: h * 0.79,
+          w,
+          h,
+        });
+      }
+
       // 1.2. Inner-canvas elemental rim-light vignette pulse (G3/G4, 0px layout shift)
       const nextRimGlows: RimGlowPulse[] = [];
       for (const rg of rimGlowsRef.current) {
@@ -3279,6 +3434,13 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         nextRings.push(rg);
       }
       ringsRef.current = nextRings;
+
+      // 9.5. Boss Signature Bespoke Overlay Choreography (obsidian eclipse / scythe / chains, capped at 24)
+      if (bossOverlaysRef.current.length > 0) {
+        ctx.globalCompositeOperation = 'source-over';
+        stepAndDrawBossOverlayEffects(ctx, bossOverlaysRef.current, dt);
+        ctx.globalCompositeOperation = 'lighter';
+      }
 
       // 10. Physics Particles (Embers, Crystal Shards, World-Tree Leaves & Dimensional Prism Shards with Ground Bounce!)
       const nextParticles: BurstParticle[] = [];

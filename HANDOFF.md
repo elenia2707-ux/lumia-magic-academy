@@ -561,3 +561,41 @@ git push origin main --tags
 | ice | 27.8 | 187.4 | 541.9 | 599.2 | 27,274,229 | 9,463 | 1,467 | 100+M72 | 0 | OK |
 | earth | 28.2 | 187.9 | 542.3 | 598.4 | 19,465,967 | 8,898 | 1,431 | 100+M53 | 0 | OK |
 | lightning | 27.4 | 187.1 | 541.5 | 590.2 | 19,470,245 | 8,815 | 1,461 | 100+M53 | 0 | OK |
+
+## v9.0 Update — Boss Spectacle & Master Polish Edition (`lumia-academy-v9.0-static`)
+
+### 1. Bespoke 60fps Canvas Choreography & Charging Vortex for All 30 Bosses (`src/engine/bossVfxChoreography.ts`, `src/components/BattleCanvasFx.tsx`, `src/components/BattleStage.tsx`, `src/engine/sound.ts`)
+- Replaced generic enemy bolts for all **30/30 bosses** with 1:1 bespoke 60fps canvas choreography (`spawnBossAttackChoreography`, 23 overlay kinds, capped at `24` concurrent overlays; `getBossSignatureVisualSpec` returns unique Korean titles and monotonic `normal < signature < ultimate` visual counts for every boss).
+- Live `vfx.element` color adaptation for `boss_astra_dragon`, `boss_mirror_archmage`, `boss_archbishop_malakai`, and `boss_demon_king_malleus` (Total Solar Eclipse black-gold sun + triple cataclysm rays + `hasEclipseCorona: true` on 8 Astral/Eclipse bosses).
+- Added real-time `drawBossChargingVortex` behind projectiles when `chargeTurns > 0`: dual clockwise frost-cancellable cyan rune rings for normal charges, and obsidian-gold 12-zodiac eclipse corona seal for Astral Barrier charges.
+- Added `soundEngine.playBossUltimateSfx(element, rank, isAstral)` with peak-gain clamping (timpani boom + pipe-organ minor/tritone chord + element-tinted roar).
+- Wired `bossMonsterId`, `bossPattern`, `bossSkillRank` (`normal` / `signature` / `ultimate`), and `isAstralBarrierUnleash` telemetry on every enemy attack in `src/engine/combat.ts` (`restartedChargeThisTurn` guard included).
+
+### 2. Entry Bundle Diet (83.7% Reduction) & Zero-Warning Code Splitting (`vite.config.ts`, `src/components/DeckAndGearTab.tsx`, `src/components/CodexTab.tsx`, `src/components/SpellShowcaseModal.tsx`)
+- Replaced deprecated `manualChunks` with native Vite 8 / `rolldown` `codeSplitting.groups` separating `vendor`, `stories-data`, `campus-life-data`, `world-codex-data`, `audio-engine`, `boss-vfx`, `core-engine`, and `battle-stage-vfx` (strict DAG, **0 warnings**), plus `React.lazy` splitting inside `DeckAndGearTab` and `CodexTab`.
+- Extended `SpellShowcaseModal.tsx` with **Boss Pattern Showcase Mode (`previewBoss`)** accessible from discovered boss cards in `CodexTab` (`🎬 패턴 연출`): rank tabs (`일반 / 시그니처 / 차징 필살기`), charging vortex toggle, and live element switching for adaptive bosses.
+
+| Chunk | v8.0 Size | v9.0 Size | Change |
+|---|---:|---:|---|
+| `index-*.js` (Initial Entry) | `439.80 kB` | **`71.58 kB`** (`22.72 kB` gzip) | **-83.7%** |
+| `campus-life-data-*.js` | (in entry/tabs) | `263.31 kB` | Split (< 500 kB) |
+| `vendor-*.js` | `224.11 kB` | `224.11 kB` | Unchanged |
+| `stories-data-*.js` | `206.78 kB` | `206.78 kB` | Unchanged |
+| `core-engine-*.js` | (in entry) | `133.02 kB` | Split |
+| `battle-stage-vfx-*.js` | (in entry) | `74.00 kB` | Split |
+| `boss-vfx-*.js` | — | `51.78 kB` | Split |
+| `audio-engine-*.js` | (in entry) | `33.11 kB` | Split |
+| `world-codex-data-*.js` | (in entry) | `25.01 kB` | Split |
+
+### 3. Mobile Sub-Tab Polish (`375px–430px`) & Notification Micro-Badges (`src/components/DeckAndGearTab.tsx`, `src/App.tsx`, `src/index.css`)
+- Added actionable micro-badges for ready pet expeditions (`🎁` + dot), empty monster card sockets with owned cards (pulsing dot), and affordable constellation nodes (count badge), plus main bottom nav `.nav-dot` indicators.
+
+### 4. 10,000+ Op State-Machine Fuzzer & Hardening (`scripts/fuzz_lumia_v9.mjs`, `src/engine/storage.ts`, `src/engine/progression.ts`, `src/engine/combat.ts`, `src/data/expeditions.ts`)
+- Hardened `migrateSave`, `decodeSaveCode`, `calculateOfflineRewards` (`nowMs <= lastSavedAt` rollback -> `null`), `applyExpAndLevelUp`, `stepBattle` (`safeDt`, `MAX_FLOATING_TEXTS = 24`, finite non-negative clamping), and prototype-key guards (`hasOwn`) including a fuzzer-discovered fix in `src/data/expeditions.ts` (`resolveExpeditionReward` & `computeExpeditionPreview`).
+- **5-Gate Results**:
+  - `node scripts/fuzz_lumia_v9.mjs`: **0 violations** (`3,000` adversarial save/clock ops + `11,470` combat ticks, `5,500` pure-auto ticks with `0` auto-Origin casts, `451` manual Origin calls, `846` abrupt mode switches)
+  - `node scripts/sim_playthrough.mjs`: **4/4 OK** (`fire` 596.1m / `ice` 599.2m / `earth` 598.4m / `lightning` 590.2m, `0` retries, `0` deadlocks)
+  - `node scripts/audit_lumia_v3.mjs`: **5/5 consecutive runs PASS** (`Section 1~20`, `0 errors`)
+  - `npm run lint` (`oxlint`): **56 files, 0 warnings, 0 errors**
+  - `npm run build` (`tsc -b && vite build`): **1.52s, 0 warnings**, `dist/sw.js` `lumia-academy-v9.0-static` with all split chunks injected.
+- **Invariants preserved**: `615` unique WebPs, `155` artbook plates, `22` zones, `116` monsters (`30` bosses), `36` gear items, `10` BGM themes, `0.00px` `.battle-stage` (`286px`, `contain: layout paint;`) lock, Tier-5 Origin manual-only (`0` auto-casts, no hero face cut-in), `0` `5차`/`6차` strings in `src/`.

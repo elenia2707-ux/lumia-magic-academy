@@ -10,12 +10,17 @@ import {
   normalizeOwnedMonsterCards,
 } from '../data/monsterCards';
 import { normalizeFoundingRelicsMap } from '../data/relics';
-import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS } from '../data/spells';
+import { GEAR_MAP } from '../data/gear';
+import { ZONE_MAP } from '../data/monsters';
+import { PET_MAP } from '../data/pets';
+import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP } from '../data/spells';
 import { ALL_TEACHER_IDS } from '../data/teachers';
 import { HONOR_TITLE_MAP } from '../data/titles';
 import { normalizeUnlockedTrophyIds } from '../data/trophies';
 import type {
   DeckPreset,
+  ElementType,
+  GearSlot,
   PlayerSaveState,
   SlotCondition,
   TeacherId,
@@ -35,6 +40,39 @@ const VALID_SLOT_CONDITIONS = new Set<SlotCondition>([
 ]);
 
 const VALID_ORIGIN_IDS = new Set<string>(ORIGIN_SPELLS.map((s) => s.id));
+const VALID_ELEMENTS = new Set<ElementType>(['fire', 'ice', 'earth', 'lightning']);
+const VALID_GEAR_SLOTS: GearSlot[] = ['staff', 'robe', 'hat', 'boots', 'accessory'];
+const FORBIDDEN_RECORD_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+
+function hasOwn<T extends object>(obj: T, key: string): key is keyof T & string {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function toNonNegInt(raw: unknown, fallback = 0): number {
+  return typeof raw === 'number' && Number.isFinite(raw)
+    ? Math.max(0, Math.floor(raw))
+    : fallback;
+}
+
+function sanitizeNonNegIntRecord(
+  raw: unknown,
+  baseRecord: Record<string, number> = {}
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(baseRecord)) {
+    if (FORBIDDEN_RECORD_KEYS.has(k)) continue;
+    out[k] = toNonNegInt(v, 0);
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (FORBIDDEN_RECORD_KEYS.has(k)) continue;
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        out[k] = Math.floor(v);
+      }
+    }
+  }
+  return out;
+}
 
 export function createInitialSave(): PlayerSaveState {
   const now = Date.now();
@@ -178,14 +216,19 @@ function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
   if (!Array.isArray(raw)) return result;
   for (let i = 0; i < 3; i += 1) {
     const p = raw[i];
-    if (p && typeof p === 'object' && Array.isArray((p as DeckPreset).equippedSpells)) {
+    if (p && typeof p === 'object' && !Array.isArray(p) && Array.isArray((p as DeckPreset).equippedSpells)) {
       const preset = p as DeckPreset;
       const petsRaw = Array.isArray(preset.activePetIds) ? preset.activePetIds : [null, null];
       const cleanSpells = preset.equippedSpells
-        .filter((id): id is string => typeof id === 'string' && !VALID_ORIGIN_IDS.has(id))
+        .filter(
+          (id): id is string =>
+            typeof id === 'string' && hasOwn(SPELL_MAP, id) && !VALID_ORIGIN_IDS.has(id)
+        )
         .slice(0, 4);
+      const p0 = typeof petsRaw[0] === 'string' && hasOwn(PET_MAP, petsRaw[0]) ? petsRaw[0] : null;
+      const p1 = typeof petsRaw[1] === 'string' && hasOwn(PET_MAP, petsRaw[1]) && petsRaw[1] !== p0 ? petsRaw[1] : null;
       result[i] = {
-        name: typeof preset.name === 'string' && preset.name.trim() ? preset.name : `프리셋 ${i + 1}`,
+        name: typeof preset.name === 'string' && preset.name.trim() ? preset.name.trim().slice(0, 24) : `프리셋 ${i + 1}`,
         equippedSpells: cleanSpells,
         equippedOriginSpell:
           typeof preset.equippedOriginSpell === 'string' &&
@@ -197,9 +240,9 @@ function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
           preset.autoDeckMode === 'aggressive' || preset.autoDeckMode === 'defensive'
             ? preset.autoDeckMode
             : 'balanced',
-        activePetIds: [petsRaw[0] ?? null, petsRaw[1] ?? null],
-        staffId: typeof preset.staffId === 'string' ? preset.staffId : undefined,
-        accessoryId: typeof preset.accessoryId === 'string' ? preset.accessoryId : undefined,
+        activePetIds: [p0, p1],
+        staffId: typeof preset.staffId === 'string' && hasOwn(GEAR_MAP, preset.staffId) ? preset.staffId : undefined,
+        accessoryId: typeof preset.accessoryId === 'string' && hasOwn(GEAR_MAP, preset.accessoryId) ? preset.accessoryId : undefined,
       };
     }
   }
@@ -210,13 +253,19 @@ function normalizeDeckPresets(raw: unknown): (DeckPreset | null)[] {
  * Losslessly migrates any v1, v2, or partial v3/v4/v5 save object into a complete v5.3 PlayerSaveState.
  */
 export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return createInitialSave();
+  }
   const base = createInitialSave();
   const completedStories = Array.isArray(parsed.completedStories)
-    ? [...parsed.completedStories]
+    ? Array.from(new Set(parsed.completedStories.filter((s): s is string => typeof s === 'string')))
     : [];
 
   // Infer grade safely from completed milestone stories
-  let grade = typeof parsed.grade === 'number' && parsed.grade >= 1 ? parsed.grade : 1;
+  let grade =
+    typeof parsed.grade === 'number' && Number.isFinite(parsed.grade) && parsed.grade >= 1
+      ? Math.min(4, Math.floor(parsed.grade))
+      : 1;
   if (grade < 2 && completedStories.includes('ep_1_5')) {
     grade = 2;
   }
@@ -244,6 +293,59 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     return grade >= 4 ? 4 : grade >= 3 ? 3 : grade >= 2 ? 2 : 1;
   })();
 
+  const playerName =
+    typeof parsed.playerName === 'string' && parsed.playerName.trim().length > 0
+      ? parsed.playerName.trim().slice(0, 24)
+      : base.playerName;
+  const currentZoneId =
+    typeof parsed.currentZoneId === 'string' && hasOwn(ZONE_MAP, parsed.currentZoneId)
+      ? parsed.currentZoneId
+      : 'hill_trail';
+  const battleSpeed: 1 | 1.5 | 2 =
+    parsed.battleSpeed === 1 || parsed.battleSpeed === 1.5 || parsed.battleSpeed === 2
+      ? parsed.battleSpeed
+      : 1;
+  const autoDeckMode: PlayerSaveState['autoDeckMode'] =
+    parsed.autoDeckMode === 'balanced' ||
+    parsed.autoDeckMode === 'aggressive' ||
+    parsed.autoDeckMode === 'defensive'
+      ? parsed.autoDeckMode
+      : 'balanced';
+  const gold = toNonNegInt(parsed.gold, base.gold);
+  const credits = toNonNegInt(parsed.credits, 0);
+  const exp = toNonNegInt(parsed.exp, 0);
+  const lastSavedAt =
+    typeof parsed.lastSavedAt === 'number' &&
+    Number.isFinite(parsed.lastSavedAt) &&
+    parsed.lastSavedAt > 0
+      ? parsed.lastSavedAt
+      : base.lastSavedAt;
+  const createdAt =
+    typeof parsed.createdAt === 'number' &&
+    Number.isFinite(parsed.createdAt) &&
+    parsed.createdAt > 0
+      ? parsed.createdAt
+      : base.createdAt;
+
+  // Normalize ownedPets strictly against PET_MAP first so activePetIds can be verified against it
+  const ownedPets: Record<string, { level: number; exp: number }> = {};
+  if (parsed.ownedPets && typeof parsed.ownedPets === 'object' && !Array.isArray(parsed.ownedPets)) {
+    for (const [petId, state] of Object.entries(parsed.ownedPets)) {
+      if (!hasOwn(PET_MAP, petId)) continue;
+      if (state && typeof state === 'object' && !Array.isArray(state)) {
+        const lv =
+          typeof state.level === 'number' && Number.isFinite(state.level)
+            ? Math.max(1, Math.min(65, Math.floor(state.level)))
+            : 1;
+        const petExp =
+          typeof state.exp === 'number' && Number.isFinite(state.exp)
+            ? Math.max(0, Math.floor(state.exp))
+            : 0;
+        ownedPets[petId] = { level: lv, exp: petExp };
+      }
+    }
+  }
+
   // Normalize main/sub companion pets from v1 activePetId or v2/v3 activePetIds
   let mainPet: string | null = null;
   let subPet: string | null = null;
@@ -253,14 +355,22 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
   } else if (typeof parsed.activePetId === 'string') {
     mainPet = parsed.activePetId;
   }
-  if (subPet && subPet === mainPet) {
+  if (mainPet && !hasOwn(ownedPets, mainPet)) {
+    mainPet = null;
+  }
+  if (subPet && (!hasOwn(ownedPets, subPet) || subPet === mainPet)) {
     subPet = null;
   }
 
   // Normalize gear enhancements (0..10 to preserve Graduate Mythic +6..+10)
   const gearEnhancements: Record<string, number> = {};
-  if (parsed.gearEnhancements && typeof parsed.gearEnhancements === 'object') {
+  if (
+    parsed.gearEnhancements &&
+    typeof parsed.gearEnhancements === 'object' &&
+    !Array.isArray(parsed.gearEnhancements)
+  ) {
     for (const [k, v] of Object.entries(parsed.gearEnhancements)) {
+      if (FORBIDDEN_RECORD_KEYS.has(k)) continue;
       if (typeof v === 'number' && Number.isFinite(v)) {
         gearEnhancements[k] = Math.max(0, Math.min(10, Math.floor(v)));
       }
@@ -271,94 +381,95 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
   const gearEngravings = normalizeGearEngravingsMap(parsed.gearEngravings);
 
   const ownedGearIds = Array.isArray(parsed.ownedGearIds)
-    ? Array.from(new Set([...base.ownedGearIds, ...parsed.ownedGearIds]))
+    ? Array.from(
+        new Set([
+          ...base.ownedGearIds,
+          ...parsed.ownedGearIds.filter(
+            (id): id is string => typeof id === 'string' && hasOwn(GEAR_MAP, id)
+          ),
+        ])
+      )
     : base.ownedGearIds;
 
-  const infiniteTowerBestFloor =
-    typeof parsed.infiniteTowerBestFloor === 'number' &&
-    Number.isFinite(parsed.infiniteTowerBestFloor)
-      ? Math.max(0, Math.floor(parsed.infiniteTowerBestFloor))
-      : 0;
+  const equippedGear: Partial<Record<GearSlot, string>> = {};
+  const rawEqGear =
+    parsed.equippedGear && typeof parsed.equippedGear === 'object' && !Array.isArray(parsed.equippedGear)
+      ? (parsed.equippedGear as Partial<Record<GearSlot, unknown>>)
+      : null;
+  for (const slot of VALID_GEAR_SLOTS) {
+    const candidate = rawEqGear?.[slot];
+    if (
+      typeof candidate === 'string' &&
+      hasOwn(GEAR_MAP, candidate) &&
+      GEAR_MAP[candidate].slot === slot
+    ) {
+      equippedGear[slot] = candidate;
+    } else if (base.equippedGear[slot]) {
+      equippedGear[slot] = base.equippedGear[slot];
+    }
+  }
 
-  const starlightMasteryLv =
-    typeof parsed.starlightMasteryLv === 'number' &&
-    Number.isFinite(parsed.starlightMasteryLv)
-      ? Math.max(0, Math.floor(parsed.starlightMasteryLv))
-      : 0;
+  const infiniteTowerBestFloor = toNonNegInt(parsed.infiniteTowerBestFloor, 0);
+  const starlightMasteryLv = toNonNegInt(parsed.starlightMasteryLv, 0);
 
-  const rawArcane = parsed.arcaneResearchLevels;
+  const rawArcane =
+    parsed.arcaneResearchLevels &&
+    typeof parsed.arcaneResearchLevels === 'object' &&
+    !Array.isArray(parsed.arcaneResearchLevels)
+      ? parsed.arcaneResearchLevels
+      : null;
   const arcaneResearchLevels = {
-    fire:
-      rawArcane && typeof rawArcane.fire === 'number' && Number.isFinite(rawArcane.fire)
-        ? Math.max(0, Math.floor(rawArcane.fire))
-        : 0,
-    ice:
-      rawArcane && typeof rawArcane.ice === 'number' && Number.isFinite(rawArcane.ice)
-        ? Math.max(0, Math.floor(rawArcane.ice))
-        : 0,
-    earth:
-      rawArcane && typeof rawArcane.earth === 'number' && Number.isFinite(rawArcane.earth)
-        ? Math.max(0, Math.floor(rawArcane.earth))
-        : 0,
-    lightning:
-      rawArcane && typeof rawArcane.lightning === 'number' && Number.isFinite(rawArcane.lightning)
-        ? Math.max(0, Math.floor(rawArcane.lightning))
-        : 0,
+    fire: toNonNegInt(rawArcane?.fire, 0),
+    ice: toNonNegInt(rawArcane?.ice, 0),
+    earth: toNonNegInt(rawArcane?.earth, 0),
+    lightning: toNonNegInt(rawArcane?.lightning, 0),
   };
 
-  const relicLevel =
-    typeof parsed.relicLevel === 'number' && Number.isFinite(parsed.relicLevel)
-      ? Math.max(0, Math.floor(parsed.relicLevel))
-      : 0;
+  const relicLevel = toNonNegInt(parsed.relicLevel, 0);
+  const petFeastLevel = toNonNegInt(parsed.petFeastLevel, 0);
 
-  const petFeastLevel =
-    typeof parsed.petFeastLevel === 'number' && Number.isFinite(parsed.petFeastLevel)
-      ? Math.max(0, Math.floor(parsed.petFeastLevel))
-      : 0;
-
-  const rawDaily = parsed.dailyStats;
+  const rawDaily =
+    parsed.dailyStats && typeof parsed.dailyStats === 'object' && !Array.isArray(parsed.dailyStats)
+      ? parsed.dailyStats
+      : null;
   const dailyStats = {
-    kills:
-      rawDaily && typeof rawDaily.kills === 'number' && Number.isFinite(rawDaily.kills)
-        ? Math.max(0, Math.floor(rawDaily.kills))
-        : 0,
-    lessons:
-      rawDaily && typeof rawDaily.lessons === 'number' && Number.isFinite(rawDaily.lessons)
-        ? Math.max(0, Math.floor(rawDaily.lessons))
-        : 0,
-    enhancesOrFeeds:
-      rawDaily &&
-      typeof rawDaily.enhancesOrFeeds === 'number' &&
-      Number.isFinite(rawDaily.enhancesOrFeeds)
-        ? Math.max(0, Math.floor(rawDaily.enhancesOrFeeds))
-        : 0,
+    kills: toNonNegInt(rawDaily?.kills, 0),
+    lessons: toNonNegInt(rawDaily?.lessons, 0),
+    enhancesOrFeeds: toNonNegInt(rawDaily?.enhancesOrFeeds, 0),
   };
 
   // Preserve per-element classroom progress cleanly (auto-migrate legacy activeLesson.progressSec)
-  const activeLessonElem = parsed.activeLesson?.element ?? base.activeLesson.element;
+  const rawLessonEl = parsed.activeLesson?.element;
+  const activeLessonElem: ElementType =
+    typeof rawLessonEl === 'string' && VALID_ELEMENTS.has(rawLessonEl as ElementType)
+      ? (rawLessonEl as ElementType)
+      : 'fire';
   const activeProgSec =
     typeof parsed.activeLesson?.progressSec === 'number' &&
     Number.isFinite(parsed.activeLesson.progressSec)
       ? Math.max(0, parsed.activeLesson.progressSec)
       : 0;
-  const rawProgMap = parsed.lessonProgressByElement;
-  const lessonProgressByElement = {
+  const rawProgMap =
+    parsed.lessonProgressByElement &&
+    typeof parsed.lessonProgressByElement === 'object' &&
+    !Array.isArray(parsed.lessonProgressByElement)
+      ? parsed.lessonProgressByElement
+      : null;
+  const lessonProgressByElement: Record<ElementType, number> = {
     fire:
-      rawProgMap && typeof rawProgMap.fire === 'number' && Number.isFinite(rawProgMap.fire)
+      typeof rawProgMap?.fire === 'number' && Number.isFinite(rawProgMap.fire)
         ? Math.max(0, rawProgMap.fire)
         : 0,
     ice:
-      rawProgMap && typeof rawProgMap.ice === 'number' && Number.isFinite(rawProgMap.ice)
+      typeof rawProgMap?.ice === 'number' && Number.isFinite(rawProgMap.ice)
         ? Math.max(0, rawProgMap.ice)
         : 0,
     earth:
-      rawProgMap && typeof rawProgMap.earth === 'number' && Number.isFinite(rawProgMap.earth)
+      typeof rawProgMap?.earth === 'number' && Number.isFinite(rawProgMap.earth)
         ? Math.max(0, rawProgMap.earth)
         : 0,
     lightning:
-      rawProgMap &&
-      typeof rawProgMap.lightning === 'number' &&
-      Number.isFinite(rawProgMap.lightning)
+      typeof rawProgMap?.lightning === 'number' && Number.isFinite(rawProgMap.lightning)
         ? Math.max(0, rawProgMap.lightning)
         : 0,
   };
@@ -366,6 +477,21 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     lessonProgressByElement[activeLessonElem],
     activeProgSec
   );
+
+  const rawLessonLevels =
+    parsed.lessonLevels &&
+    typeof parsed.lessonLevels === 'object' &&
+    !Array.isArray(parsed.lessonLevels)
+      ? (parsed.lessonLevels as Partial<Record<ElementType, unknown>>)
+      : null;
+  const clampLessonLv = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(30, Math.floor(v))) : 0;
+  const lessonLevels: Record<ElementType, number> = {
+    fire: clampLessonLv(rawLessonLevels?.fire),
+    ice: clampLessonLv(rawLessonLevels?.ice),
+    earth: clampLessonLv(rawLessonLevels?.earth),
+    lightning: clampLessonLv(rawLessonLevels?.lightning),
+  };
 
   // v4.2 Pacing Rebalance safe uplift: ensure already-promoted/graduated legacy saves
   // meet their achieved grade entry baseline (G2 >= Lv.18, G3 >= Lv.38, Grad >= Lv.60)
@@ -387,7 +513,10 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
   // Ensure Origin spells NEVER reside in auto slots 1..4
   const cleanAutoDeck = Array.isArray(parsed.equippedSpells)
     ? parsed.equippedSpells
-        .filter((id): id is string => typeof id === 'string' && !VALID_ORIGIN_IDS.has(id))
+        .filter(
+          (id): id is string =>
+            typeof id === 'string' && hasOwn(SPELL_MAP, id) && !VALID_ORIGIN_IDS.has(id)
+        )
         .slice(0, 4)
     : [];
 
@@ -408,40 +537,64 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         ? ORIGIN_SPELL_BY_ELEMENT[starterEl ?? 'fire']
         : null;
 
-  const ownedPets: Record<string, { level: number; exp: number }> = {};
-  if (parsed.ownedPets && typeof parsed.ownedPets === 'object') {
-    for (const [petId, state] of Object.entries(parsed.ownedPets)) {
-      if (state && typeof state === 'object') {
-        const lv =
-          typeof state.level === 'number' && Number.isFinite(state.level)
-            ? Math.max(1, Math.min(65, Math.floor(state.level)))
-            : 1;
-        const exp =
-          typeof state.exp === 'number' && Number.isFinite(state.exp)
-            ? Math.max(0, Math.floor(state.exp))
-            : 0;
-        ownedPets[petId] = { level: lv, exp };
-      }
-    }
-  }
-
   return {
     ...base,
-    ...parsed,
     version: 3,
-    starterElement: starterEl,
-    level: migratedHeroLv,
-    pacingV42Migrated: true,
-    heroGrowthV63Migrated: true,
+    playerName,
     grade,
     skinGrade,
+    heroGrowthV63Migrated: true,
+    starterElement: starterEl,
+    level: migratedHeroLv,
+    exp,
     starlightMasteryLv,
     arcaneResearchLevels,
     relicLevel,
     petFeastLevel,
+    gold,
+    credits,
+    currentZoneId,
     infiniteTowerBestFloor,
-    completedStories,
-    ownedGearIds,
+    autoDeckMode,
+    battleSpeed,
+    spellCoreMigrated: true,
+    pacingV42Migrated: true,
+    spellLevels: (() => {
+      const alreadyMigrated = parsed.spellCoreMigrated === true;
+      const out: Record<string, number> = { ...base.spellLevels };
+      if (grade >= 4) {
+        for (const orig of ORIGIN_SPELLS) {
+          out[orig.id] = 1;
+        }
+      }
+      if (
+        parsed.spellLevels &&
+        typeof parsed.spellLevels === 'object' &&
+        !Array.isArray(parsed.spellLevels)
+      ) {
+        for (const [k, rawVal] of Object.entries(parsed.spellLevels)) {
+          if (FORBIDDEN_RECORD_KEYS.has(k)) continue;
+          if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+            const v = Math.max(1, Math.min(50, Math.floor(rawVal)));
+            out[k] = !alreadyMigrated ? (v === 3 ? 16 : v === 2 ? 8 : v) : v;
+          }
+        }
+      }
+      return out;
+    })(),
+    passiveLevels:
+      parsed.passiveLevels &&
+      typeof parsed.passiveLevels === 'object' &&
+      !Array.isArray(parsed.passiveLevels)
+        ? Object.fromEntries(
+            Object.entries(parsed.passiveLevels)
+              .filter(
+                ([k, v]) =>
+                  !FORBIDDEN_RECORD_KEYS.has(k) && typeof v === 'number' && Number.isFinite(v)
+              )
+              .map(([k, v]) => [k, Math.max(0, Math.min(30, Math.floor(v)))])
+          )
+        : {},
     equippedSpells: cleanAutoDeck.length > 0 ? cleanAutoDeck : base.equippedSpells,
     equippedOriginSpell,
     slotConditions: normalizeSlotConditions(parsed.slotConditions),
@@ -449,11 +602,28 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       ? Array.from(new Set(parsed.decodedScrollIds.filter((s): s is string => typeof s === 'string')))
       : [],
     deckPresets: normalizeDeckPresets(parsed.deckPresets),
+    ownedPets,
+    petAffinity:
+      parsed.petAffinity &&
+      typeof parsed.petAffinity === 'object' &&
+      !Array.isArray(parsed.petAffinity)
+        ? Object.fromEntries(
+            Object.entries(parsed.petAffinity)
+              .filter(
+                ([k, v]) =>
+                  !FORBIDDEN_RECORD_KEYS.has(k) && typeof v === 'number' && Number.isFinite(v)
+              )
+              .map(([k, v]) => [k, Math.max(0, Math.min(100, Math.floor(v)))])
+          )
+        : {},
     activePetId: mainPet,
     activePetIds: [mainPet, grade >= 2 ? subPet : null],
+    ownedGearIds,
+    equippedGear,
     gearEnhancements,
     gearEngravings,
-    lessonLevels: { ...base.lessonLevels, ...(parsed.lessonLevels ?? {}) },
+    materials: sanitizeNonNegIntRecord(parsed.materials, base.materials),
+    lessonLevels,
     lessonProgressByElement,
     activeLesson: {
       element: activeLessonElem,
@@ -462,7 +632,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     teacherAffinity: (() => {
       const clean: Record<TeacherId, number> = { ...base.teacherAffinity };
       const rawAff = parsed.teacherAffinity;
-      if (rawAff && typeof rawAff === 'object') {
+      if (rawAff && typeof rawAff === 'object' && !Array.isArray(rawAff)) {
         for (const tid of ALL_TEACHER_IDS) {
           const val = (rawAff as Partial<Record<TeacherId, unknown>>)[tid];
           if (typeof val === 'number' && Number.isFinite(val)) {
@@ -472,40 +642,9 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
       }
       return clean;
     })(),
-    materials: { ...base.materials, ...(parsed.materials ?? {}) },
-    spellCoreMigrated: true,
-    spellLevels: (() => {
-      const alreadyMigrated = parsed.spellCoreMigrated === true;
-      const out: Record<string, number> = { ...base.spellLevels };
-      if (grade >= 4) {
-        for (const orig of ORIGIN_SPELLS) {
-          out[orig.id] = 1;
-        }
-      }
-      if (parsed.spellLevels && typeof parsed.spellLevels === 'object') {
-        for (const [k, rawVal] of Object.entries(parsed.spellLevels)) {
-          if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
-            const v = Math.max(1, Math.min(50, Math.floor(rawVal)));
-            out[k] = !alreadyMigrated ? (v === 3 ? 16 : v === 2 ? 8 : v) : v;
-          }
-        }
-      }
-      return out;
-    })(),
-    passiveLevels: Object.fromEntries(
-      Object.entries(parsed.passiveLevels ?? {})
-        .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
-        .map(([k, v]) => [k, Math.max(0, Math.min(30, Math.floor(v)))])
-    ),
-    equippedGear: { ...base.equippedGear, ...(parsed.equippedGear ?? {}) },
-    ownedPets,
-    petAffinity: Object.fromEntries(
-      Object.entries(parsed.petAffinity ?? {})
-        .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
-        .map(([k, v]) => [k, Math.max(0, Math.min(100, Math.floor(v)))])
-    ),
-    monsterKills: { ...(parsed.monsterKills ?? {}) },
-    zoneKills: { ...(parsed.zoneKills ?? {}) },
+    completedStories,
+    monsterKills: sanitizeNonNegIntRecord(parsed.monsterKills),
+    zoneKills: sanitizeNonNegIntRecord(parsed.zoneKills),
     dailyDateKey: typeof parsed.dailyDateKey === 'string' ? parsed.dailyDateKey : '',
     dailyStats,
     dailyClaimedIds: Array.isArray(parsed.dailyClaimedIds)
@@ -517,7 +656,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         )
       : [],
     equippedTitleId:
-      typeof parsed.equippedTitleId === 'string' && Boolean(HONOR_TITLE_MAP[parsed.equippedTitleId])
+      typeof parsed.equippedTitleId === 'string' && hasOwn(HONOR_TITLE_MAP, parsed.equippedTitleId)
         ? parsed.equippedTitleId
         : null,
     teacherSeminarLevels: (() => {
@@ -535,7 +674,7 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
         tactics: 0,
       };
       const rawSem = parsed.teacherSeminarLevels;
-      if (rawSem && typeof rawSem === 'object') {
+      if (rawSem && typeof rawSem === 'object' && !Array.isArray(rawSem)) {
         for (const tid of ALL_TEACHER_IDS) {
           const val = (rawSem as Partial<Record<TeacherId, unknown>>)[tid];
           if (typeof val === 'number' && Number.isFinite(val)) {
@@ -573,13 +712,11 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     })(),
     unlockedConstellationNodes: normalizeConstellationNodes(parsed.unlockedConstellationNodes),
     activeCampusBuffs: normalizeActiveCampusBuffs(parsed.activeCampusBuffs),
-    seenCampusEventCount:
-      typeof parsed.seenCampusEventCount === 'number' &&
-      Number.isFinite(parsed.seenCampusEventCount)
-        ? Math.max(0, Math.floor(parsed.seenCampusEventCount))
-        : 0,
+    seenCampusEventCount: toNonNegInt(parsed.seenCampusEventCount, 0),
     petExpeditions: normalizePetExpeditions(parsed.petExpeditions),
     unlockedTrophyIds: normalizeUnlockedTrophyIds(parsed.unlockedTrophyIds),
+    lastSavedAt,
+    createdAt,
   };
 }
 
@@ -738,12 +875,20 @@ export function decodeSaveCode(code: string): PlayerSaveState | null {
       bytes[i] = binary.charCodeAt(i);
     }
     const json = new TextDecoder().decode(bytes);
-    const parsed = JSON.parse(json) as Partial<PlayerSaveState>;
-    if (typeof parsed.level !== 'number' || typeof parsed.gold !== 'number') {
+    const parsed = JSON.parse(json) as unknown;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      typeof (parsed as Partial<PlayerSaveState>).level !== 'number' ||
+      !Number.isFinite((parsed as Partial<PlayerSaveState>).level) ||
+      typeof (parsed as Partial<PlayerSaveState>).gold !== 'number' ||
+      !Number.isFinite((parsed as Partial<PlayerSaveState>).gold)
+    ) {
       return null;
     }
     return {
-      ...migrateSave(parsed),
+      ...migrateSave(parsed as Partial<PlayerSaveState>),
       lastSavedAt: Date.now(),
     };
   } catch {

@@ -385,7 +385,10 @@ export function computeExpeditionPreview(
   routeId: string,
   petIds: string[]
 ): ExpeditionPreview {
-  const route = EXPEDITION_ROUTE_MAP[routeId] ?? EXPEDITION_ROUTES[0];
+  const route =
+    typeof routeId === 'string' && hasOwn(EXPEDITION_ROUTE_MAP, routeId)
+      ? EXPEDITION_ROUTE_MAP[routeId]
+      : EXPEDITION_ROUTES[0];
   const uniqueIds = Array.from(new Set(petIds)).filter((pid) => hasOwn(PET_MAP, pid)).slice(0, 2);
 
   let totalLevel = 0;
@@ -461,8 +464,12 @@ export function resolveExpeditionReward(
   slot: PetExpeditionSlot,
   rng: () => number = Math.random
 ): ExpeditionRewardResult {
-  const route = EXPEDITION_ROUTE_MAP[slot.routeId] ?? EXPEDITION_ROUTES[0];
-  const preview = computeExpeditionPreview(save, route.id, slot.petIds);
+  const route =
+    slot && typeof slot.routeId === 'string' && hasOwn(EXPEDITION_ROUTE_MAP, slot.routeId)
+      ? EXPEDITION_ROUTE_MAP[slot.routeId]
+      : EXPEDITION_ROUTES[0];
+  const safePetIds = Array.isArray(slot?.petIds) ? slot.petIds : [];
+  const preview = computeExpeditionPreview(save, route.id, safePetIds);
 
   const isGreatSuccess = safeUnitRandom(rng) < preview.greatSuccessChance;
   const mult = isGreatSuccess ? 1.6 : 1.0;
@@ -476,7 +483,7 @@ export function resolveExpeditionReward(
 
   const cardPoolSet = new Set<string>();
   for (const zoneId of route.zoneIds) {
-    const zone = ZONE_MAP[zoneId];
+    const zone = hasOwn(ZONE_MAP, zoneId) ? ZONE_MAP[zoneId] : undefined;
     if (!zone) continue;
     for (const monId of zone.monsterIds) {
       if (hasOwn(MONSTER_CARD_MAP, monId)) {

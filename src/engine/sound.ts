@@ -1,4 +1,4 @@
-import type { BattleVfxStyle, ElementType } from '../types/game';
+import type { BattleVfxStyle, BossSkillRank, ElementType } from '../types/game';
 
 const SOUND_PREF_KEY = 'lumia_sound_prefs_v1';
 
@@ -1766,6 +1766,157 @@ class LumiaSoundEngine {
     );
     this.playSoftTone(ctx, mtof(midi), now + 0.01, 0.26, 0.05 * sfxVol, 'sine', 4200);
     this.playSoftTone(ctx, mtof(midi + 12), now + 0.028, 0.22, 0.03 * sfxVol, 'triangle', 5000);
+  }
+
+  playBossUltimateSfx(
+    element: ElementType,
+    rank: BossSkillRank = 'ultimate',
+    isAstral = false
+  ): void {
+    if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const sfxVol = Math.max(0, Math.min(1, this.prefs.sfxVolume));
+    const useCathedral = rank === 'ultimate' || isAstral;
+
+    const rootByElement: Record<ElementType, number> = {
+      fire: 50, // D minor cathedral root
+      ice: 55, // G minor crystalline root
+      earth: 45, // A minor tectonic root
+      lightning: 52, // E minor storm root
+    };
+    const rootMidi = rootByElement[element] ?? 50;
+
+    // 1) Deep timpani sub-bass boom (clamped <= 0.14 * sfxVol)
+    const timpaniPeak = Math.min(
+      0.14 * sfxVol,
+      (useCathedral ? 0.135 : rank === 'signature' ? 0.095 : 0.065) * sfxVol
+    );
+    const timpaniDur = useCathedral ? 0.62 : rank === 'signature' ? 0.4 : 0.22;
+    const timpaniStartHz = useCathedral ? 118 : rank === 'signature' ? 128 : 148;
+    const timpaniEndHz = useCathedral ? 30 : rank === 'signature' ? 42 : 58;
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(timpaniStartHz, now);
+    sub.frequency.exponentialRampToValueAtTime(timpaniEndHz, now + timpaniDur);
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.linearRampToValueAtTime(timpaniPeak, now + 0.015);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + timpaniDur + 0.03);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + timpaniDur + 0.06);
+
+    // 2) Ranked harmonic layer: pipe-organ minor/tritone chord, dark brass/bell, or crisp strike
+    if (useCathedral) {
+      const organChord = [rootMidi - 12, rootMidi, rootMidi + 3, rootMidi + 6, rootMidi + 12];
+      organChord.forEach((midi, i) => {
+        const start = now + i * 0.018;
+        const osc = ctx.createOscillator();
+        const filt = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = i <= 1 ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(mtof(midi), start);
+
+        filt.type = 'lowpass';
+        filt.Q.setValueAtTime(0.95, start);
+        filt.frequency.setValueAtTime(680, start);
+        filt.frequency.exponentialRampToValueAtTime(i === 0 ? 1150 : 2100, start + 0.09);
+        filt.frequency.exponentialRampToValueAtTime(920, start + 0.72);
+
+        const peak = (i === 1 ? 0.026 : i === 0 ? 0.022 : 0.018) * sfxVol;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.78);
+
+        osc.connect(filt);
+        filt.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.82);
+      });
+
+      if (isAstral) {
+        this.playSoftTone(
+          ctx,
+          mtof(Math.min(104, rootMidi + 18)),
+          now + 0.05,
+          0.72,
+          0.018 * sfxVol,
+          'sine',
+          4200
+        );
+      }
+    } else if (rank === 'signature') {
+      const brassChord = [rootMidi, rootMidi + 3, rootMidi + 7];
+      brassChord.forEach((midi, i) => {
+        const start = now + i * 0.02;
+        const osc = ctx.createOscillator();
+        const filt = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = i === 0 ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(mtof(midi), start);
+
+        filt.type = 'lowpass';
+        filt.Q.setValueAtTime(1.0, start);
+        filt.frequency.setValueAtTime(540, start);
+        filt.frequency.exponentialRampToValueAtTime(1750, start + 0.06);
+        filt.frequency.exponentialRampToValueAtTime(820, start + 0.4);
+
+        const peak = (i === 0 ? 0.028 : 0.022) * sfxVol;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.024);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+
+        osc.connect(filt);
+        filt.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.46);
+      });
+      this.playSoftTone(
+        ctx,
+        mtof(rootMidi + 12),
+        now + 0.03,
+        0.36,
+        0.016 * sfxVol,
+        'sine',
+        3400
+      );
+    } else {
+      this.playSoftTone(ctx, mtof(rootMidi + 12), now, 0.18, 0.028 * sfxVol, 'triangle', 2200);
+      this.playSoftTone(ctx, mtof(rootMidi + 15), now + 0.02, 0.16, 0.022 * sfxVol, 'triangle', 2400);
+    }
+
+    // 3) Element-tinted dragon-breath / discharge filter-swept noise roar (clamped <= 0.12 * sfxVol)
+    const roarPeak = Math.min(
+      0.12 * sfxVol,
+      (useCathedral ? 0.115 : rank === 'signature' ? 0.072 : 0.042) * sfxVol
+    );
+    const roarDur = useCathedral ? 0.58 : rank === 'signature' ? 0.36 : 0.18;
+    const roarDelay = useCathedral ? 0.02 : rank === 'signature' ? 0.015 : 0;
+    const noiseSpec: Record<
+      ElementType,
+      { type: BiquadFilterType; startHz: number; endHz: number; q: number }
+    > = {
+      fire: { type: 'bandpass', startHz: 1150, endHz: 190, q: 1.0 },
+      ice: { type: 'highpass', startHz: 2900, endHz: 680, q: 1.35 },
+      earth: { type: 'lowpass', startHz: 560, endHz: 95, q: 1.1 },
+      lightning: { type: 'highpass', startHz: 2650, endHz: 820, q: 1.45 },
+    };
+    const spec = noiseSpec[element] ?? noiseSpec.fire;
+    this.playFilteredNoise(
+      ctx,
+      now + roarDelay,
+      roarDur,
+      roarPeak,
+      spec.type,
+      spec.startHz,
+      spec.endHz,
+      spec.q
+    );
   }
 
   playFanfare(kind: 'levelup' | 'lesson' | 'victory' | 'origin'): void {

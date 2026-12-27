@@ -14,6 +14,8 @@ import type {
   ActiveStatus,
   BattleState,
   BattleVfx,
+  BossPatternId,
+  BossSkillRank,
   ClassmateId,
   ElementType,
   FloatingText,
@@ -26,6 +28,7 @@ import type {
   TowerTrialInfo,
 } from '../types/game';
 import { getHeroPortraitSrc } from './assets';
+import { getBossSignatureVisualSpec } from './bossVfxChoreography';
 import {
   computeConstellationBonuses,
   computeHeroStats,
@@ -42,6 +45,92 @@ import {
 
 let floatingIdCounter = 1;
 let vfxIdCounter = 1;
+
+const MAX_FLOATING_TEXTS = 24;
+
+function capFloaters(list: FloatingText[]): FloatingText[] {
+  return list.length > MAX_FLOATING_TEXTS ? list.slice(-MAX_FLOATING_TEXTS) : list;
+}
+
+function clampNonNegFinite(value: number, fallback = 0): number {
+  if (!Number.isFinite(value)) return fallback;
+  return value < 0 ? 0 : value;
+}
+
+function sanitizeBattleNumbers(battle: BattleState): BattleState {
+  const rawHeroMaxHp = battle.hero.maxHp;
+  const heroMaxHp = Math.max(1, clampNonNegFinite(rawHeroMaxHp, 1));
+  const rawHeroHp = battle.hero.hp;
+  const heroHp = Math.min(heroMaxHp, clampNonNegFinite(rawHeroHp, 0));
+  const rawHeroMaxMp = battle.hero.maxMp;
+  const heroMaxMp = clampNonNegFinite(rawHeroMaxMp, 0);
+  const rawHeroMp = battle.hero.mp;
+  const heroMp = Math.min(heroMaxMp, clampNonNegFinite(rawHeroMp, 0));
+  const rawHeroAtb = battle.hero.atb;
+  const heroAtb = Math.min(100, clampNonNegFinite(rawHeroAtb, 0));
+  const rawHeroShield = battle.hero.shield;
+  const heroShield = clampNonNegFinite(rawHeroShield, 0);
+
+  const rawEnemyMaxHp = battle.enemy.maxHp;
+  const enemyMaxHp = Math.max(1, clampNonNegFinite(rawEnemyMaxHp, 1));
+  const rawEnemyHp = battle.enemy.hp;
+  const enemyHp = Math.min(enemyMaxHp, clampNonNegFinite(rawEnemyHp, 0));
+  const rawEnemyAtb = battle.enemy.atb;
+  const enemyAtb = Math.min(100, clampNonNegFinite(rawEnemyAtb, 0));
+  const rawEnemyShield = battle.enemy.shield;
+  const enemyShield = clampNonNegFinite(rawEnemyShield, 0);
+
+  const rawOriginGauge = battle.originGauge;
+  const originGauge = Math.min(100, clampNonNegFinite(rawOriginGauge, 0));
+  const needsFloatersCap =
+    !Array.isArray(battle.floatingTexts) || battle.floatingTexts.length > MAX_FLOATING_TEXTS;
+
+  const heroChanged =
+    heroMaxHp !== rawHeroMaxHp ||
+    heroHp !== rawHeroHp ||
+    heroMaxMp !== rawHeroMaxMp ||
+    heroMp !== rawHeroMp ||
+    heroAtb !== rawHeroAtb ||
+    heroShield !== rawHeroShield;
+  const enemyChanged =
+    enemyMaxHp !== rawEnemyMaxHp ||
+    enemyHp !== rawEnemyHp ||
+    enemyAtb !== rawEnemyAtb ||
+    enemyShield !== rawEnemyShield;
+  const originChanged = originGauge !== rawOriginGauge;
+
+  if (!heroChanged && !enemyChanged && !originChanged && !needsFloatersCap) {
+    return battle;
+  }
+
+  return {
+    ...battle,
+    hero: heroChanged
+      ? {
+          ...battle.hero,
+          maxHp: heroMaxHp,
+          hp: heroHp,
+          maxMp: heroMaxMp,
+          mp: heroMp,
+          atb: heroAtb,
+          shield: heroShield,
+        }
+      : battle.hero,
+    enemy: enemyChanged
+      ? {
+          ...battle.enemy,
+          maxHp: enemyMaxHp,
+          hp: enemyHp,
+          atb: enemyAtb,
+          shield: enemyShield,
+        }
+      : battle.enemy,
+    originGauge,
+    floatingTexts: Array.isArray(battle.floatingTexts)
+      ? capFloaters(battle.floatingTexts)
+      : [],
+  };
+}
 
 const NEGATIVE_HERO_DEBUFFS = new Set<StatusEffectId>([
   'burn',
@@ -635,6 +724,10 @@ function makeVfx(
     bonusProjectiles?: number;
     astralMeteorFollowup?: boolean;
     strikerId?: ClassmateId;
+    bossMonsterId?: string;
+    bossPattern?: BossPatternId;
+    bossSkillRank?: BossSkillRank;
+    isAstralBarrierUnleash?: boolean;
   }
 ): BattleVfx {
   vfxIdCounter += 1;
@@ -728,7 +821,7 @@ function applyDamageToEnemy(
   enemy: BattleState['enemy'],
   dmg: number
 ): { hpDamage: number; shieldAbsorbed: number } {
-  let remaining = Math.max(0, Math.round(dmg));
+  let remaining = Math.max(0, Math.round(clampNonNegFinite(dmg, 0)));
   let shieldAbsorbed = 0;
   if (enemy.shield > 0) {
     shieldAbsorbed = Math.min(enemy.shield, remaining);
@@ -1341,38 +1434,53 @@ export function castManualOriginSpell(
   if (
     !isOriginSystemUnlocked(save) ||
     Boolean(prev.originSequence) ||
+    !Number.isFinite(prev.originGauge) ||
     (prev.originGauge ?? 0) < 100 ||
+    !Number.isFinite(prev.enemy.hp) ||
     prev.enemy.hp <= 0 ||
+    !Number.isFinite(prev.hero.hp) ||
     prev.hero.hp <= 0 ||
     prev.waveTransitionMs > 0
   ) {
-    return { battle: prev, outcome: 'ongoing' };
+    return { battle: sanitizeBattleNumbers(prev), outcome: 'ongoing' };
   }
 
   const fallbackOriginId = ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'];
   const originId = save.equippedOriginSpell ?? fallbackOriginId;
   const chosen = originId ? SPELL_MAP[originId] : null;
   if (!chosen || !chosen.isOrigin || !isSpellUnlocked(save, chosen.id)) {
-    return { battle: prev, outcome: 'ongoing' };
+    return { battle: sanitizeBattleNumbers(prev), outcome: 'ongoing' };
   }
 
   const now = Date.now();
   const stats = precomputedStats ?? computeHeroStats(save);
   const constel = computeConstellationBonuses(save.unlockedConstellationNodes);
   const clampedHeroGrade = Math.max(1, Math.min(4, Math.floor(save.grade || 1))) as 1 | 2 | 3 | 4;
+  const safeHeroMaxHp = Math.max(1, clampNonNegFinite(stats.maxHp, 1));
+  const safeHeroMaxMp = clampNonNegFinite(stats.maxMp, 0);
   const hero = {
     ...prev.hero,
-    maxHp: stats.maxHp,
-    maxMp: stats.maxMp,
-    matk: stats.matk,
-    def: stats.def,
-    spd: stats.spd,
-    hp: Math.min(prev.hero.hp, stats.maxHp),
-    mp: Math.min(prev.hero.mp, stats.maxMp),
+    maxHp: safeHeroMaxHp,
+    maxMp: safeHeroMaxMp,
+    matk: clampNonNegFinite(stats.matk, 1),
+    def: clampNonNegFinite(stats.def, 0),
+    spd: Math.max(1, clampNonNegFinite(stats.spd, 1)),
+    hp: Math.min(safeHeroMaxHp, clampNonNegFinite(prev.hero.hp, 0)),
+    mp: Math.min(safeHeroMaxMp, clampNonNegFinite(prev.hero.mp, 0)),
+    atb: Math.min(100, clampNonNegFinite(prev.hero.atb, 0)),
+    shield: clampNonNegFinite(prev.hero.shield, 0),
     statuses: [...prev.hero.statuses],
   };
-  const enemy = { ...prev.enemy, statuses: [...prev.enemy.statuses] };
-  let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < 1150);
+  const safeEnemyMaxHp = Math.max(1, clampNonNegFinite(prev.enemy.maxHp, 1));
+  const enemy = {
+    ...prev.enemy,
+    maxHp: safeEnemyMaxHp,
+    hp: Math.min(safeEnemyMaxHp, clampNonNegFinite(prev.enemy.hp, 0)),
+    atb: Math.min(100, clampNonNegFinite(prev.enemy.atb, 0)),
+    shield: clampNonNegFinite(prev.enemy.shield, 0),
+    statuses: [...prev.enemy.statuses],
+  };
+  let floatingTexts = capFloaters(prev.floatingTexts.filter((f) => now - f.createdAt < 1150));
 
   const spellLv = save.spellLevels[chosen.id] ?? 1;
   const lvMult = getSpellLevelMultiplier(spellLv);
@@ -1605,11 +1713,11 @@ export function castManualOriginSpell(
     activeVfx,
     heroAnim: 'cast',
     enemyAnim: 'hit',
-    floatingTexts,
+    floatingTexts: capFloaters(floatingTexts),
   };
 
   // Victory settles cleanly at the 1.9s finale so all 5~6 sequential hits play through uninterrupted!
-  return { battle: nextBattle, outcome: 'ongoing' };
+  return { battle: sanitizeBattleNumbers(nextBattle), outcome: 'ongoing' };
 }
 
 export function stepBattle(
@@ -1619,7 +1727,9 @@ export function stepBattle(
   precomputedStats?: ComputedHeroStats
 ): BattleStepResult {
   const now = Date.now();
-  const speedDt = dtMs * save.battleSpeed;
+  const safeDt = Number.isFinite(dtMs) ? Math.max(0, Math.min(1000, dtMs)) : 0;
+  const safeSpeed = save.battleSpeed === 2 ? 2 : save.battleSpeed === 1.5 ? 1.5 : 1;
+  const speedDt = safeDt * safeSpeed;
 
   // Keep recent floating texts (1.55s during Origin multi-hit cascade, 1.15s otherwise)
   const tier = prev.activeVfx?.spellTier ?? 1;
@@ -1627,6 +1737,9 @@ export function stepBattle(
     tier >= 5 ? 1900 : tier >= 4 ? 1080 : tier >= 3 ? 960 : tier >= 2 ? 860 : 780;
   const floaterLifetime = prev.originSequence ? 1550 : 1150;
   let floatingTexts = prev.floatingTexts.filter((f) => now - f.createdAt < floaterLifetime);
+  if (floatingTexts.length > MAX_FLOATING_TEXTS) {
+    floatingTexts = floatingTexts.slice(-MAX_FLOATING_TEXTS);
+  }
   let activeVfx =
     prev.activeVfx && now - prev.activeVfx.createdAt < vfxLifetime ? prev.activeVfx : null;
 
@@ -1637,8 +1750,16 @@ export function stepBattle(
   // 0) 1.9-SECOND REAL-TIME 6TH-JOB ORIGIN WORLD TIME-STOP & SEQUENTIAL MULTI-HIT EXECUTION!
   if (prev.originSequence) {
     const seq = prev.originSequence;
-    const nextElapsed = seq.elapsedRealMs + dtMs;
-    const enemy = { ...prev.enemy, statuses: [...prev.enemy.statuses] };
+    const nextElapsed = clampNonNegFinite(seq.elapsedRealMs, 0) + safeDt;
+    const safeSeqEnemyMaxHp = Math.max(1, clampNonNegFinite(prev.enemy.maxHp, 1));
+    const enemy = {
+      ...prev.enemy,
+      maxHp: safeSeqEnemyMaxHp,
+      hp: Math.min(safeSeqEnemyMaxHp, clampNonNegFinite(prev.enemy.hp, 0)),
+      atb: Math.min(100, clampNonNegFinite(prev.enemy.atb, 0)),
+      shield: clampNonNegFinite(prev.enemy.shield, 0),
+      statuses: [...prev.enemy.statuses],
+    };
     const nextHits = seq.hits.map((h) => ({ ...h }));
     let lastActionText = prev.lastActionText;
     let firedThisTick = false;
@@ -1700,7 +1821,7 @@ export function stepBattle(
       const totalDealt = nextHits.reduce((acc, h) => acc + h.damage, 0);
       if (enemy.hp <= 0) {
         return {
-          battle: {
+          battle: sanitizeBattleNumbers({
             ...prev,
             enemy,
             originLockoutMs,
@@ -1711,16 +1832,16 @@ export function stepBattle(
             enemyAnim: 'defeated',
             petAnim: 'idle',
             subPetAnim: 'idle',
-            floatingTexts,
+            floatingTexts: capFloaters(floatingTexts),
             waveTransitionMs: 650,
-          },
+          }),
           outcome: 'victory',
           defeatedMonsterId: enemy.monsterId,
         };
       }
       const postOriginPhaseMsg = checkRavenPhase2(enemy, floatingTexts, false);
       return {
-        battle: {
+        battle: sanitizeBattleNumbers({
           ...prev,
           enemy,
           originLockoutMs,
@@ -1733,15 +1854,15 @@ export function stepBattle(
           enemyAnim: 'idle',
           petAnim: 'idle',
           subPetAnim: 'idle',
-          floatingTexts,
-        },
+          floatingTexts: capFloaters(floatingTexts),
+        }),
         outcome: 'ongoing',
       };
     }
 
     const allHitsDone = nextHits.every((h) => h.applied);
     return {
-      battle: {
+      battle: sanitizeBattleNumbers({
         ...prev,
         enemy,
         originLockoutMs,
@@ -1756,8 +1877,8 @@ export function stepBattle(
         enemyAnim: enemy.hp <= 0 && allHitsDone ? 'defeated' : firedThisTick ? 'hit' : 'idle',
         petAnim: 'idle',
         subPetAnim: 'idle',
-        floatingTexts,
-      },
+        floatingTexts: capFloaters(floatingTexts),
+      }),
       outcome: 'ongoing',
     };
   }
@@ -1766,36 +1887,48 @@ export function stepBattle(
   if (prev.waveTransitionMs > 0) {
     const left = Math.max(0, prev.waveTransitionMs - speedDt);
     return {
-      battle: {
+      battle: sanitizeBattleNumbers({
         ...prev,
         originLockoutMs,
-        floatingTexts,
+        floatingTexts: capFloaters(floatingTexts),
         activeVfx,
         waveTransitionMs: left,
         heroAnim: 'idle',
         petAnim: 'idle',
         subPetAnim: 'idle',
-      },
+      }),
       outcome: 'ongoing',
     };
   }
 
   const originUnlocked = isOriginSystemUnlocked(save);
-  let originGauge = originUnlocked ? Math.max(0, Math.min(100, prev.originGauge ?? 0)) : 0;
+  let originGauge = originUnlocked ? Math.min(100, clampNonNegFinite(prev.originGauge ?? 0, 0)) : 0;
 
   const stats = precomputedStats ?? computeHeroStats(save);
+  const safeHeroMaxHp = Math.max(1, clampNonNegFinite(stats.maxHp, 1));
+  const safeHeroMaxMp = clampNonNegFinite(stats.maxMp, 0);
   const hero = {
     ...prev.hero,
-    maxHp: stats.maxHp,
-    maxMp: stats.maxMp,
-    matk: stats.matk,
-    def: stats.def,
-    spd: stats.spd,
-    hp: Math.min(prev.hero.hp, stats.maxHp),
-    mp: Math.min(prev.hero.mp, stats.maxMp),
+    maxHp: safeHeroMaxHp,
+    maxMp: safeHeroMaxMp,
+    matk: clampNonNegFinite(stats.matk, 1),
+    def: clampNonNegFinite(stats.def, 0),
+    spd: Math.max(1, clampNonNegFinite(stats.spd, 1)),
+    hp: Math.min(safeHeroMaxHp, clampNonNegFinite(prev.hero.hp, 0)),
+    mp: Math.min(safeHeroMaxMp, clampNonNegFinite(prev.hero.mp, 0)),
+    atb: Math.min(100, clampNonNegFinite(prev.hero.atb, 0)),
+    shield: clampNonNegFinite(prev.hero.shield, 0),
     statuses: [...prev.hero.statuses],
   };
-  const enemy = { ...prev.enemy, statuses: [...prev.enemy.statuses] };
+  const safeEnemyMaxHp = Math.max(1, clampNonNegFinite(prev.enemy.maxHp, 1));
+  const enemy = {
+    ...prev.enemy,
+    maxHp: safeEnemyMaxHp,
+    hp: Math.min(safeEnemyMaxHp, clampNonNegFinite(prev.enemy.hp, 0)),
+    atb: Math.min(100, clampNonNegFinite(prev.enemy.atb, 0)),
+    shield: clampNonNegFinite(prev.enemy.shield, 0),
+    statuses: [...prev.enemy.statuses],
+  };
   const pet = prev.pet ? { ...prev.pet } : null;
   const subPet = prev.subPet ? { ...prev.subPet } : null;
   const cooldowns = { ...prev.spellCooldowns };
@@ -1838,7 +1971,7 @@ export function stepBattle(
 
   const effHeroSpd = computeEffectiveCombatSpd(hero.spd);
   const effEnemySpd = computeEffectiveCombatSpd(enemy.spd);
-  const dtCapScale = Math.max(0.1, dtMs / 100);
+  const dtCapScale = Math.max(0.1, safeDt / 100);
   hero.atb = Math.min(
     100,
     hero.atb + Math.min(45 * dtCapScale, (effHeroSpd * heroSpdMod * speedDt) / 520)
@@ -2373,7 +2506,7 @@ export function stepBattle(
 
           if (enemy.hp <= 0) {
             return {
-              battle: {
+              battle: sanitizeBattleNumbers({
                 ...prev,
                 hero,
                 pet,
@@ -2389,9 +2522,9 @@ export function stepBattle(
                 enemyAnim: 'defeated',
                 petAnim,
                 subPetAnim,
-                floatingTexts,
+                floatingTexts: capFloaters(floatingTexts),
                 waveTransitionMs: 650,
-              },
+              }),
               outcome: 'victory',
               defeatedMonsterId: enemy.monsterId,
             };
@@ -2402,7 +2535,7 @@ export function stepBattle(
 
     if (enemy.hp <= 0) {
       return {
-        battle: {
+        battle: sanitizeBattleNumbers({
           ...prev,
           hero,
           pet,
@@ -2418,9 +2551,9 @@ export function stepBattle(
           enemyAnim: 'defeated',
           petAnim,
           subPetAnim,
-          floatingTexts,
+          floatingTexts: capFloaters(floatingTexts),
           waveTransitionMs: 650,
-        },
+        }),
         outcome: 'victory',
         defeatedMonsterId: enemy.monsterId,
       };
@@ -2501,7 +2634,7 @@ export function stepBattle(
 
     if (enemy.hp <= 0) {
       return {
-        battle: {
+        battle: sanitizeBattleNumbers({
           ...prev,
           hero,
           pet,
@@ -2517,9 +2650,9 @@ export function stepBattle(
           enemyAnim: 'defeated',
           petAnim,
           subPetAnim,
-          floatingTexts,
+          floatingTexts: capFloaters(floatingTexts),
           waveTransitionMs: 650,
-        },
+        }),
         outcome: 'victory',
         defeatedMonsterId: enemy.monsterId,
       };
@@ -2560,7 +2693,7 @@ export function stepBattle(
       floatingTexts = [...floatingTexts, nextFloating('enemy', `-${formatCombatNumber(effectiveDot)}`, 'status')];
       if (enemy.hp <= 0) {
         return {
-          battle: {
+          battle: sanitizeBattleNumbers({
             ...prev,
             hero,
             pet,
@@ -2576,9 +2709,9 @@ export function stepBattle(
             enemyAnim: 'defeated',
             petAnim,
             subPetAnim,
-            floatingTexts,
+            floatingTexts: capFloaters(floatingTexts),
             waveTransitionMs: 650,
-          },
+          }),
           outcome: 'victory',
           defeatedMonsterId: enemy.monsterId,
         };
@@ -2634,7 +2767,13 @@ export function stepBattle(
           : isAstra
             ? '별빛 성좌 브레스 차징'
             : '과부하 방출 차징',
-        isAstra || isAstral ? 3 : 2
+        isAstra || isAstral ? 3 : 2,
+        enemy.isBoss
+          ? {
+              bossMonsterId: enemy.monsterId,
+              bossPattern: enemy.bossPattern,
+            }
+          : undefined
       );
       floatingTexts = [
         ...floatingTexts,
@@ -2696,6 +2835,7 @@ export function stepBattle(
         isGideonUnleash ||
         isSchoolMalakaiUnleash ||
         isAstralUnleash;
+      const wasAstralUnleash = Boolean(isAstralUnleash);
 
       if (blinded && !isBigUnleash && Math.random() < 0.22) {
         enemyAnim = 'cast';
@@ -2706,6 +2846,7 @@ export function stepBattle(
         let atkMod = hasStatus(enemy.statuses, 'atk_down_red') ? 0.8 : 1.0;
         if (blinded) atkMod *= 0.9;
         let skillLabel = `${enemy.name}의 원소 공격!`;
+        let restartedChargeThisTurn = false;
 
         // Boss-specific special moves
         if (isRavenUnleash) {
@@ -2801,6 +2942,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'archbishop_malakai') {
           if (isCh6AwakenedMalakai && (enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = true;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.17));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
@@ -2857,6 +2999,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'archduke_balor') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = true;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
@@ -2873,6 +3016,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'demon_king_malleus') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = true;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.18));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
@@ -2890,6 +3034,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'chronos_archivist') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = true;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
@@ -2906,6 +3051,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'eclipse_leviathan') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = true;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
@@ -2922,6 +3068,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'founder_echo') {
           if ((enemy.bossPhase ?? 1) >= 3 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = true;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.18));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
@@ -2938,6 +3085,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'glacier_wyrm') {
           if ((enemy.bossPhase ?? 1) >= 2 && enemy.turnCount % 6 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = true;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.16));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 3);
@@ -3044,6 +3192,7 @@ export function stepBattle(
         } else if (enemy.bossPattern === 'masked_raven') {
           if (enemy.bossPhase === 2 && enemy.turnCount % 4 === 0) {
             enemy.chargeTurns = 2;
+            restartedChargeThisTurn = true;
             enemy.isAstralCharge = false;
             enemy.shield = Math.max(enemy.shield, Math.round(enemy.maxHp * 0.1));
             enemy.statuses = addOrRefreshStatus(enemy.statuses, 'shield', 2);
@@ -3200,16 +3349,38 @@ export function stepBattle(
           isMandragoraSpore ||
           isSolarLionRoar ||
           isCh5Special;
-        const enemyVfxTier =
+        const bossSkillRank: BossSkillRank | undefined = enemy.isBoss
+          ? isBigUnleash
+            ? 'ultimate'
+            : !restartedChargeThisTurn &&
+                (enemy.turnCount ?? 0) > 0 &&
+                (enemy.turnCount ?? 0) % 3 === 0
+              ? 'signature'
+              : 'normal'
+          : undefined;
+        let enemyVfxTier =
           isAstraUnleash || isAstralUnleash ? 3 : isRavenUnleash || isMidBossSpecial ? 2 : 1;
-        const enemyCalloutName = isAstralUnleash
+        if (bossSkillRank === 'ultimate') {
+          enemyVfxTier = 3;
+        } else if (bossSkillRank === 'signature') {
+          enemyVfxTier = Math.max(2, enemyVfxTier);
+        }
+        let enemyCalloutName = isAstralUnleash
           ? enemy.bossPattern === 'founder_echo'
             ? '창세 12궁 성좌 대폭발'
             : enemy.bossPattern === 'eclipse_leviathan'
               ? '개기일식 초신성 브레스'
               : enemy.bossPattern === 'chronos_archivist'
                 ? '영원 서고 시공간 붕괴'
-                : '성좌 대시련 초월 폭발'
+                : enemy.bossPattern === 'glacier_wyrm'
+                  ? '만년빙하 절대영도 대폭발'
+                  : enemy.bossPattern === 'archduke_balor'
+                    ? '지옥염 마갑 초신성 참격'
+                    : enemy.bossPattern === 'demon_king_malleus'
+                      ? '천년 칠흑 성식 종언의 심판검'
+                      : enemy.bossPattern === 'archbishop_malakai'
+                        ? '마왕혈 개기일식 대붕괴'
+                        : '성좌 대시련 초월 폭발'
           : isAstraUnleash
             ? '별빛 성좌 브레스'
             : isRavenUnleash
@@ -3219,7 +3390,15 @@ export function stepBattle(
                   ? '창세 성좌의 심판광'
                   : enemy.bossPattern === 'eclipse_leviathan'
                     ? '개기일식 코로나 숨결'
-                    : '역행의 모래시계'
+                    : enemy.bossPattern === 'glacier_wyrm'
+                      ? '영구동토의 성좌 빙람'
+                      : enemy.bossPattern === 'archduke_balor'
+                        ? '홍련 지옥화 미늘창'
+                        : enemy.bossPattern === 'demon_king_malleus'
+                          ? '칠흑 성식 왕권 검기'
+                          : enemy.bossPattern === 'archbishop_malakai'
+                            ? '일식회 대주교의 흑뢰 심판'
+                            : '역행의 모래시계'
                 : isNightCrowScythe
                   ? '사신의 낫 베기'
                   : isCrystalKingWall
@@ -3237,6 +3416,9 @@ export function stepBattle(
                               : isSolarLionRoar
                                 ? '백양의 성염 포효'
                                 : undefined;
+        if (enemy.isBoss && bossSkillRank && bossSkillRank !== 'normal' && !enemyCalloutName) {
+          enemyCalloutName = getBossSignatureVisualSpec(enemy.monsterId, bossSkillRank).title;
+        }
         activeVfx = makeVfx(
           enemy.element,
           'enemy',
@@ -3244,7 +3426,15 @@ export function stepBattle(
           'enemy_bolt',
           isBigUnleash ? 3 : isMidBossSpecial ? 2 : 1,
           enemyCalloutName,
-          enemyVfxTier
+          enemyVfxTier,
+          enemy.isBoss && bossSkillRank
+            ? {
+                bossMonsterId: enemy.monsterId,
+                bossPattern: enemy.bossPattern,
+                bossSkillRank,
+                isAstralBarrierUnleash: wasAstralUnleash,
+              }
+            : undefined
         );
         floatingTexts = [
           ...floatingTexts,
@@ -3293,7 +3483,7 @@ export function stepBattle(
 
         if (hero.hp <= 0) {
           return {
-            battle: {
+            battle: sanitizeBattleNumbers({
               ...prev,
               hero,
               pet,
@@ -3318,9 +3508,9 @@ export function stepBattle(
               enemyAnim,
               petAnim,
               subPetAnim,
-              floatingTexts,
+              floatingTexts: capFloaters(floatingTexts),
               waveTransitionMs: 800,
-            },
+            }),
             outcome: 'defeat',
           };
         }
@@ -3329,7 +3519,7 @@ export function stepBattle(
   }
 
   return {
-    battle: {
+    battle: sanitizeBattleNumbers({
       ...prev,
       hero,
       pet,
@@ -3345,8 +3535,8 @@ export function stepBattle(
       enemyAnim,
       petAnim,
       subPetAnim,
-      floatingTexts,
-    },
+      floatingTexts: capFloaters(floatingTexts),
+    }),
     outcome: 'ongoing',
   };
 }

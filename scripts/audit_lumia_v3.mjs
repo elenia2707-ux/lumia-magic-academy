@@ -78,6 +78,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/engine/sound.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/saveVault.ts'))};
 export { resolveAutoBgmTheme } from ${JSON.stringify(path.join(ROOT, 'src/hooks/useAudioDirector.ts'))};
 export { computeSpellGradeVisualProfile } from ${JSON.stringify(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'))};
+export * as bossVfx from ${JSON.stringify(path.join(ROOT, 'src/engine/bossVfxChoreography.ts'))};
 `
   );
 
@@ -4077,11 +4078,149 @@ async function main() {
     `   -> v8.0 Astral Ascension (19A:${comboCount} Spell×Grade Combos, 19B:0 Cut-In/286px Lock, 19C:48 Stars/40 Events/8 Expeditions/24 Trophies/LUMIA3) 100% verified!`
   );
 
+  // ---------------------------------------------------------
+  // 20. v9.0 BOSS SPECTACLE, TELEMETRY, BUNDLE DIET & SAVE RESILIENCE AUDIT (20A ~ 20C)
+  // ---------------------------------------------------------
+  console.log(
+    '20) Auditing v9.0 Boss Spectacle (30/30 Unique VFX Specs, Live stepBattle Boss Telemetry, Clock Rollback & Corrupted Save Resilience)...'
+  );
+
+  // 20A. All 30/30 Bosses have unique normal/signature/ultimate titles & monotonic visual counts
+  const v9Bosses = eng.MONSTERS.filter((m) => m.isBoss);
+  assert(v9Bosses.length === 30, `Expected 30 bosses, got ${v9Bosses.length}`);
+  const sigTitles = new Set();
+  const ultTitles = new Set();
+  for (const boss of v9Bosses) {
+    const sNorm = eng.bossVfx.getBossSignatureVisualSpec(boss.id, 'normal');
+    const sSig = eng.bossVfx.getBossSignatureVisualSpec(boss.id, 'signature');
+    const sUlt = eng.bossVfx.getBossSignatureVisualSpec(boss.id, 'ultimate');
+    const cNorm = sNorm.beamCount + sNorm.projectileCount + sNorm.spireCount + sNorm.ringCount;
+    const cSig = sSig.beamCount + sSig.projectileCount + sSig.spireCount + sSig.ringCount;
+    const cUlt = sUlt.beamCount + sUlt.projectileCount + sUlt.spireCount + sUlt.ringCount;
+    assert(
+      Boolean(sNorm.title && sSig.title && sUlt.title) &&
+        !sigTitles.has(sSig.title) &&
+        !ultTitles.has(sUlt.title),
+      `Boss ${boss.id} missing or duplicate signature/ultimate title`
+    );
+    sigTitles.add(sSig.title);
+    ultTitles.add(sUlt.title);
+    assert(
+      cNorm > 0 && cSig > cNorm && cUlt > cSig,
+      `Boss ${boss.id} visual counts not strictly growing: normal=${cNorm}, sig=${cSig}, ult=${cUlt}`
+    );
+  }
+  assert(
+    eng.bossVfx.getBossSignatureVisualSpec('boss_demon_king_malleus', 'ultimate').hasEclipseCorona === true,
+    'Demon King Malleus ultimate must enable hasEclipseCorona'
+  );
+
+  // 20B. Live stepBattle Boss Telemetry (normal -> signature -> ultimate & Astral unleash flag)
+  {
+    const telSave = eng.migrateSave({
+      ...eng.createInitialSave(),
+      grade: 4,
+      level: 85,
+      completedStories: ['ep_0_1', 'ep_0_2', 'ep_0_3', 'ep_1_5', 'ep_2_4', 'ep_3_5'],
+      battleSpeed: 1,
+    });
+    const telStats = eng.computeHeroStats(telSave);
+    let bTel = eng.createBattleState(telSave, 'boss_rush', undefined, undefined, undefined, undefined, 30);
+    // Turn 1 normal (set low enemy matk so hero survives to observe all 3 ranks cleanly)
+    bTel = {
+      ...bTel,
+      hero: { ...bTel.hero, hp: telStats.maxHp, maxHp: telStats.maxHp, atb: 0 },
+      enemy: { ...bTel.enemy, matk: 100, turnCount: 0, chargeTurns: 0, isAstralCharge: false, atb: 100 },
+    };
+    const rNorm = eng.stepBattle(bTel, telSave, 50, telStats).battle;
+    assert(
+      rNorm.activeVfx?.bossMonsterId === 'boss_demon_king_malleus' &&
+        rNorm.activeVfx?.bossSkillRank === 'normal',
+      `Expected Malleus turn 1 normal rank, got id=${rNorm.activeVfx?.bossMonsterId}, rank=${rNorm.activeVfx?.bossSkillRank}`
+    );
+    // Turn 3 signature
+    bTel = {
+      ...rNorm,
+      hero: { ...rNorm.hero, hp: telStats.maxHp, maxHp: telStats.maxHp, atb: 0 },
+      enemy: { ...rNorm.enemy, matk: 100, turnCount: 2, chargeTurns: 0, isAstralCharge: false, atb: 100 },
+    };
+    const rSig = eng.stepBattle(bTel, telSave, 50, telStats).battle;
+    assert(
+      rSig.activeVfx?.bossMonsterId === 'boss_demon_king_malleus' &&
+        rSig.activeVfx?.bossSkillRank === 'signature',
+      `Expected Malleus turn 3 signature rank, got id=${rSig.activeVfx?.bossMonsterId}, rank=${rSig.activeVfx?.bossSkillRank}`
+    );
+    // Astral 2-turn charge unleash -> ultimate + isAstralBarrierUnleash
+    bTel = {
+      ...rSig,
+      hero: { ...rSig.hero, hp: telStats.maxHp, maxHp: telStats.maxHp, atb: 0 },
+      enemy: { ...rSig.enemy, matk: 100, turnCount: 4, chargeTurns: 1, isAstralCharge: true, atb: 100 },
+    };
+    const rUlt = eng.stepBattle(bTel, telSave, 50, telStats).battle;
+    assert(
+      rUlt.activeVfx?.bossMonsterId === 'boss_demon_king_malleus' &&
+        rUlt.activeVfx?.bossSkillRank === 'ultimate' &&
+        rUlt.activeVfx?.isAstralBarrierUnleash === true,
+      `Expected Malleus astral unleash ultimate telemetry, got ${JSON.stringify(rUlt.activeVfx)}`
+    );
+  }
+
+  // 20C. Clock Rollback, Expired Buffs & Corrupted Save Resilience
+  const baseResSave = eng.migrateSave({
+    ...eng.createInitialSave(),
+    completedStories: ['ep_0_1', 'ep_0_2'],
+    lastSavedAt: Date.UTC(2026, 11, 26, 12, 0, 0),
+  });
+  assert(
+    eng.calculateOfflineRewards(baseResSave, baseResSave.lastSavedAt - 86_400_000) === null,
+    'Clock rollback offline rewards must return null'
+  );
+  const corruptMigrated = eng.migrateSave({
+    grade: Number.NaN,
+    level: -10,
+    gold: -5000,
+    credits: Number.POSITIVE_INFINITY,
+    currentZoneId: 'nonexistent_zone_xyz',
+    equippedSpells: ['fake_spell', 'toString'],
+    ownedGearIds: ['fake_gear'],
+    equippedGear: { staff: 'gear_g4_abyss_robe' },
+    ownedPets: { fake_pet: { level: 99, exp: -5 }, constructor: { level: 1, exp: 0 } },
+    activePetIds: ['fake_pet', 'fake_pet'],
+    petExpeditions: [{ slotIndex: 0, routeId: 'toString', petIds: ['pet_fire_01'], startedAt: -10, durationMs: Number.NaN }],
+    activeCampusBuffs: { buff_exp_surge: baseResSave.lastSavedAt - 1000, bogus_buff: baseResSave.lastSavedAt + 99999 },
+  });
+  assert(
+    corruptMigrated.grade === 1 &&
+      corruptMigrated.level === 1 &&
+      corruptMigrated.gold >= 0 &&
+      corruptMigrated.credits === 0 &&
+      corruptMigrated.currentZoneId === 'hill_trail' &&
+      corruptMigrated.equippedGear.staff === 'staff_apprentice' &&
+      !Object.prototype.hasOwnProperty.call(corruptMigrated.ownedPets, 'fake_pet') &&
+      corruptMigrated.activePetIds[0] === null &&
+      corruptMigrated.petExpeditions.length === 3 &&
+      corruptMigrated.petExpeditions[0] === null,
+    'Corrupted save sanitization check failed'
+  );
+  const expiredMods = eng.getActiveCampusBuffModifiers(corruptMigrated.activeCampusBuffs, baseResSave.lastSavedAt);
+  assert(
+    expiredMods.expMult === 1 && expiredMods.goldMult === 1 && expiredMods.matkPct === 0,
+    'Expired campus buffs must yield neutral modifiers'
+  );
+  assert(
+    eng.bossVfx.getBossSignatureVisualSpec('__proto__', 'ultimate').title.length > 0,
+    'getBossSignatureVisualSpec fallback must handle prototype keys safely'
+  );
+
+  console.log(
+    `   -> v9.0 Boss Spectacle (20A:30/30 Unique Specs, 20B:Live normal/signature/ultimate+Astral Telemetry, 20C:Clock Rollback & Corrupt Save Hardening) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v8.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v9.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

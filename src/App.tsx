@@ -58,6 +58,7 @@ import {
   canUnlockConstellationNode,
   computeSchoolBulkConstellationUnlock,
   CONSTELLATION_NODE_MAP,
+  CONSTELLATION_NODES,
   normalizeConstellationNodes,
 } from './data/constellationTree';
 import { ELEMENTS } from './data/elements';
@@ -3162,6 +3163,23 @@ export function App() {
       ).length,
     [save.petExpeditions, hudNowMs]
   );
+  const hasReadyExpedition = readyExpeditionCount > 0;
+  const hasAffordableConstellation = useMemo(
+    () =>
+      CONSTELLATION_NODES.some(
+        (node) =>
+          canUnlockConstellationNode(
+            {
+              grade: heroGrade,
+              credits: save.credits,
+              gold: save.gold,
+              unlockedConstellationNodes: heroConstellationNodes,
+            },
+            node.id
+          ).ok
+      ),
+    [heroGrade, save.credits, save.gold, heroConstellationNodes]
+  );
   const unclaimedTrophyCount = useMemo(() => {
     const ownedSet = new Set(normalizeUnlockedTrophyIds(save.unlockedTrophyIds));
     return getEligibleTrophyIds(save).filter((id) => !ownedSet.has(id)).length;
@@ -3737,7 +3755,9 @@ export function App() {
         >
           <Sparkles size={19} />
           <span>마법/펫</span>
-          {readyExpeditionCount > 0 && <span className="nav-dot" />}
+          {(hasReadyExpedition || hasAffordableConstellation) && (
+            <span className="nav-dot" />
+          )}
         </button>
         <button
           type="button"
