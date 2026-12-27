@@ -76,6 +76,25 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'mon_solar_cherub_harp',
   'mon_eclipse_eye_bat',
   'mon_phantom_living_armor',
+  'mon_nebula_morpho_pixie',
+  'mon_cloud_skiff_sailor',
+  'mon_rainbow_prism_jelly',
+  'mon_windfeather_pegasus',
+  'mon_starfall_undine',
+  'mon_astral_koi_spirit',
+  'mon_jade_scroll_owl',
+  'mon_celestial_quill_cherub',
+  'mon_sunwheel_valkyrie_spear',
+  'mon_nebula_manta_rider',
+  'mon_starcoral_seahorse',
+  'mon_empyrean_lyre_seraph',
+  'mon_chrono_halo_paladin',
+  'mon_zodiac_diamond_archon',
+  'boss_aetheria_wind_harbor_archon',
+  'boss_aetheria_starfall_leviathan',
+  'boss_aetheria_equinox_arbiter',
+  'boss_aetheria_skywhale_monarch',
+  'boss_aetheria_seraph_prime_luminas',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
@@ -85,6 +104,12 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'misty_forest':
     case 'fairy_herb_pond':
       return 'atmo-forest';
+    case 'firefly_willow_creek':
+      return 'atmo-firefly';
+    case 'sundial_rose_labyrinth':
+      return 'atmo-rose';
+    case 'milkyway_glass_conservatory':
+      return 'atmo-conservatory';
     case 'library_depths':
     case 'festival_lantern_street':
     case 'moonlight_alchemy_attic':
@@ -101,10 +126,20 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'demon_lava_forge':
     case 'demon_eclipse_barracks':
       return 'atmo-abyss';
+    case 'aetheria_rainbow_cloud_dock':
+    case 'aetheria_windsong_plateau':
+      return 'atmo-aetheria';
+    case 'aetheria_inverted_starfall':
+      return 'atmo-starfall';
+    case 'aetheria_skywhale_nebula_sea':
+    case 'aetheria_empyrean_crown_sanctum':
+      return 'atmo-aurora';
     case 'ancient_altar':
     case 'sky_floating_garden':
     case 'genesis_constellation_altar':
     case 'demon_king_citadel':
+    case 'aetheria_jade_sky_library':
+    case 'aetheria_equinox_scale_temple':
       return 'atmo-celestial';
     default:
       return 'atmo-meadow';

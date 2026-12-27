@@ -1,8 +1,8 @@
 import { MONSTER_MAP } from './monsters';
 import type { BossPatternId, ElementType, PlayerSaveState } from '../types/game';
 
-export const BOSS_RUSH_MAX_WAVE = 36;
-export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36] as const;
+export const BOSS_RUSH_MAX_WAVE = 42;
+export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36, 42] as const;
 
 export interface BossRushMilestoneBonus {
   gold: number;
@@ -47,36 +47,43 @@ const BOSS_RUSH_ORDER: readonly string[] = [
   'boss_owl_guardian',                 // Wave 8
   'boss_grimoire_archon',              // Wave 9
   'boss_frost_colossus',               // Wave 10 (Milestone)
-  // Grade 2 Finale & Mid-Academy (Waves 11..19)
+  // Grade 2 Finale & Mid-Academy (Waves 11..20)
   'boss_masked_raven',                 // Wave 11
   'boss_mandragora_queen',             // Wave 12
-  'boss_cult_lucian',                  // Wave 13
-  'boss_aqueduct_hydradrake',          // Wave 14 (v10.0)
-  'boss_shadow_inquisitor',            // Wave 15 (Milestone)
-  'boss_comet_drake_elder',            // Wave 16
-  'boss_cult_gideon',                  // Wave 17
-  'boss_solar_chimera_sage',           // Wave 18
-  'boss_chrono_hound_alpha',           // Wave 19
-  // Grade 3 Finale & Pre-EX (Waves 20..22)
-  'boss_archbishop_malakai',           // Wave 20 (Milestone)
-  'boss_clockwork_warden',             // Wave 21
-  'boss_astra_dragon',                 // Wave 22
-  // EX Trials & Post-Grad Abyss (Waves 23..31)
-  'boss_night_crow',                   // Wave 23
-  'boss_abyss_vanguard_knight',        // Wave 24
-  'boss_mirror_archmage',              // Wave 25 (Milestone)
-  'boss_marionette_queen',             // Wave 26
-  'boss_marsh_plague_alchemist',       // Wave 27 (v10.0)
-  'boss_chronos_archivist',            // Wave 28
-  'boss_dungeon_warden_cerberus',      // Wave 29 (v10.0)
-  'boss_lumia_founder_echo',           // Wave 30 (Milestone)
-  'boss_void_eclipse_leviathan',       // Wave 31
-  // Demon Citadel Inner Sanctum & Finale (Waves 32..36)
-  'boss_hangar_magitek_colossus',      // Wave 32 (v10.0)
-  'boss_abyssal_glacier_wyrm',         // Wave 33
-  'boss_sanctum_eclipse_twin_knights', // Wave 34 (v10.0)
-  'boss_demon_archduke_balor',         // Wave 35
-  'boss_demon_king_malleus',           // Wave 36 (Milestone)
+  'boss_rose_labyrinth_queen_alice',   // Wave 13 (v11.0)
+  'boss_cult_lucian',                  // Wave 14
+  'boss_aqueduct_hydradrake',          // Wave 15 (v10.0, Milestone)
+  'boss_shadow_inquisitor',            // Wave 16
+  'boss_comet_drake_elder',            // Wave 17
+  'boss_cult_gideon',                  // Wave 18
+  'boss_solar_chimera_sage',           // Wave 19
+  'boss_chrono_hound_alpha',           // Wave 20 (Milestone)
+  // Grade 3 Finale & Pre-EX (Waves 21..23)
+  'boss_archbishop_malakai',           // Wave 21
+  'boss_clockwork_warden',             // Wave 22
+  'boss_astra_dragon',                 // Wave 23
+  // EX Trials & Post-Grad Abyss (Waves 24..32)
+  'boss_night_crow',                   // Wave 24
+  'boss_abyss_vanguard_knight',        // Wave 25 (Milestone)
+  'boss_mirror_archmage',              // Wave 26
+  'boss_marionette_queen',             // Wave 27
+  'boss_marsh_plague_alchemist',       // Wave 28 (v10.0)
+  'boss_chronos_archivist',            // Wave 29
+  'boss_dungeon_warden_cerberus',      // Wave 30 (v10.0, Milestone)
+  'boss_lumia_founder_echo',           // Wave 31
+  'boss_void_eclipse_leviathan',       // Wave 32
+  // Demon Citadel Inner Sanctum & Finale (Waves 33..37)
+  'boss_hangar_magitek_colossus',      // Wave 33 (v10.0)
+  'boss_abyssal_glacier_wyrm',         // Wave 34
+  'boss_sanctum_eclipse_twin_knights', // Wave 35 (v10.0)
+  'boss_demon_archduke_balor',         // Wave 36 (Milestone)
+  'boss_demon_king_malleus',           // Wave 37
+  // Ch.7 Sky-Continent Aetheria (Waves 38..42)
+  'boss_aetheria_wind_harbor_archon',  // Wave 38 (v11.0)
+  'boss_aetheria_starfall_leviathan',  // Wave 39 (v11.0)
+  'boss_aetheria_equinox_arbiter',     // Wave 40 (v11.0)
+  'boss_aetheria_skywhale_monarch',    // Wave 41 (v11.0)
+  'boss_aetheria_seraph_prime_luminas',// Wave 42 (v11.0, Milestone)
 ];
 
 const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
@@ -135,6 +142,14 @@ const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
     relicDust: 60,
     starCrystals: 42,
     guaranteedBossCardId: 'boss_demon_king_malleus',
+  },
+  42: {
+    gold: 950000,
+    credits: 600,
+    scrolls: 40,
+    relicDust: 90,
+    starCrystals: 60,
+    guaranteedBossCardId: 'boss_aetheria_seraph_prime_luminas',
   },
 };
 

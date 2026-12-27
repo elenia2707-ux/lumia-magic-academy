@@ -144,6 +144,10 @@ interface AmbientMote {
   alpha: number;
   phase: number;
   color: string;
+  kind?: 'dot' | 'firefly' | 'petal' | 'star' | 'bubble' | 'droplet' | 'scroll_mote' | 'sparkle';
+  rot?: number;
+  vrot?: number;
+  driftAmp?: number;
 }
 
 interface BurstParticle {
@@ -370,6 +374,121 @@ const ELEMENT_PALETTE: Record<
 };
 
 function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[] {
+  const newPreset = (() => {
+    switch (zoneId) {
+      case 'firefly_willow_creek':
+        return {
+          count: 26,
+          kind: 'firefly' as const,
+          colors: ['rgba(255,232,118,0.92)', 'rgba(206,255,134,0.88)', 'rgba(255,204,108,0.84)'],
+          vx: () => (Math.random() - 0.5) * 14,
+          vy: () => -(2 + Math.random() * 6),
+          r: () => 1.5 + Math.random() * 1.9,
+          alpha: () => 0.42 + Math.random() * 0.45,
+          driftAmp: 9,
+        };
+      case 'sundial_rose_labyrinth':
+        return {
+          count: 24,
+          kind: 'petal' as const,
+          colors: ['rgba(255,168,194,0.88)', 'rgba(248,128,158,0.84)', 'rgba(255,222,228,0.82)'],
+          vx: () => 8 + Math.random() * 12,
+          vy: () => 10 + Math.random() * 11,
+          r: () => 2.4 + Math.random() * 2.2,
+          alpha: () => 0.48 + Math.random() * 0.36,
+          driftAmp: 12,
+        };
+      case 'milkyway_glass_conservatory':
+        return {
+          count: 26,
+          kind: 'star' as const,
+          colors: ['rgba(226,246,255,0.92)', 'rgba(182,228,255,0.86)', 'rgba(224,200,255,0.84)'],
+          vx: () => (Math.random() - 0.5) * 6,
+          vy: () => -(3 + Math.random() * 7),
+          r: () => 1.8 + Math.random() * 2.1,
+          alpha: () => 0.42 + Math.random() * 0.44,
+          driftAmp: 5,
+        };
+      case 'aetheria_rainbow_cloud_dock':
+      case 'aetheria_windsong_plateau':
+        return {
+          count: 24,
+          kind: 'bubble' as const,
+          colors: [
+            'rgba(255,208,225,0.84)',
+            'rgba(188,238,255,0.84)',
+            'rgba(255,242,188,0.82)',
+            'rgba(206,252,224,0.82)',
+            'rgba(226,204,255,0.84)',
+          ],
+          vx: () => (zoneId === 'aetheria_windsong_plateau' ? 7 + Math.random() * 10 : (Math.random() - 0.5) * 8),
+          vy: () => -(6 + Math.random() * 10),
+          r: () => 2.4 + Math.random() * 3.0,
+          alpha: () => 0.36 + Math.random() * 0.36,
+          driftAmp: 8,
+        };
+      case 'aetheria_inverted_starfall':
+        return {
+          count: 28,
+          kind: 'droplet' as const,
+          colors: ['rgba(168,232,255,0.92)', 'rgba(214,188,255,0.88)', 'rgba(255,240,180,0.9)'],
+          vx: () => (Math.random() - 0.5) * 4,
+          vy: () => -(28 + Math.random() * 26),
+          r: () => 1.6 + Math.random() * 1.9,
+          alpha: () => 0.48 + Math.random() * 0.42,
+          driftAmp: 3,
+        };
+      case 'aetheria_jade_sky_library':
+      case 'aetheria_equinox_scale_temple':
+        return {
+          count: 24,
+          kind: 'scroll_mote' as const,
+          colors: ['rgba(255,226,138,0.9)', 'rgba(154,240,210,0.84)', 'rgba(255,248,214,0.86)'],
+          vx: () => (Math.random() - 0.5) * 7,
+          vy: () => -(6 + Math.random() * 9),
+          r: () => 1.8 + Math.random() * 1.8,
+          alpha: () => 0.4 + Math.random() * 0.42,
+          driftAmp: 6,
+        };
+      case 'aetheria_skywhale_nebula_sea':
+      case 'aetheria_empyrean_crown_sanctum':
+        return {
+          count: 28,
+          kind: 'sparkle' as const,
+          colors: [
+            'rgba(138,255,232,0.9)',
+            'rgba(255,172,228,0.86)',
+            'rgba(255,236,150,0.92)',
+            'rgba(196,178,255,0.88)',
+          ],
+          vx: () => (Math.random() - 0.5) * 10,
+          vy: () => -(7 + Math.random() * 12),
+          r: () => 2.0 + Math.random() * 2.4,
+          alpha: () => 0.45 + Math.random() * 0.45,
+          driftAmp: 8,
+        };
+      default:
+        return null;
+    }
+  })();
+
+  if (newPreset) {
+    return Array.from({ length: newPreset.count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      vx: newPreset.vx(),
+      vy: newPreset.vy(),
+      r: newPreset.r(),
+      alpha: newPreset.alpha(),
+      phase: Math.random() * Math.PI * 2,
+      color: newPreset.colors[Math.floor(Math.random() * newPreset.colors.length)],
+      kind: newPreset.kind,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 2.4,
+      driftAmp: newPreset.driftAmp,
+    }));
+  }
+
   const count =
     zoneId === 'frozen_lake' ||
     zoneId === 'blizzard_spire_wall' ||
@@ -2706,19 +2825,110 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       // 1. Living ambient watercolor motes
       ctx.globalCompositeOperation = 'source-over';
       for (const m of ambientRef.current) {
-        m.phase += dt * 1.8;
-        m.x += m.vx * dt;
-        m.y += (m.vy + Math.sin(m.phase) * 4) * dt;
-        if (m.x > w + 8) m.x = -8;
-        if (m.x < -8) m.x = w + 8;
-        if (m.y > h + 8) m.y = -8;
-        if (m.y < -8) m.y = h + 8;
+        m.phase += dt * (m.kind === 'firefly' ? 2.8 : m.kind === 'sparkle' ? 2.6 : 1.8);
+        const driftAmp = m.driftAmp ?? 4;
+        const kind = m.kind ?? 'dot';
+        if (kind === 'petal' || kind === 'bubble') {
+          m.x += (m.vx + Math.sin(m.phase * 0.9) * driftAmp) * dt;
+          m.y += m.vy * dt;
+        } else {
+          m.x += (m.vx + (kind === 'firefly' ? Math.cos(m.phase * 0.7) * driftAmp : 0)) * dt;
+          m.y += (m.vy + Math.sin(m.phase) * (kind === 'droplet' ? 1.5 : driftAmp)) * dt;
+        }
+        if (m.rot !== undefined && m.vrot !== undefined) {
+          m.rot += m.vrot * dt;
+        }
+        if (m.x > w + 12) m.x = -12;
+        if (m.x < -12) m.x = w + 12;
+        if (m.y > h + 12) m.y = -12;
+        if (m.y < -12) m.y = h + 12;
 
-        ctx.globalAlpha = m.alpha * (0.65 + 0.35 * Math.sin(m.phase));
-        ctx.fillStyle = m.color;
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fill();
+        const twinkle = 0.62 + 0.38 * Math.sin(m.phase);
+        ctx.globalAlpha = m.alpha * twinkle;
+
+        if (kind === 'firefly') {
+          // Warm firefly outer halo + crisp bright core
+          ctx.fillStyle = m.color;
+          ctx.globalAlpha = m.alpha * twinkle * 0.28;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r * 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = m.alpha * (0.75 + 0.25 * Math.sin(m.phase));
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (kind === 'petal') {
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          ctx.rotate(m.rot ?? 0);
+          ctx.fillStyle = m.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, m.r * 1.45, m.r * 0.78, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (kind === 'bubble') {
+          ctx.strokeStyle = m.color;
+          ctx.lineWidth = 1.05;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = m.alpha * twinkle * 0.26;
+          ctx.fillStyle = m.color;
+          ctx.fill();
+          ctx.globalAlpha = Math.min(1, m.alpha * 0.95);
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath();
+          ctx.arc(m.x - m.r * 0.3, m.y - m.r * 0.3, Math.max(0.6, m.r * 0.24), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (kind === 'droplet') {
+          // Upward-rising starfall droplet with slender tail below
+          ctx.strokeStyle = m.color;
+          ctx.lineWidth = Math.max(1, m.r * 0.7);
+          ctx.globalAlpha = m.alpha * twinkle * 0.45;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(m.x - m.vx * 0.14, m.y + m.r * 4.8);
+          ctx.stroke();
+          ctx.globalAlpha = m.alpha * twinkle;
+          ctx.fillStyle = m.color;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (kind === 'scroll_mote') {
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          ctx.rotate((m.rot ?? 0) * 0.5);
+          ctx.fillStyle = m.color;
+          ctx.beginPath();
+          ctx.moveTo(0, -m.r * 1.4);
+          ctx.lineTo(m.r * 0.95, 0);
+          ctx.lineTo(0, m.r * 1.4);
+          ctx.lineTo(-m.r * 0.95, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else if (kind === 'star' || kind === 'sparkle') {
+          const arm = m.r * (kind === 'sparkle' ? 2.3 : 1.9) * (0.78 + 0.22 * twinkle);
+          const inner = m.r * 0.42;
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          ctx.rotate(kind === 'sparkle' ? (m.rot ?? 0) * 0.25 : 0);
+          ctx.fillStyle = m.color;
+          ctx.beginPath();
+          ctx.moveTo(0, -arm);
+          ctx.quadraticCurveTo(inner, -inner, arm, 0);
+          ctx.quadraticCurveTo(inner, inner, 0, arm);
+          ctx.quadraticCurveTo(-inner, inner, -arm, 0);
+          ctx.quadraticCurveTo(-inner, -inner, 0, -arm);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = m.color;
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // 1.1. Boss Charging Vortex & Astral Eclipse Barrier Telegraph (behind projectiles/overlays)

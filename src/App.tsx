@@ -114,10 +114,12 @@ import {
   canAttendTeacherSeminar,
   canAwakenPet,
   canDecodeScroll,
+  canRecruitPet,
   formatTeacherSeminarActiveEffect,
   CAMPUS_SHOP_ITEMS,
   computeBulkGearEnhance,
   computeBulkGoldFurnaceUpgrade,
+  computeBulkPetFeed,
   canStudyWithClassmate,
   getClassmateStudyCost,
   getDiscountedGearEnhanceCost,
@@ -134,7 +136,6 @@ import {
   PASSIVE_MAP,
   expForNextLevel,
   expForNextStarlightMastery,
-  getAffinityLevel,
   getArcaneResearchCost,
   getPetFeastCost,
   getRelicUpgradeCost,
@@ -2172,79 +2173,124 @@ export function App() {
       const curr = saveRef.current;
       const pet = PET_MAP[petId];
       if (!pet || curr.ownedPets[petId] || pet.grade > curr.grade) return;
-      const reqLesson = pet.recruitLessonLv ?? 2;
-      const reqGold = pet.recruitGold ?? 220;
-      const freeByLesson = (curr.lessonLevels[pet.element] ?? 0) >= reqLesson;
-      if (!freeByLesson && curr.gold < reqGold) return;
 
-      setSave((prev) => {
-        const nextMain = prev.activePetIds[0] ?? prev.activePetId ?? petId;
-        const nextSub =
-          prev.grade >= 2 && nextMain !== petId && !prev.activePetIds[1]
-            ? petId
-            : prev.activePetIds[1];
-        return {
-          ...prev,
-          gold: freeByLesson ? prev.gold : prev.gold - reqGold,
-          ownedPets: { ...prev.ownedPets, [petId]: { level: 1, exp: 0 } },
-          petAffinity: {
-            ...prev.petAffinity,
-            [petId]: Math.max(10, prev.petAffinity?.[petId] ?? 0),
-          },
-          activePetId: nextMain,
-          activePetIds: [nextMain, nextSub],
-        };
-      });
-      notify(`🐾 새 파트너 펫 [${pet.name}] 합류!`);
+      const check = canRecruitPet(curr, petId);
+      if (!check.ok) {
+        if (check.reason) notify(check.reason);
+        return;
+      }
+
+      const isStoryRecruit = Boolean(pet.recruitStoryId);
+      const reqGold = pet.recruitGold ?? 220;
+      const nextMaterials = { ...curr.materials };
+      if (!check.freeByLesson && pet.recruitMaterials) {
+        for (const [matId, qty] of Object.entries(pet.recruitMaterials)) {
+          nextMaterials[matId] = Math.max(0, (nextMaterials[matId] ?? 0) - qty);
+        }
+      }
+
+      const nextMain = curr.activePetIds[0] ?? curr.activePetId ?? petId;
+      const nextSub =
+        curr.grade >= 2 && nextMain !== petId && !curr.activePetIds[1]
+          ? petId
+          : curr.activePetIds[1];
+
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        gold: check.freeByLesson ? curr.gold : Math.max(0, curr.gold - reqGold),
+        materials: nextMaterials,
+        ownedPets: {
+          ...curr.ownedPets,
+          [petId]: isStoryRecruit ? { level: 50, exp: 0 } : { level: 1, exp: 0 },
+        },
+        petAffinity: {
+          ...curr.petAffinity,
+          [petId]: isStoryRecruit
+            ? Math.max(60, curr.petAffinity?.[petId] ?? 0)
+            : Math.max(10, curr.petAffinity?.[petId] ?? 0),
+        },
+        activePetId: nextMain,
+        activePetIds: [nextMain, nextSub],
+      };
+
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      setBattle((b) => ({
+        ...b,
+        pet:
+          nextMain && PET_MAP[nextMain]
+            ? {
+                id: nextMain,
+                name: PET_MAP[nextMain].name,
+                element: PET_MAP[nextMain].element,
+                sprite: PET_MAP[nextMain].sprite,
+                atb: b.pet?.id === nextMain ? b.pet.atb : 20,
+              }
+            : null,
+        subPet:
+          nextSub && PET_MAP[nextSub]
+            ? {
+                id: nextSub,
+                name: PET_MAP[nextSub].name,
+                element: PET_MAP[nextSub].element,
+                sprite: PET_MAP[nextSub].sprite,
+                atb: b.subPet?.id === nextSub ? b.subPet.atb : 12,
+              }
+            : null,
+      }));
+
+      if (isStoryRecruit) {
+        soundEngine.playFanfare('victory');
+        notify(`☁️ 천상 환수 [${pet.name} Lv.50 · 교감 60] 영입 완료!`);
+      } else {
+        notify(`🐾 새 파트너 펫 [${pet.name}] 합류!`);
+      }
     },
     [notify]
   );
 
   const handleFeedPet = useCallback(
-    (petId: string, qty = 1) => {
+    (petId: string, maxQty = 1) => {
       const curr = saveRef.current;
-      const owned = curr.ownedPets[petId];
-      const have = curr.materials.item_pet_treat ?? 0;
-      const maxLv = getMaxPetLevel(curr.grade);
-      const prevAff = curr.petAffinity?.[petId] ?? 0;
-      if (!owned || have <= 0 || (owned.level >= maxLv && prevAff >= 100)) return;
+      const pet = PET_MAP[petId];
+      if (!pet || !curr.ownedPets[petId]) return;
 
-      const needAffSnacks = prevAff < 100 ? Math.ceil((100 - prevAff) / 5) : 0;
-      const maxUsefulQty =
-        owned.level >= maxLv ? Math.max(1, needAffSnacks) : qty;
-      const actualQty = Math.max(1, Math.min(qty, have, maxUsefulQty));
-      const { level, exp, leveledUp } = applyPetExp(owned, actualQty * 30, maxLv);
-      const nextAff = Math.min(100, prevAff + actualQty * 5);
-      const affLvBefore = getAffinityLevel(prevAff);
-      const affLvAfter = getAffinityLevel(nextAff);
+      const plan = computeBulkPetFeed(curr, petId, maxQty);
+      if (plan.count <= 0) return;
 
-      setSave((prev) => {
-        const base = ensureDailyReset(prev);
-        return {
-          ...base,
-          materials: {
-            ...base.materials,
-            item_pet_treat: Math.max(0, (base.materials.item_pet_treat ?? 0) - actualQty),
-          },
-          ownedPets: { ...base.ownedPets, [petId]: { level, exp } },
-          petAffinity: { ...base.petAffinity, [petId]: nextAff },
-          dailyStats: {
-            ...base.dailyStats,
-            enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + actualQty,
-          },
-        };
-      });
+      const base = ensureDailyReset(curr);
+      const nextSave: PlayerSaveState = {
+        ...base,
+        materials: {
+          ...base.materials,
+          item_pet_treat: Math.max(0, (base.materials.item_pet_treat ?? 0) - plan.count),
+        },
+        ownedPets: {
+          ...base.ownedPets,
+          [petId]: { level: plan.level, exp: plan.exp },
+        },
+        petAffinity: {
+          ...base.petAffinity,
+          [petId]: plan.affinity,
+        },
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + plan.count,
+        },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
 
-      if (leveledUp > 0 || affLvAfter > affLvBefore) {
+      if (plan.leveledUp > 0 || plan.affLvAfter > plan.affLvBefore) {
         soundEngine.playFanfare('levelup');
         notify(
-          affLvAfter > affLvBefore
-            ? `💗 ${PET_MAP[petId]?.name} 교감 Lv.${affLvAfter} 달성! 영구 유대 능력치 상승! (Lv.${level})`
-            : `🎉 ${PET_MAP[petId]?.name} Lv.${level} 성장! (교감 ${nextAff}/100)`
+          plan.affLvAfter > plan.affLvBefore
+            ? `💗 ${pet.name} 비스킷 ×${plan.count}! 교감 Lv.${plan.affLvAfter} 달성! 영구 유대 상승 (Lv.${plan.level})`
+            : `🎉 ${pet.name} 비스킷 ×${plan.count}! Lv.${plan.level} 성장 (+${plan.leveledUp}Lv · 교감 ${plan.affinity}/100)`
         );
       } else {
         notify(
-          `🍪 ${PET_MAP[petId]?.name} 간식 ×${actualQty}! (교감 ${nextAff}/100 · Lv.${level})`
+          `🍪 ${pet.name} 간식 ×${plan.count}! (교감 ${plan.affinity}/100 · Lv.${plan.level})`
         );
       }
     },

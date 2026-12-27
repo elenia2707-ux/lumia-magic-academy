@@ -629,3 +629,39 @@ git push origin main --tags
 - **Gate 3 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive)**: **5/5 PASS** (`Sections 1~21`, `725` unique WebPs, `189` artbook plates, `0 ERRORS`).
 - **Gate 4 (`npm run lint` & forbidden string check)**: **56 files, 0 warnings, 0 errors**, `0` `5차`/`6차` strings in `src/`.
 - **Gate 5 (`npm run build`)**: **`tsc -b && vite build` in `2.50s`, 0 warnings**; entry `index-Tc-LQ-hB.js` = **`76.25 kB`** (`24.18 kB` gzip), `dist/sw.js` `CACHE_NAME = 'lumia-academy-v10.0-static'` with all split chunks injected.
+
+---
+
+## v11.0-celestial-aetheria-completeness (2026-12-27)
+
+### 1. Summary (신규 시스템·메인 탭 추가 0개, 월드·환수·장비 원화 및 QoL 완성판)
+- **에셋 확장 (`725 → 877` 고유 WebP / `189 → 233`장 도감 화보, +152 WebPs, 100% `generate_image` 세피아 수채화 원화)**:
+  - **신규 사냥터 +10곳 (`30 → 40` 구역, `order: 1..40`, `1280×720` RGB WebP)**:
+    - 학원 비밀 사냥터 3곳: `1-7. 반딧불이 버드나무 개울` (`firefly_willow_creek`, G1 Lv.19), `2-7. 해시계 장미 미궁 정원` (`sundial_rose_labyrinth`, G2 Lv.39), `3-7. 은하수 유리 돔 대온실` (`milkyway_glass_conservatory`, G3 Lv.60)
+    - 제7장 천공 부유대륙 에테리아 7곳 (`5-1 ~ 5-7`, G4 Lv.103~115): `aetheria_rainbow_cloud_dock`, `aetheria_windsong_plateau`, `aetheria_inverted_starfall`, `aetheria_jade_sky_library`, `aetheria_equinox_scale_temple`, `aetheria_skywhale_nebula_sea`, `aetheria_empyrean_crown_sanctum`
+  - **신규 몬스터·보스 +36종 (`150 → 186`: 일반 `144` + 보스 `42`, 좌향 `3/4 LEFT`)**:
+    - 일반 마물 30종 (`440×440` RGBA, `1320×880` 24f 시트, `720×960` 화보)
+    - 신규 보스 6종 (`560×560` RGBA, `1680×1120` 24f 시트, `720×960` 화보): `boss_rose_labyrinth_queen_alice` (`rose_queen_alice`), `boss_aetheria_wind_harbor_archon` (`zephyros_archon`), `boss_aetheria_starfall_leviathan` (`starfall_celestia`), `boss_aetheria_equinox_arbiter` (`equinox_astraea`, 초월 결계), `boss_aetheria_skywhale_monarch` (`skywhale_okeanos`, 초월 결계), `boss_aetheria_seraph_prime_luminas` (`seraph_luminas`, 4원소 순환 + 2× 초월 결계)
+  - **신규 파트너 환수 +8종 (`16 → 24`, 우향 `3/4 RIGHT`, `360×360` RGBA, `1080×720` 우측 도약 24f 시트, `720×960` 화보)**:
+    - 학원 마스코트 4종: `pet_fire_phoenix_chick` (피닉키), `pet_ice_seal_pup` (뽀야), `pet_earth_acorn_hedgehog` (도치), `pet_lightning_pegasus_foal` (페가링)
+    - 천공 에테리아 신화 환수 4종 (`recruitStoryId: "ep_7_1"`, 직접 영입 가능): `pet_aetheria_seraph_fox` (세라폭스), `pet_aetheria_skywhale_calf` (오르카엘), `pet_aetheria_worldtree_deer` (실바누스), `pet_aetheria_astrolabe_griffin` (아스트로그리프)
+  - **신화 장비 전용 아이콘 +10종 (`160×160` RGB, `GEAR_ITEMS: 36 → 41`, 중복 아이콘 `0건`, `GEAR_SETS: 7 → 8`)**:
+    - 기존 `set_g4_eclipse` 5부위 전용 아이콘 전면 교체
+    - 신규 `set_g4_aetheria` (천공 에테리아 창세 세트) 5부위 신화 장비 및 전용 아이콘 추가
+
+### 2. Cross-System Integration & QoL
+- `MONSTER_CARDS`: `150 → 186` (`weapon: 64, armor: 62, accessory: 60`)
+- `BOSS_RUSH_WAVES`: `36 → 42` (`BOSS_RUSH_MAX_WAVE = 42`, 마일스톤 `[5, 10, 15, 20, 25, 30, 36, 42]`, W13 `하트리아`, W37 `말레우스`, W42 `루미나스`)
+- `EXPEDITION_ROUTES`: `12 → 16` (+학원 비밀 1, +에테리아 3)
+- `STORIES`: `92 → 100` (메인 `61` incl. `ep_7_1 ~ ep_7_7` · 인연 `11` · 시계탑 외전 `5` · 사이드 `23` incl. `ep_side_rose_queen`)
+- `BGM_THEMES`: `10 → 12` (`aetheria_sky`, `empyrean_seraph` 4성부 WebAudio 추가 및 자동 라우팅 연동)
+- `bossVfxChoreography.ts`: `42/42` 보스 고유 60fps 연출 안무 및 오버레이 완료
+- **환수 일괄 육성 및 직접 영입 QoL**: `computeBulkPetFeed` (`🍪 ×1` / `⚡ 비스킷 +10` / `⚡ 최대 육성`, 단건 반복 100.00% 패리티) 및 `canRecruitPet` 도입
+- **탐험·도감·스토리 필터 & 환경 VFX**: `[☁️ 에테리아]` 지역 필터(사냥터·도감·화보·카드 금고), 메인 스토리 챕터 필터, 비행 몬스터·보스 19종 `FLOATING_ENEMY_IDS` 등록, 10개 신규 사냥터 60fps 환경 입자(반딧불·장미꽃잎·별빛·무지개 구름방울·역류 별물방울·황금 서가 입자·오로라 성운), Ch.7 기숙사 대사 추가
+- **PWA**: `public/sw.js` `CACHE_NAME = 'lumia-academy-v11.0-static'`
+
+### 3. Preserved Invariants
+- `.battle-stage` 절대 좌표 잠금(`0.00px` 상하 흔들림), 주인공 얼굴 컷인 금지
+- Tier-5 오리진 수동 전용 발동(`0` 자동 시전), `src/` 내 `5차`/`6차` 문자열 `0`건
+- `LUMIA1`/`LUMIA2`/`LUMIA3` 및 기존 `1학년 Lv.58` 과레벨 세이브 100% 무손실 호환
+- `package.json` 신규 외부 의존성 `0`건, `HANDOFF.md` 기존 바이트 100% 보존(Append)

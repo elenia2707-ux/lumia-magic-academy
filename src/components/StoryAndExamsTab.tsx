@@ -41,18 +41,32 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     onAutoRecommendTowerDeck,
     onToggleAutoAdvanceZone,
   }) => {
-    const [zoneGradeFilter, setZoneGradeFilter] = useState<'all' | 1 | 2 | 3 | 4>('all');
+    const [zoneGradeFilter, setZoneGradeFilter] = useState<'all' | 1 | 2 | 3 | 4 | 'aetheria'>('all');
     const [unlockedZonesOnly, setUnlockedZonesOnly] = useState(false);
+    const [storyChapterFilter, setStoryChapterFilter] = useState<
+      'active' | 'all' | 'academy' | 'abyss' | 'aetheria'
+    >('all');
 
     const g1Count = useMemo(() => ZONES.filter((z) => z.grade === 1).length, []);
     const g2Count = useMemo(() => ZONES.filter((z) => z.grade === 2).length, []);
     const g3Count = useMemo(() => ZONES.filter((z) => z.grade === 3).length, []);
-    const g4Count = useMemo(() => ZONES.filter((z) => z.grade >= 4).length, []);
+    const g4Count = useMemo(
+      () => ZONES.filter((z) => z.grade >= 4 && !z.id.startsWith('aetheria_')).length,
+      []
+    );
+    const aetheriaCount = useMemo(
+      () => ZONES.filter((z) => z.id.startsWith('aetheria_')).length,
+      []
+    );
 
     const filteredZones = useMemo(
       () =>
         ZONES.filter((z) => {
-          if (zoneGradeFilter === 4 ? z.grade < 4 : zoneGradeFilter !== 'all' && z.grade !== zoneGradeFilter) {
+          if (zoneGradeFilter === 'aetheria') {
+            if (!z.id.startsWith('aetheria_')) return false;
+          } else if (zoneGradeFilter === 4) {
+            if (z.grade < 4 || z.id.startsWith('aetheria_')) return false;
+          } else if (zoneGradeFilter !== 'all' && z.grade !== zoneGradeFilter) {
             return false;
           }
           if (unlockedZonesOnly && !isZoneUnlocked(save, z.id)) {
@@ -63,7 +77,22 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       [zoneGradeFilter, unlockedZonesOnly, save]
     );
 
-    const mainStories = STORIES.filter((s) => !s.isSideStory);
+    const mainStories = useMemo(() => STORIES.filter((s) => !s.isSideStory), []);
+    const filteredMainStories = useMemo(
+      () =>
+        mainStories.filter((s) => {
+          if (storyChapterFilter === 'active') return !save.completedStories.includes(s.id);
+          if (storyChapterFilter === 'academy') return s.grade <= 3;
+          if (storyChapterFilter === 'aetheria') {
+            return s.id.startsWith('ep_7_') || s.code.startsWith('Ch.7');
+          }
+          if (storyChapterFilter === 'abyss') {
+            return s.grade >= 4 && !s.id.startsWith('ep_7_') && !s.code.startsWith('Ch.7');
+          }
+          return true;
+        }),
+      [mainStories, storyChapterFilter, save.completedStories]
+    );
     const chronicleStories = STORIES.filter((s) => s.isSideStory && s.isChronicleStory);
     const bondStories = STORIES.filter((s) => s.isSideStory && s.isBondStory);
     const sideStories = STORIES.filter(
@@ -275,7 +304,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
             </div>
           ) : (
             <p className="item-desc" style={{ margin: 0 }}>
-              ✨ 모든 메인 학업과 제6장 마왕성 원정을 완료했습니다! 무한 시계탑과 남은 인연·외전 스토리를 자유롭게 즐겨보세요.
+              ✨ 모든 메인 학업과 마왕성·에테리아 천공 원정을 완료했습니다! 무한 시계탑과 남은 인연·외전 스토리를 자유롭게 즐겨보세요.
             </p>
           )}
         </div>
@@ -536,11 +565,11 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           </div>
         )}
 
-        {/* Exploration Zones (Grade 1 · Grade 2 · Grade 3 · Post-Grad Abyss) */}
+        {/* Exploration Zones (Grade 1 · Grade 2 · Grade 3 · Post-Grad Abyss · Ch.7 Aetheria) */}
         <div className="section-card">
           <div className="section-heading">
             <h2 className="section-title">
-              🗺️ 루미아 탐험 필드 (1~3학년 &amp; 졸업 심연 · {ZONES.length}구역)
+              🗺️ 루미아 탐험 필드 (1~3학년 · 심연 · 에테리아 · {ZONES.length}구역)
             </h2>
             <span className="section-sub">방치 사냥터 선택</span>
           </div>
@@ -552,7 +581,8 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                   [1, `1학년(${g1Count})`],
                   [2, `2학년(${g2Count})`],
                   [3, `3학년(${g3Count})`],
-                  [4, `졸업·마계(${g4Count})`],
+                  [4, `심연·마계(${g4Count})`],
+                  ['aetheria', `☁️ 에테리아(${aetheriaCount})`],
                 ] as const
               ).map(([gradeKey, label]) => (
                 <button
@@ -661,13 +691,53 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
 
         {/* Main Story & Exam Timeline */}
         <div className="section-card">
-          <div className="section-heading">
-            <h2 className="section-title">📖 메인 스토리 &amp; 진급·졸업·Ch.5 심연 토벌</h2>
+          <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
+            <h2 className="section-title">📖 메인 스토리 &amp; 진급·졸업·심연·에테리아</h2>
             <span className="section-sub">
               {mainDone} / {mainStories.length} 완료
             </span>
           </div>
-          <div className="item-list">{mainStories.map(renderStoryCard)}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+            {(
+              [
+                ['active', '📌 진행중'],
+                ['all', '전체'],
+                ['academy', '학원편(Ch.0~3)'],
+                ['abyss', '심연·마왕편(Ch.5~6)'],
+                ['aetheria', '☁️ 에테리아편(Ch.7)'],
+              ] as const
+            ).map(([cKey, label]) => (
+              <button
+                key={cKey}
+                type="button"
+                className={`artbook-filter-pill${storyChapterFilter === cKey ? ' active' : ''}`}
+                onClick={() => setStoryChapterFilter(cKey)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="item-list">
+            {filteredMainStories.length === 0 ? (
+              <div
+                style={{
+                  padding: '14px 10px',
+                  textAlign: 'center',
+                  fontSize: 11.5,
+                  color: 'var(--ink-muted)',
+                  background: 'var(--parchment-deep)',
+                  borderRadius: 9,
+                  border: '1px dashed var(--parchment-border)',
+                }}
+              >
+                {storyChapterFilter === 'active'
+                  ? '모든 메인 스토리를 완료했습니다! [전체]나 챕터 버튼을 눌러 다시 감상할 수 있습니다.'
+                  : '선택한 챕터에 해당하는 스토리가 없습니다.'}
+              </div>
+            ) : (
+              filteredMainStories.map(renderStoryCard)
+            )}
+          </div>
         </div>
 
         {/* 7-Teacher Affinity Bond Stories (v3.7) */}

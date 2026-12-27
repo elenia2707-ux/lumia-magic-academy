@@ -188,13 +188,13 @@ async function main() {
     }
   }
   assert(
-    artbookCount === 189,
-    `Expected all 189 artbook plates (150 monsters/bosses + 16 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
+    artbookCount === 233,
+    `Expected all 233 artbook plates (186 monsters/bosses + 24 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
   );
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 36 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 36/36 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 42 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 42/42 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -216,7 +216,7 @@ async function main() {
     }
   }
 
-  assert(checkedPaths.size === 725, `Expected 725 unique WebP assets in v10.0, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 877, `Expected 877 unique WebP assets in v11.0, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -225,10 +225,10 @@ async function main() {
   console.log('2) Checking Grade 1~4 economy softlock prevention, materials & 7-teacher letters...');
   assert(eng.SPELLS.length === 32, `Expected 32 spells (24 G1~G3 + 4 T4 Awakening + 4 T5 Origin), got ${eng.SPELLS.length}`);
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
-  assert(eng.GEAR_ITEMS.length === 36, `Expected 36 gear items (26 G1~G3 + 5 G4 Abyss + 5 G4 Eclipse Mythic), got ${eng.GEAR_ITEMS.length}`);
-  assert(eng.PETS.length === 16, `Expected 16 pets (G1+G2+G3+G4 Awakened), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 30, `Expected 30 zones (G1:6+G2:6+G3:6+Grad:12), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 150, `Expected 150 monsters (114 regular + 36 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.GEAR_ITEMS.length === 41, `Expected 41 gear items (26 G1~G3 + 5 G4 Abyss + 5 G4 Eclipse + 5 G4 Aetheria Mythic), got ${eng.GEAR_ITEMS.length}`);
+  assert(eng.PETS.length === 24, `Expected 24 pets (16 G1~G4 Awakened + 4 Mascots + 4 Ch.7 Aetheria Mythic), got ${eng.PETS.length}`);
+  assert(eng.ZONES.length === 40, `Expected 40 zones (G1:7+G2:7+G3:7+Grad:12+Aetheria:7), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 186, `Expected 186 monsters (144 regular + 42 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -258,7 +258,7 @@ async function main() {
     }
   }
   console.log(
-    `   -> All 32 spells, 36 gear items, 16 pets, 30 zones, 150 monsters, 7 graduation letters & drop chains valid.`
+    `   -> All 32 spells, 41 gear items, 24 pets, 40 zones, 186 monsters, 7 graduation letters & drop chains valid.`
   );
 
   // ---------------------------------------------------------
@@ -846,11 +846,11 @@ async function main() {
   const chronicleStories = eng.STORIES.filter((s) => s.isChronicleStory);
   const mainStoryCount = eng.STORIES.filter((s) => !s.isSideStory).length;
   assert(
-    mainStoryCount === 54 &&
+    mainStoryCount === 61 &&
       bondStories.length === 11 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 92,
-    `Expected 54 main (incl. 6 Eclipse Order/Classmate chapters) + 11 bond + 5 chronicle + 22 side = 92 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 100,
+    `Expected 61 main (incl. Ch.7 Aetheria) + 11 bond + 5 chronicle + 23 side = 100 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -1797,14 +1797,16 @@ async function main() {
 
   // 8F. Verify 10-Track 4-Voice Chamber Orchestra Web Audio BGM Score Bank & Jukebox Switching
   assert(
-    eng.BGM_THEMES.length === 10 &&
+    eng.BGM_THEMES.length === 12 &&
       eng.BGM_THEMES.includes('abyss') &&
       eng.BGM_THEMES.includes('genesis') &&
       eng.BGM_THEMES.includes('tower_trial') &&
       eng.BGM_THEMES.includes('fairy_garden') &&
       eng.BGM_THEMES.includes('demon_realm') &&
-      eng.BGM_THEMES.includes('malleus_finale'),
-    `Expected 10 BGM themes including v7.0 tracks (fairy_garden/demon_realm/malleus_finale), got ${eng.BGM_THEMES.join(',')}`
+      eng.BGM_THEMES.includes('malleus_finale') &&
+      eng.BGM_THEMES.includes('aetheria_sky') &&
+      eng.BGM_THEMES.includes('empyrean_seraph'),
+    `Expected 12 BGM themes including v11.0 tracks (aetheria_sky/empyrean_seraph), got ${eng.BGM_THEMES.join(',')}`
   );
   for (const themeId of eng.BGM_THEMES) {
     assert(Boolean(eng.BGM_THEME_LABELS[themeId]), `Missing label for BGM theme ${themeId}`);
@@ -3335,8 +3337,8 @@ async function main() {
   ];
   const zoneOrders = eng.ZONES.map((z) => z.order);
   assert(
-    new Set(zoneOrders).size === 30 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 30,
-    `Expected unique sequential zone orders 1..30, got ${zoneOrders.join(',')}`
+    new Set(zoneOrders).size === 40 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 40,
+    `Expected unique sequential zone orders 1..40, got ${zoneOrders.join(',')}`
   );
 
   for (const nz of v65NewZones) {
@@ -3538,9 +3540,9 @@ async function main() {
 
   // 18C. 116 Monster Cards (1:1, 1★~3★, Codex T2 pity) & 7 Gear Sets (incl. 5pc Eclipse Mythic)
   assert(
-    eng.MONSTER_CARDS.length === 150 &&
-      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 150,
-    `Expected 150 unique monster cards, got ${eng.MONSTER_CARDS.length}`
+    eng.MONSTER_CARDS.length === 186 &&
+      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 186,
+    `Expected 186 unique monster cards, got ${eng.MONSTER_CARDS.length}`
   );
   for (const mon of eng.MONSTERS) {
     const card = eng.MONSTER_CARD_MAP[mon.id];
@@ -3552,8 +3554,8 @@ async function main() {
   const slotCounts = { weapon: 0, armor: 0, accessory: 0 };
   for (const c of eng.MONSTER_CARDS) slotCounts[c.slot] += 1;
   assert(
-    slotCounts.weapon === 52 && slotCounts.armor === 50 && slotCounts.accessory === 48,
-    `Monster card slots mismatch (expected 52/50/48): ${JSON.stringify(slotCounts)}`
+    slotCounts.weapon === 64 && slotCounts.armor === 62 && slotCounts.accessory === 60,
+    `Monster card slots mismatch (expected 64/62/60): ${JSON.stringify(slotCounts)}`
   );
 
   const regularMob = eng.MONSTERS.find((m) => !m.isBoss);
@@ -3602,8 +3604,8 @@ async function main() {
   );
 
   assert(
-    eng.GEAR_SET_LIST.length === 7 && Boolean(eng.GEAR_SETS.set_g4_eclipse),
-    `Expected 7 gear sets including set_g4_eclipse, got ${eng.GEAR_SET_LIST.length}`
+    eng.GEAR_SET_LIST.length === 8 && Boolean(eng.GEAR_SETS.set_g4_eclipse) && Boolean(eng.GEAR_SETS.set_g4_aetheria),
+    `Expected 8 gear sets including set_g4_eclipse & set_g4_aetheria, got ${eng.GEAR_SET_LIST.length}`
   );
   const eclipseEquipped = {
     staff: 'staff_g4_eclipse_sovereign',
@@ -3716,17 +3718,17 @@ async function main() {
 
   // 30-Wave Boss Rush hierarchy & +25% HP/MP carry-over
   assert(
-    eng.BOSS_RUSH_WAVES.length === 36 &&
-      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 36 &&
+    eng.BOSS_RUSH_WAVES.length === 42 &&
+      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 42 &&
       eng.BOSS_RUSH_WAVES.every((w) => eng.MONSTER_MAP[w.monsterId]?.isBoss === true) &&
       eng.BOSS_RUSH_WAVES[0].monsterId === 'boss_scarecrow_golem' &&
       eng.BOSS_RUSH_WAVES[10].monsterId === 'boss_masked_raven' &&
-      eng.BOSS_RUSH_WAVES[19].monsterId === 'boss_archbishop_malakai' &&
-      eng.BOSS_RUSH_WAVES[21].monsterId === 'boss_astra_dragon' &&
-      eng.BOSS_RUSH_WAVES[29].monsterId === 'boss_lumia_founder_echo' &&
-      eng.BOSS_RUSH_WAVES[34].monsterId === 'boss_demon_archduke_balor' &&
-      eng.BOSS_RUSH_WAVES[35].monsterId === 'boss_demon_king_malleus',
-    'BOSS_RUSH_WAVES 36-boss hierarchy check failed'
+      eng.BOSS_RUSH_WAVES[12].monsterId === 'boss_rose_labyrinth_queen_alice' &&
+      eng.BOSS_RUSH_WAVES[35].monsterId === 'boss_demon_archduke_balor' &&
+      eng.BOSS_RUSH_WAVES[36].monsterId === 'boss_demon_king_malleus' &&
+      eng.BOSS_RUSH_WAVES[37].monsterId === 'boss_aetheria_wind_harbor_archon' &&
+      eng.BOSS_RUSH_WAVES[41].monsterId === 'boss_aetheria_seraph_prime_luminas',
+    'BOSS_RUSH_WAVES 42-boss hierarchy check failed'
   );
   const rushBaseStats = eng.computeHeroStats(baseCardSave);
   const rushCarry = eng.createBattleState(
@@ -4001,7 +4003,7 @@ async function main() {
   );
 
   // 8 Pet Expedition Routes & 3-Slot Dispatch (active combat pet exclusion!)
-  assert(eng.EXPEDITION_ROUTES.length === 12, `Expected 12 expedition routes, got ${eng.EXPEDITION_ROUTES.length}`);
+  assert(eng.EXPEDITION_ROUTES.length === 16, `Expected 16 expedition routes, got ${eng.EXPEDITION_ROUTES.length}`);
   const expSave = eng.migrateSave({
     ...eng.createInitialSave(),
     grade: 4,
@@ -4087,7 +4089,7 @@ async function main() {
 
   // 20A. All 30/30 Bosses have unique normal/signature/ultimate titles & monotonic visual counts
   const v9Bosses = eng.MONSTERS.filter((m) => m.isBoss);
-  assert(v9Bosses.length === 36, `Expected 36 bosses, got ${v9Bosses.length}`);
+  assert(v9Bosses.length === 42, `Expected 42 bosses, got ${v9Bosses.length}`);
   const sigTitles = new Set();
   const ultTitles = new Set();
   for (const boss of v9Bosses) {
@@ -4125,7 +4127,7 @@ async function main() {
       battleSpeed: 1,
     });
     const telStats = eng.computeHeroStats(telSave);
-    let bTel = eng.createBattleState(telSave, 'boss_rush', undefined, undefined, undefined, undefined, 36);
+    let bTel = eng.createBattleState(telSave, 'boss_rush', undefined, undefined, undefined, undefined, 37);
     // Turn 1 normal (set low enemy matk so hero survives to observe all 3 ranks cleanly)
     bTel = {
       ...bTel,
@@ -4525,11 +4527,175 @@ async function main() {
   );
 
 
+  // ---------------------------------------------------------
+  // 22. v11.0 CELESTIAL CONTINENT AETHERIA & 100-STORY COLLECTION AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '22) Auditing v11.0 Ch.7 Aetheria (40 Zones, 186 Monsters, 24 Pets, 41 Unique Gear Icons, 100 Stories, 12 BGMs, Bulk Pet Feed & 6 New Bosses)...'
+  );
+
+  // 22A. 41/41 unique gear icons + set_g4_aetheria superiority
+  const gearIconSetV11 = new Set(eng.GEAR_ITEMS.map((g) => g.icon));
+  assert(
+    gearIconSetV11.size === 41,
+    `Expected 41 unique gear icons (0 duplicates), got ${gearIconSetV11.size} / ${eng.GEAR_ITEMS.length}`
+  );
+  const aetheriaItemsV11 = eng.GEAR_ITEMS.filter((g) => g.setId === 'set_g4_aetheria');
+  assert(aetheriaItemsV11.length === 5, `Expected 5 set_g4_aetheria items, got ${aetheriaItemsV11.length}`);
+  const aetheriaEquippedV11 = Object.fromEntries(aetheriaItemsV11.map((g) => [g.slot, g.id]));
+  const aetheriaSetBonusV11 = eng.computeGearSetBonuses(aetheriaEquippedV11);
+  assert(
+    aetheriaSetBonusV11.allElemPct === 52 &&
+      aetheriaSetBonusV11.bossDmgPct === 26 &&
+      aetheriaSetBonusV11.originDmgPct === 36 &&
+      aetheriaSetBonusV11.originChargePct === 16,
+    `set_g4_aetheria 5pc bonus mismatch: ${JSON.stringify(aetheriaSetBonusV11)}`
+  );
+
+  // 22B. 24 pets (8 G4 mythic pets: 4 awakened + 4 Ch.7 Aetheria) + canRecruitPet + computeBulkPetFeed parity
+  const g4PetsV11 = eng.PETS.filter((p) => p.grade === 4);
+  const aetheriaPetsV11 = eng.PETS.filter((p) => p.recruitStoryId === 'ep_7_1');
+  assert(
+    g4PetsV11.length === 8 && aetheriaPetsV11.length === 4,
+    `Expected 8 G4 pets (4 awakened + 4 Aetheria), got ${g4PetsV11.length} / ${aetheriaPetsV11.length}`
+  );
+  const petLockSaveV11 = {
+    ...eng.createInitialSave(),
+    grade: 4,
+    completedStories: ['ep_3_5', 'ep_6_6'],
+    gold: 500000,
+    materials: { mat_relic_dust: 50, mat_star_crystal: 50, item_pet_treat: 40 },
+  };
+  assert(
+    !eng.canRecruitPet(petLockSaveV11, 'pet_aetheria_seraph_fox').ok,
+    'Ch.7 mythic pet must remain locked before ep_7_1'
+  );
+  const petOpenSaveV11 = {
+    ...petLockSaveV11,
+    completedStories: [...petLockSaveV11.completedStories, 'ep_7_1'],
+  };
+  assert(
+    eng.canRecruitPet(petOpenSaveV11, 'pet_aetheria_seraph_fox').ok,
+    'Ch.7 mythic pet must be recruitable after ep_7_1 with gold + materials'
+  );
+
+  // Bulk pet feed 100.00% iterative parity check
+  const feedBaseV11 = {
+    ...petOpenSaveV11,
+    ownedPets: { pet_fire_phoenix_chick: { level: 1, exp: 0 } },
+    petAffinity: { pet_fire_phoenix_chick: 10 },
+    materials: { ...petOpenSaveV11.materials, item_pet_treat: 25 },
+  };
+  const bulk10V11 = eng.computeBulkPetFeed(feedBaseV11, 'pet_fire_phoenix_chick', 10);
+  let iterPetV11 = { level: 1, exp: 0 };
+  let iterAffV11 = 10;
+  for (let i = 0; i < 10; i += 1) {
+    const r = eng.applyPetExp(iterPetV11, 30, eng.getMaxPetLevel(4));
+    iterPetV11 = { level: r.level, exp: r.exp };
+    iterAffV11 = Math.min(100, iterAffV11 + 5);
+  }
+  assert(
+    bulk10V11.count === 10 &&
+      bulk10V11.level === iterPetV11.level &&
+      bulk10V11.exp === iterPetV11.exp &&
+      bulk10V11.affinity === iterAffV11,
+    `computeBulkPetFeed(+10) parity mismatch: bulk=${JSON.stringify(bulk10V11)} iter=${JSON.stringify({ ...iterPetV11, aff: iterAffV11 })}`
+  );
+  const maxFeedBaseV11 = {
+    ...feedBaseV11,
+    ownedPets: { pet_fire_phoenix_chick: { level: 65, exp: 0 } },
+    petAffinity: { pet_fire_phoenix_chick: 90 },
+    materials: { ...feedBaseV11.materials, item_pet_treat: 50 },
+  };
+  const bulkStopV11 = eng.computeBulkPetFeed(maxFeedBaseV11, 'pet_fire_phoenix_chick', 50);
+  assert(
+    bulkStopV11.count === 2 && bulkStopV11.level === 65 && bulkStopV11.affinity === 100,
+    `computeBulkPetFeed must stop cleanly once maxLv+100aff reached: ${JSON.stringify(bulkStopV11)}`
+  );
+
+  // 22C. 12 BGM routing for Aetheria zones & bosses
+  assert(
+    eng.resolveAutoBgmTheme({ mode: 'farm', zoneId: 'aetheria_rainbow_cloud_dock', enemy: {} }) === 'aetheria_sky' &&
+      eng.resolveAutoBgmTheme({ mode: 'farm', zoneId: 'aetheria_jade_sky_library', enemy: {} }) === 'aetheria_sky' &&
+      eng.resolveAutoBgmTheme({ mode: 'farm', zoneId: 'aetheria_empyrean_crown_sanctum', enemy: {} }) === 'empyrean_seraph' &&
+      eng.resolveAutoBgmTheme({ mode: 'boss_rush', zoneId: 'aetheria_empyrean_crown_sanctum', bossRushWave: 42, enemy: { bossPattern: 'seraph_luminas' } }) === 'empyrean_seraph',
+    'v11.0 12-track BGM routing check failed'
+  );
+
+  // 22D. Live combat checks for all 6 new bosses (incl. Luminas 4-element cycle + 2x Astral Barrier shatter!)
+  const v11BossSave = eng.migrateSave({
+    ...eng.createInitialSave(),
+    grade: 4,
+    skinGrade: 4,
+    level: 100,
+    starlightMasteryLv: 15,
+    starterElement: 'fire',
+    lessonLevels: { fire: 30, ice: 30, earth: 30, lightning: 30 },
+    spellLevels: Object.fromEntries(eng.SPELLS.map((s) => [s.id, 50])),
+    passiveLevels: Object.fromEntries(eng.PASSIVE_SKILLS.map((p) => [p.id, 30])),
+    decodedScrollIds: eng.SPELLS.filter((s) => s.requiresScrollDecode).map((s) => s.id),
+    ownedGearIds: eng.GEAR_ITEMS.map((g) => g.id),
+    equippedGear: aetheriaEquippedV11,
+    gearEnhancements: Object.fromEntries(aetheriaItemsV11.map((g) => [g.id, 10])),
+    ownedPets: { pet_aetheria_seraph_fox: { level: 65, exp: 0 }, pet_aetheria_skywhale_calf: { level: 65, exp: 0 } },
+    petAffinity: { pet_aetheria_seraph_fox: 100, pet_aetheria_skywhale_calf: 100 },
+    activePetId: 'pet_aetheria_seraph_fox',
+    activePetIds: ['pet_aetheria_seraph_fox', 'pet_aetheria_skywhale_calf'],
+    equippedSpells: ['fire_crimson_supernova', 'ice_eternal_blizzard_core', 'earth_gaia_wrath', 'lightning_tempest_judgment'],
+    equippedOriginSpell: 'origin_earth_eden_tree',
+    completedStories: eng.STORIES.map((s) => s.id),
+    unlockedConstellationNodes: eng.CONSTELLATION_NODES.map((n) => n.id),
+  });
+  for (const [epId, bossId] of [
+    ['ep_side_rose_queen', 'boss_rose_labyrinth_queen_alice'],
+    ['ep_7_2', 'boss_aetheria_wind_harbor_archon'],
+    ['ep_7_3', 'boss_aetheria_starfall_leviathan'],
+    ['ep_7_5', 'boss_aetheria_equinox_arbiter'],
+    ['ep_7_6', 'boss_aetheria_skywhale_monarch'],
+    ['ep_7_7', 'boss_aetheria_seraph_prime_luminas'],
+  ]) {
+    const bb = eng.createBattleState(v11BossSave, 'exam', epId);
+    assert(bb.enemy.monsterId === bossId, `Exam ${epId} spawned ${bb.enemy.monsterId} != ${bossId}`);
+    const spec = eng.getBossSignatureVisualSpec(bossId, 'ultimate');
+    assert(spec && spec.title.length > 0, `Missing ultimate VFX spec for ${bossId}`);
+  }
+  let bLum = eng.createBattleState(v11BossSave, 'exam', 'ep_7_7');
+  bLum.enemy.hp = Math.floor(bLum.enemy.maxHp * 0.65);
+  bLum.hero.atb = 100;
+  bLum.enemy.atb = 0;
+  bLum = eng.stepBattle(bLum, v11BossSave, 50).battle;
+  assert(
+    bLum.enemy.isAstralCharge === true && (bLum.enemy.bossPhase ?? 1) >= 2,
+    `Luminas failed to deploy Astral Barrier #1 at <=68% HP (isAstral=${bLum.enemy.isAstralCharge}, phase=${bLum.enemy.bossPhase})`
+  );
+  bLum.originGauge = 100;
+  bLum = eng.castManualOriginSpell(bLum, v11BossSave).battle;
+  assert(
+    bLum.enemy.isAstralCharge === false && bLum.enemy.chargeTurns === 0,
+    'Manual Tier-5 Origin failed to shatter Luminas Astral Barrier #1!'
+  );
+
+  // Verify LUMIA3 round-trip preserves v11.0 pets & Aetheria gear & ep_7_7
+  const v11Rt = eng.decodeSaveCode(eng.encodeSaveCode(v11BossSave));
+  assert(
+    Boolean(
+      v11Rt &&
+        v11Rt.ownedPets.pet_aetheria_seraph_fox?.level === 65 &&
+        v11Rt.equippedGear.staff === 'staff_g4_aetheria_seraph' &&
+        v11Rt.completedStories.includes('ep_7_7')
+    ),
+    'LUMIA3 v11.0 round-trip failed'
+  );
+
+  console.log(
+    `   -> v11.0 Celestial Continent Aetheria (40 Zones, 186 Monsters/Cards, 42 Bosses/Waves, 24 Pets, 41 Unique Gear Icons, 100 Stories, 12 BGMs, Bulk Pet Feed & LUMIA3) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v10.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v11.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

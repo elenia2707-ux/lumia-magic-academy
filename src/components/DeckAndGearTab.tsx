@@ -11,6 +11,7 @@ import { MONSTER_CARDS, getMonsterCardStarTier } from '../data/monsterCards';
 import { MATERIALS } from '../data/monsters';
 import { PET_MAP, PETS } from '../data/pets';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
+import { STORY_MAP } from '../data/stories';
 import {
   computeConstellationBonuses,
   computeSchoolBulkConstellationUnlock,
@@ -19,6 +20,7 @@ import { isExpeditionComplete } from '../data/expeditions';
 import {
   CAMPUS_SHOP_ITEMS,
   computeBulkGoldFurnaceUpgrade,
+  computeBulkPetFeed,
   computeGoldFurnaceBonuses,
   getGoldFurnaceUpgradeCost,
   getDiscountedGearEnhanceCost,
@@ -29,6 +31,7 @@ import {
   MAX_GOLD_FURNACE_LEVEL,
   canAwakenPet,
   canDecodeScroll,
+  canRecruitPet,
   formatEngravingLine,
   getGearEngravingCost,
   isGearEngravable,
@@ -206,7 +209,6 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     };
 
     const treatsHave = save.materials.item_pet_treat ?? 0;
-    const bulkTreatQty = Math.min(10, treatsHave);
     const maxPetLv = getMaxPetLevel(save.grade);
     const mainPetId = save.activePetIds[0] ?? save.activePetId;
     const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
@@ -1265,24 +1267,38 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             <div className="item-list">
               {PETS.map((pet) => {
                 const owned = save.ownedPets[pet.id];
+                const petAff = save.petAffinity?.[pet.id] ?? 0;
                 const isMain = mainPetId === pet.id;
                 const isSub = subPetId === pet.id;
                 const meta = ELEMENTS[pet.element];
                 const isAwakenedMythic = Boolean(pet.awakensFromPetId);
+                const isStoryRecruitPet = Boolean(pet.recruitStoryId);
                 const awakenCheck = isAwakenedMythic ? canAwakenPet(save, pet.id) : null;
+                const recruitCheck =
+                  !owned && !isAwakenedMythic ? canRecruitPet(save, pet.id) : null;
                 const srcPet = pet.awakensFromPetId ? PET_MAP[pet.awakensFromPetId] : null;
                 const reqLesson = pet.recruitLessonLv ?? 2;
                 const reqGold = pet.recruitGold ?? 220;
                 const gradeLocked = pet.grade > save.grade;
                 const lessonReady =
                   !isAwakenedMythic &&
+                  !isStoryRecruitPet &&
                   !gradeLocked &&
                   (save.lessonLevels[pet.element] ?? 0) >= reqLesson;
-                const canRecruit =
-                  !isAwakenedMythic &&
-                  !owned &&
-                  !gradeLocked &&
-                  (lessonReady || save.gold >= reqGold);
+                const canRecruit = Boolean(recruitCheck?.ok);
+                const reqStory = pet.recruitStoryId ? STORY_MAP[pet.recruitStoryId] : undefined;
+                const reqStoryLabel = reqStory?.code ?? pet.recruitStoryId ?? '';
+                const matReqParts = pet.recruitMaterials
+                  ? Object.entries(pet.recruitMaterials).map(
+                      ([matId, qty]) => `${MATERIALS[matId]?.name ?? matId} ${qty}`
+                    )
+                  : [];
+                const cannotFeed =
+                  !owned || treatsHave <= 0 || (owned.level >= maxPetLv && petAff >= 100);
+                const feed10Plan = !cannotFeed ? computeBulkPetFeed(save, pet.id, 10) : null;
+                const feedMaxPlan = !cannotFeed
+                  ? computeBulkPetFeed(save, pet.id, treatsHave)
+                  : null;
 
                 return (
                   <div
@@ -1326,8 +1342,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         {owned && (
                           <span className="section-sub">
                             Lv.{owned.level}/{maxPetLv} · 💗교감 Lv.
-                            {getPetAffinityBonus(pet, save.petAffinity?.[pet.id] ?? 0).level} (
-                            {save.petAffinity?.[pet.id] ?? 0}/100)
+                            {getPetAffinityBonus(pet, petAff).level} ({petAff}/100)
                           </span>
                         )}
                       </div>
@@ -1345,7 +1360,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         {Math.round(
                           pet.passivePerLv *
                             (owned?.level ?? 1) *
-                            getPetAffinityBonus(pet, save.petAffinity?.[pet.id] ?? 0).companionMult *
+                            getPetAffinityBonus(pet, petAff).companionMult *
                             (isSub ? 0.5 : 1)
                         )}
                         {isSub ? ' (보조 50% 반영)' : ''}
@@ -1357,12 +1372,10 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         <div
                           className="item-stats"
                           style={{
-                            color:
-                              (save.petAffinity?.[pet.id] ?? 0) >= 20 ? '#3e7a48' : '#7c5821',
+                            color: petAff >= 20 ? '#3e7a48' : '#7c5821',
                           }}
                         >
-                          💗 유대:{' '}
-                          {getPetAffinityBonus(pet, save.petAffinity?.[pet.id] ?? 0).summaryLabel}
+                          💗 유대: {getPetAffinityBonus(pet, petAff).summaryLabel}
                         </div>
                       )}
                       {owned && (
@@ -1396,27 +1409,39 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                               type="button"
                               className="btn-secondary"
                               style={{ fontSize: 11, padding: '5px 8px' }}
-                              disabled={
-                                treatsHave <= 0 ||
-                                (owned.level >= maxPetLv &&
-                                  (save.petAffinity?.[pet.id] ?? 0) >= 100)
-                              }
+                              disabled={cannotFeed}
                               onClick={() => onFeedPet(pet.id, 1)}
                             >
                               🍪 ×1
                             </button>
-                            {treatsHave >= 2 &&
-                              (owned.level < maxPetLv ||
-                                (save.petAffinity?.[pet.id] ?? 0) < 100) && (
-                                <button
-                                  type="button"
-                                  className="btn-primary"
-                                  style={{ fontSize: 11, padding: '5px 8px' }}
-                                  onClick={() => onFeedPet(pet.id, bulkTreatQty)}
-                                >
-                                  {treatsHave >= 10 ? '×10' : 'MAX'}
-                                </button>
-                              )}
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ fontSize: 11, padding: '5px 8px' }}
+                              disabled={cannotFeed || (feed10Plan?.count ?? 0) <= 0}
+                              title={
+                                feed10Plan && feed10Plan.count > 0
+                                  ? `비스킷 ${feed10Plan.count}개 사용 → Lv.${feed10Plan.level} · 교감 ${feed10Plan.affinity}/100`
+                                  : '사용할 비스킷 없음 또는 육성 완료'
+                              }
+                              onClick={() => onFeedPet(pet.id, 10)}
+                            >
+                              ⚡ 비스킷 +10
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ fontSize: 11, padding: '5px 8px' }}
+                              disabled={cannotFeed || (feedMaxPlan?.count ?? 0) <= 0}
+                              title={
+                                feedMaxPlan && feedMaxPlan.count > 0
+                                  ? `비스킷 ${feedMaxPlan.count}개 일괄 사용 → Lv.${feedMaxPlan.level} · 교감 ${feedMaxPlan.affinity}/100`
+                                  : '사용할 비스킷 없음 또는 육성 완료'
+                              }
+                              onClick={() => onFeedPet(pet.id, treatsHave)}
+                            >
+                              ⚡ 최대 육성
+                            </button>
                           </>
                         ) : gradeLocked ? (
                           <span className="section-sub">🔒 {pet.unlockHint}</span>
@@ -1441,6 +1466,31 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                               {!awakenCheck?.ok && awakenCheck?.reason && (
                                 <span style={{ fontSize: 10.5, color: '#9c4328', fontWeight: 600 }}>
                                   ({awakenCheck.reason})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ) : isStoryRecruitPet ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
+                            <div className="item-desc" style={{ fontSize: 10.5, color: '#2b5e73', fontWeight: 700 }}>
+                              조건: [{reqStoryLabel}] 클리어
+                              {reqGold > 0 ? ` · 비용 ${reqGold.toLocaleString()}G` : ''}
+                              {matReqParts.length > 0 ? ` · ${matReqParts.join(' · ')}` : ''}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                style={{ fontSize: 11, padding: '5px 10px' }}
+                                disabled={!canRecruit}
+                                title={recruitCheck?.reason}
+                                onClick={() => onRecruitPet(pet.id)}
+                              >
+                                ☁️ 천상 환수 영입
+                              </button>
+                              {!recruitCheck?.ok && recruitCheck?.reason && (
+                                <span style={{ fontSize: 10.5, color: '#9c4328', fontWeight: 600 }}>
+                                  ({recruitCheck.reason})
                                 </span>
                               )}
                             </div>

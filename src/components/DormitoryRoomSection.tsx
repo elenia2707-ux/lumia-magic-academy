@@ -155,6 +155,9 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
     const bonuses = useMemo(() => computeTrophyBonuses(save), [save]);
     const shelves = useMemo(() => chunkShelves(TROPHIES, 6), []);
 
+    const doneAetheriaStart = save.completedStories.includes('ep_7_1');
+    const doneAetheriaEnd = save.completedStories.includes('ep_7_7');
+
     const heroLines = useMemo(() => {
       const base = [...HERO_LINES_BY_GRADE[gradeKey]];
       if (bonuses.displayedCount >= TROPHIES.length) {
@@ -165,8 +168,20 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
       if (room === 'study') {
         base.push('조용한 방과후 서재에서 책장을 넘기니 마음이 차분하게 가라앉아.');
       }
+      if (doneAetheriaEnd) {
+        base.push(
+          '에테리아 천공 황궁까지 다녀오다니, 꿈처럼 찬란한 여정이었어. 그래도 돌아올 곳은 언제나 여기야.'
+        );
+        base.push(
+          '구름 바다 위에서 본 오로라 빛깔을 수채화 일기에 가득 그려두었어. 다음에 또 같이 날아오르자!'
+        );
+      } else if (doneAetheriaStart) {
+        base.push(
+          '무지개 구름 선착장 너머 바람이 얼마나 포근하던지! 내일은 천공 제도의 더 높은 하늘로 떠나볼까?'
+        );
+      }
       return base;
-    }, [gradeKey, bonuses.displayedCount, claimableIds.length, room]);
+    }, [gradeKey, bonuses.displayedCount, claimableIds.length, room, doneAetheriaStart, doneAetheriaEnd]);
 
     const petLines = useMemo(() => {
       if (!mainPet) return [];
@@ -178,13 +193,37 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
         gradeKey >= 4
           ? '대마도사가 되어도 간식 시간은 절대 빼먹지 말기! 약속!'
           : '네가 트로피를 하나씩 모을 때마다 나도 꼬리가 저절로 흔들려!';
-      return [mainPet.speech, roomLine, gradeLine];
-    }, [mainPet, room, gradeKey]);
+      const lines = [mainPet.speech, roomLine, gradeLine];
+      if (doneAetheriaEnd) {
+        lines.push('천공 성좌의 바람도 시원했지만, 네 옆에서 먹는 간식이 세상에서 제일 달콤해!');
+      } else if (doneAetheriaStart) {
+        lines.push('에테리아 구름은 솜사탕 같았어! 얼른 다음 하늘 섬에도 놀러 가자~');
+      }
+      return lines;
+    }, [mainPet, room, gradeKey, doneAetheriaStart, doneAetheriaEnd]);
 
     const classmateLines = useMemo(() => {
       if (!strikerClassmate) return [];
-      return strikerClassmate.gradeLines[gradeKey] ?? [];
-    }, [strikerClassmate, gradeKey]);
+      const lines = [...(strikerClassmate.gradeLines[gradeKey] ?? [])];
+      if (doneAetheriaEnd) {
+        const endBanter: Record<string, string> = {
+          leon: '천공 황궁에서 마주 본 오로라는 평생 못 잊을 거야. 우리 동기들, 정말 최고의 원정대지!',
+          yuna: '에테리아에서 가져온 비취 서고 기록 정리 끝났어. 벽난로 앞에서 차 마시면서 같이 읽어볼래?',
+          toby: '하늘고래 성운을 지날 때 들린 노랫소리가 아직 귓가에 맴돌아! 다음엔 다 같이 하늘 피크닉 가자!',
+          fina: '영원히 지지 않을 것 같던 빛의 서약까지 완수했어. 이제는 모교에서 느긋하게 별을 세어보자.',
+        };
+        if (endBanter[strikerClassmate.id]) lines.push(endBanter[strikerClassmate.id]);
+      } else if (doneAetheriaStart) {
+        const startBanter: Record<string, string> = {
+          leon: '에테리아 구름 선착장 바람이 상쾌했지? 다음 구역도 내가 선봉에 서서 길 열어줄게!',
+          yuna: '부유석 항로의 기류 계산을 마쳐뒀어. 천공 원정 출발하기 전에 잠깐 확인해 줘.',
+          toby: '구름 위의 솜사탕 바람이 엄청 간지러웠어! 내일도 간식 잔뜩 챙겨서 하늘로 출발하자!',
+          fina: '거꾸로 솟아오르는 별비를 가까이서 보니 정말 아름다웠어. 더 높은 성소에도 꼭 함께 가자.',
+        };
+        if (startBanter[strikerClassmate.id]) lines.push(startBanter[strikerClassmate.id]);
+      }
+      return lines;
+    }, [strikerClassmate, gradeKey, doneAetheriaStart, doneAetheriaEnd]);
 
     const resolvedSpeaker: DormSpeaker =
       activeSpeaker === 'pet' && !mainPet

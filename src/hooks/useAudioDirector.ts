@@ -40,9 +40,41 @@ const ABYSS_ZONES = new Set([
   'temporal_rift_corridor',
 ]);
 
+const AETHERIA_SKY_ZONES = new Set([
+  'aetheria_rainbow_cloud_dock',
+  'aetheria_windsong_plateau',
+  'aetheria_inverted_starfall',
+  'aetheria_jade_sky_library',
+  'aetheria_equinox_scale_temple',
+  'aetheria_skywhale_nebula_sea',
+]);
+
+const AETHERIA_EMPYREAN_BOSSES = new Set([
+  'seraph_luminas',
+  'equinox_astraea',
+  'skywhale_okeanos',
+]);
+
 export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
   const bossPattern = battle.enemy.bossPattern;
   const isCh5AstralBoss = Boolean(bossPattern && CH5_ASTRAL_BOSSES.has(bossPattern));
+  const isEmpyreanBoss = Boolean(bossPattern && AETHERIA_EMPYREAN_BOSSES.has(bossPattern));
+
+  if (
+    battle.zoneId === 'aetheria_empyrean_crown_sanctum' ||
+    isEmpyreanBoss ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 40)
+  ) {
+    return 'empyrean_seraph';
+  }
+
+  if (
+    bossPattern === 'zephyros_archon' ||
+    bossPattern === 'starfall_celestia' ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 38)
+  ) {
+    return 'aetheria_sky';
+  }
 
   if (
     battle.zoneId === 'demon_king_citadel' ||
@@ -75,6 +107,10 @@ export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
 
   if (battle.zoneId === 'genesis_constellation_altar' || isCh5AstralBoss) {
     return 'genesis';
+  }
+
+  if (AETHERIA_SKY_ZONES.has(battle.zoneId)) {
+    return 'aetheria_sky';
   }
 
   if (DEMON_REALM_ZONES.has(battle.zoneId)) {
@@ -118,7 +154,7 @@ export function useAudioDirector(battle: BattleState): SoundPrefs {
   const bossPattern = battle.enemy.bossPattern;
   const trialId = battle.towerTrial?.id;
 
-  // Dynamic 10-track BGM theme switching
+  // Dynamic 12-track BGM theme switching
   useEffect(() => {
     soundEngine.setTheme(
       resolveAutoBgmTheme({

@@ -40,6 +40,9 @@ const LATE_ASTRAL_PATTERNS = new Set([
   'demon_king_malleus',
   'magitek_colossus',
   'eclipse_twins',
+  'equinox_astraea',
+  'skywhale_okeanos',
+  'seraph_luminas',
 ]);
 
 const STARTER_SPELL_BY_ELEMENT = {
@@ -119,6 +122,7 @@ function makeTracker(save) {
       g2Min: null,
       g3Min: null,
       ch6Min: null,
+      ch7Min: null,
     },
   };
 }
@@ -694,9 +698,9 @@ function managePets(eng, save, tracker) {
   let next = save;
   const maxPetLv = eng.getMaxPetLevel(next.grade);
 
-  // Recruit regular pets (grade <= current grade)
+  // Recruit regular academy pets (grade <= current grade, excluding awakensFromPetId & recruitStoryId)
   for (const pet of eng.PETS) {
-    if (pet.awakensFromPetId || pet.grade > next.grade || next.ownedPets[pet.id]) continue;
+    if (pet.awakensFromPetId || pet.recruitStoryId || pet.grade > next.grade || next.ownedPets[pet.id]) continue;
     const reqLesson = pet.recruitLessonLv ?? 2;
     const reqGold = pet.recruitGold ?? 220;
     const free = (next.lessonLevels[pet.element] ?? 0) >= reqLesson;
@@ -714,6 +718,35 @@ function managePets(eng, save, tracker) {
       activePetId: nextMain,
       activePetIds: [nextMain, nextSub],
     };
+  }
+
+  // Recruit Ch.7 Aetheria Grade 4 mythic pets directly after ep_7_1 when affordable
+  if (next.completedStories.includes('ep_7_1') && typeof eng.canRecruitPet === 'function') {
+    for (const pet of eng.PETS) {
+      if (!pet.recruitStoryId || next.ownedPets[pet.id]) continue;
+      if (!eng.canRecruitPet(next, pet.id).ok) continue;
+      const goldCost = pet.recruitGold ?? 0;
+      const nextMats = { ...next.materials };
+      if (pet.recruitMaterials) {
+        for (const [mId, qty] of Object.entries(pet.recruitMaterials)) {
+          nextMats[mId] = Math.max(0, (nextMats[mId] ?? 0) - qty);
+        }
+      }
+      const nextMain = next.activePetIds[0] ?? next.activePetId ?? pet.id;
+      const nextSub =
+        next.grade >= 2 && nextMain !== pet.id && !next.activePetIds[1]
+          ? pet.id
+          : next.activePetIds[1];
+      next = {
+        ...next,
+        gold: next.gold - goldCost,
+        materials: nextMats,
+        ownedPets: { ...next.ownedPets, [pet.id]: { level: 50, exp: 0 } },
+        petAffinity: { ...next.petAffinity, [pet.id]: Math.max(60, next.petAffinity?.[pet.id] ?? 0) },
+        activePetId: nextMain,
+        activePetIds: [nextMain, nextSub],
+      };
+    }
   }
 
   // Awaken Grade 4 Constellation pets when eligible
@@ -746,7 +779,7 @@ function managePets(eng, save, tracker) {
     }
   }
 
-  // Feed treats to active pets first, then G3 awakening candidates
+  // Feed treats to active pets first, then G3 awakening candidates (via computeBulkPetFeed)
   const feedPriority = [
     next.activePetIds[0],
     next.grade >= 2 ? next.activePetIds[1] : null,
@@ -757,19 +790,31 @@ function managePets(eng, save, tracker) {
   for (const petId of feedPriority) {
     const have = next.materials.item_pet_treat ?? 0;
     if (have <= 0) break;
-    const owned = next.ownedPets[petId];
-    const prevAff = next.petAffinity?.[petId] ?? 0;
-    if (owned.level >= maxPetLv && prevAff >= 100) continue;
-    const qty = Math.min(have, 10);
-    const { level, exp } = eng.applyPetExp(owned, qty * 30, maxPetLv);
-    const nextAff = Math.min(100, prevAff + qty * 5);
-    next = {
-      ...next,
-      materials: { ...next.materials, item_pet_treat: have - qty },
-      ownedPets: { ...next.ownedPets, [petId]: { level, exp } },
-      petAffinity: { ...next.petAffinity, [petId]: nextAff },
-      dailyStats: { ...next.dailyStats, enhancesOrFeeds: next.dailyStats.enhancesOrFeeds + qty },
-    };
+    if (typeof eng.computeBulkPetFeed === 'function') {
+      const plan = eng.computeBulkPetFeed(next, petId, 10);
+      if (plan.count <= 0) continue;
+      next = {
+        ...next,
+        materials: { ...next.materials, item_pet_treat: have - plan.count },
+        ownedPets: { ...next.ownedPets, [petId]: { level: plan.level, exp: plan.exp } },
+        petAffinity: { ...next.petAffinity, [petId]: plan.affinity },
+        dailyStats: { ...next.dailyStats, enhancesOrFeeds: next.dailyStats.enhancesOrFeeds + plan.count },
+      };
+    } else {
+      const owned = next.ownedPets[petId];
+      const prevAff = next.petAffinity?.[petId] ?? 0;
+      if (owned.level >= maxPetLv && prevAff >= 100) continue;
+      const qty = Math.min(have, 10);
+      const { level, exp } = eng.applyPetExp(owned, qty * 30, maxPetLv);
+      const nextAff = Math.min(100, prevAff + qty * 5);
+      next = {
+        ...next,
+        materials: { ...next.materials, item_pet_treat: have - qty },
+        ownedPets: { ...next.ownedPets, [petId]: { level, exp } },
+        petAffinity: { ...next.petAffinity, [petId]: nextAff },
+        dailyStats: { ...next.dailyStats, enhancesOrFeeds: next.dailyStats.enhancesOrFeeds + qty },
+      };
+    }
   }
 
   void tracker;
@@ -1501,6 +1546,7 @@ function simulateElement(eng, starterEl) {
           if (ep.id === 'ep_1_5') tracker.milestones.g1Min = tracker.virtualSec / 60;
           if (ep.id === 'ep_2_4') tracker.milestones.g2Min = tracker.virtualSec / 60;
           if (ep.id === 'ep_3_5') tracker.milestones.g3Min = tracker.virtualSec / 60;
+          if (ep.id === 'ep_7_7') tracker.milestones.ch7Min = tracker.virtualSec / 60;
 
           if (graduatedG4) {
             save = optimizeHero(eng, save, tracker, baseEpochMs, rng, undefined, true);
@@ -1542,6 +1588,17 @@ function simulateElement(eng, starterEl) {
       }
     }
 
+    const ownsAetheria = save.ownedGearIds.some((id) => eng.GEAR_MAP[id]?.setId === 'set_g4_aetheria');
+    if (!save.completedStories.includes('ep_7_7') || !ownsAetheria) {
+      return {
+        element: starterEl,
+        ok: false,
+        tracker,
+        save,
+        error: `Missing v11.0 finale requirement: ep_7_7=${save.completedStories.includes('ep_7_7')}, ownsAetheria=${ownsAetheria}`,
+      };
+    }
+
     return { element: starterEl, ok: true, tracker, save };
   } finally {
     Math.random = origRand;
@@ -1563,6 +1620,7 @@ function printSummary(results) {
     'G2 min',
     'G3 min',
     'Ch.6 min',
+    'Ch.7 min',
     'Total Gold',
     'Total Credits',
     'Scrolls',
@@ -1581,6 +1639,7 @@ function printSummary(results) {
       fmtMin(r.tracker.milestones.g2Min),
       fmtMin(r.tracker.milestones.g3Min),
       fmtMin(r.tracker.milestones.ch6Min),
+      fmtMin(r.tracker.milestones.ch7Min),
       fmtNum(r.tracker.totalGoldEarned),
       fmtNum(r.tracker.totalCreditsEarned),
       fmtNum(r.tracker.totalScrollsEarned),
@@ -1594,7 +1653,7 @@ function printSummary(results) {
   const fmtRow = (row) => row.map((cell, i) => cell.padStart(widths[i])).join(' | ');
   const sep = widths.map((w) => '-'.repeat(w)).join('-+-');
 
-  console.log('\n=== Lumia Magic Academy v7.0 Full Playthrough Simulation Summary ===');
+  console.log('\n=== Lumia Magic Academy v11.0 Full Playthrough Simulation Summary ===');
   console.log(fmtRow(headers));
   console.log(sep);
   for (const row of rows) {
@@ -1617,7 +1676,7 @@ async function main() {
         console.error(`  [FAIL] ${el}: ${res.error}`);
       } else {
         console.log(
-          `  [OK] ${el}: cleared ep_6_6 in ${fmtMin(res.tracker.milestones.ch6Min)} min (Lv.${res.save.level}, tower ${res.save.infiniteTowerBestFloor}F, retries=${res.tracker.retries})`
+          `  [OK] ${el}: cleared ep_7_7 in ${fmtMin(res.tracker.milestones.ch7Min)} min (Ch.6 ${fmtMin(res.tracker.milestones.ch6Min)} min, Lv.${res.save.level}, tower ${res.save.infiniteTowerBestFloor}F, retries=${res.tracker.retries})`
         );
       }
     }

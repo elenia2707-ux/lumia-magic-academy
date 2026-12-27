@@ -66,6 +66,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
   ({ save, onEquipCard, onAutoEquipCards, onSelectZone }) => {
     const [slotFilter, setSlotFilter] = useState<'all' | MonsterCardSlot>('all');
     const [elementFilter, setElementFilter] = useState<'all' | ElementType>('all');
+    const [regionFilter, setRegionFilter] = useState<'all' | 'academy' | 'abyss' | 'aetheria'>('all');
     const [ownedOnly, setOwnedOnly] = useState(false);
 
     const bonuses = useMemo(() => computeMonsterCardBonuses(save), [save]);
@@ -107,6 +108,19 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
         if (!mon) return false;
         if (slotFilter !== 'all' && card.slot !== slotFilter) return false;
         if (elementFilter !== 'all' && mon.element !== elementFilter) return false;
+        if (regionFilter === 'aetheria' && !mon.zoneId.startsWith('aetheria_')) return false;
+        if (
+          regionFilter === 'abyss' &&
+          (mon.zoneId.startsWith('aetheria_') || (ZONE_MAP[mon.zoneId]?.grade ?? 1) < 4)
+        ) {
+          return false;
+        }
+        if (
+          regionFilter === 'academy' &&
+          (mon.zoneId.startsWith('aetheria_') || (ZONE_MAP[mon.zoneId]?.grade ?? 1) >= 4)
+        ) {
+          return false;
+        }
         if (ownedOnly && getMonsterCardStarTier(save, card.monsterId) === 0) return false;
         return true;
       }).sort((a, b) => {
@@ -128,7 +142,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
         const bOrder = ZONE_MAP[MONSTER_MAP[b.monsterId]?.zoneId ?? '']?.order ?? 99;
         return aOrder - bOrder;
       });
-    }, [save, slotFilter, elementFilter, ownedOnly]);
+    }, [save, slotFilter, elementFilter, regionFilter, ownedOnly]);
 
     return (
       <section className="section-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -355,6 +369,26 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                 onClick={() => setSlotFilter(slot)}
               >
                 {emoji} {label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {(
+              [
+                ['all', '전 지역'],
+                ['academy', '학원'],
+                ['abyss', '심연·마계'],
+                ['aetheria', '☁️ 에테리아'],
+              ] as const
+            ).map(([rKey, label]) => (
+              <button
+                key={rKey}
+                type="button"
+                className={`artbook-filter-pill${regionFilter === rKey ? ' active' : ''}`}
+                onClick={() => setRegionFilter(rKey)}
+              >
+                {label}
               </button>
             ))}
           </div>

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { ELEMENTS } from '../data/elements';
-import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS } from '../data/monsters';
+import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS, ZONE_MAP } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELL_MAP, SPELLS } from '../data/spells';
 import { ALL_CLASSMATE_IDS, CLASSMATES, formatClassmateActiveEffect } from '../data/classmates';
@@ -41,11 +41,12 @@ interface CodexTabProps {
   onClaimTrophies?: (trophyIds?: string[]) => void;
 }
 
-type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character';
+type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character' | 'aetheria';
 
 interface ArtbookGalleryItem {
   key: string;
-  category: Exclude<GalleryFilter, 'all'>;
+  category: Exclude<GalleryFilter, 'all' | 'aetheria'>;
+  isAetheria?: boolean;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -104,6 +105,8 @@ const HERO_ARTBOOK_META: Array<{
 export const CodexTab: React.FC<CodexTabProps> = React.memo(
   ({ save, onChangeUniformElement, onChangeSkinGrade, onClaimTrophies }) => {
     const [sub, setSub] = useState<'monsters' | 'spells' | 'gallery' | 'room' | 'stats'>('monsters');
+    const [monsterRegion, setMonsterRegion] = useState<'all' | 'academy' | 'abyss' | 'aetheria'>('all');
+    const [petRegion, setPetRegion] = useState<'all' | 'aetheria'>('all');
     const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all');
     const [selectedArtbookKey, setSelectedArtbookKey] = useState<string | null>(null);
     const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
@@ -163,6 +166,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         items.push({
           key: `mon:${mon.id}`,
           category: mon.isBoss ? 'boss' : 'monster',
+          isAetheria: mon.zoneId.startsWith('aetheria_'),
           eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label}${
             mon.isBoss ? ' · BOSS' : ' · MONSTER'
           }`,
@@ -192,6 +196,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         items.push({
           key: `pet:${pet.id}`,
           category: 'pet',
+          isAetheria: Boolean(pet.recruitStoryId?.startsWith('ep_7_')),
           eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label} · ${gradeTag}`,
           title: `${pet.name} (${pet.species})`,
           subtitle: pet.astralAuraLabel ?? `고유 기술: ${pet.skillName}`,
@@ -325,18 +330,47 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       [allArtbooks]
     );
 
+    const filteredMonsters = useMemo(
+      () =>
+        MONSTERS.filter((m) => {
+          if (monsterRegion === 'aetheria') return m.zoneId.startsWith('aetheria_');
+          if (monsterRegion === 'abyss') {
+            return !m.zoneId.startsWith('aetheria_') && (ZONE_MAP[m.zoneId]?.grade ?? 1) >= 4;
+          }
+          if (monsterRegion === 'academy') {
+            return !m.zoneId.startsWith('aetheria_') && (ZONE_MAP[m.zoneId]?.grade ?? 1) <= 3;
+          }
+          return true;
+        }),
+      [monsterRegion]
+    );
+
+    const filteredPets = useMemo(
+      () =>
+        petRegion === 'aetheria'
+          ? PETS.filter((p) => Boolean(p.recruitStoryId?.startsWith('ep_7_')))
+          : PETS,
+      [petRegion]
+    );
+
     const filteredGalleryItems = useMemo(
       () =>
         galleryFilter === 'all'
           ? allArtbooks
-          : allArtbooks.filter((item) => item.category === galleryFilter),
+          : galleryFilter === 'aetheria'
+            ? allArtbooks.filter((item) => item.isAetheria)
+            : allArtbooks.filter((item) => item.category === galleryFilter),
       [allArtbooks, galleryFilter]
     );
 
     const categoryCounts = useMemo(() => {
       const countFor = (cat: GalleryFilter) => {
         const subset =
-          cat === 'all' ? allArtbooks : allArtbooks.filter((i) => i.category === cat);
+          cat === 'all'
+            ? allArtbooks
+            : cat === 'aetheria'
+              ? allArtbooks.filter((i) => i.isAetheria)
+              : allArtbooks.filter((i) => i.category === cat);
         const u = subset.filter((i) => i.unlocked).length;
         return { unlocked: u, total: subset.length };
       };
@@ -346,6 +380,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         monster: countFor('monster'),
         pet: countFor('pet'),
         character: countFor('character'),
+        aetheria: countFor('aetheria'),
       };
     }, [allArtbooks]);
 
@@ -421,8 +456,27 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
               <h2 className="section-title">📚 미리암 사서의 몬스터 도감</h2>
               <span className="section-sub">일반 10·50·150 / 보스 1·3·7</span>
             </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+              {(
+                [
+                  ['all', `전체(${MONSTERS.length})`],
+                  ['academy', '학원'],
+                  ['abyss', '심연·마계'],
+                  ['aetheria', '☁️ 에테리아'],
+                ] as const
+              ).map(([rKey, label]) => (
+                <button
+                  key={rKey}
+                  type="button"
+                  className={`artbook-filter-pill${monsterRegion === rKey ? ' active' : ''}`}
+                  onClick={() => setMonsterRegion(rKey)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="codex-grid">
-              {MONSTERS.map((mon) => {
+              {filteredMonsters.map((mon) => {
                 const kills = save.monsterKills[mon.id] ?? 0;
                 const discovered = kills > 0;
                 const tiers = mon.isBoss ? BOSS_CODEX_TIERS : CODEX_TIERS;
@@ -562,8 +616,25 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
               })}
             </div>
 
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+              {(
+                [
+                  ['all', `전체 펫(${PETS.length})`],
+                  ['aetheria', '☁️ 에테리아'],
+                ] as const
+              ).map(([rKey, label]) => (
+                <button
+                  key={rKey}
+                  type="button"
+                  className={`artbook-filter-pill${petRegion === rKey ? ' active' : ''}`}
+                  onClick={() => setPetRegion(rKey)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="codex-grid">
-              {PETS.map((pet) => {
+              {filteredPets.map((pet) => {
                 const owned = save.ownedPets[pet.id];
                 const hasArtbook = Boolean(pet.artbook && owned);
                 return (
@@ -628,6 +699,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   {
                     id: 'character',
                     label: `🏫 인물 ${categoryCounts.character.unlocked}/${categoryCounts.character.total}`,
+                  },
+                  {
+                    id: 'aetheria',
+                    label: `☁️ 에테리아 ${categoryCounts.aetheria.unlocked}/${categoryCounts.aetheria.total}`,
                   },
                 ] as Array<{ id: GalleryFilter; label: string }>
               ).map((tab) => (

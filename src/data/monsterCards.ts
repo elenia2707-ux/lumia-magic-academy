@@ -102,9 +102,56 @@ const NEW_V10_CARD_OVERRIDES: Record<string, BossCardOverride> = {
   boss_dungeon_warden_cerberus: { slot: 'accessory', statType: 'crit_rate_pct', tierValues: [3, 6, 10] },
 };
 
+// Explicit v11.0 overrides for all 36 new monsters & bosses (+12 weapon / +12 armor / +12 accessory)
+// -> Final MONSTER_CARDS.length === 186 with exact { weapon: 64, armor: 62, accessory: 60 }
+const NEW_V11_CARD_OVERRIDES: Record<string, BossCardOverride> = {
+  // Weapon (+12: 10 regular + 2 bosses)
+  mon_willow_firefly_fox: { slot: 'weapon', statType: 'elem_pct', tierValues: [1, 2, 3] },
+  mon_rose_teapot_hedgehog: { slot: 'weapon', statType: 'elem_pct', tierValues: [2, 4, 6] },
+  mon_nebula_morpho_pixie: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [4, 7, 11] },
+  mon_cloud_skiff_sailor: { slot: 'weapon', statType: 'elem_pct', tierValues: [4, 7, 11] },
+  mon_sunflower_harp_dryad: { slot: 'weapon', statType: 'matk_pct', tierValues: [4, 7, 11] },
+  mon_astral_koi_spirit: { slot: 'weapon', statType: 'elem_pct', tierValues: [4, 7, 11] },
+  mon_celestial_quill_cherub: { slot: 'weapon', statType: 'matk_pct', tierValues: [4, 7, 11] },
+  mon_sunwheel_valkyrie_spear: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [6, 10, 16] },
+  mon_empyrean_lyre_seraph: { slot: 'weapon', statType: 'matk_pct', tierValues: [4, 8, 12] },
+  mon_zodiac_diamond_archon: { slot: 'weapon', statType: 'elem_pct', tierValues: [4, 8, 12] },
+  boss_aetheria_wind_harbor_archon: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [7, 13, 20] },
+  boss_aetheria_seraph_prime_luminas: { slot: 'weapon', statType: 'matk_pct', tierValues: [7, 13, 21] },
+
+  // Armor (+12: 10 regular + 2 bosses)
+  mon_acorn_boat_sprite: { slot: 'armor', statType: 'def_pct', tierValues: [1, 2, 3] },
+  mon_topiary_moss_cub: { slot: 'armor', statType: 'hp_pct', tierValues: [2, 4, 6] },
+  mon_starlight_glass_fawn: { slot: 'armor', statType: 'def_pct', tierValues: [3, 6, 9] },
+  mon_sky_anchor_automaton: { slot: 'armor', statType: 'def_pct', tierValues: [4, 7, 11] },
+  mon_zephyr_stone_ram: { slot: 'armor', statType: 'hp_pct', tierValues: [4, 7, 11] },
+  mon_cascade_mirror_crab: { slot: 'armor', statType: 'def_pct', tierValues: [4, 7, 11] },
+  mon_alabaster_codex_sentinel: { slot: 'armor', statType: 'def_pct', tierValues: [4, 7, 11] },
+  mon_moonmirror_aegis_knight: { slot: 'armor', statType: 'hp_pct', tierValues: [4, 7, 11] },
+  mon_golden_scale_sphinx: { slot: 'armor', statType: 'def_pct', tierValues: [4, 8, 12] },
+  mon_aurora_shell_titan: { slot: 'armor', statType: 'hp_pct', tierValues: [4, 8, 12] },
+  boss_aetheria_equinox_arbiter: { slot: 'armor', statType: 'def_pct', tierValues: [6, 12, 19] },
+  boss_aetheria_skywhale_monarch: { slot: 'armor', statType: 'hp_pct', tierValues: [7, 13, 20] },
+
+  // Accessory (+12: 10 regular + 2 bosses)
+  mon_lotus_frog_bard: { slot: 'accessory', statType: 'spd_flat', tierValues: [1, 2, 3] },
+  mon_trump_card_rabbit: { slot: 'accessory', statType: 'spd_flat', tierValues: [2, 4, 6] },
+  mon_moon_crystal_swan: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [2, 4, 6] },
+  mon_rainbow_prism_jelly: { slot: 'accessory', statType: 'reaction_pct', tierValues: [4, 7, 11] },
+  mon_windfeather_pegasus: { slot: 'accessory', statType: 'spd_flat', tierValues: [5, 8, 12] },
+  mon_starfall_undine: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [4, 7, 11] },
+  mon_jade_scroll_owl: { slot: 'accessory', statType: 'boss_dmg_pct', tierValues: [4, 7, 11] },
+  mon_nebula_manta_rider: { slot: 'accessory', statType: 'spd_flat', tierValues: [5, 9, 13] },
+  mon_starcoral_seahorse: { slot: 'accessory', statType: 'crit_rate_pct', tierValues: [3, 6, 8] },
+  mon_chrono_halo_paladin: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [4, 8, 12] },
+  boss_rose_labyrinth_queen_alice: { slot: 'accessory', statType: 'reaction_pct', tierValues: [4, 8, 12] },
+  boss_aetheria_starfall_leviathan: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [6, 11, 17] },
+};
+
 const ALL_CARD_OVERRIDES: Record<string, BossCardOverride> = {
   ...BOSS_CARD_OVERRIDES,
   ...NEW_V10_CARD_OVERRIDES,
+  ...NEW_V11_CARD_OVERRIDES,
 };
 
 function getRegularTierValues(

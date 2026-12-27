@@ -134,6 +134,8 @@ export interface PetData {
   };
   recruitLessonLv?: number;
   recruitGold?: number;
+  recruitStoryId?: string;
+  recruitMaterials?: Record<string, number>;
   awakensFromPetId?: string; // Grade-3 pet ID required at Lv.50 + Affinity 100
   awakeningCost?: {
     gold: number;
@@ -183,7 +185,13 @@ export type BossPatternId =
   | 'marsh_alchemist'
   | 'warden_cerberus'
   | 'magitek_colossus'
-  | 'eclipse_twins';
+  | 'eclipse_twins'
+  | 'rose_queen_alice'
+  | 'zephyros_archon'
+  | 'starfall_celestia'
+  | 'equinox_astraea'
+  | 'skywhale_okeanos'
+  | 'seraph_luminas';
 
 export interface MonsterData {
   id: string;
@@ -230,6 +238,7 @@ export type GearSetId =
   | 'set_g3_astral'
   | 'set_g4_abyss'
   | 'set_g4_eclipse'
+  | 'set_g4_aetheria'
   | 'set_elemental_school';
 
 export type MonsterCardSlot = 'weapon' | 'armor' | 'accessory';

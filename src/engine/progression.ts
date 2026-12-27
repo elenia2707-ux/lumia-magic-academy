@@ -180,6 +180,7 @@ export {
 import {
   BOSS_CODEX_TIERS,
   CODEX_TIERS,
+  MATERIALS,
   MONSTER_MAP,
   MONSTERS,
   ZONE_MAP,
@@ -544,6 +545,141 @@ export function applyPetExp(
     exp = Math.min(exp, expForNextPetLevel(maxLv));
   }
   return { level, exp, leveledUp };
+}
+
+export function canRecruitPet(
+  save: Pick<
+    PlayerSaveState,
+    'grade' | 'completedStories' | 'ownedPets' | 'lessonLevels' | 'gold' | 'materials'
+  >,
+  petId: string
+): { ok: boolean; reason?: string; freeByLesson?: boolean } {
+  const pet = PET_MAP[petId];
+  if (!pet) {
+    return { ok: false, reason: '존재하지 않는 환수입니다.' };
+  }
+  if (save.ownedPets?.[petId]) {
+    return { ok: false, reason: '이미 영입한 환수입니다.' };
+  }
+  if (pet.awakensFromPetId) {
+    return { ok: false, reason: '성좌 각성을 통해 획득하는 환수입니다.' };
+  }
+  if (pet.grade >= 4) {
+    const isGrad = save.grade >= 4 || save.completedStories.includes('ep_3_5');
+    if (!isGrad) {
+      return { ok: false, reason: '졸업 후 영입 가능한 신화 환수입니다.' };
+    }
+  } else if (pet.grade > save.grade) {
+    return { ok: false, reason: `${pet.grade}학년 진급 후 영입 가능합니다.` };
+  }
+
+  if (pet.recruitStoryId) {
+    if (!save.completedStories.includes(pet.recruitStoryId)) {
+      const st = STORY_MAP[pet.recruitStoryId];
+      return {
+        ok: false,
+        reason: `선행 스토리 [${st?.code ?? pet.recruitStoryId}] 완료 필요`,
+      };
+    }
+    const needGold = Math.max(0, pet.recruitGold ?? 0);
+    if (save.gold < needGold) {
+      return { ok: false, reason: `골드 ${needGold.toLocaleString()}G 필요` };
+    }
+    if (pet.recruitMaterials) {
+      for (const [matId, qty] of Object.entries(pet.recruitMaterials)) {
+        const reqQty = Math.max(0, Math.floor(qty));
+        if (reqQty <= 0) continue;
+        const haveQty = save.materials?.[matId] ?? 0;
+        if (haveQty < reqQty) {
+          const matName = MATERIALS[matId]?.name ?? matId;
+          return { ok: false, reason: `${matName} ${reqQty}개 필요 (보유 ${haveQty}개)` };
+        }
+      }
+    }
+    return { ok: true, freeByLesson: false };
+  }
+
+  const lessonLv = save.lessonLevels?.[pet.element] ?? 0;
+  const freeByLesson =
+    typeof pet.recruitLessonLv === 'number' && lessonLv >= pet.recruitLessonLv;
+  if (freeByLesson) {
+    return { ok: true, freeByLesson: true };
+  }
+  const needGold = Math.max(0, pet.recruitGold ?? 0);
+  if (save.gold >= needGold) {
+    return { ok: true, freeByLesson: false };
+  }
+  const elLabel = ELEMENTS[pet.element].label;
+  return {
+    ok: false,
+    reason:
+      typeof pet.recruitLessonLv === 'number'
+        ? `${elLabel} 수업 Lv.${pet.recruitLessonLv} 또는 ${needGold.toLocaleString()}G 필요`
+        : `${needGold.toLocaleString()}G 필요`,
+  };
+}
+
+export function computeBulkPetFeed(
+  save: Pick<PlayerSaveState, 'grade' | 'ownedPets' | 'petAffinity' | 'materials'>,
+  petId: string,
+  maxBiscuits?: number
+): {
+  count: number;
+  level: number;
+  exp: number;
+  affinity: number;
+  leveledUp: number;
+  affLvBefore: number;
+  affLvAfter: number;
+} {
+  const owned = save.ownedPets?.[petId];
+  const prevAff = Math.max(0, Math.min(100, save.petAffinity?.[petId] ?? 0));
+  const affLvBefore = getAffinityLevel(prevAff);
+  if (!owned) {
+    return {
+      count: 0,
+      level: 1,
+      exp: 0,
+      affinity: prevAff,
+      leveledUp: 0,
+      affLvBefore,
+      affLvAfter: affLvBefore,
+    };
+  }
+
+  const maxLv = getMaxPetLevel(save.grade);
+  const available = Math.max(0, Math.floor(save.materials?.item_pet_treat ?? 0));
+  const cap =
+    typeof maxBiscuits === 'number' && Number.isFinite(maxBiscuits)
+      ? Math.max(0, Math.floor(maxBiscuits))
+      : available;
+  const limit = Math.min(available, cap);
+
+  let level = owned.level;
+  let exp = owned.exp;
+  let affinity = prevAff;
+  let leveledUp = 0;
+  let count = 0;
+
+  // Iterative 1-biscuit steps guarantee 100.00% parity with feeding 1 biscuit N times.
+  while (count < limit && (level < maxLv || affinity < 100)) {
+    const res = applyPetExp({ level, exp }, 30, maxLv);
+    level = res.level;
+    exp = res.exp;
+    leveledUp += res.leveledUp;
+    affinity = Math.min(100, affinity + 5);
+    count += 1;
+  }
+
+  return {
+    count,
+    level,
+    exp,
+    affinity,
+    leveledUp,
+    affLvBefore,
+    affLvAfter: getAffinityLevel(affinity),
+  };
 }
 
 export function getCodexTier(kills: number, isBoss = false): number {
@@ -1481,6 +1617,17 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       matk += 30;
       maxHp += 240;
     }
+    if (doneStories.includes('ep_7_7')) {
+      elementBonusPct.fire += 16;
+      elementBonusPct.ice += 16;
+      elementBonusPct.earth += 16;
+      elementBonusPct.lightning += 16;
+      extraBossDmgPct += 12;
+      originDamagePct += 16;
+      originChargeBonusPct += 10;
+      matk += 60;
+      maxHp += 480;
+    }
   }
 
   // v6.1 New Faculty Affinity Passives (Clara HP/DEF, Silvie SPD, Raven Boss/Crit; Lv.1 = +0 to preserve legacy baselines)
@@ -2207,11 +2354,12 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   if (!zone) return false;
   if (!zone.unlockStoryId) return true;
   if (save.completedStories.includes(zone.unlockStoryId)) return true;
-  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5/v10.0 added mid-semester zones
+  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5/v10.0/v11.0 added mid-semester zones
   if (
     (zoneId === 'coral_beach_cove' ||
       zoneId === 'fairy_herb_pond' ||
-      zoneId === 'windmill_clover_meadow') &&
+      zoneId === 'windmill_clover_meadow' ||
+      zoneId === 'firefly_willow_creek') &&
     save.grade >= 2
   ) {
     return true;
@@ -2219,7 +2367,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   if (
     (zoneId === 'festival_lantern_street' ||
       zoneId === 'moonlight_alchemy_attic' ||
-      zoneId === 'underground_crystal_aqueduct') &&
+      zoneId === 'underground_crystal_aqueduct' ||
+      zoneId === 'sundial_rose_labyrinth') &&
     save.grade >= 3
   ) {
     return true;
@@ -2227,7 +2376,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   if (
     (zoneId === 'blizzard_spire_wall' ||
       zoneId === 'sky_floating_garden' ||
-      zoneId === 'twilight_belltower_roof') &&
+      zoneId === 'twilight_belltower_roof' ||
+      zoneId === 'milkyway_glass_conservatory') &&
     save.grade >= 4
   ) {
     return true;
@@ -2644,7 +2794,8 @@ function buildRecommendedGearLoadout(
   const isDualTarget =
     targetBossId === 'boss_astra_dragon' ||
     targetBossId === 'boss_demon_king_malleus' ||
-    targetBossId === 'boss_sanctum_eclipse_twin_knights';
+    targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
+    targetBossId === 'boss_aetheria_seraph_prime_luminas';
   const ownedBySlot: Record<GearSlot, GearItemData[]> = {
     staff: [],
     robe: [],
@@ -2916,7 +3067,8 @@ export function buildRecommendedDeck(
   } else if (
     targetBossId === 'boss_astra_dragon' ||
     targetBossId === 'boss_demon_king_malleus' ||
-    targetBossId === 'boss_sanctum_eclipse_twin_knights'
+    targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
+    targetBossId === 'boss_aetheria_seraph_prime_luminas'
   ) {
     addSpell(bestFreeze?.id, 'default');
     const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
@@ -3004,7 +3156,9 @@ export function buildRecommendedDeck(
       (save.ownedPets[p.id]?.level ?? 1) * 2;
 
     if (
-      (targetBossId === 'boss_astra_dragon' || targetBossId === 'boss_sanctum_eclipse_twin_knights') &&
+      (targetBossId === 'boss_astra_dragon' ||
+        targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
+        targetBossId === 'boss_aetheria_seraph_prime_luminas') &&
       save.grade >= 2 &&
       ownedPetEntries.length >= 2
     ) {
