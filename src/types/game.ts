@@ -191,7 +191,15 @@ export type BossPatternId =
   | 'starfall_celestia'
   | 'equinox_astraea'
   | 'skywhale_okeanos'
-  | 'seraph_luminas';
+  | 'seraph_luminas'
+  | 'orchard_pomona'
+  | 'stained_vitrius'
+  | 'orrery_archimedes'
+  | 'treasury_mammon'
+  | 'aurora_borealis'
+  | 'admiral_nautilus'
+  | 'forge_vulcan'
+  | 'eternity_ouroboros';
 
 export interface MonsterData {
   id: string;

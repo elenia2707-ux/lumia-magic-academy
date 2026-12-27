@@ -49,10 +49,10 @@ interface ClassroomsTabProps {
   onGiftTeacher: (teacherId: TeacherId, qty?: number) => void;
   onUpgradeSpell: (spellId: string, maxSteps?: number) => void;
   onDecodeScroll: (spellId: string) => void;
-  onResearchArcane?: (element: ElementType) => void;
+  onResearchArcane?: (element: ElementType, maxSteps?: number) => void;
   onLaunchStory?: (story: StoryEpisodeData) => void;
   onAttendSeminar?: (teacherId: TeacherId) => void;
-  onStudyWithClassmate?: (classmateId: ClassmateId) => void;
+  onStudyWithClassmate?: (classmateId: ClassmateId, maxSteps?: number) => void;
   onToggleStriker?: (classmateId: ClassmateId) => void;
 }
 
@@ -444,6 +444,38 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                           : elKey === 'earth'
                             ? '🌿대지 +3% · HP +28'
                             : '⚡번개 +3% · 속도 +1 · 마력 +2';
+                    let remCredits = save.credits;
+                    let remGold = save.gold;
+                    let remScrolls = save.materials.item_scroll ?? 0;
+                    let simLv = curLv;
+                    let maxSteps = 0;
+                    let plan5Steps = 0;
+                    let plan5Credits = 0;
+                    let plan5Gold = 0;
+                    let plan5Scrolls = 0;
+                    let maxCredits = 0;
+                    let maxGold = 0;
+                    let maxScrolls = 0;
+                    while (maxSteps < 500) {
+                      const c = getArcaneResearchCost(simLv);
+                      if (remCredits < c.credits || remGold < c.gold || remScrolls < c.scrolls) {
+                        break;
+                      }
+                      remCredits -= c.credits;
+                      remGold -= c.gold;
+                      remScrolls -= c.scrolls;
+                      simLv += 1;
+                      maxSteps += 1;
+                      maxCredits += c.credits;
+                      maxGold += c.gold;
+                      maxScrolls += c.scrolls;
+                      if (maxSteps <= 5) {
+                        plan5Steps = maxSteps;
+                        plan5Credits = maxCredits;
+                        plan5Gold = maxGold;
+                        plan5Scrolls = maxScrolls;
+                      }
+                    }
                     return (
                       <div key={elKey} className="item-row">
                         <div className="item-info">
@@ -466,15 +498,47 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                             {cost.gold.toLocaleString()}G
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-                          disabled={!canPay}
-                          onClick={() => onResearchArcane(elKey)}
-                        >
-                          연구 +1
-                        </button>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'stretch' }}>
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ fontSize: 11, padding: '5px 9px', whiteSpace: 'nowrap' }}
+                            disabled={!canPay}
+                            onClick={() => onResearchArcane(elKey, 1)}
+                          >
+                            연구 +1
+                          </button>
+                          <div style={{ display: 'flex', gap: 3 }}>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ flex: 1, fontSize: 10, padding: '3px 5px', whiteSpace: 'nowrap' }}
+                              disabled={maxSteps < 2}
+                              title={
+                                plan5Steps > 1
+                                  ? `+${plan5Steps}단계 (학점 ${plan5Credits} · 주문서 ${plan5Scrolls} · ${plan5Gold.toLocaleString()}G)`
+                                  : '2단계 이상 연속 연구할 자원 부족'
+                              }
+                              onClick={() => onResearchArcane(elKey, 5)}
+                            >
+                              +5
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ flex: 1, fontSize: 10, padding: '3px 5px', whiteSpace: 'nowrap' }}
+                              disabled={maxSteps < 2}
+                              title={
+                                maxSteps > 1
+                                  ? `최대 +${maxSteps}단계 (학점 ${maxCredits} · 주문서 ${maxScrolls} · ${maxGold.toLocaleString()}G)`
+                                  : '2단계 이상 연속 연구할 자원 부족'
+                              }
+                              onClick={() => onResearchArcane(elKey, 999)}
+                            >
+                              최대
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -945,18 +1009,78 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                       >
                         💬 수다 떨기
                       </button>
-                      {onStudyWithClassmate && bondLv < MAX_CLASSMATE_BOND_LEVEL && (
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          style={{ padding: '4px 9px', fontSize: 11 }}
-                          disabled={!studyCheck.ok}
-                          title={studyCheck.reason}
-                          onClick={() => onStudyWithClassmate(selectedClassmateId)}
-                        >
-                          📖 스터디 +1
-                        </button>
-                      )}
+                      {onStudyWithClassmate && bondLv < MAX_CLASSMATE_BOND_LEVEL && (() => {
+                        let remCredits = save.credits;
+                        let remGold = save.gold;
+                        let remTreats = save.materials.item_pet_treat ?? 0;
+                        let simLv = bondLv;
+                        let maxSteps = 0;
+                        let maxCredits = 0;
+                        let maxGold = 0;
+                        let maxTreats = 0;
+                        while (simLv < MAX_CLASSMATE_BOND_LEVEL) {
+                          const c = getClassmateStudyCost(simLv);
+                          if (
+                            remCredits < c.credits ||
+                            remGold < c.gold ||
+                            remTreats < c.treats
+                          ) {
+                            break;
+                          }
+                          remCredits -= c.credits;
+                          remGold -= c.gold;
+                          remTreats -= c.treats;
+                          simLv += 1;
+                          maxSteps += 1;
+                          maxCredits += c.credits;
+                          maxGold += c.gold;
+                          maxTreats += c.treats;
+                        }
+                        return (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              style={{ padding: '4px 9px', fontSize: 11, whiteSpace: 'nowrap' }}
+                              disabled={!studyCheck.ok}
+                              title={studyCheck.reason}
+                              onClick={() => onStudyWithClassmate(selectedClassmateId, 1)}
+                            >
+                              📖 스터디 +1
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: '4px 7px', fontSize: 10.5, whiteSpace: 'nowrap' }}
+                              disabled={maxSteps < 2}
+                              title={
+                                maxSteps > 1
+                                  ? `최대 +${Math.min(5, maxSteps)}단계 연속 스터디`
+                                  : '2단계 이상 연속 스터디 자원 부족'
+                              }
+                              onClick={() => onStudyWithClassmate(selectedClassmateId, 5)}
+                            >
+                              +5
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: '4px 7px', fontSize: 10.5, whiteSpace: 'nowrap' }}
+                              disabled={maxSteps < 2}
+                              title={
+                                maxSteps > 1
+                                  ? `최대 +${maxSteps}단계 (학점 ${maxCredits} · ${maxGold.toLocaleString()}G · 비스킷 ${maxTreats})`
+                                  : '2단계 이상 연속 스터디 자원 부족'
+                              }
+                              onClick={() =>
+                                onStudyWithClassmate(selectedClassmateId, MAX_CLASSMATE_BOND_LEVEL)
+                              }
+                            >
+                              최대
+                            </button>
+                          </div>
+                        );
+                      })()}
                       {bondLv >= MAX_CLASSMATE_BOND_LEVEL && (
                         <span className="tier-pill t5">단짝 MASTER</span>
                       )}

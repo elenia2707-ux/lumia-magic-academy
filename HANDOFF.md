@@ -665,3 +665,29 @@ git push origin main --tags
 - Tier-5 오리진 수동 전용 발동(`0` 자동 시전), `src/` 내 `5차`/`6차` 문자열 `0`건
 - `LUMIA1`/`LUMIA2`/`LUMIA3` 및 기존 `1학년 Lv.58` 과레벨 세이브 100% 무손실 호환
 - `package.json` 신규 외부 의존성 `0`건, `HANDOFF.md` 기존 바이트 100% 보존(Append)
+
+---
+
+## v12.0-seamless-retreat-and-1000-webp (2026-12-27)
+
+### 1. 4-Way Seamless Special Combat Retreat UX & 5-Wave Boss Rush Checkpoints
+- **BattleStage 상단바 독립 퇴각 버튼 (`src/components/BattleStage.tsx`, `src/index.css`)**:
+  - `.zone-badge` 내부 `· 종료` 제거 및 `/30` 하드코딩 → `/${BOSS_RUSH_MAX_WAVE}`(`50`) 동적 표기로 교정
+  - 좌상단 `.stage-top-left` 행에 붉은 금테 독립 버튼 `.retreat-pill-btn`(`🚪 나가기`) 분리 (`.battle-stage` `height: 286px` `0.00px` 고정 유지)
+  - `alreadyDefeatedBoss` 기반 보스 러시·시계탑 중복 보스 인트로 컷인 자동 스킵
+- **전 탭 상시 `.status-strip` 복귀 CTA (`src/App.tsx`)**:
+  - `battle.mode !== 'farm'`일 때 하단 5개 탭 어느 곳에서도 우측에 `🚪 도전 종료 · 사냥터 복귀` 버튼 최우선 노출
+  - `bossRushSessionRef`로 보스 러시 퇴각·패배 시 누적 돌파 수·골드·성유물 정수·카드 수 요약 토스트 출력
+- **카드 내 실시간 중단 & 사냥터 원탭 탈출 (`src/components/StoryAndExamsTab.tsx`, `src/App.tsx`)**:
+  - 보스 러시·시계탑·시험/모의전 진행 중에도 출격 버튼을 비활성화하지 않고 활성 `중단하고 나가기` 버튼으로 전환
+  - `전투` 탭 빠른 전환 및 `스토리` 탭 탐험 필드에서 해금된 아무 사냥터나 클릭 시 즉시 특수 전투 종료 후 파밍 전환
+- **보스 러시 5웨이브 체크포인트 & 맞춤 풀세팅 (`src/data/bossRush.ts`, `StoryAndExamsTab.tsx`)**:
+  - `getBossRushCheckpoints(bestWave)`(`1W, 6W, 11W, ... , 46W` + 최고 도전 웨이브) 직행 선택 칩 및 `✨ W{선택} 맞춤 풀세팅` 버튼 추가
+- **남은 단발 강화 일괄 마감 (`ClassroomsTab.tsx`, `DeckAndGearTab.tsx`, `App.tsx`)**:
+  - 고대 도서관 4원소 학위 연구·동기 합동 스터디·시계탑 성물·환수 만찬·창립 성유물 복원에 `+5` / `최대` 일괄 버튼 추가
+
+### 2. 1,009-WebP Grand Milestone (`877 → 1,009` 고유 WebP / `233 → 271`장 도감 화보, +132 WebPs)
+- **교내 시설 전용 수채화 배경 8종 (`1280×720` RGB)**: `bg_campus_grand_library`, `bg_campus_infirmary_tea`, `bg_campus_garen_workshop`, `bg_campus_silvie_pasture`, `bg_campus_tactics_arena`, `bg_campus_headmaster_study`, `bg_campus_dorm_fireplace`, `bg_campus_graduation_hall` (기존 `bg_courtyard`, `bg_classroom`, `bg_winter_hearth` 모두 각 ≥2편 보존)
+- **신규 사냥터 +10곳 (`40 → 50`, `order: 1..50`)**: `1-8` 꿀사과 과수원, `2-8` 스테인드글라스 별빛 회랑, `3-8` 대천구 황금 돔, `4-13` 잿빛 고대 납골당, `4-14` 칠흑 보물고, `5-8` 오로라 수정 능선, `5-9` 침몰 성좌선 유적, `5-10` 시계꽃 정원, `5-11` 별불꽃 성소, `5-12` 창세의 수평선
+- **신규 몬스터·보스 +38종 (`186 → 224`: 일반 `174` + 보스 `50`)**: 보스 8종(`orchard_pomona`, `stained_vitrius`, `orrery_archimedes`, `treasury_mammon`, `aurora_borealis`, `admiral_nautilus`, `forge_vulcan`, `50번째` 4원소 순환+2× 초월 결계 `eternity_ouroboros`)
+- **전 시스템 연동**: `MONSTER_CARDS: 224` (`77/75/72`), `BOSS_RUSH_WAVES: 50` (마일스톤 `[5,10,15,20,25,30,36,42,50]`), `STORIES: 108` (`61` 메인 + `11` 인연 + `5` 외전 + `31` 사이드), `bossVfxChoreography.ts` `50/50` 고유 60fps 안무 (`150/150` 고유 타이틀), `ExamTipModal.tsx` 전 보스 팁, `public/sw.js` `lumia-academy-v12.0-static`

@@ -106,6 +106,7 @@ import {
   canUpgradeFoundingRelic,
   FOUNDING_RELIC_MAP,
   getFoundingRelicUpgradeCost,
+  MAX_FOUNDING_RELIC_LEVEL,
   applyHomeroomCreditBonus,
   applyPetExp,
   buildRecommendedDeck,
@@ -122,6 +123,7 @@ import {
   computeBulkPetFeed,
   canStudyWithClassmate,
   getClassmateStudyCost,
+  MAX_CLASSMATE_BOND_LEVEL,
   getDiscountedGearEnhanceCost,
   getDiscountedPureGoldEngravingCost,
   GOLD_FURNACE_MAP,
@@ -389,6 +391,13 @@ export function App() {
   const toastTimerRef = useRef<number | null>(null);
   const [originQueued, setOriginQueued] = useState(false);
   const originQueuedRef = useRef(false);
+  const bossRushSessionRef = useRef({
+    startWave: 1,
+    clearedWaves: 0,
+    gold: 0,
+    relicDust: 0,
+    cards: 0,
+  });
 
   const setManualOriginQueue = useCallback((queued: boolean) => {
     originQueuedRef.current = queued;
@@ -666,6 +675,24 @@ export function App() {
             },
           };
         });
+
+        const mBonusForSession = isUnclaimedMilestone ? brCfg.milestoneBonus : undefined;
+        const gainedCardCount =
+          (droppedWaveCard ? 1 : 0) +
+          (mBonusForSession?.guaranteedBossCardId &&
+          MONSTER_CARD_MAP[mBonusForSession.guaranteedBossCardId]
+            ? 1
+            : 0);
+        bossRushSessionRef.current = {
+          ...bossRushSessionRef.current,
+          clearedWaves: bossRushSessionRef.current.clearedWaves + 1,
+          gold: bossRushSessionRef.current.gold + brGoldGain + (mBonusForSession?.gold ?? 0),
+          relicDust:
+            bossRushSessionRef.current.relicDust +
+            brCfg.rewardRelicDust +
+            (mBonusForSession?.relicDust ?? 0),
+          cards: bossRushSessionRef.current.cards + gainedCardCount,
+        };
 
         if (wave >= BOSS_RUSH_MAX_WAVE) {
           soundEngine.playFanfare('victory');
@@ -1254,8 +1281,9 @@ export function App() {
             `⏳ 무한 시계탑 ${prevBattle.towerFloor ?? 1}층에서 도전 종료! (최고 ${saveRef.current.infiniteTowerBestFloor}층)`
           );
         } else if (prevBattle.mode === 'boss_rush') {
+          const s = bossRushSessionRef.current;
           notify(
-            `⚔️ 차원 성식 보스 러시 Wave ${prevBattle.bossRushWave ?? 1} 종료! (최고 ${saveRef.current.bossRushBestWave ?? 0}W)`
+            `⚔️ 보스 러시 Wave ${prevBattle.bossRushWave ?? 1} 종료 (돌파 ${s.clearedWaves}회 · 누적 +${s.gold.toLocaleString()}G · 정수 +${s.relicDust} · 카드 +${s.cards} · 최고 ${saveRef.current.bossRushBestWave ?? 0}W)`
           );
         }
       }
@@ -1486,10 +1514,63 @@ export function App() {
     [notify]
   );
 
+  const handleRetreatSpecialBattle = useCallback(
+    (targetZoneId?: string) => {
+      const prevMode = battleRef.current.mode;
+      if (prevMode === 'farm' && !targetZoneId) return;
+
+      let nextSave = saveRef.current;
+      let switchedZoneName: string | null = null;
+      if (targetZoneId && isZoneUnlocked(nextSave, targetZoneId)) {
+        nextSave = { ...nextSave, currentZoneId: targetZoneId };
+        saveRef.current = nextSave;
+        setSave(nextSave);
+        switchedZoneName = ZONE_MAP[targetZoneId]?.name ?? '탐험 필드';
+        const now = Date.now();
+        setFarmSession({
+          startedAt: now,
+          updatedAt: now,
+          kills: 0,
+          gold: 0,
+          exp: 0,
+          dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 },
+        });
+      }
+
+      const destName =
+        switchedZoneName ?? ZONE_MAP[nextSave.currentZoneId]?.name ?? '탐험 필드';
+
+      setManualOriginQueue(false);
+      const fresh = createBattleState(nextSave, 'farm');
+      battleRef.current = fresh;
+      setBattle(fresh);
+
+      if (prevMode === 'boss_rush') {
+        const s = bossRushSessionRef.current;
+        notify(
+          `⚔️ 보스 러시 종료 (돌파 ${s.clearedWaves}회 · 누적 +${s.gold.toLocaleString()}G · 정수 +${s.relicDust} · 카드 +${s.cards}) → ${destName} 복귀!`
+        );
+      } else if (prevMode === 'tower') {
+        notify(`⏳ 무한 시계탑 도전을 마치고 ${destName}(으)로 복귀했습니다!`);
+      } else if (prevMode === 'mock') {
+        notify(`⚔️ 모의 보스전을 마치고 ${destName}(으)로 복귀했습니다!`);
+      } else if (prevMode === 'exam') {
+        notify(`🚪 시험을 중단하고 ${destName}(으)로 복귀했습니다!`);
+      } else if (switchedZoneName) {
+        notify(`🗺️ ${switchedZoneName}로 이동했습니다!`);
+      }
+    },
+    [notify, setManualOriginQueue]
+  );
+
   const handleSelectZone = useCallback(
     (zoneId: string) => {
       const prev = saveRef.current;
-      if (!isZoneUnlocked(prev, zoneId) || battleRef.current.mode !== 'farm') return;
+      if (!isZoneUnlocked(prev, zoneId)) return;
+      if (battleRef.current.mode !== 'farm') {
+        handleRetreatSpecialBattle(zoneId);
+        return;
+      }
       const next: PlayerSaveState = { ...prev, currentZoneId: zoneId };
       saveRef.current = next;
       setSave(next);
@@ -1514,20 +1595,21 @@ export function App() {
       });
       notify(`🗺️ ${ZONE_MAP[zoneId]?.name ?? '탐험 필드'}로 이동했습니다!`);
     },
-    [notify, setManualOriginQueue]
+    [handleRetreatSpecialBattle, notify, setManualOriginQueue]
   );
 
   const handleJumpToZoneFromVault = useCallback(
     (zoneId: string) => {
       if (!isZoneUnlocked(saveRef.current, zoneId)) return;
       if (battleRef.current.mode !== 'farm') {
-        notify('⚔️ 현재 특수 전투 진행 중에는 사냥터를 변경할 수 없습니다.');
+        handleRetreatSpecialBattle(zoneId);
+        setActiveTab('battle');
         return;
       }
       handleSelectZone(zoneId);
       setActiveTab('battle');
     },
-    [handleSelectZone, notify]
+    [handleRetreatSpecialBattle, handleSelectZone]
   );
 
   const handleToggleAutoAdvanceZone = useCallback(() => {
@@ -1600,6 +1682,13 @@ export function App() {
       }
       if (battleRef.current.mode !== 'farm') return;
       const wave = Math.max(1, Math.min(BOSS_RUSH_MAX_WAVE, Math.floor(startWave)));
+      bossRushSessionRef.current = {
+        startWave: wave,
+        clearedWaves: 0,
+        gold: 0,
+        relicDust: 0,
+        cards: 0,
+      };
       const brBattle = createBattleState(
         curr,
         'boss_rush',
@@ -2640,39 +2729,68 @@ export function App() {
   );
 
   const handleStudyWithClassmate = useCallback(
-    (classmateId: ClassmateId) => {
-      const curr = saveRef.current;
-      const check = canStudyWithClassmate(curr, classmateId);
-      if (!check.ok) return;
-      const curLv = curr.classmateBondLevels?.[classmateId] ?? 0;
-      const cost = getClassmateStudyCost(curLv);
-      const nextLv = curLv + 1;
-      setSave((prev) => {
-        const base = ensureDailyReset(prev);
-        return {
-          ...base,
-          credits: Math.max(0, base.credits - cost.credits),
-          gold: Math.max(0, base.gold - cost.gold),
-          materials: {
-            ...base.materials,
-            item_pet_treat: Math.max(0, (base.materials.item_pet_treat ?? 0) - cost.treats),
-          },
+    (classmateId: ClassmateId, maxSteps = 1) => {
+      const base = ensureDailyReset(saveRef.current);
+      const limit = Math.max(1, Math.min(MAX_CLASSMATE_BOND_LEVEL, Math.floor(maxSteps)));
+      let credits = base.credits;
+      let gold = base.gold;
+      let treats = base.materials.item_pet_treat ?? 0;
+      let curLv = base.classmateBondLevels?.[classmateId] ?? 0;
+      let steps = 0;
+
+      while (steps < limit && curLv < MAX_CLASSMATE_BOND_LEVEL) {
+        const probe = {
+          credits,
+          gold,
+          materials: { ...base.materials, item_pet_treat: treats },
           classmateBondLevels: {
             leon: 0,
             yuna: 0,
             toby: 0,
             fina: 0,
             ...(base.classmateBondLevels ?? {}),
-            [classmateId]: nextLv,
-          },
-          dailyStats: {
-            ...base.dailyStats,
-            enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+            [classmateId]: curLv,
           },
         };
-      });
+        if (!canStudyWithClassmate(probe, classmateId).ok) break;
+        const cost = getClassmateStudyCost(curLv);
+        credits -= cost.credits;
+        gold -= cost.gold;
+        treats -= cost.treats;
+        curLv += 1;
+        steps += 1;
+      }
+      if (steps <= 0) return;
+
+      const nextSave: PlayerSaveState = {
+        ...base,
+        credits,
+        gold,
+        materials: {
+          ...base.materials,
+          item_pet_treat: treats,
+        },
+        classmateBondLevels: {
+          leon: 0,
+          yuna: 0,
+          toby: 0,
+          fina: 0,
+          ...(base.classmateBondLevels ?? {}),
+          [classmateId]: curLv,
+        },
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + steps,
+        },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
       soundEngine.playFanfare('lesson');
-      notify(`🤝 ${CLASSMATES[classmateId].name}와(과) 합동 스터디 Lv.${nextLv} 달성!`);
+      notify(
+        steps > 1
+          ? `🤝 ${CLASSMATES[classmateId].name}와(과) 합동 스터디 +${steps}단계 완료! → Lv.${curLv}`
+          : `🤝 ${CLASSMATES[classmateId].name}와(과) 합동 스터디 Lv.${curLv} 달성!`
+      );
     },
     [notify]
   );
@@ -2752,44 +2870,46 @@ export function App() {
   }, [notify]);
 
   const handleResearchArcane = useCallback(
-    (element: ElementType) => {
-      const curr = saveRef.current;
-      const curLv = curr.arcaneResearchLevels?.[element] ?? 0;
-      const cost = getArcaneResearchCost(curLv);
-      if (
-        curr.credits < cost.credits ||
-        curr.gold < cost.gold ||
-        (curr.materials.item_scroll ?? 0) < cost.scrolls
-      ) {
-        return;
-      }
-      setSave((prev) => {
-        const lv = prev.arcaneResearchLevels?.[element] ?? 0;
+    (element: ElementType, maxSteps = 1) => {
+      const prev = saveRef.current;
+      const limit = Math.max(1, Math.min(500, Math.floor(maxSteps)));
+      let credits = prev.credits;
+      let gold = prev.gold;
+      let scrolls = prev.materials.item_scroll ?? 0;
+      let lv = prev.arcaneResearchLevels?.[element] ?? 0;
+      let steps = 0;
+
+      while (steps < limit) {
         const c = getArcaneResearchCost(lv);
-        if (
-          prev.credits < c.credits ||
-          prev.gold < c.gold ||
-          (prev.materials.item_scroll ?? 0) < c.scrolls
-        ) {
-          return prev;
-        }
-        return {
-          ...prev,
-          credits: prev.credits - c.credits,
-          gold: prev.gold - c.gold,
-          materials: {
-            ...prev.materials,
-            item_scroll: (prev.materials.item_scroll ?? 0) - c.scrolls,
-          },
-          arcaneResearchLevels: {
-            ...prev.arcaneResearchLevels,
-            [element]: lv + 1,
-          },
-        };
-      });
+        if (credits < c.credits || gold < c.gold || scrolls < c.scrolls) break;
+        credits -= c.credits;
+        gold -= c.gold;
+        scrolls -= c.scrolls;
+        lv += 1;
+        steps += 1;
+      }
+      if (steps <= 0) return;
+
+      const nextSave: PlayerSaveState = {
+        ...prev,
+        credits,
+        gold,
+        materials: {
+          ...prev.materials,
+          item_scroll: scrolls,
+        },
+        arcaneResearchLevels: {
+          ...prev.arcaneResearchLevels,
+          [element]: lv,
+        },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
       soundEngine.playFanfare('lesson');
       notify(
-        `🎓 ${ELEMENTS[element].emoji} ${ELEMENTS[element].label} 마도 학위 연구 Lv.${curLv + 1} 달성! (${ELEMENTS[element].label} +3%)`
+        steps > 1
+          ? `🎓 ${ELEMENTS[element].emoji} ${ELEMENTS[element].label} 마도 학위 연구 +${steps}단계 완료! → Lv.${lv} (${ELEMENTS[element].label} +${lv * 3}%)`
+          : `🎓 ${ELEMENTS[element].emoji} ${ELEMENTS[element].label} 마도 학위 연구 Lv.${lv} 달성! (${ELEMENTS[element].label} +3%)`
       );
     },
     [notify]
@@ -2873,122 +2993,160 @@ export function App() {
   );
 
   const handleUpgradeFoundingRelic = useCallback(
-    (relicId: string) => {
+    (relicId: string, maxSteps = 1) => {
       const relic = FOUNDING_RELIC_MAP[relicId];
       if (!relic) return;
-      let nextLevel = 0;
-      setSave((prev) => {
-        const check = canUpgradeFoundingRelic(prev, relicId);
-        if (!check.ok) return prev;
-        const curLv = Math.max(0, prev.foundingRelicLevels?.[relicId] ?? 0);
-        const cost = getFoundingRelicUpgradeCost(relicId, curLv);
-        nextLevel = curLv + 1;
-        return {
-          ...prev,
-          gold: prev.gold - cost.gold,
-          materials: {
-            ...prev.materials,
-            mat_relic_dust: Math.max(0, (prev.materials.mat_relic_dust ?? 0) - cost.dustQty),
-            [cost.catalystId]: Math.max(
-              0,
-              (prev.materials[cost.catalystId] ?? 0) - cost.catalystQty
-            ),
-          },
+      const base = ensureDailyReset(saveRef.current);
+      const limit = Math.max(1, Math.min(MAX_FOUNDING_RELIC_LEVEL, Math.floor(maxSteps)));
+      let gold = base.gold;
+      const nextMaterials = { ...base.materials };
+      let curLv = Math.max(0, base.foundingRelicLevels?.[relicId] ?? 0);
+      const startLv = curLv;
+      let steps = 0;
+
+      while (steps < limit && curLv < MAX_FOUNDING_RELIC_LEVEL) {
+        const probe = {
+          gold,
+          materials: nextMaterials,
           foundingRelicLevels: {
-            ...(prev.foundingRelicLevels ?? {}),
-            [relicId]: nextLevel,
-          },
-          dailyStats: {
-            ...prev.dailyStats,
-            enhancesOrFeeds: prev.dailyStats.enhancesOrFeeds + 1,
+            ...(base.foundingRelicLevels ?? {}),
+            [relicId]: curLv,
           },
         };
-      });
-      if (nextLevel > 0) {
-        soundEngine.playFanfare('levelup');
-        notify(
-          nextLevel === 1
-            ? `🏛️ 창립 성유물 [${relic.name}] 복원 완료! (Lv.1)`
-            : `✦ [${relic.name}] 성유물 공명 Lv.${nextLevel} 달성!`
+        if (!canUpgradeFoundingRelic(probe, relicId).ok) break;
+        const cost = getFoundingRelicUpgradeCost(relicId, curLv);
+        gold -= cost.gold;
+        nextMaterials.mat_relic_dust = Math.max(
+          0,
+          (nextMaterials.mat_relic_dust ?? 0) - cost.dustQty
         );
+        nextMaterials[cost.catalystId] = Math.max(
+          0,
+          (nextMaterials[cost.catalystId] ?? 0) - cost.catalystQty
+        );
+        curLv += 1;
+        steps += 1;
       }
+      if (steps <= 0) return;
+
+      const nextSave: PlayerSaveState = {
+        ...base,
+        gold,
+        materials: nextMaterials,
+        foundingRelicLevels: {
+          ...(base.foundingRelicLevels ?? {}),
+          [relicId]: curLv,
+        },
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + steps,
+        },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare('levelup');
+      notify(
+        steps > 1
+          ? `🏛️ 창립 성유물 [${relic.name}] +${steps}단계 복원 완료! (Lv.${startLv} → Lv.${curLv})`
+          : curLv === 1
+            ? `🏛️ 창립 성유물 [${relic.name}] 복원 완료! (Lv.1)`
+            : `✦ [${relic.name}] 성유물 공명 Lv.${curLv} 달성!`
+      );
     },
     [notify]
   );
 
-  const handleUpgradeRelic = useCallback(() => {
-    const curr = saveRef.current;
-    if (curr.grade < 4 && !curr.completedStories.includes('ep_3_5')) return;
-    const curLv = curr.relicLevel ?? 0;
-    const cost = getRelicUpgradeCost(curLv);
-    if (
-      curr.gold < cost.gold ||
-      (curr.materials.mat_star_crystal ?? 0) < cost.starCrystals ||
-      (curr.materials.mat_clock_gear ?? 0) < cost.clockGears
-    ) {
-      return;
-    }
-    setSave((prev) => {
-      const lv = prev.relicLevel ?? 0;
-      const c = getRelicUpgradeCost(lv);
-      if (
-        prev.gold < c.gold ||
-        (prev.materials.mat_star_crystal ?? 0) < c.starCrystals ||
-        (prev.materials.mat_clock_gear ?? 0) < c.clockGears
-      ) {
-        return prev;
-      }
-      const base = ensureDailyReset(prev);
-      return {
-        ...base,
-        gold: base.gold - c.gold,
-        materials: {
-          ...base.materials,
-          mat_star_crystal: (base.materials.mat_star_crystal ?? 0) - c.starCrystals,
-          mat_clock_gear: (base.materials.mat_clock_gear ?? 0) - c.clockGears,
-        },
-        relicLevel: lv + 1,
-        dailyStats: {
-          ...base.dailyStats,
-          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
-        },
-      };
-    });
-    soundEngine.playFanfare('levelup');
-    notify(`⏳ 아스트라의 시계탑 성물 Lv.${curLv + 1} 연성 성공! (마력+9 · HP+65 · 전속성+2%)`);
-  }, [notify]);
+  const handleUpgradeRelic = useCallback(
+    (maxSteps = 1) => {
+      const base = ensureDailyReset(saveRef.current);
+      if (base.grade < 4 && !base.completedStories.includes('ep_3_5')) return;
+      const limit = Math.max(1, Math.min(500, Math.floor(maxSteps)));
+      let gold = base.gold;
+      let stars = base.materials.mat_star_crystal ?? 0;
+      let gears = base.materials.mat_clock_gear ?? 0;
+      let lv = base.relicLevel ?? 0;
+      let steps = 0;
 
-  const handleUpgradePetFeast = useCallback(() => {
-    const curr = saveRef.current;
-    const curLv = curr.petFeastLevel ?? 0;
-    const cost = getPetFeastCost(curLv);
-    if (curr.gold < cost.gold || (curr.materials.item_pet_treat ?? 0) < cost.treats) {
-      return;
-    }
-    setSave((prev) => {
-      const lv = prev.petFeastLevel ?? 0;
-      const c = getPetFeastCost(lv);
-      if (prev.gold < c.gold || (prev.materials.item_pet_treat ?? 0) < c.treats) {
-        return prev;
+      while (steps < limit) {
+        const c = getRelicUpgradeCost(lv);
+        if (gold < c.gold || stars < c.starCrystals || gears < c.clockGears) break;
+        gold -= c.gold;
+        stars -= c.starCrystals;
+        gears -= c.clockGears;
+        lv += 1;
+        steps += 1;
       }
-      const base = ensureDailyReset(prev);
-      return {
+      if (steps <= 0) return;
+
+      const nextSave: PlayerSaveState = {
         ...base,
-        gold: base.gold - c.gold,
+        gold,
         materials: {
           ...base.materials,
-          item_pet_treat: (base.materials.item_pet_treat ?? 0) - c.treats,
+          mat_star_crystal: stars,
+          mat_clock_gear: gears,
         },
-        petFeastLevel: lv + 1,
+        relicLevel: lv,
         dailyStats: {
           ...base.dailyStats,
-          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + 1,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + steps,
         },
       };
-    });
-    soundEngine.playFanfare('levelup');
-    notify(`🍰 파트너 펫 별빛 만찬 Lv.${curLv + 1}! (마력+5 · HP+40 · 펫 스킬 위력 +2%)`);
-  }, [notify]);
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare('levelup');
+      notify(
+        steps > 1
+          ? `⏳ 아스트라의 시계탑 성물 +${steps}연성 완료! → Lv.${lv}`
+          : `⏳ 아스트라의 시계탑 성물 Lv.${lv} 연성 성공! (마력+9 · HP+65 · 전속성+2%)`
+      );
+    },
+    [notify]
+  );
+
+  const handleUpgradePetFeast = useCallback(
+    (maxSteps = 1) => {
+      const base = ensureDailyReset(saveRef.current);
+      const limit = Math.max(1, Math.min(500, Math.floor(maxSteps)));
+      let gold = base.gold;
+      let treats = base.materials.item_pet_treat ?? 0;
+      let lv = base.petFeastLevel ?? 0;
+      let steps = 0;
+
+      while (steps < limit) {
+        const c = getPetFeastCost(lv);
+        if (gold < c.gold || treats < c.treats) break;
+        gold -= c.gold;
+        treats -= c.treats;
+        lv += 1;
+        steps += 1;
+      }
+      if (steps <= 0) return;
+
+      const nextSave: PlayerSaveState = {
+        ...base,
+        gold,
+        materials: {
+          ...base.materials,
+          item_pet_treat: treats,
+        },
+        petFeastLevel: lv,
+        dailyStats: {
+          ...base.dailyStats,
+          enhancesOrFeeds: base.dailyStats.enhancesOrFeeds + steps,
+        },
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playFanfare('levelup');
+      notify(
+        steps > 1
+          ? `🍰 파트너 펫 별빛 만찬 +${steps}회 완료! → Lv.${lv}`
+          : `🍰 파트너 펫 별빛 만찬 Lv.${lv}! (마력+5 · HP+40 · 펫 스킬 위력 +2%)`
+      );
+    },
+    [notify]
+  );
 
   const handleBuyCampusMaterial = useCallback(
     (materialId: string, qty = 1) => {
@@ -3556,26 +3714,12 @@ export function App() {
         originSpell={activeOriginSpell}
         originSpellLv={activeOriginLv}
         originQueued={originQueued}
+        alreadyDefeatedBoss={(save.monsterKills[battle.enemy.monsterId] ?? 0) > 0}
         onTriggerOrigin={handleTriggerOrigin}
         onToggleSound={() => soundEngine.toggleAll()}
         onCycleSpeed={handleCycleSpeed}
         onSelectZone={handleSelectZone}
-        onRetreatExam={() => {
-          setManualOriginQueue(false);
-          const prevMode = battleRef.current.mode;
-          const fresh = createBattleState(saveRef.current, 'farm');
-          battleRef.current = fresh;
-          setBattle(fresh);
-          notify(
-            prevMode === 'tower'
-              ? '⏳ 무한 시계탑 도전을 마치고 탐험 필드로 돌아왔습니다.'
-              : prevMode === 'boss_rush'
-                ? '⚔️ 보스 러시 도전을 마치고 탐험 필드로 돌아왔습니다.'
-                : prevMode === 'mock'
-                  ? '⚔️ 모의 보스전을 마치고 탐험 필드로 돌아왔습니다.'
-                  : '시험을 중단하고 탐험 필드로 돌아왔습니다.'
-          );
-        }}
+        onRetreatExam={() => handleRetreatSpecialBattle()}
       />
 
       {/* Simultaneous Classroom Lesson + Next Story/Exam CTA Strip */}
@@ -3600,11 +3744,18 @@ export function App() {
           </div>
         </div>
 
-        {nextReadyStory ? (
+        {battle.mode !== 'farm' ? (
+          <button
+            type="button"
+            className="story-cta-btn retreat-cta"
+            onClick={() => handleRetreatSpecialBattle()}
+          >
+            🚪 도전 종료 · 사냥터 복귀
+          </button>
+        ) : nextReadyStory ? (
           <button
             type="button"
             className="story-cta-btn ready"
-            disabled={battle.mode !== 'farm'}
             onClick={() =>
               setActiveDialogue({
                 story: nextReadyStory,
@@ -3619,7 +3770,6 @@ export function App() {
           <button
             type="button"
             className="story-cta-btn ready"
-            disabled={battle.mode !== 'farm'}
             onClick={() => handleStartTower()}
           >
             ⏳ 시계탑 {save.infiniteTowerBestFloor + 1}F
@@ -3872,7 +4022,7 @@ export function App() {
                       type="button"
                       className={`btn-secondary ${active ? 'active' : ''}`}
                       style={{ fontSize: 11, padding: '7px 4px' }}
-                      disabled={!unlocked || battle.mode !== 'farm'}
+                      disabled={!unlocked || (battle.mode === 'farm' && active)}
                       onClick={() => handleSelectZone(z.id)}
                     >
                       {unlocked ? z.name.split('. ')[1] : `🔒 ${z.name.split('. ')[0]}`}
@@ -3976,6 +4126,14 @@ export function App() {
               <StoryAndExamsTab
                 save={save}
                 isExamRunning={battle.mode !== 'farm'}
+                battleMode={battle.mode}
+                currentTowerFloor={battle.towerFloor}
+                currentBossRushWave={battle.bossRushWave}
+                currentExamEpisodeId={battle.examEpisodeId}
+                onRetreatSpecialBattle={() => handleRetreatSpecialBattle()}
+                onAutoRecommendBossRushDeck={(wave) =>
+                  handleAutoRecommendDeck(getBossRushWaveConfig(wave).monsterId)
+                }
                 onSelectZone={handleSelectZone}
                 onLaunchStory={(story) =>
                   setActiveDialogue({

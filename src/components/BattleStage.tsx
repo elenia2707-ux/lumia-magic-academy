@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BOSS_RUSH_MAX_WAVE } from '../data/bossRush';
 import { CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP, ZONES } from '../data/monsters';
@@ -29,6 +30,7 @@ interface BattleStageProps {
   originSpell?: SpellData | null;
   originSpellLv?: number;
   originQueued?: boolean;
+  alreadyDefeatedBoss?: boolean;
   onTriggerOrigin?: () => void;
   onToggleSound: () => void;
   onCycleSpeed: () => void;
@@ -95,6 +97,22 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'boss_aetheria_equinox_arbiter',
   'boss_aetheria_skywhale_monarch',
   'boss_aetheria_seraph_prime_luminas',
+  // v12.0 flying monsters & bosses
+  'mon_stained_glass_butterfly',
+  'mon_choir_bell_cherub',
+  'mon_orrery_planet_wisp',
+  'mon_brass_telescope_owl',
+  'mon_cursed_urn_wraith',
+  'mon_cursed_halberd_phantom',
+  'mon_aether_sail_phantom',
+  'mon_clockflower_fairy',
+  'mon_mythril_hammer_cherub',
+  'mon_starsea_jelly_seraph',
+  'mon_constellation_swan_knight',
+  'boss_stained_glass_seraph_statue',
+  'boss_aurora_crystal_empress',
+  'boss_starship_admiral_chrononaut',
+  'boss_genesis_eternity_ouroboros',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
@@ -105,15 +123,18 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'fairy_herb_pond':
       return 'atmo-forest';
     case 'firefly_willow_creek':
+    case 'aetheria_chronos_garden':
       return 'atmo-firefly';
     case 'sundial_rose_labyrinth':
       return 'atmo-rose';
     case 'milkyway_glass_conservatory':
+    case 'starlight_stained_gallery':
       return 'atmo-conservatory';
     case 'library_depths':
     case 'festival_lantern_street':
     case 'moonlight_alchemy_attic':
     case 'clocktower_interior':
+    case 'aetheria_astral_forge_sanctum':
       return 'atmo-lantern';
     case 'frozen_lake':
     case 'blizzard_spire_wall':
@@ -125,14 +146,19 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'demon_obsidian_frontier':
     case 'demon_lava_forge':
     case 'demon_eclipse_barracks':
+    case 'demon_ashen_catacombs':
+    case 'demon_eclipse_treasury':
       return 'atmo-abyss';
     case 'aetheria_rainbow_cloud_dock':
     case 'aetheria_windsong_plateau':
       return 'atmo-aetheria';
     case 'aetheria_inverted_starfall':
+    case 'aetheria_sunken_starship_ruins':
       return 'atmo-starfall';
     case 'aetheria_skywhale_nebula_sea':
     case 'aetheria_empyrean_crown_sanctum':
+    case 'aetheria_prism_aurora_ridge':
+    case 'aetheria_genesis_star_sea':
       return 'atmo-aurora';
     case 'ancient_altar':
     case 'sky_floating_garden':
@@ -140,7 +166,9 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'demon_king_citadel':
     case 'aetheria_jade_sky_library':
     case 'aetheria_equinox_scale_temple':
+    case 'celestial_orrery_dome':
       return 'atmo-celestial';
+    case 'clover_honey_orchard':
     default:
       return 'atmo-meadow';
   }
@@ -838,6 +866,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   originSpell = null,
   originSpellLv = 1,
   originQueued = false,
+  alreadyDefeatedBoss = false,
   onTriggerOrigin,
   onToggleSound,
   onCycleSpeed,
@@ -862,8 +891,10 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       ? `${battle.enemy.monsterId}|${battle.mode}|${battle.towerFloor ?? 0}|${battle.examEpisodeId ?? ''}`
       : '';
 
+  const skipCutinForRepeat =
+    (battle.mode === 'boss_rush' || battle.mode === 'tower') && alreadyDefeatedBoss;
   const showBossCutin = Boolean(
-    bossEncounterKey && !paused && dismissedCutinKey !== bossEncounterKey
+    bossEncounterKey && !paused && !skipCutinForRepeat && dismissedCutinKey !== bossEncounterKey
   );
 
   useEffect(() => {
@@ -1014,69 +1045,78 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
       {/* 1. Top Zone, Audio & Speed Bar */}
       <div className="stage-top-bar">
-        <div ref={zonePickerRef} style={{ position: 'relative' }}>
-          <button
-            type="button"
-            className={`zone-badge ${
-              battle.mode === 'exam' || battle.mode === 'mock' || battle.mode === 'boss_rush'
-                ? 'boss-mode'
-                : battle.mode === 'tower'
-                  ? 'tower-mode'
-                  : ''
-            }`}
-            onClick={() => {
-              if (isSpecialRun) {
-                onRetreatExam?.();
-              } else {
-                setZoneMenuOpen((open) => !open);
-              }
-            }}
-          >
-            <span>
-              {battle.mode === 'exam'
-                ? '🎓 시험 보스전'
-                : battle.mode === 'mock'
-                  ? '⚔️ 모의 보스전'
-                  : battle.mode === 'boss_rush'
-                    ? `⚔️ 보스 러시 W${battle.bossRushWave ?? 1}/30`
-                    : battle.mode === 'tower'
-                      ? `⏳ 무한 시계탑 ${battle.towerFloor ?? 1}층`
-                      : `🗺️ ${zone.name}`}
-            </span>
-            {isSpecialRun ? (
-              <span style={{ opacity: 0.85 }}>· 종료</span>
-            ) : (
-              <span>{zoneMenuOpen ? '▴' : '▾'}</span>
-            )}
-          </button>
+        <div className="stage-top-left">
+          <div ref={zonePickerRef} style={{ position: 'relative', minWidth: 0 }}>
+            <button
+              type="button"
+              className={`zone-badge ${
+                battle.mode === 'exam' || battle.mode === 'mock' || battle.mode === 'boss_rush'
+                  ? 'boss-mode'
+                  : battle.mode === 'tower'
+                    ? 'tower-mode'
+                    : ''
+              }`}
+              onClick={() => {
+                if (isSpecialRun) {
+                  onRetreatExam?.();
+                } else {
+                  setZoneMenuOpen((open) => !open);
+                }
+              }}
+            >
+              <span>
+                {battle.mode === 'exam'
+                  ? '🎓 시험 보스전'
+                  : battle.mode === 'mock'
+                    ? '⚔️ 모의 보스전'
+                    : battle.mode === 'boss_rush'
+                      ? `⚔️ 보스 러시 W${battle.bossRushWave ?? 1}/${BOSS_RUSH_MAX_WAVE}`
+                      : battle.mode === 'tower'
+                        ? `⏳ 무한 시계탑 ${battle.towerFloor ?? 1}층`
+                        : `🗺️ ${zone.name}`}
+              </span>
+              {!isSpecialRun && <span>{zoneMenuOpen ? '▴' : '▾'}</span>}
+            </button>
 
-          {zoneMenuOpen && battle.mode === 'farm' && (
-            <div className="zone-popover" role="menu">
-              {ZONES.map((z) => {
-                const unlocked = unlockedZoneIds.includes(z.id);
-                const active = z.id === battle.zoneId;
-                return (
-                  <button
-                    key={z.id}
-                    type="button"
-                    className={`zone-popover-item ${active ? 'active' : ''}`}
-                    disabled={!unlocked}
-                    onClick={() => {
-                      onSelectZone(z.id);
-                      setZoneMenuOpen(false);
-                    }}
-                  >
-                    <span>
-                      {unlocked ? z.name : `🔒 ${z.name.split('. ')[0]} 잠김`}
-                    </span>
-                    <span className="zone-popover-meta">
-                      Lv.{z.recommendedLv}{' '}
-                      {z.dominantElements.map((e) => ELEMENTS[e].emoji).join('')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {zoneMenuOpen && battle.mode === 'farm' && (
+              <div className="zone-popover" role="menu">
+                {ZONES.map((z) => {
+                  const unlocked = unlockedZoneIds.includes(z.id);
+                  const active = z.id === battle.zoneId;
+                  return (
+                    <button
+                      key={z.id}
+                      type="button"
+                      className={`zone-popover-item ${active ? 'active' : ''}`}
+                      disabled={!unlocked}
+                      onClick={() => {
+                        onSelectZone(z.id);
+                        setZoneMenuOpen(false);
+                      }}
+                    >
+                      <span>
+                        {unlocked ? z.name : `🔒 ${z.name.split('. ')[0]} 잠김`}
+                      </span>
+                      <span className="zone-popover-meta">
+                        Lv.{z.recommendedLv}{' '}
+                        {z.dominantElements.map((e) => ELEMENTS[e].emoji).join('')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {isSpecialRun && onRetreatExam && (
+            <button
+              type="button"
+              className="retreat-pill-btn"
+              onClick={onRetreatExam}
+              aria-label="도전 종료하고 사냥터로 나가기"
+            >
+              🚪 나가기
+            </button>
           )}
         </div>
 

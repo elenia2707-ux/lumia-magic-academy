@@ -43,6 +43,11 @@ const LATE_ASTRAL_PATTERNS = new Set([
   'equinox_astraea',
   'skywhale_okeanos',
   'seraph_luminas',
+  'treasury_mammon',
+  'aurora_borealis',
+  'admiral_nautilus',
+  'forge_vulcan',
+  'eternity_ouroboros',
 ]);
 
 const STARTER_SPELL_BY_ELEMENT = {

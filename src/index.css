@@ -454,10 +454,18 @@ body {
   gap: 6px;
 }
 
+.stage-top-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .zone-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(34, 24, 18, 0.78);
@@ -465,13 +473,48 @@ body {
   border: 1px solid rgba(226, 197, 136, 0.55);
   color: #fdf4e3;
   font-size: 12px;
+  line-height: 1.2;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.zone-badge > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .zone-badge.boss-mode {
   background: rgba(132, 30, 22, 0.88);
   border-color: #f3c474;
+}
+
+.retreat-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #f3cf7a;
+  background: linear-gradient(180deg, #a62b2b 0%, #7b1d1d 100%);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(48, 10, 10, 0.38);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.retreat-pill-btn:hover {
+  filter: brightness(1.08);
+}
+
+.retreat-pill-btn:active {
+  transform: scale(0.95);
 }
 
 .stage-controls {
@@ -1164,8 +1207,30 @@ body {
   animation: softPulse 2s ease-in-out infinite;
 }
 
+.story-cta-btn.retreat-cta {
+  border-color: #f3cf7a;
+  background: linear-gradient(180deg, #a62b2b 0%, #7b1d1d 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(48, 10, 10, 0.34);
+}
+
+.story-cta-btn.retreat-cta:hover {
+  filter: brightness(1.08);
+}
+
 .story-cta-btn:active {
   transform: scale(0.96);
+}
+
+.retreat-inline-btn {
+  border-color: #f3cf7a !important;
+  background: linear-gradient(180deg, #a62b2b 0%, #7b1d1d 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(48, 10, 10, 0.3) !important;
+}
+
+.retreat-inline-btn:hover {
+  filter: brightness(1.08);
 }
 
 /* Main Scrollable Tab Panel (Anti-bounce & scroll-anchor lock) */

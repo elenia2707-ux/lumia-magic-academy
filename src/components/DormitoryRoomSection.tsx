@@ -23,12 +23,12 @@ type DormSpeaker = 'hero' | 'pet' | 'classmate';
 
 const ROOM_META: Record<DormRoomKey, { bg: string; label: string; badge: string }> = {
   hearth: {
-    bg: './assets/backgrounds/bg_winter_hearth.webp',
+    bg: './assets/backgrounds/bg_campus_dorm_fireplace.webp',
     label: '🔥 벽난로 방',
     badge: '벽난로의 온기',
   },
   study: {
-    bg: './assets/backgrounds/bg_classroom.webp',
+    bg: './assets/backgrounds/bg_campus_grand_library.webp',
     label: '🏫 방과후 서재',
     badge: '방과후 자습실',
   },

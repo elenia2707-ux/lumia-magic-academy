@@ -148,10 +148,59 @@ const NEW_V11_CARD_OVERRIDES: Record<string, BossCardOverride> = {
   boss_aetheria_starfall_leviathan: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [6, 11, 17] },
 };
 
+// Explicit v12.0 overrides for all 38 new monsters & bosses (+13 weapon / +13 armor / +12 accessory)
+// -> Final MONSTER_CARDS.length === 224 with exact { weapon: 77, armor: 75, accessory: 72 }
+const NEW_V12_CARD_OVERRIDES: Record<string, BossCardOverride> = {
+  // Weapon (+13: 10 regular + 3 bosses)
+  mon_orchard_pie_squirrel: { slot: 'weapon', statType: 'elem_pct', tierValues: [1, 2, 3] },
+  mon_stained_glass_butterfly: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [3, 6, 9] },
+  mon_orrery_planet_wisp: { slot: 'weapon', statType: 'matk_pct', tierValues: [3, 5, 8] },
+  mon_cursed_urn_wraith: { slot: 'weapon', statType: 'elem_pct', tierValues: [3, 6, 9] },
+  mon_crimson_crown_mimic: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [5, 9, 14] },
+  mon_polar_star_lynx: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [6, 11, 17] },
+  mon_aether_sail_phantom: { slot: 'weapon', statType: 'elem_pct', tierValues: [4, 8, 12] },
+  mon_four_season_fox: { slot: 'weapon', statType: 'matk_pct', tierValues: [4, 8, 12] },
+  mon_starfire_bellows_salamander: { slot: 'weapon', statType: 'elem_pct', tierValues: [5, 9, 13] },
+  mon_constellation_swan_knight: { slot: 'weapon', statType: 'matk_pct', tierValues: [5, 9, 14] },
+  boss_treasury_avarice_archdemon: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [7, 13, 20] },
+  boss_astral_forge_master_vulcan: { slot: 'weapon', statType: 'elem_pct', tierValues: [8, 14, 21] },
+  boss_genesis_eternity_ouroboros: { slot: 'weapon', statType: 'matk_pct', tierValues: [8, 15, 24] },
+
+  // Armor (+13: 10 regular + 3 bosses)
+  mon_apple_basket_hedgehog: { slot: 'armor', statType: 'def_pct', tierValues: [1, 2, 3] },
+  mon_velvet_cushion_mimic: { slot: 'armor', statType: 'hp_pct', tierValues: [2, 4, 6] },
+  mon_meteorite_rune_turtle: { slot: 'armor', statType: 'def_pct', tierValues: [3, 5, 8] },
+  mon_bone_shield_legionnaire: { slot: 'armor', statType: 'def_pct', tierValues: [3, 6, 9] },
+  mon_gold_coin_golem: { slot: 'armor', statType: 'hp_pct', tierValues: [3, 6, 9] },
+  mon_aurora_antler_stag: { slot: 'armor', statType: 'def_pct', tierValues: [4, 8, 12] },
+  mon_glacier_bell_penguin: { slot: 'armor', statType: 'hp_pct', tierValues: [4, 8, 12] },
+  mon_cloud_barnacle_golem: { slot: 'armor', statType: 'def_pct', tierValues: [4, 8, 12] },
+  mon_hourglass_snail_knight: { slot: 'armor', statType: 'hp_pct', tierValues: [5, 9, 13] },
+  mon_genesis_monolith_titan: { slot: 'armor', statType: 'def_pct', tierValues: [5, 9, 14] },
+  boss_orchard_golden_treant: { slot: 'armor', statType: 'hp_pct', tierValues: [3, 6, 10] },
+  boss_orrery_grand_mechanist: { slot: 'armor', statType: 'def_pct', tierValues: [5, 10, 16] },
+  boss_aurora_crystal_empress: { slot: 'armor', statType: 'hp_pct', tierValues: [7, 13, 21] },
+
+  // Accessory (+12: 10 regular + 2 bosses)
+  mon_cider_bubble_slime: { slot: 'accessory', statType: 'spd_flat', tierValues: [1, 2, 3] },
+  mon_choir_bell_cherub: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [2, 4, 6] },
+  mon_brass_telescope_owl: { slot: 'accessory', statType: 'crit_rate_pct', tierValues: [2, 4, 6] },
+  mon_catacomb_lantern_ghoul: { slot: 'accessory', statType: 'reaction_pct', tierValues: [3, 6, 9] },
+  mon_cursed_halberd_phantom: { slot: 'accessory', statType: 'boss_dmg_pct', tierValues: [3, 6, 9] },
+  mon_starship_compass_automaton: { slot: 'accessory', statType: 'spd_flat', tierValues: [5, 9, 13] },
+  mon_clockflower_fairy: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [4, 8, 12] },
+  mon_mythril_hammer_cherub: { slot: 'accessory', statType: 'crit_rate_pct', tierValues: [3, 6, 9] },
+  mon_solar_ingot_sentinel: { slot: 'accessory', statType: 'boss_dmg_pct', tierValues: [4, 8, 12] },
+  mon_starsea_jelly_seraph: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [5, 9, 14] },
+  boss_stained_glass_seraph_statue: { slot: 'accessory', statType: 'reaction_pct', tierValues: [4, 8, 13] },
+  boss_starship_admiral_chrononaut: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [6, 12, 18] },
+};
+
 const ALL_CARD_OVERRIDES: Record<string, BossCardOverride> = {
   ...BOSS_CARD_OVERRIDES,
   ...NEW_V10_CARD_OVERRIDES,
   ...NEW_V11_CARD_OVERRIDES,
+  ...NEW_V12_CARD_OVERRIDES,
 };
 
 function getRegularTierValues(

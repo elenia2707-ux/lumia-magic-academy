@@ -2354,12 +2354,13 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
   if (!zone) return false;
   if (!zone.unlockStoryId) return true;
   if (save.completedStories.includes(zone.unlockStoryId)) return true;
-  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5/v10.0/v11.0 added mid-semester zones
+  // Safe fallback for legacy saves that promoted before v3.9/v4.2/v6.5/v10.0/v11.0/v12.0 added mid-semester zones
   if (
     (zoneId === 'coral_beach_cove' ||
       zoneId === 'fairy_herb_pond' ||
       zoneId === 'windmill_clover_meadow' ||
-      zoneId === 'firefly_willow_creek') &&
+      zoneId === 'firefly_willow_creek' ||
+      zoneId === 'clover_honey_orchard') &&
     save.grade >= 2
   ) {
     return true;
@@ -2368,7 +2369,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
     (zoneId === 'festival_lantern_street' ||
       zoneId === 'moonlight_alchemy_attic' ||
       zoneId === 'underground_crystal_aqueduct' ||
-      zoneId === 'sundial_rose_labyrinth') &&
+      zoneId === 'sundial_rose_labyrinth' ||
+      zoneId === 'starlight_stained_gallery') &&
     save.grade >= 3
   ) {
     return true;
@@ -2377,7 +2379,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
     (zoneId === 'blizzard_spire_wall' ||
       zoneId === 'sky_floating_garden' ||
       zoneId === 'twilight_belltower_roof' ||
-      zoneId === 'milkyway_glass_conservatory') &&
+      zoneId === 'milkyway_glass_conservatory' ||
+      zoneId === 'celestial_orrery_dome') &&
     save.grade >= 4
   ) {
     return true;
@@ -2795,7 +2798,8 @@ function buildRecommendedGearLoadout(
     targetBossId === 'boss_astra_dragon' ||
     targetBossId === 'boss_demon_king_malleus' ||
     targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
-    targetBossId === 'boss_aetheria_seraph_prime_luminas';
+    targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
+    targetBossId === 'boss_genesis_eternity_ouroboros';
   const ownedBySlot: Record<GearSlot, GearItemData[]> = {
     staff: [],
     robe: [],
@@ -3068,7 +3072,8 @@ export function buildRecommendedDeck(
     targetBossId === 'boss_astra_dragon' ||
     targetBossId === 'boss_demon_king_malleus' ||
     targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
-    targetBossId === 'boss_aetheria_seraph_prime_luminas'
+    targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
+    targetBossId === 'boss_genesis_eternity_ouroboros'
   ) {
     addSpell(bestFreeze?.id, 'default');
     const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
@@ -3158,7 +3163,8 @@ export function buildRecommendedDeck(
     if (
       (targetBossId === 'boss_astra_dragon' ||
         targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
-        targetBossId === 'boss_aetheria_seraph_prime_luminas') &&
+        targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
+        targetBossId === 'boss_genesis_eternity_ouroboros') &&
       save.grade >= 2 &&
       ownedPetEntries.length >= 2
     ) {

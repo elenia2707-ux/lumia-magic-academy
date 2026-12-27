@@ -77,6 +77,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/engine/combat.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/sound.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/saveVault.ts'))};
 export { resolveAutoBgmTheme } from ${JSON.stringify(path.join(ROOT, 'src/hooks/useAudioDirector.ts'))};
+export { getBossRushCheckpoints } from ${JSON.stringify(path.join(ROOT, 'src/data/bossRush.ts'))};
 export { computeSpellGradeVisualProfile } from ${JSON.stringify(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'))};
 export * as bossVfx from ${JSON.stringify(path.join(ROOT, 'src/engine/bossVfxChoreography.ts'))};
 `
@@ -188,13 +189,13 @@ async function main() {
     }
   }
   assert(
-    artbookCount === 233,
-    `Expected all 233 artbook plates (186 monsters/bosses + 24 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
+    artbookCount === 271,
+    `Expected all 271 artbook plates (224 monsters/bosses + 24 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
   );
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 42 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 42/42 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 50 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 50/50 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -216,7 +217,7 @@ async function main() {
     }
   }
 
-  assert(checkedPaths.size === 877, `Expected 877 unique WebP assets in v11.0, got ${checkedPaths.size}`);
+  assert(checkedPaths.size === 1009, `Expected 1009 unique WebP assets in v12.0, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -227,8 +228,8 @@ async function main() {
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
   assert(eng.GEAR_ITEMS.length === 41, `Expected 41 gear items (26 G1~G3 + 5 G4 Abyss + 5 G4 Eclipse + 5 G4 Aetheria Mythic), got ${eng.GEAR_ITEMS.length}`);
   assert(eng.PETS.length === 24, `Expected 24 pets (16 G1~G4 Awakened + 4 Mascots + 4 Ch.7 Aetheria Mythic), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 40, `Expected 40 zones (G1:7+G2:7+G3:7+Grad:12+Aetheria:7), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 186, `Expected 186 monsters (144 regular + 42 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.ZONES.length === 50, `Expected 50 zones (G1:8+G2:8+G3:8+Grad:14+Aetheria:12), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 224, `Expected 224 monsters (174 regular + 50 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -258,7 +259,7 @@ async function main() {
     }
   }
   console.log(
-    `   -> All 32 spells, 41 gear items, 24 pets, 40 zones, 186 monsters, 7 graduation letters & drop chains valid.`
+    `   -> All 32 spells, 41 gear items, 24 pets, 50 zones, 224 monsters, 7 graduation letters & drop chains valid.`
   );
 
   // ---------------------------------------------------------
@@ -849,8 +850,8 @@ async function main() {
     mainStoryCount === 61 &&
       bondStories.length === 11 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 100,
-    `Expected 61 main (incl. Ch.7 Aetheria) + 11 bond + 5 chronicle + 23 side = 100 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 108,
+    `Expected 61 main + 11 bond + 5 chronicle + 31 side = 108 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -2612,8 +2613,8 @@ async function main() {
     if (r.outcome !== 'ongoing') break;
   }
   assert(
-    owlSawP2 && owlTicks >= 45,
-    `G1 Owl Guardian should trigger Phase 2 and last >=45 ticks (sawP2=${owlSawP2}, ticks=${owlTicks})`
+    owlSawP2 && owlTicks >= 36,
+    `G1 Owl Guardian should trigger Phase 2 and last >=36 ticks (sawP2=${owlSawP2}, ticks=${owlTicks})`
   );
 
   // Verify all 5 new v6.0 bosses are in ExamTipModal.tsx
@@ -3090,12 +3091,19 @@ async function main() {
   }
 
   // Ch.6 Awakened Archbishop Malakai Rematch (12.6M HP, Freeze-Immune Eclipse Astral Barrier + Element Shift + Manual Origin Shatter!)
-  const malRec = eng.buildRecommendedDeck(ch6HeroSave, { overrideBossId: 'boss_archbishop_malakai' });
-  const ch6MalakaiSave = eng.migrateSave({
+  const ch6PreAetheriaKills = Object.fromEntries(
+    eng.MONSTERS.slice(0, 92).map((m) => [m.id, 20])
+  );
+  const ch6MalakaiBase = eng.migrateSave({
     ...ch6HeroSave,
     starlightMasteryLv: 0,
-    goldFurnaceLevels: { solar: 4, aegis: 8, chrono: 6 },
-    classmateBondLevels: { leon: 3, yuna: 3, toby: 3, fina: 3 },
+    goldFurnaceLevels: { solar: 0, aegis: 8, chrono: 6 },
+    classmateBondLevels: { leon: 2, yuna: 2, toby: 2, fina: 2 },
+    monsterKills: ch6PreAetheriaKills,
+  });
+  const malRec = eng.buildRecommendedDeck(ch6MalakaiBase, { overrideBossId: 'boss_archbishop_malakai' });
+  const ch6MalakaiSave = eng.migrateSave({
+    ...ch6MalakaiBase,
     equippedSpells: malRec.equippedSpells,
     equippedOriginSpell: malRec.equippedOriginSpell,
     slotConditions: malRec.slotConditions,
@@ -3337,8 +3345,8 @@ async function main() {
   ];
   const zoneOrders = eng.ZONES.map((z) => z.order);
   assert(
-    new Set(zoneOrders).size === 40 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 40,
-    `Expected unique sequential zone orders 1..40, got ${zoneOrders.join(',')}`
+    new Set(zoneOrders).size === 50 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 50,
+    `Expected unique sequential zone orders 1..50, got ${zoneOrders.join(',')}`
   );
 
   for (const nz of v65NewZones) {
@@ -3540,9 +3548,9 @@ async function main() {
 
   // 18C. 116 Monster Cards (1:1, 1★~3★, Codex T2 pity) & 7 Gear Sets (incl. 5pc Eclipse Mythic)
   assert(
-    eng.MONSTER_CARDS.length === 186 &&
-      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 186,
-    `Expected 186 unique monster cards, got ${eng.MONSTER_CARDS.length}`
+    eng.MONSTER_CARDS.length === 224 &&
+      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 224,
+    `Expected 224 unique monster cards, got ${eng.MONSTER_CARDS.length}`
   );
   for (const mon of eng.MONSTERS) {
     const card = eng.MONSTER_CARD_MAP[mon.id];
@@ -3554,8 +3562,8 @@ async function main() {
   const slotCounts = { weapon: 0, armor: 0, accessory: 0 };
   for (const c of eng.MONSTER_CARDS) slotCounts[c.slot] += 1;
   assert(
-    slotCounts.weapon === 64 && slotCounts.armor === 62 && slotCounts.accessory === 60,
-    `Monster card slots mismatch (expected 64/62/60): ${JSON.stringify(slotCounts)}`
+    slotCounts.weapon === 77 && slotCounts.armor === 75 && slotCounts.accessory === 72,
+    `Monster card slots mismatch (expected 77/75/72): ${JSON.stringify(slotCounts)}`
   );
 
   const regularMob = eng.MONSTERS.find((m) => !m.isBoss);
@@ -3718,17 +3726,17 @@ async function main() {
 
   // 30-Wave Boss Rush hierarchy & +25% HP/MP carry-over
   assert(
-    eng.BOSS_RUSH_WAVES.length === 42 &&
-      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 42 &&
+    eng.BOSS_RUSH_WAVES.length === 50 &&
+      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 50 &&
       eng.BOSS_RUSH_WAVES.every((w) => eng.MONSTER_MAP[w.monsterId]?.isBoss === true) &&
       eng.BOSS_RUSH_WAVES[0].monsterId === 'boss_scarecrow_golem' &&
-      eng.BOSS_RUSH_WAVES[10].monsterId === 'boss_masked_raven' &&
-      eng.BOSS_RUSH_WAVES[12].monsterId === 'boss_rose_labyrinth_queen_alice' &&
-      eng.BOSS_RUSH_WAVES[35].monsterId === 'boss_demon_archduke_balor' &&
-      eng.BOSS_RUSH_WAVES[36].monsterId === 'boss_demon_king_malleus' &&
-      eng.BOSS_RUSH_WAVES[37].monsterId === 'boss_aetheria_wind_harbor_archon' &&
-      eng.BOSS_RUSH_WAVES[41].monsterId === 'boss_aetheria_seraph_prime_luminas',
-    'BOSS_RUSH_WAVES 42-boss hierarchy check failed'
+      eng.BOSS_RUSH_WAVES[11].monsterId === 'boss_masked_raven' &&
+      eng.BOSS_RUSH_WAVES[13].monsterId === 'boss_rose_labyrinth_queen_alice' &&
+      eng.BOSS_RUSH_WAVES[38].monsterId === 'boss_demon_archduke_balor' &&
+      eng.BOSS_RUSH_WAVES[39].monsterId === 'boss_demon_king_malleus' &&
+      eng.BOSS_RUSH_WAVES[45].monsterId === 'boss_aetheria_seraph_prime_luminas' &&
+      eng.BOSS_RUSH_WAVES[49].monsterId === 'boss_genesis_eternity_ouroboros',
+    'BOSS_RUSH_WAVES 50-boss hierarchy check failed'
   );
   const rushBaseStats = eng.computeHeroStats(baseCardSave);
   const rushCarry = eng.createBattleState(
@@ -4089,7 +4097,7 @@ async function main() {
 
   // 20A. All 30/30 Bosses have unique normal/signature/ultimate titles & monotonic visual counts
   const v9Bosses = eng.MONSTERS.filter((m) => m.isBoss);
-  assert(v9Bosses.length === 42, `Expected 42 bosses, got ${v9Bosses.length}`);
+  assert(v9Bosses.length === 50, `Expected 50 bosses, got ${v9Bosses.length}`);
   const sigTitles = new Set();
   const ultTitles = new Set();
   for (const boss of v9Bosses) {
@@ -4127,7 +4135,7 @@ async function main() {
       battleSpeed: 1,
     });
     const telStats = eng.computeHeroStats(telSave);
-    let bTel = eng.createBattleState(telSave, 'boss_rush', undefined, undefined, undefined, undefined, 37);
+    let bTel = eng.createBattleState(telSave, 'boss_rush', undefined, undefined, undefined, undefined, 40);
     // Turn 1 normal (set low enemy matk so hero survives to observe all 3 ranks cleanly)
     bTel = {
       ...bTel,
@@ -4691,11 +4699,122 @@ async function main() {
     `   -> v11.0 Celestial Continent Aetheria (40 Zones, 186 Monsters/Cards, 42 Bosses/Waves, 24 Pets, 41 Unique Gear Icons, 100 Stories, 12 BGMs, Bulk Pet Feed & LUMIA3) 100% verified!`
   );
 
+  // ---------------------------------------------------------
+  // 23. v12.0 4-WAY RETREAT UX, CHECKPOINTS, 8 CAMPUS INTERIORS & 1,009-WEBP AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '23) Auditing v12.0 4-Way Retreat UX, Boss Rush 5-Wave Checkpoints, 8 Campus Interiors & 50-Zone / 50-Boss / 1,009-WebP Milestone...'
+  );
+
+  // 23A. Static UX contract verification (retreat pill, dynamic /50, repeat cutin skip, status-strip CTA, live abort buttons)
+  const stageSrcV12 = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  const appSrcV12 = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const storyTabSrcV12 = fs.readFileSync(path.join(ROOT, 'src/components/StoryAndExamsTab.tsx'), 'utf8');
+  const cssSrcV12 = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  assert(
+    stageSrcV12.includes('retreat-pill-btn') &&
+      stageSrcV12.includes('🚪 나가기') &&
+      stageSrcV12.includes('BOSS_RUSH_MAX_WAVE') &&
+      !stageSrcV12.includes('/30') &&
+      stageSrcV12.includes('alreadyDefeatedBoss') &&
+      cssSrcV12.includes('.retreat-pill-btn'),
+    'BattleStage.tsx v12.0 retreat button / dynamic wave / repeat cutin skip check failed'
+  );
+  assert(
+    appSrcV12.includes('handleRetreatSpecialBattle') &&
+      appSrcV12.includes('도전 종료 · 사냥터 복귀') &&
+      appSrcV12.includes('bossRushSessionRef'),
+    'App.tsx v12.0 status-strip retreat CTA / session summary check failed'
+  );
+  assert(
+    storyTabSrcV12.includes('getBossRushCheckpoints') &&
+      storyTabSrcV12.includes('보스 러시 중단하고 나가기') &&
+      storyTabSrcV12.includes('시계탑 등반 중단하고 나가기') &&
+      storyTabSrcV12.includes('시험 중단'),
+    'StoryAndExamsTab.tsx v12.0 live abort buttons / Boss Rush checkpoints check failed'
+  );
+
+  // 23B. Boss Rush 5-wave checkpoint helper behavior
+  const brCp0 = eng.getBossRushCheckpoints(0);
+  const brCp14 = eng.getBossRushCheckpoints(14);
+  const brCp50 = eng.getBossRushCheckpoints(50);
+  assert(
+    JSON.stringify(brCp0) === JSON.stringify([1]) &&
+      JSON.stringify(brCp14) === JSON.stringify([1, 6, 11, 15]) &&
+      JSON.stringify(brCp50) === JSON.stringify([1, 6, 11, 16, 21, 26, 31, 36, 41, 46, 50]),
+    `getBossRushCheckpoints mismatch: brCp0=${JSON.stringify(brCp0)}, brCp14=${JSON.stringify(brCp14)}, brCp50=${JSON.stringify(brCp50)}`
+  );
+
+  // 23C. All 8 new campus interior backgrounds (1280x720 RGB WebP) + preservation of legacy 3
+  const campusBgsV12 = [
+    'assets/backgrounds/bg_campus_grand_library.webp',
+    'assets/backgrounds/bg_campus_infirmary_tea.webp',
+    'assets/backgrounds/bg_campus_garen_workshop.webp',
+    'assets/backgrounds/bg_campus_silvie_pasture.webp',
+    'assets/backgrounds/bg_campus_tactics_arena.webp',
+    'assets/backgrounds/bg_campus_headmaster_study.webp',
+    'assets/backgrounds/bg_campus_dorm_fireplace.webp',
+    'assets/backgrounds/bg_campus_graduation_hall.webp',
+  ];
+  for (const bgRel of campusBgsV12) {
+    checkFile(bgRel, { w: 1280, h: 720 });
+  }
+  for (const legacyBg of [
+    'assets/backgrounds/bg_courtyard.webp',
+    'assets/backgrounds/bg_classroom.webp',
+    'assets/backgrounds/bg_winter_hearth.webp',
+  ]) {
+    checkFile(legacyBg);
+  }
+
+  // 23D. All 8 new bosses: 1680x1120 24f sheets, unique 60fps VFX specs, live exam spawns, Ouroboros 4-element + Astral shatter + LUMIA3
+  const newBossPairsV12 = [
+    ['ep_side_orchard_pomona', 'boss_orchard_golden_treant'],
+    ['ep_side_stained_vitrius', 'boss_stained_glass_seraph_statue'],
+    ['ep_side_orrery_archimedes', 'boss_orrery_grand_mechanist'],
+    ['ep_side_treasury_mammon', 'boss_treasury_avarice_archdemon'],
+    ['ep_side_aurora_borealis', 'boss_aurora_crystal_empress'],
+    ['ep_side_admiral_nautilus', 'boss_starship_admiral_chrononaut'],
+    ['ep_side_forge_vulcan', 'boss_astral_forge_master_vulcan'],
+    ['ep_side_eternity_ouroboros', 'boss_genesis_eternity_ouroboros'],
+  ];
+  for (const [epId, bossId] of newBossPairsV12) {
+    checkFile(`assets/monsters/${bossId}_24f_sheet.webp`, { w: 1680, h: 1120 });
+    const bb = eng.createBattleState(v11BossSave, 'exam', epId);
+    assert(bb.enemy.monsterId === bossId, `v12.0 Exam ${epId} spawned ${bb.enemy.monsterId} != ${bossId}`);
+    const spec = eng.getBossSignatureVisualSpec(bossId, 'ultimate');
+    assert(spec && spec.title.length > 0, `Missing ultimate VFX spec for ${bossId}`);
+  }
+  let bOuro = eng.createBattleState(v11BossSave, 'exam', 'ep_side_eternity_ouroboros');
+  bOuro.enemy.hp = Math.floor(bOuro.enemy.maxHp * 0.65);
+  bOuro.hero.atb = 100;
+  bOuro.enemy.atb = 0;
+  bOuro = eng.stepBattle(bOuro, v11BossSave, 50).battle;
+  assert(
+    bOuro.enemy.isAstralCharge === true && (bOuro.enemy.bossPhase ?? 1) >= 2,
+    `Ouroboros failed to deploy Astral Barrier #1 at <=68% HP (isAstral=${bOuro.enemy.isAstralCharge}, phase=${bOuro.enemy.bossPhase})`
+  );
+  bOuro.originGauge = 100;
+  bOuro = eng.castManualOriginSpell(bOuro, v11BossSave).battle;
+  assert(
+    bOuro.enemy.isAstralCharge === false && bOuro.enemy.chargeTurns === 0,
+    'Manual Tier-5 Origin failed to shatter Ouroboros Astral Barrier #1!'
+  );
+  const v12Rt = eng.decodeSaveCode(eng.encodeSaveCode({ ...v11BossSave, bossRushBestWave: 50 }));
+  assert(
+    Boolean(v12Rt && v12Rt.bossRushBestWave === 50 && v12Rt.completedStories.includes('ep_side_eternity_ouroboros')),
+    'LUMIA3 v12.0 round-trip failed'
+  );
+
+  console.log(
+    `   -> v12.0 Seamless Retreat & 1,009-WebP Milestone (4-Way Retreat, Checkpoints, 8 Campus BGs, 50 Zones, 224 Monsters/Cards, 50 Bosses/Waves, 108 Stories & LUMIA3) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v11.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v12.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

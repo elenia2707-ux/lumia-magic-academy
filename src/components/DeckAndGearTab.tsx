@@ -110,11 +110,11 @@ interface DeckAndGearTabProps {
   onSelectZone?: (zoneId: string) => void;
   onBuyBiscuit: () => void;
   onBuyCampusMaterial?: (materialId: string, qty?: number) => void;
-  onUpgradeRelic?: () => void;
-  onUpgradePetFeast?: () => void;
+  onUpgradeRelic?: (maxSteps?: number) => void;
+  onUpgradePetFeast?: (maxSteps?: number) => void;
   onUpgradePassive?: (passiveId: string, maxSteps?: number) => void;
   onTransmuteAlchemy?: (recipeId: string, batches?: number) => void;
-  onUpgradeFoundingRelic?: (relicId: string) => void;
+  onUpgradeFoundingRelic?: (relicId: string, maxSteps?: number) => void;
   onUpgradeGoldFurnace?: (trackId: GoldFurnaceTrackId, maxSteps?: number) => void;
   onUnlockConstellationNode?: (nodeId: string) => void;
   onBulkUnlockConstellation?: (element?: ElementType) => void;
@@ -1234,6 +1234,30 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               const feastLv = save.petFeastLevel ?? 0;
               const fCost = getPetFeastCost(feastLv);
               const canFeast = treatsHave >= fCost.treats && save.gold >= fCost.gold;
+              let remTreats = treatsHave;
+              let remGold = save.gold;
+              let simLv = feastLv;
+              let maxSteps = 0;
+              let plan5Steps = 0;
+              let plan5Treats = 0;
+              let plan5Gold = 0;
+              let maxTreats = 0;
+              let maxGold = 0;
+              while (maxSteps < 500) {
+                const c = getPetFeastCost(simLv);
+                if (remTreats < c.treats || remGold < c.gold) break;
+                remTreats -= c.treats;
+                remGold -= c.gold;
+                simLv += 1;
+                maxSteps += 1;
+                maxTreats += c.treats;
+                maxGold += c.gold;
+                if (maxSteps <= 5) {
+                  plan5Steps = maxSteps;
+                  plan5Treats = maxTreats;
+                  plan5Gold = maxGold;
+                }
+              }
               return (
                 <div
                   className="item-row"
@@ -1251,15 +1275,47 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       다음 만찬 비용: 비스킷 {fCost.treats}개 + {fCost.gold.toLocaleString()}G (만렙·교감 이후 남는 비스킷 활용!)
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-                    disabled={!canFeast}
-                    onClick={onUpgradePetFeast}
-                  >
-                    만찬 열기
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'stretch' }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ fontSize: 11, padding: '5px 9px', whiteSpace: 'nowrap' }}
+                      disabled={!canFeast}
+                      onClick={() => onUpgradePetFeast(1)}
+                    >
+                      만찬 +1
+                    </button>
+                    <div style={{ display: 'flex', gap: 3 }}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ flex: 1, fontSize: 10, padding: '3px 5px', whiteSpace: 'nowrap' }}
+                        disabled={maxSteps < 2}
+                        title={
+                          plan5Steps > 1
+                            ? `+${plan5Steps}회 (비스킷 ${plan5Treats} · ${plan5Gold.toLocaleString()}G)`
+                            : '2회 이상 열 자원 부족'
+                        }
+                        onClick={() => onUpgradePetFeast(5)}
+                      >
+                        +5
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ flex: 1, fontSize: 10, padding: '3px 5px', whiteSpace: 'nowrap' }}
+                        disabled={maxSteps < 2}
+                        title={
+                          maxSteps > 1
+                            ? `최대 +${maxSteps}회 (비스킷 ${maxTreats} · ${maxGold.toLocaleString()}G)`
+                            : '2회 이상 열 자원 부족'
+                        }
+                        onClick={() => onUpgradePetFeast(999)}
+                      >
+                        최대
+                      </button>
+                    </div>
+                  </div>
                 </div>
               );
             })()}
@@ -1748,10 +1804,48 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             {onUpgradeRelic && (save.grade >= 4 || save.completedStories.includes('ep_3_5')) && (() => {
               const rLv = save.relicLevel ?? 0;
               const rCost = getRelicUpgradeCost(rLv);
+              const starsHave = save.materials.mat_star_crystal ?? 0;
+              const gearsHave = save.materials.mat_clock_gear ?? 0;
               const canRelic =
                 save.gold >= rCost.gold &&
-                (save.materials.mat_star_crystal ?? 0) >= rCost.starCrystals &&
-                (save.materials.mat_clock_gear ?? 0) >= rCost.clockGears;
+                starsHave >= rCost.starCrystals &&
+                gearsHave >= rCost.clockGears;
+              let remGold = save.gold;
+              let remStars = starsHave;
+              let remGears = gearsHave;
+              let simLv = rLv;
+              let maxSteps = 0;
+              let plan5Steps = 0;
+              let plan5Gold = 0;
+              let plan5Stars = 0;
+              let plan5Gears = 0;
+              let maxGold = 0;
+              let maxStars = 0;
+              let maxGears = 0;
+              while (maxSteps < 500) {
+                const c = getRelicUpgradeCost(simLv);
+                if (
+                  remGold < c.gold ||
+                  remStars < c.starCrystals ||
+                  remGears < c.clockGears
+                ) {
+                  break;
+                }
+                remGold -= c.gold;
+                remStars -= c.starCrystals;
+                remGears -= c.clockGears;
+                simLv += 1;
+                maxSteps += 1;
+                maxGold += c.gold;
+                maxStars += c.starCrystals;
+                maxGears += c.clockGears;
+                if (maxSteps <= 5) {
+                  plan5Steps = maxSteps;
+                  plan5Gold = maxGold;
+                  plan5Stars = maxStars;
+                  plan5Gears = maxGears;
+                }
+              }
               return (
                 <div
                   className="item-row"
@@ -1770,15 +1864,47 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       {rCost.clockGears}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-                    disabled={!canRelic}
-                    onClick={onUpgradeRelic}
-                  >
-                    성물 연성
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'stretch' }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ fontSize: 11, padding: '5px 9px', whiteSpace: 'nowrap' }}
+                      disabled={!canRelic}
+                      onClick={() => onUpgradeRelic(1)}
+                    >
+                      성물 +1
+                    </button>
+                    <div style={{ display: 'flex', gap: 3 }}>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ flex: 1, fontSize: 10, padding: '3px 5px', whiteSpace: 'nowrap' }}
+                        disabled={maxSteps < 2}
+                        title={
+                          plan5Steps > 1
+                            ? `+${plan5Steps}회 (${plan5Gold.toLocaleString()}G · 별결정 ${plan5Stars} · 태엽 ${plan5Gears})`
+                            : '2회 이상 연성 자원 부족'
+                        }
+                        onClick={() => onUpgradeRelic(5)}
+                      >
+                        +5
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ flex: 1, fontSize: 10, padding: '3px 5px', whiteSpace: 'nowrap' }}
+                        disabled={maxSteps < 2}
+                        title={
+                          maxSteps > 1
+                            ? `최대 +${maxSteps}회 (${maxGold.toLocaleString()}G · 별결정 ${maxStars} · 태엽 ${maxGears})`
+                            : '2회 이상 연성 자원 부족'
+                        }
+                        onClick={() => onUpgradeRelic(999)}
+                      >
+                        최대
+                      </button>
+                    </div>
+                  </div>
                 </div>
               );
             })()}
@@ -2383,6 +2509,28 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           const cost = getFoundingRelicUpgradeCost(relic.id, lv);
                           const check = canUpgradeFoundingRelic(save, relic.id);
                           const catMat = MATERIALS[cost.catalystId];
+                          let remGold = save.gold;
+                          let remDust = relicDustHave;
+                          let remCat = save.materials[cost.catalystId] ?? 0;
+                          let simLv = lv;
+                          let maxSteps = 0;
+                          let maxGold = 0;
+                          let maxDust = 0;
+                          let maxCat = 0;
+                          while (simLv < MAX_FOUNDING_RELIC_LEVEL) {
+                            const c = getFoundingRelicUpgradeCost(relic.id, simLv);
+                            if (remGold < c.gold || remDust < c.dustQty || remCat < c.catalystQty) {
+                              break;
+                            }
+                            remGold -= c.gold;
+                            remDust -= c.dustQty;
+                            remCat -= c.catalystQty;
+                            simLv += 1;
+                            maxSteps += 1;
+                            maxGold += c.gold;
+                            maxDust += c.dustQty;
+                            maxCat += c.catalystQty;
+                          }
 
                           return (
                             <div
@@ -2424,19 +2572,41 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                                 {isMax ? (
                                   <span className="grade-pill">✦ 완전 복원</span>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    className={check.ok ? 'btn-primary' : 'btn-secondary'}
-                                    style={{
-                                      fontSize: 11,
-                                      padding: '6px 9px',
-                                      whiteSpace: 'nowrap',
-                                    }}
-                                    disabled={!check.ok || !onUpgradeFoundingRelic}
-                                    onClick={() => onUpgradeFoundingRelic?.(relic.id)}
-                                  >
-                                    {lv === 0 ? '🏛️ 성유물 복원' : `✦ 공명 +1`}
-                                  </button>
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'stretch' }}>
+                                    <button
+                                      type="button"
+                                      className={check.ok ? 'btn-primary' : 'btn-secondary'}
+                                      style={{
+                                        fontSize: 11,
+                                        padding: '5px 9px',
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                      disabled={!check.ok || !onUpgradeFoundingRelic}
+                                      onClick={() => onUpgradeFoundingRelic?.(relic.id, 1)}
+                                    >
+                                      {lv === 0 ? '🏛️ 성유물 복원' : `✦ 공명 +1`}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-secondary"
+                                      style={{
+                                        fontSize: 10,
+                                        padding: '3px 6px',
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                      disabled={maxSteps < 2 || !onUpgradeFoundingRelic}
+                                      title={
+                                        maxSteps > 1
+                                          ? `최대 +${maxSteps}단계 (정수 ${maxDust} · 촉매 ${maxCat} · ${maxGold.toLocaleString()}G)`
+                                          : '2단계 이상 연속 복원 자원 부족'
+                                      }
+                                      onClick={() =>
+                                        onUpgradeFoundingRelic?.(relic.id, MAX_FOUNDING_RELIC_LEVEL)
+                                      }
+                                    >
+                                      최대(Lv.5)
+                                    </button>
+                                  </div>
                                 )}
                               </div>
                             </div>

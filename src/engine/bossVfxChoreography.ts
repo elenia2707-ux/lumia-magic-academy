@@ -43,7 +43,15 @@ export interface BossOverlayEffect {
     | 'starfall_cascade'
     | 'equinox_golden_scales'
     | 'skywhale_nebula_song'
-    | 'seraph_empyrean_wings';
+    | 'seraph_empyrean_wings'
+    | 'orchard_apple_blossom'
+    | 'stained_prism_wings'
+    | 'orrery_planetary_rings'
+    | 'treasury_gold_torrent'
+    | 'aurora_curtain_prism'
+    | 'starship_chrono_anchor'
+    | 'forge_starfire_anvil'
+    | 'ouroboros_eternity_ring';
   x: number;
   y: number;
   tx: number;
@@ -233,6 +241,14 @@ const PATTERN_TO_DEFAULT_BOSS_ID: Record<BossPatternId, string> = {
   equinox_astraea: 'boss_aetheria_equinox_arbiter',
   skywhale_okeanos: 'boss_aetheria_skywhale_monarch',
   seraph_luminas: 'boss_aetheria_seraph_prime_luminas',
+  orchard_pomona: 'boss_orchard_golden_treant',
+  stained_vitrius: 'boss_stained_glass_seraph_statue',
+  orrery_archimedes: 'boss_orrery_grand_mechanist',
+  treasury_mammon: 'boss_treasury_avarice_archdemon',
+  aurora_borealis: 'boss_aurora_crystal_empress',
+  admiral_nautilus: 'boss_starship_admiral_chrononaut',
+  forge_vulcan: 'boss_astral_forge_master_vulcan',
+  eternity_ouroboros: 'boss_genesis_eternity_ouroboros',
 };
 
 const BOSS_SPECS: Record<string, BossSpecTableEntry> = {
@@ -541,6 +557,69 @@ const BOSS_SPECS: Record<string, BossSpecTableEntry> = {
     signature: { title: '육익 세라프 성좌 찬가', beamCount: 4, projectileCount: 7, spireCount: 2, ringCount: 4 },
     ultimate: {
       title: '창세 천상 에테리아 심판광',
+      beamCount: 6,
+      projectileCount: 10,
+      spireCount: 5,
+      ringCount: 6,
+      hasEclipseCorona: true,
+    },
+  },
+
+  // --- v12.0 New Academy, Treasury & Star Sea Finale Bosses (8) ---
+  boss_orchard_golden_treant: {
+    normal: { title: '꿀사과 가지 타격', beamCount: 0, projectileCount: 2, spireCount: 1, ringCount: 1 },
+    signature: { title: '황금 꿀사과 방벽', beamCount: 1, projectileCount: 4, spireCount: 2, ringCount: 2 },
+    ultimate: { title: '풍년 과수원 사과꽃 태풍', beamCount: 2, projectileCount: 6, spireCount: 3, ringCount: 3 },
+  },
+  boss_stained_glass_seraph_statue: {
+    normal: { title: '오색 유리 깃털탄', beamCount: 1, projectileCount: 3, spireCount: 0, ringCount: 1 },
+    signature: { title: '성가대 프리즘 뇌명', beamCount: 2, projectileCount: 5, spireCount: 2, ringCount: 2 },
+    ultimate: { title: '색유리 프리즘 성광포', beamCount: 4, projectileCount: 7, spireCount: 3, ringCount: 4 },
+  },
+  boss_orrery_grand_mechanist: {
+    normal: { title: '황동 위성 궤도탄', beamCount: 0, projectileCount: 3, spireCount: 1, ringCount: 1 },
+    signature: { title: '태엽 천구 공전 방벽', beamCount: 2, projectileCount: 6, spireCount: 3, ringCount: 3 },
+    ultimate: { title: '대천구 행성 직렬 포격', beamCount: 4, projectileCount: 8, spireCount: 4, ringCount: 4 },
+  },
+  boss_treasury_avarice_archdemon: {
+    normal: { title: '홍련 금화 탄환', beamCount: 1, projectileCount: 3, spireCount: 0, ringCount: 1 },
+    signature: { title: '황금 보물고 화염 폭우', beamCount: 3, projectileCount: 6, spireCount: 2, ringCount: 3 },
+    ultimate: {
+      title: '황금 탐욕 초월 대붕괴',
+      beamCount: 5,
+      projectileCount: 9,
+      spireCount: 4,
+      ringCount: 5,
+      hasEclipseCorona: true,
+    },
+  },
+  boss_aurora_crystal_empress: {
+    normal: { title: '극광 수정 파편', beamCount: 1, projectileCount: 3, spireCount: 1, ringCount: 2 },
+    signature: { title: '북극성 오로라 장막', beamCount: 3, projectileCount: 6, spireCount: 3, ringCount: 3 },
+    ultimate: { title: '극광 프리즘 영원설', beamCount: 5, projectileCount: 8, spireCount: 5, ringCount: 5 },
+  },
+  boss_starship_admiral_chrononaut: {
+    normal: { title: '시공 나침반 뇌탄', beamCount: 1, projectileCount: 3, spireCount: 0, ringCount: 1 },
+    signature: { title: '침몰 성좌선 닻 뇌격', beamCount: 3, projectileCount: 6, spireCount: 2, ringCount: 3 },
+    ultimate: { title: '시공 성좌선 주포 일제사격', beamCount: 5, projectileCount: 9, spireCount: 3, ringCount: 5 },
+  },
+  boss_astral_forge_master_vulcan: {
+    normal: { title: '별불꽃 모루 불티', beamCount: 1, projectileCount: 3, spireCount: 1, ringCount: 1 },
+    signature: { title: '미스릴 단조 화염 파동', beamCount: 3, projectileCount: 6, spireCount: 3, ringCount: 3 },
+    ultimate: {
+      title: '별불꽃 신단조 대성염',
+      beamCount: 5,
+      projectileCount: 9,
+      spireCount: 4,
+      ringCount: 5,
+      hasEclipseCorona: true,
+    },
+  },
+  boss_genesis_eternity_ouroboros: {
+    normal: { title: '영원 성좌 환탄', beamCount: 1, projectileCount: 4, spireCount: 1, ringCount: 2 },
+    signature: { title: '창세 수평선 성좌 공명', beamCount: 4, projectileCount: 8, spireCount: 3, ringCount: 4 },
+    ultimate: {
+      title: '영원 환상 우로보로스 종언파',
       beamCount: 6,
       projectileCount: 10,
       spireCount: 5,
@@ -3638,6 +3717,504 @@ export function spawnBossAttackChoreography(
       break;
     }
 
+    case 'boss_orchard_golden_treant': {
+      makeOverlay('orchard_apple_blossom', {
+        x: enemyX,
+        y: enemyY,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#84cc16',
+        coreColor: '#fef08a',
+        accentColor: '#f97316',
+        scale: isUlt ? 1.38 : isSig ? 1.12 : 0.86,
+        delay: 0.04,
+        maxLife: isUlt ? 1.18 : 0.86,
+      });
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 26,
+          y: heroFootY,
+          width: 24,
+          height: isUlt ? 116 : 86,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.08,
+          kind: s % 2 === 0 ? 'worldtree' : 'thorn',
+          color: '#65a30d',
+          coreColor: '#fef9c3',
+          delay: scaleD(0.08 + s * 0.05),
+          maxLife: dur(0.78),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 12 + (i % 3) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 14,
+          arcHeight: i % 2 === 0 ? -34 : -18,
+          delay: scaleD(i * 0.045),
+          duration: dur(0.32),
+          color: i % 2 === 0 ? '#f59e0b' : '#84cc16',
+          coreColor: '#fefce8',
+          element: 'earth',
+          radius: isUlt ? 10 : 8,
+          style: i % 2 === 0 ? 'boulder' : 'orb',
+          burstCount: 10,
+        });
+      }
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 24 : 14, 170, 'leaf');
+      break;
+    }
+
+    case 'boss_stained_glass_seraph_statue': {
+      makeOverlay('stained_prism_wings', {
+        x: enemyX,
+        y: enemyY - 10,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#facc15',
+        coreColor: '#ffffff',
+        accentColor: '#a855f7',
+        scale: isUlt ? 1.48 : isSig ? 1.18 : 0.9,
+        delay: 0.03,
+        maxLife: isUlt ? 1.28 : 0.92,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'lightning',
+          sx: enemyX - 10 + b * 8,
+          sy: 24,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 18,
+          ty: heroFootY,
+          width: isUlt ? 38 : 24,
+          delay: scaleD(0.06 + b * 0.05),
+          maxLife: dur(0.62),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: 'pillar',
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 16 + (i % 4) * 9,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 14,
+          arcHeight: i % 2 === 0 ? -24 : 20,
+          delay: scaleD(i * 0.038),
+          duration: dur(0.28),
+          color: i % 3 === 0 ? '#38bdf8' : i % 3 === 1 ? '#f472b6' : '#fde047',
+          coreColor: '#ffffff',
+          element: 'lightning',
+          radius: isUlt ? 10 : 8,
+          style: i % 2 === 0 ? 'wing' : 'lance',
+          burstCount: 12,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 64 : 42, 8, '#fde047', '#c084fc', scaleD(0.18), dur(0.58));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 28 : 16, 195, 'prism');
+      break;
+    }
+
+    case 'boss_orrery_grand_mechanist': {
+      makeOverlay('orrery_planetary_rings', {
+        x: enemyX,
+        y: enemyY,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#d97706',
+        coreColor: '#fef08a',
+        accentColor: '#65a30d',
+        scale: isUlt ? 1.52 : isSig ? 1.2 : 0.92,
+        delay: 0.02,
+        maxLife: isUlt ? 1.32 : 0.96,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'earth',
+          sx: enemyX + (b - 1) * 14,
+          sy: 20,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 20,
+          ty: heroFootY,
+          width: isUlt ? 42 : 26,
+          delay: scaleD(0.08 + b * 0.05),
+          maxLife: dur(0.66),
+          isFinisher: isUlt && b === 0,
+          kind: isUlt && b === 0 ? 'meteor' : 'pillar',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 28,
+          y: heroFootY,
+          width: 26,
+          height: isUlt ? 132 : 96,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.06,
+          kind: 'monolith',
+          color: '#b45309',
+          coreColor: '#fef3c7',
+          delay: scaleD(0.12 + s * 0.045),
+          maxLife: dur(0.84),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 14 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 16,
+          arcHeight: i % 2 === 0 ? -36 : 22,
+          delay: scaleD(i * 0.036),
+          duration: dur(0.3),
+          color: i % 2 === 0 ? '#f59e0b' : '#84cc16',
+          coreColor: '#fef9c3',
+          element: 'earth',
+          radius: isUlt ? 11 : 8.5,
+          style: i % 2 === 0 ? 'boulder' : 'orb',
+          burstCount: 12,
+        });
+      }
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 30 : 18, 200, 'shard');
+      break;
+    }
+
+    case 'boss_treasury_avarice_archdemon': {
+      makeOverlay('treasury_gold_torrent', {
+        x: enemyX,
+        y: enemyY - 14,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#f59e0b',
+        coreColor: '#fff7ed',
+        accentColor: '#b91c1c',
+        scale: isUlt ? 1.56 : isSig ? 1.24 : 0.94,
+        delay: 0.02,
+        maxLife: isUlt ? 1.4 : 0.98,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'fire',
+          sx: enemyX - 16 + b * 8,
+          sy: 20,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 18,
+          ty: heroFootY,
+          width: isUlt ? 48 : 30,
+          delay: scaleD(0.06 + b * 0.05),
+          maxLife: dur(0.7),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b === 0 ? 'supernova' : 'meteor',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 28,
+          y: heroFootY,
+          width: 24,
+          height: isUlt ? 138 : 98,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.07,
+          kind: 'monolith',
+          color: s % 2 === 0 ? '#f59e0b' : '#dc2626',
+          coreColor: '#fef08a',
+          delay: scaleD(0.14 + s * 0.04),
+          maxLife: dur(0.86),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 20 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 16,
+          arcHeight: i % 2 === 0 ? -32 : 24,
+          delay: scaleD(i * 0.032),
+          duration: dur(0.27),
+          color: i % 2 === 0 ? '#fbbf24' : '#ef4444',
+          coreColor: '#fffbeb',
+          element: 'fire',
+          radius: isUlt ? 11 : 8.5,
+          style: i % 2 === 0 ? 'orb' : 'boulder',
+          burstCount: 14,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 78 : 50, 8, '#fbbf24', '#ef4444', scaleD(0.2), dur(0.65));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 34 : 20, 215, 'prism');
+      break;
+    }
+
+    case 'boss_aurora_crystal_empress': {
+      makeOverlay('aurora_curtain_prism', {
+        x: enemyX,
+        y: enemyY - 20,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#22d3ee',
+        coreColor: '#f0fdfa',
+        accentColor: '#a855f7',
+        scale: isUlt ? 1.56 : isSig ? 1.24 : 0.94,
+        delay: 0.02,
+        maxLife: isUlt ? 1.38 : 0.96,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'ice',
+          sx: enemyX - 14 + b * 8,
+          sy: 20,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 18,
+          ty: heroFootY,
+          width: isUlt ? 46 : 28,
+          delay: scaleD(0.06 + b * 0.05),
+          maxLife: dur(0.68),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b === 0 ? 'vortex' : 'pillar',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 26,
+          y: heroFootY,
+          width: 24,
+          height: isUlt ? 146 : 104,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.1,
+          kind: 'ice',
+          color: s % 2 === 0 ? '#67e8f9' : '#c084fc',
+          coreColor: '#ffffff',
+          delay: scaleD(0.12 + s * 0.04),
+          maxLife: dur(0.88),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 22 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 15,
+          arcHeight: i % 2 === 0 ? -28 : 22,
+          delay: scaleD(i * 0.032),
+          duration: dur(0.28),
+          color: i % 3 === 0 ? '#22d3ee' : i % 3 === 1 ? '#34d399' : '#a855f7',
+          coreColor: '#f8fafc',
+          element: 'ice',
+          radius: isUlt ? 11 : 8.5,
+          style: i % 2 === 0 ? 'lance' : 'wisp',
+          burstCount: 14,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 76 : 48, 8, '#67e8f9', '#c084fc', scaleD(0.2), dur(0.66));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 34 : 18, 210, 'shard');
+      break;
+    }
+
+    case 'boss_starship_admiral_chrononaut': {
+      makeOverlay('starship_chrono_anchor', {
+        x: enemyX,
+        y: enemyY - 12,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#facc15',
+        coreColor: '#fefce8',
+        accentColor: '#0ea5e9',
+        scale: isUlt ? 1.56 : isSig ? 1.24 : 0.94,
+        delay: 0.02,
+        maxLife: isUlt ? 1.38 : 0.96,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'lightning',
+          sx: enemyX - 16 + b * 8,
+          sy: 24,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 18,
+          ty: heroFootY,
+          width: isUlt ? 46 : 28,
+          delay: scaleD(0.05 + b * 0.05),
+          maxLife: dur(0.66),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b === 0 ? 'supernova' : 'pillar',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 30,
+          y: heroFootY,
+          width: 24,
+          height: isUlt ? 136 : 96,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.06,
+          kind: 'monolith',
+          color: s % 2 === 0 ? '#0284c7' : '#eab308',
+          coreColor: '#f8fafc',
+          delay: scaleD(0.14 + s * 0.045),
+          maxLife: dur(0.84),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 18 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 15,
+          arcHeight: i % 2 === 0 ? -24 : 24,
+          delay: scaleD(i * 0.032),
+          duration: dur(0.25),
+          color: i % 2 === 0 ? '#fde047' : '#38bdf8',
+          coreColor: '#ffffff',
+          element: 'lightning',
+          radius: isUlt ? 11 : 8.5,
+          style: i % 2 === 0 ? 'lance' : 'orb',
+          burstCount: 14,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 76 : 48, 4, '#fde047', '#38bdf8', scaleD(0.18), dur(0.62));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 34 : 18, 220, 'prism');
+      break;
+    }
+
+    case 'boss_astral_forge_master_vulcan': {
+      makeOverlay('forge_starfire_anvil', {
+        x: enemyX,
+        y: enemyY - 10,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#f97316',
+        coreColor: '#fffbeb',
+        accentColor: '#7c2d12',
+        scale: isUlt ? 1.58 : isSig ? 1.26 : 0.96,
+        delay: 0.02,
+        maxLife: isUlt ? 1.42 : 1.0,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'fire',
+          sx: enemyX - 18 + b * 8,
+          sy: 18,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 18,
+          ty: heroFootY,
+          width: isUlt ? 50 : 30,
+          delay: scaleD(0.06 + b * 0.048),
+          maxLife: dur(0.72),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b === 0 ? 'supernova' : 'meteor',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 28,
+          y: heroFootY,
+          width: 26,
+          height: isUlt ? 142 : 102,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.07,
+          kind: 'monolith',
+          color: s % 2 === 0 ? '#ea580c' : '#fbbf24',
+          coreColor: '#fef3c7',
+          delay: scaleD(0.14 + s * 0.04),
+          maxLife: dur(0.88),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 20 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 16,
+          arcHeight: i % 2 === 0 ? -36 : 18,
+          delay: scaleD(i * 0.032),
+          duration: dur(0.27),
+          color: i % 2 === 0 ? '#fb923c' : '#fde047',
+          coreColor: '#ffffff',
+          element: 'fire',
+          radius: isUlt ? 11.5 : 9,
+          style: i % 2 === 0 ? 'boulder' : 'orb',
+          burstCount: 15,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 82 : 52, 8, '#fb923c', '#fef08a', scaleD(0.18), dur(0.68));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 38 : 22, 224, 'dot');
+      break;
+    }
+
+    case 'boss_genesis_eternity_ouroboros': {
+      // Live 4-element adaptation matching Ouroboros's phase element cycle (lightning -> fire -> ice -> earth)!
+      const activeElem: ElementType = vfx.element;
+      const primaryColor = livePal.main;
+      const accentColor =
+        activeElem === 'fire'
+          ? '#b91c1c'
+          : activeElem === 'ice'
+            ? '#0284c7'
+            : activeElem === 'earth'
+              ? '#15803d'
+              : '#7e22ce';
+
+      makeOverlay('ouroboros_eternity_ring', {
+        x: enemyX - 10,
+        y: enemyY - 16,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: primaryColor,
+        coreColor: '#ffffff',
+        accentColor,
+        scale: isUlt ? 1.66 : isSig ? 1.32 : 0.98,
+        delay: 0.02,
+        maxLife: isUlt ? 1.52 : 1.06,
+      });
+      if (isUlt) {
+        makeOverlay('zodiac_judgment', {
+          x: heroCenterX,
+          y: heroCenterY,
+          color: '#fde047',
+          coreColor: '#ffffff',
+          accentColor: primaryColor,
+          scale: 1.52,
+          delay: 0.16,
+          maxLife: 1.34,
+        });
+      }
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: activeElem,
+          sx: enemyX - 16 + b * 8,
+          sy: 18,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 16,
+          ty: heroFootY,
+          width: isUlt ? 54 : 32,
+          delay: scaleD(0.05 + b * 0.048),
+          maxLife: dur(0.74),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b === 0 ? 'supernova' : 'vortex',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 28,
+          y: heroFootY,
+          width: 26,
+          height: isUlt ? 152 : 108,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.08,
+          kind: activeElem === 'ice' ? 'ice' : activeElem === 'earth' ? 'worldtree' : 'monolith',
+          color: s % 2 === 0 ? '#fde047' : primaryColor,
+          coreColor: '#ffffff',
+          delay: scaleD(0.14 + s * 0.04),
+          maxLife: dur(0.92),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 22 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 16,
+          arcHeight: i % 2 === 0 ? -28 : 28,
+          delay: scaleD(i * 0.03),
+          duration: dur(0.25),
+          color: i % 2 === 0 ? primaryColor : '#fef08a',
+          coreColor: '#ffffff',
+          element: activeElem,
+          radius: isUlt ? 12 : 9,
+          style: i % 2 === 0 ? 'wisp' : 'lance',
+          burstCount: 16,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 90 : 56, 8, '#fde047', primaryColor, scaleD(0.18), dur(0.72));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 42 : 24, 232, 'prism');
+      break;
+    }
+
     default: {
       for (let i = 0; i < spec.projectileCount; i += 1) {
         spawnOrb({
@@ -4900,6 +5477,303 @@ function drawBossOverlayEffect(
       drawFourPointStar(ctx, 0, 0, 44 * sc * alpha, 13 * sc * alpha, prog * 2.0);
       ctx.fillStyle = eff.coreColor;
       ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'orchard_apple_blossom': {
+      // Golden orchard canopy swirl + falling apple blossom petals & glowing honey rings
+      const cx = eff.tx;
+      const cy = eff.ty;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = 4 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, (28 + prog * 54) * sc, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = eff.coreColor;
+      ctx.lineWidth = 2.2 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, (18 + prog * 40) * sc, prog * 2, prog * 2 + Math.PI * 1.4);
+      ctx.stroke();
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i * Math.PI * 2) / 8 + prog * 2.1;
+        const rad = (24 + prog * 52 + (i % 2) * 14) * sc;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad * 0.72;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(a + prog * 3);
+        ctx.fillStyle = i % 3 === 0 ? accent : i % 3 === 1 ? '#fbcfe8' : eff.coreColor;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 9 * sc, 4.5 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+      break;
+    }
+
+    case 'stained_prism_wings': {
+      // Cathedral stained-glass rose window halo + rainbow diamond shards
+      const cx = eff.tx;
+      const cy = eff.ty - 10 * sc;
+      const palette = ['#38bdf8', '#c084fc', '#f472b6', '#fde047', '#34d399', '#fb923c'];
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(prog * 0.85);
+      for (let i = 0; i < 6; i += 1) {
+        const a0 = (i * Math.PI) / 3;
+        const a1 = a0 + Math.PI / 3;
+        const r = (48 + prog * 36) * sc;
+        ctx.fillStyle = palette[i];
+        ctx.globalAlpha = alpha * 0.36;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, r, a0, a1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.strokeStyle = eff.coreColor;
+        ctx.lineWidth = 2.2 * sc;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a0) * r, Math.sin(a0) * r);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = 3.5 * sc;
+      ctx.beginPath();
+      ctx.arc(0, 0, (48 + prog * 36) * sc, 0, Math.PI * 2);
+      ctx.stroke();
+      drawFourPointStar(ctx, 0, 0, 36 * sc * alpha, 11 * sc * alpha, -prog * 1.8);
+      ctx.fillStyle = eff.coreColor;
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'orrery_planetary_rings': {
+      // Counter-rotating brass celestial armillary rings + orbiting planet nodes
+      const cx = eff.tx;
+      const cy = eff.ty;
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (let k = 0; k < 3; k += 1) {
+        ctx.save();
+        ctx.rotate(k * 0.65 + (k % 2 === 0 ? prog * 1.4 : -prog * 1.1));
+        ctx.scale(1, 0.42 + k * 0.14);
+        ctx.strokeStyle = k === 1 ? eff.coreColor : eff.color;
+        ctx.lineWidth = (3.8 - k * 0.6) * sc * alpha;
+        const r = (46 + k * 20) * sc;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        const pa = prog * (2.6 + k * 0.9) + k * 2;
+        ctx.fillStyle = k === 2 ? accent : eff.coreColor;
+        ctx.beginPath();
+        ctx.arc(Math.cos(pa) * r, Math.sin(pa) * r, 7 * sc, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      drawGearPolygon(ctx, 0, 0, 32 * sc, 10, prog * 2.2);
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = 2.4 * sc;
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'treasury_gold_torrent': {
+      // Molten gold crown burst + swirling cursed coin discs & crimson shockwave
+      const cx = eff.tx;
+      const cy = eff.ty;
+      ctx.save();
+      ctx.translate(cx, cy);
+      const r = (36 + prog * 62) * sc;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 6 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = 3 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 10; i += 1) {
+        const a = (i * Math.PI * 2) / 10 + prog * 2.4;
+        const dist = (18 + prog * 66 + (i % 2) * 14) * sc;
+        const px = Math.cos(a) * dist;
+        const py = Math.sin(a) * dist;
+        ctx.fillStyle = i % 3 === 0 ? accent : '#fbbf24';
+        ctx.strokeStyle = eff.coreColor;
+        ctx.lineWidth = 1.6 * sc;
+        ctx.beginPath();
+        ctx.ellipse(px, py, 7.5 * sc, 4.5 * sc, a + prog * 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      drawFourPointStar(ctx, 0, -14 * sc, 36 * sc * alpha, 11 * sc * alpha, prog * 1.4);
+      ctx.fillStyle = eff.coreColor;
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'aurora_curtain_prism': {
+      // Sweeping ribbon curtains of cyan, emerald, and violet polar light
+      const baseX = eff.tx;
+      const baseY = eff.ty - 48 * sc;
+      const ribbons = ['#22d3ee', '#34d399', '#a855f7'];
+      for (let r = 0; r < ribbons.length; r += 1) {
+        ctx.save();
+        ctx.strokeStyle = ribbons[r];
+        ctx.globalAlpha = alpha * (0.68 - r * 0.14);
+        ctx.lineWidth = (18 - r * 3) * sc;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let s = 0; s <= 12; s += 1) {
+          const t = s / 12;
+          const x = baseX + (t - 0.5) * 170 * sc;
+          const y =
+            baseY +
+            r * 24 * sc +
+            Math.sin(t * Math.PI * 2.5 + prog * 4 + r * 1.1) * 20 * sc +
+            prog * 22 * sc;
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawFourPointStar(ctx, eff.tx, eff.ty, 38 * sc * alpha, 11 * sc * alpha, -prog * 1.6);
+      ctx.fillStyle = eff.coreColor;
+      ctx.fill();
+      break;
+    }
+
+    case 'starship_chrono_anchor': {
+      // Giant luminous celestial compass anchor slamming down with lightning ripple
+      const cx = eff.tx;
+      const dropY = eff.ty - (1 - Math.min(1, prog * 1.8)) * 90 * sc;
+      ctx.save();
+      ctx.translate(cx, dropY);
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = 5.5 * sc * alpha;
+      ctx.lineCap = 'round';
+      // Anchor shank & crossbar
+      ctx.beginPath();
+      ctx.moveTo(0, -48 * sc);
+      ctx.lineTo(0, 38 * sc);
+      ctx.moveTo(-26 * sc, -26 * sc);
+      ctx.lineTo(26 * sc, -26 * sc);
+      ctx.stroke();
+      // Fluke crescent arc
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 7 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 12 * sc, 34 * sc, Math.PI * 0.14, Math.PI * 0.86);
+      ctx.stroke();
+      ctx.strokeStyle = eff.coreColor;
+      ctx.lineWidth = 2.6 * sc * alpha;
+      ctx.stroke();
+      // Top ring
+      ctx.beginPath();
+      ctx.arc(0, -56 * sc, 10 * sc, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      // Impact compass shockwave
+      ctx.strokeStyle = eff.coreColor;
+      ctx.lineWidth = 3 * sc * alpha;
+      ctx.beginPath();
+      ctx.ellipse(eff.tx, eff.ty + 28 * sc, (26 + prog * 68) * sc, (10 + prog * 24) * sc, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+
+    case 'forge_starfire_anvil': {
+      // Radiant molten anvil shockwave + hammer strike cross spark
+      const cx = eff.tx;
+      const cy = eff.ty;
+      const strike = Math.sin(clamp(prog * 1.7, 0, 1) * Math.PI);
+      ctx.save();
+      ctx.translate(cx, cy);
+      // Expanding forge heat ring
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = (12 * strike + 2) * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, (24 + prog * 74) * sc, 0, Math.PI * 2);
+      ctx.stroke();
+      // Diagonal hammer impact flare
+      ctx.rotate(-0.3 + prog * 0.25);
+      ctx.fillStyle = eff.coreColor;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.fillRect(-58 * sc, -4 * sc, 116 * sc, 8 * sc);
+      ctx.fillStyle = accent;
+      ctx.fillRect(-26 * sc, 10 * sc, 52 * sc, 16 * sc);
+      ctx.fillStyle = eff.color;
+      ctx.fillRect(-38 * sc, 6 * sc, 76 * sc, 8 * sc);
+      ctx.restore();
+      drawFourPointStar(ctx, cx, cy, 46 * sc * alpha, 13 * sc * alpha, prog * 2.2);
+      ctx.fillStyle = eff.coreColor;
+      ctx.fill();
+      break;
+    }
+
+    case 'ouroboros_eternity_ring': {
+      // Infinite cosmic Ouroboros ring cycling live 4-element energy & zodiac starlight
+      const cx = eff.tx;
+      const cy = eff.ty;
+      const r = (58 + Math.sin(prog * Math.PI) * 24) * sc;
+      ctx.save();
+      ctx.translate(cx, cy);
+      // Outer infinity halo
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 14 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = 7 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, prog * 2.2, prog * 2.2 + Math.PI * 1.65);
+      ctx.stroke();
+      ctx.strokeStyle = eff.coreColor;
+      ctx.lineWidth = 2.6 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.78, -prog * 2.6, -prog * 2.6 + Math.PI * 1.5);
+      ctx.stroke();
+      // Lemniscate (∞) eternal arc
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3.2 * sc * alpha;
+      ctx.beginPath();
+      for (let i = 0; i <= 32; i += 1) {
+        const t = (i / 32) * Math.PI * 2;
+        const denom = 1 + Math.sin(t) * Math.sin(t);
+        const lx = (r * 0.92 * Math.cos(t)) / denom;
+        const ly = (r * 0.92 * Math.sin(t) * Math.cos(t)) / denom;
+        if (i === 0) ctx.moveTo(lx, ly);
+        else ctx.lineTo(lx, ly);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      // 8 constellation star nodes along ring
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k * Math.PI) / 4 + prog * 1.2;
+        drawFourPointStar(
+          ctx,
+          Math.cos(a) * r,
+          Math.sin(a) * r,
+          (k % 2 === 0 ? 11 : 7) * sc * alpha,
+          (k % 2 === 0 ? 3.5 : 2.2) * sc * alpha,
+          a
+        );
+        ctx.fillStyle = k % 2 === 0 ? '#fde047' : eff.coreColor;
+        ctx.fill();
+      }
       ctx.restore();
       break;
     }

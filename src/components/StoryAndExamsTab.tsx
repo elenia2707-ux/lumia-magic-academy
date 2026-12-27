@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   BOSS_RUSH_MAX_WAVE,
   BOSS_RUSH_MILESTONES,
+  getBossRushCheckpoints,
   getBossRushWaveConfig,
   isBossRushUnlocked,
 } from '../data/bossRush';
@@ -15,11 +16,17 @@ import {
   getTowerFloorConfig,
   isZoneUnlocked,
 } from '../engine/progression';
-import type { PlayerSaveState, StoryEpisodeData } from '../types/game';
+import type { BattleState, PlayerSaveState, StoryEpisodeData } from '../types/game';
 
 interface StoryAndExamsTabProps {
   save: PlayerSaveState;
   isExamRunning: boolean;
+  battleMode?: BattleState['mode'];
+  currentTowerFloor?: number;
+  currentBossRushWave?: number;
+  currentExamEpisodeId?: string;
+  onRetreatSpecialBattle?: () => void;
+  onAutoRecommendBossRushDeck?: (wave: number) => void;
   onSelectZone: (zoneId: string) => void;
   onLaunchStory: (story: StoryEpisodeData) => void;
   onMockBoss: (story: StoryEpisodeData) => void;
@@ -33,6 +40,12 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
   ({
     save,
     isExamRunning,
+    battleMode,
+    currentTowerFloor,
+    currentBossRushWave,
+    currentExamEpisodeId,
+    onRetreatSpecialBattle,
+    onAutoRecommendBossRushDeck,
     onSelectZone,
     onLaunchStory,
     onMockBoss,
@@ -41,6 +54,8 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     onAutoRecommendTowerDeck,
     onToggleAutoAdvanceZone,
   }) => {
+    const effectiveBattleMode: BattleState['mode'] =
+      battleMode ?? (isExamRunning ? 'exam' : 'farm');
     const [zoneGradeFilter, setZoneGradeFilter] = useState<'all' | 1 | 2 | 3 | 4 | 'aetheria'>('all');
     const [unlockedZonesOnly, setUnlockedZonesOnly] = useState(false);
     const [storyChapterFilter, setStoryChapterFilter] = useState<
@@ -127,6 +142,21 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       );
     }, [save.infiniteTowerBestFloor, nextFloor]);
 
+    const bestRushWave = Math.max(0, save.bossRushBestWave ?? 0);
+    const peakRushWave = Math.min(BOSS_RUSH_MAX_WAVE, bestRushWave + 1);
+    const [pickedRushWave, setPickedRushWave] = useState<{
+      forBestWave: number;
+      wave: number;
+    } | null>(null);
+    const bossRushCheckpoints = useMemo(
+      () => getBossRushCheckpoints(bestRushWave),
+      [bestRushWave]
+    );
+    const selectedRushWave =
+      pickedRushWave && pickedRushWave.forBestWave === bestRushWave
+        ? Math.max(1, Math.min(peakRushWave, pickedRushWave.wave))
+        : peakRushWave;
+
     const clampedSelectedFloor = Math.max(1, Math.min(nextFloor, selectedFloor));
     const selectedTowerCfg = getTowerFloorConfig(clampedSelectedFloor);
     const selectedWeakElem = ELEMENTS[ELEMENTS[selectedTowerCfg.element].weakTo];
@@ -138,6 +168,9 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       const { unlocked, completed, reason } = getStoryAvailability(save, story);
       const boss = story.examBossId ? MONSTER_MAP[story.examBossId] : null;
       const weakElem = boss ? ELEMENTS[ELEMENTS[boss.element].weakTo] : null;
+      const isThisStoryRunning =
+        (effectiveBattleMode === 'exam' || effectiveBattleMode === 'mock') &&
+        currentExamEpisodeId === story.id;
 
       const rewardParts: string[] = [];
       if (story.storyRewardGold) rewardParts.push(`${story.storyRewardGold.toLocaleString()}G`);
@@ -184,35 +217,48 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <button
-              type="button"
-              className={
-                completed ? 'btn-secondary' : unlocked ? 'btn-primary' : 'btn-secondary'
-              }
-              style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-              disabled={!unlocked || isExamRunning}
-              onClick={() => onLaunchStory(story)}
-            >
-              {completed
-                ? '다시보기'
-                : story.examBossId
-                  ? '🎓 시험 도전'
-                  : story.isBondStory
-                    ? '💌 인연 감상'
-                    : story.isChronicleStory
-                      ? '⏳ 외전 감상'
-                      : '📖 감상'}
-            </button>
-            {completed && story.examBossId && (
+            {isThisStoryRunning ? (
               <button
                 type="button"
-                className="btn-secondary"
-                style={{ fontSize: 10.5, padding: '4px 8px', whiteSpace: 'nowrap' }}
-                disabled={isExamRunning}
-                onClick={() => onMockBoss(story)}
+                className="btn-primary retreat-inline-btn"
+                style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+                onClick={() => onRetreatSpecialBattle?.()}
               >
-                ⚔️ 모의전
+                🚪 시험 중단
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={
+                    completed ? 'btn-secondary' : unlocked ? 'btn-primary' : 'btn-secondary'
+                  }
+                  style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
+                  disabled={!unlocked || isExamRunning}
+                  onClick={() => onLaunchStory(story)}
+                >
+                  {completed
+                    ? '다시보기'
+                    : story.examBossId
+                      ? '🎓 시험 도전'
+                      : story.isBondStory
+                        ? '💌 인연 감상'
+                        : story.isChronicleStory
+                          ? '⏳ 외전 감상'
+                          : '📖 감상'}
+                </button>
+                {completed && story.examBossId && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ fontSize: 10.5, padding: '4px 8px', whiteSpace: 'nowrap' }}
+                    disabled={isExamRunning}
+                    onClick={() => onMockBoss(story)}
+                  >
+                    ⚔️ 모의전
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -411,25 +457,38 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
               </div>
 
               <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
-                  disabled={isExamRunning}
-                  onClick={() => onStartTower(clampedSelectedFloor)}
-                >
-                  ⏳ {clampedSelectedFloor}층 도전 시작
-                </button>
-                {onAutoRecommendTowerDeck && (
+                {effectiveBattleMode === 'tower' ? (
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ fontSize: 11.5, padding: '8px 10px', whiteSpace: 'nowrap' }}
-                    disabled={isExamRunning}
-                    onClick={() => onAutoRecommendTowerDeck(clampedSelectedFloor)}
+                    className="btn-primary retreat-inline-btn"
+                    style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
+                    onClick={() => onRetreatSpecialBattle?.()}
                   >
-                    ✨ {clampedSelectedFloor}층 맞춤 덱
+                    🚪 시계탑 등반 중단하고 나가기 (진행 중: {currentTowerFloor ?? 1}층)
                   </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
+                      disabled={isExamRunning}
+                      onClick={() => onStartTower(clampedSelectedFloor)}
+                    >
+                      ⏳ {clampedSelectedFloor}층 도전 시작
+                    </button>
+                    {onAutoRecommendTowerDeck && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ fontSize: 11.5, padding: '8px 10px', whiteSpace: 'nowrap' }}
+                        disabled={isExamRunning}
+                        onClick={() => onAutoRecommendTowerDeck(clampedSelectedFloor)}
+                      >
+                        ✨ {clampedSelectedFloor}층 맞춤 덱
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </>
@@ -441,17 +500,12 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           )}
         </div>
 
-        {/* v7.0 Dimensional Eclipse Boss Rush (30-Wave Gauntlet, unlocked at Grade 2) */}
+        {/* v12.0 Dimensional Eclipse Boss Rush (Checkpoints & Deck Setup, unlocked at Grade 2) */}
         {(() => {
           const bossRushUnlocked = isBossRushUnlocked(save);
-          const bestWave = Math.max(0, save.bossRushBestWave ?? 0);
           const claimedMilestones = save.bossRushClaimedMilestones ?? [];
-          const nextRushWave =
-            bestWave >= BOSS_RUSH_MAX_WAVE
-              ? 1
-              : Math.min(BOSS_RUSH_MAX_WAVE, bestWave + 1);
-          const nextWaveCfg = getBossRushWaveConfig(nextRushWave);
-          const rushWeakElem = ELEMENTS[ELEMENTS[nextWaveCfg.element].weakTo];
+          const selectedWaveCfg = getBossRushWaveConfig(selectedRushWave);
+          const rushWeakElem = ELEMENTS[ELEMENTS[selectedWaveCfg.element].weakTo];
 
           return (
             <div className={`section-card boss-rush-card ${bossRushUnlocked ? 'unlocked' : ''}`}>
@@ -459,7 +513,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 <h2 className="section-title">⚔️ 차원 성식 보스 러시</h2>
                 <span className="grade-pill">
                   {bossRushUnlocked
-                    ? `최고 돌파 Wave ${bestWave} / ${BOSS_RUSH_MAX_WAVE}`
+                    ? `최고 돌파 Wave ${bestRushWave} / ${BOSS_RUSH_MAX_WAVE}`
                     : '🔒 2학년 진급 시 개방'}
                 </span>
               </div>
@@ -497,44 +551,89 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                     })}
                   </div>
 
+                  {bossRushCheckpoints.length > 1 && (
+                    <div style={{ marginBottom: 8 }}>
+                      <div className="section-sub" style={{ marginBottom: 4 }}>
+                        체크포인트 직행 선택 (해금된 5Wave 단위 &amp; 최고 도전층)
+                      </div>
+                      <div className="tower-checkpoint-row">
+                        {bossRushCheckpoints.map((cpWave) => {
+                          const isPeak = cpWave === peakRushWave;
+                          const isActive = cpWave === selectedRushWave;
+                          return (
+                            <button
+                              key={cpWave}
+                              type="button"
+                              className={`tower-checkpoint-chip ${isActive ? 'active' : ''} ${
+                                isPeak ? 'next-peak' : ''
+                              }`}
+                              disabled={isExamRunning && effectiveBattleMode !== 'boss_rush'}
+                              onClick={() =>
+                                setPickedRushWave({
+                                  forBestWave: bestRushWave,
+                                  wave: cpWave,
+                                })
+                              }
+                            >
+                              {isPeak ? `🚩${cpWave}W` : `${cpWave}W`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="tower-trial-box">
                     <div className="tower-trial-header">
                       <span style={{ fontWeight: 700, color: '#3b2814', fontSize: 12.5 }}>
-                        👑 다음 도전: Wave {nextRushWave} · {nextWaveCfg.name}
+                        👑 선택 웨이브: Wave {selectedRushWave} · {selectedWaveCfg.name}
                       </span>
                       <span className="section-sub" style={{ fontWeight: 700, color: '#7a4b15' }}>
-                        {ELEMENTS[nextWaveCfg.element].emoji}
-                        {ELEMENTS[nextWaveCfg.element].label} · 약점 {rushWeakElem.emoji}
+                        {ELEMENTS[selectedWaveCfg.element].emoji}
+                        {ELEMENTS[selectedWaveCfg.element].label} · 약점 {rushWeakElem.emoji}
                         {rushWeakElem.label}
                       </span>
                     </div>
                     <div className="item-stats">
-                      🎁 돌파 보상: {nextWaveCfg.rewardGold.toLocaleString()}G · 학점 +
-                      {nextWaveCfg.rewardCredits} · 유물정수 +{nextWaveCfg.rewardRelicDust} · 보스 카드{' '}
-                      {Math.round(nextWaveCfg.cardDropChance * 100)}%
+                      🎁 돌파 보상: {selectedWaveCfg.rewardGold.toLocaleString()}G · 학점 +
+                      {selectedWaveCfg.rewardCredits} · 유물정수 +{selectedWaveCfg.rewardRelicDust} · 보스 카드{' '}
+                      {Math.round(selectedWaveCfg.cardDropChance * 100)}%
                     </div>
                   </div>
 
                   <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
-                      disabled={isExamRunning || !onStartBossRush}
-                      onClick={() => onStartBossRush?.(nextRushWave)}
-                    >
-                      ⚔️ 보스 러시 출격 (W{nextRushWave})
-                    </button>
-                    {nextRushWave > 1 && (
+                    {effectiveBattleMode === 'boss_rush' ? (
                       <button
                         type="button"
-                        className="btn-secondary"
-                        style={{ fontSize: 11.5, padding: '8px 10px', whiteSpace: 'nowrap' }}
-                        disabled={isExamRunning || !onStartBossRush}
-                        onClick={() => onStartBossRush?.(1)}
+                        className="btn-primary retreat-inline-btn"
+                        style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
+                        onClick={() => onRetreatSpecialBattle?.()}
                       >
-                        1W부터
+                        🚪 보스 러시 중단하고 나가기 (진행 중: W{currentBossRushWave ?? 1})
                       </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          style={{ flex: 1, fontSize: 12, padding: '8px 10px' }}
+                          disabled={isExamRunning || !onStartBossRush}
+                          onClick={() => onStartBossRush?.(selectedRushWave)}
+                        >
+                          ⚔️ 보스 러시 출격 (W{selectedRushWave})
+                        </button>
+                        {onAutoRecommendBossRushDeck && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: 11.5, padding: '8px 10px', whiteSpace: 'nowrap' }}
+                            disabled={isExamRunning}
+                            onClick={() => onAutoRecommendBossRushDeck(selectedRushWave)}
+                          >
+                            ✨ W{selectedRushWave} 맞춤 풀세팅
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </>
@@ -677,10 +776,16 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                       type="button"
                       className={active ? 'btn-secondary active' : 'btn-primary'}
                       style={{ fontSize: 11, padding: '6px 9px', whiteSpace: 'nowrap' }}
-                      disabled={!unlocked || active || isExamRunning}
+                      disabled={!unlocked || (effectiveBattleMode === 'farm' && active)}
                       onClick={() => onSelectZone(zone.id)}
                     >
-                      {!unlocked ? '🔒 잠김' : active ? '탐험중' : '이동'}
+                      {!unlocked
+                        ? '🔒 잠김'
+                        : effectiveBattleMode !== 'farm'
+                          ? '🚪 복귀·이동'
+                          : active
+                            ? '탐험중'
+                            : '이동'}
                     </button>
                   </div>
                 );

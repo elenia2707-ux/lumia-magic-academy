@@ -26,12 +26,14 @@ const DEMON_REALM_ZONES = new Set([
   'demon_beast_dungeon',
   'demon_magitek_hangar',
   'demon_shattered_skybridge',
+  'demon_ashen_catacombs',
 ]);
 
 const FAIRY_GARDEN_ZONES = new Set([
   'coral_beach_cove',
   'fairy_herb_pond',
   'windmill_clover_meadow',
+  'clover_honey_orchard',
   'sky_floating_garden',
 ]);
 
@@ -47,12 +49,23 @@ const AETHERIA_SKY_ZONES = new Set([
   'aetheria_jade_sky_library',
   'aetheria_equinox_scale_temple',
   'aetheria_skywhale_nebula_sea',
+  'aetheria_prism_aurora_ridge',
+  'aetheria_sunken_starship_ruins',
+  'aetheria_chronos_garden',
+]);
+
+const AETHERIA_EMPYREAN_ZONES = new Set([
+  'aetheria_empyrean_crown_sanctum',
+  'aetheria_astral_forge_sanctum',
+  'aetheria_genesis_star_sea',
 ]);
 
 const AETHERIA_EMPYREAN_BOSSES = new Set([
   'seraph_luminas',
   'equinox_astraea',
   'skywhale_okeanos',
+  'forge_vulcan',
+  'eternity_ouroboros',
 ]);
 
 export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
@@ -61,9 +74,9 @@ export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
   const isEmpyreanBoss = Boolean(bossPattern && AETHERIA_EMPYREAN_BOSSES.has(bossPattern));
 
   if (
-    battle.zoneId === 'aetheria_empyrean_crown_sanctum' ||
+    AETHERIA_EMPYREAN_ZONES.has(battle.zoneId) ||
     isEmpyreanBoss ||
-    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 40)
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 45)
   ) {
     return 'empyrean_seraph';
   }
@@ -71,7 +84,9 @@ export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
   if (
     bossPattern === 'zephyros_archon' ||
     bossPattern === 'starfall_celestia' ||
-    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 38)
+    bossPattern === 'aurora_borealis' ||
+    bossPattern === 'admiral_nautilus' ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 42)
   ) {
     return 'aetheria_sky';
   }
@@ -79,13 +94,15 @@ export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
   if (
     battle.zoneId === 'demon_king_citadel' ||
     battle.zoneId === 'demon_inner_sanctum_hall' ||
+    battle.zoneId === 'demon_eclipse_treasury' ||
     bossPattern === 'demon_king_malleus' ||
     bossPattern === 'archduke_balor' ||
     bossPattern === 'eclipse_twins' ||
+    bossPattern === 'treasury_mammon' ||
     ((battle.mode === 'exam' || battle.mode === 'mock') &&
       bossPattern === 'archbishop_malakai' &&
       battle.zoneId === 'demon_king_citadel') ||
-    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 35)
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 38)
   ) {
     return 'malleus_finale';
   }

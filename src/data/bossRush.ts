@@ -1,8 +1,8 @@
 import { MONSTER_MAP } from './monsters';
 import type { BossPatternId, ElementType, PlayerSaveState } from '../types/game';
 
-export const BOSS_RUSH_MAX_WAVE = 42;
-export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36, 42] as const;
+export const BOSS_RUSH_MAX_WAVE = 50;
+export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36, 42, 50] as const;
 
 export interface BossRushMilestoneBonus {
   gold: number;
@@ -36,54 +36,62 @@ export interface BossRushWaveConfig {
 }
 
 const BOSS_RUSH_ORDER: readonly string[] = [
-  // Grade 1 & Early Academy (Waves 1..10)
+  // Grade 1 & Early Academy (Waves 1..11)
   'boss_scarecrow_golem',              // Wave 1
   'boss_crystal_slime_king',           // Wave 2
   'boss_scarecrow_overcharged',        // Wave 3
   'boss_coral_archturtle',             // Wave 4
   'boss_vellum_gargoyle',              // Wave 5 (Milestone)
   'boss_windmill_scarecrow_baron',     // Wave 6 (v10.0)
-  'boss_cult_veronica',                // Wave 7
-  'boss_owl_guardian',                 // Wave 8
-  'boss_grimoire_archon',              // Wave 9
-  'boss_frost_colossus',               // Wave 10 (Milestone)
-  // Grade 2 Finale & Mid-Academy (Waves 11..20)
-  'boss_masked_raven',                 // Wave 11
-  'boss_mandragora_queen',             // Wave 12
-  'boss_rose_labyrinth_queen_alice',   // Wave 13 (v11.0)
-  'boss_cult_lucian',                  // Wave 14
-  'boss_aqueduct_hydradrake',          // Wave 15 (v10.0, Milestone)
-  'boss_shadow_inquisitor',            // Wave 16
-  'boss_comet_drake_elder',            // Wave 17
-  'boss_cult_gideon',                  // Wave 18
-  'boss_solar_chimera_sage',           // Wave 19
-  'boss_chrono_hound_alpha',           // Wave 20 (Milestone)
-  // Grade 3 Finale & Pre-EX (Waves 21..23)
-  'boss_archbishop_malakai',           // Wave 21
-  'boss_clockwork_warden',             // Wave 22
-  'boss_astra_dragon',                 // Wave 23
-  // EX Trials & Post-Grad Abyss (Waves 24..32)
-  'boss_night_crow',                   // Wave 24
-  'boss_abyss_vanguard_knight',        // Wave 25 (Milestone)
-  'boss_mirror_archmage',              // Wave 26
-  'boss_marionette_queen',             // Wave 27
-  'boss_marsh_plague_alchemist',       // Wave 28 (v10.0)
-  'boss_chronos_archivist',            // Wave 29
-  'boss_dungeon_warden_cerberus',      // Wave 30 (v10.0, Milestone)
-  'boss_lumia_founder_echo',           // Wave 31
-  'boss_void_eclipse_leviathan',       // Wave 32
-  // Demon Citadel Inner Sanctum & Finale (Waves 33..37)
-  'boss_hangar_magitek_colossus',      // Wave 33 (v10.0)
-  'boss_abyssal_glacier_wyrm',         // Wave 34
-  'boss_sanctum_eclipse_twin_knights', // Wave 35 (v10.0)
-  'boss_demon_archduke_balor',         // Wave 36 (Milestone)
-  'boss_demon_king_malleus',           // Wave 37
-  // Ch.7 Sky-Continent Aetheria (Waves 38..42)
-  'boss_aetheria_wind_harbor_archon',  // Wave 38 (v11.0)
-  'boss_aetheria_starfall_leviathan',  // Wave 39 (v11.0)
-  'boss_aetheria_equinox_arbiter',     // Wave 40 (v11.0)
-  'boss_aetheria_skywhale_monarch',    // Wave 41 (v11.0)
-  'boss_aetheria_seraph_prime_luminas',// Wave 42 (v11.0, Milestone)
+  'boss_orchard_golden_treant',        // Wave 7 (v12.0)
+  'boss_cult_veronica',                // Wave 8
+  'boss_owl_guardian',                 // Wave 9
+  'boss_grimoire_archon',              // Wave 10 (Milestone)
+  'boss_frost_colossus',               // Wave 11
+  // Grade 2 Finale & Mid-Academy (Waves 12..22)
+  'boss_masked_raven',                 // Wave 12
+  'boss_mandragora_queen',             // Wave 13
+  'boss_rose_labyrinth_queen_alice',   // Wave 14 (v11.0)
+  'boss_stained_glass_seraph_statue',  // Wave 15 (v12.0, Milestone)
+  'boss_cult_lucian',                  // Wave 16
+  'boss_aqueduct_hydradrake',          // Wave 17 (v10.0)
+  'boss_shadow_inquisitor',            // Wave 18
+  'boss_comet_drake_elder',            // Wave 19
+  'boss_cult_gideon',                  // Wave 20 (Milestone)
+  'boss_solar_chimera_sage',           // Wave 21
+  'boss_chrono_hound_alpha',           // Wave 22
+  // Grade 3 Finale & Pre-EX (Waves 23..26)
+  'boss_archbishop_malakai',           // Wave 23
+  'boss_clockwork_warden',             // Wave 24
+  'boss_orrery_grand_mechanist',       // Wave 25 (v12.0, Milestone)
+  'boss_astra_dragon',                 // Wave 26
+  // EX Trials & Post-Grad Abyss (Waves 27..35)
+  'boss_night_crow',                   // Wave 27
+  'boss_abyss_vanguard_knight',        // Wave 28
+  'boss_mirror_archmage',              // Wave 29
+  'boss_marionette_queen',             // Wave 30 (Milestone)
+  'boss_marsh_plague_alchemist',       // Wave 31 (v10.0)
+  'boss_chronos_archivist',            // Wave 32
+  'boss_dungeon_warden_cerberus',      // Wave 33 (v10.0)
+  'boss_lumia_founder_echo',           // Wave 34
+  'boss_void_eclipse_leviathan',       // Wave 35
+  // Demon Citadel Inner Sanctum & Finale (Waves 36..41)
+  'boss_hangar_magitek_colossus',      // Wave 36 (v10.0, Milestone)
+  'boss_abyssal_glacier_wyrm',         // Wave 37
+  'boss_sanctum_eclipse_twin_knights', // Wave 38 (v10.0)
+  'boss_demon_archduke_balor',         // Wave 39
+  'boss_demon_king_malleus',           // Wave 40
+  'boss_treasury_avarice_archdemon',   // Wave 41 (v12.0)
+  // Ch.7 Sky-Continent Aetheria & Star Sea Finale (Waves 42..50)
+  'boss_aetheria_wind_harbor_archon',  // Wave 42 (v11.0, Milestone)
+  'boss_aetheria_starfall_leviathan',  // Wave 43 (v11.0)
+  'boss_aetheria_equinox_arbiter',     // Wave 44 (v11.0)
+  'boss_aetheria_skywhale_monarch',    // Wave 45 (v11.0)
+  'boss_aetheria_seraph_prime_luminas',// Wave 46 (v11.0)
+  'boss_aurora_crystal_empress',       // Wave 47 (v12.0)
+  'boss_starship_admiral_chrononaut',  // Wave 48 (v12.0)
+  'boss_astral_forge_master_vulcan',   // Wave 49 (v12.0)
+  'boss_genesis_eternity_ouroboros',   // Wave 50 (v12.0, Milestone)
 ];
 
 const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
@@ -150,6 +158,14 @@ const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
     relicDust: 90,
     starCrystals: 60,
     guaranteedBossCardId: 'boss_aetheria_seraph_prime_luminas',
+  },
+  50: {
+    gold: 1450000,
+    credits: 900,
+    scrolls: 60,
+    relicDust: 135,
+    starCrystals: 90,
+    guaranteedBossCardId: 'boss_genesis_eternity_ouroboros',
   },
 };
 
@@ -250,4 +266,14 @@ export function isBossRushUnlocked(
   save: Pick<PlayerSaveState, 'grade' | 'completedStories'>
 ): boolean {
   return save.grade >= 2 || save.completedStories.includes('ep_1_5');
+}
+
+export function getBossRushCheckpoints(bestWave: number): number[] {
+  const cleanBest = Math.max(0, Math.min(BOSS_RUSH_MAX_WAVE, Math.floor(bestWave)));
+  const set = new Set<number>([1]);
+  for (let w = 6; w <= BOSS_RUSH_MAX_WAVE; w += 5) {
+    if (cleanBest >= w - 1) set.add(w);
+  }
+  set.add(Math.min(BOSS_RUSH_MAX_WAVE, cleanBest + 1));
+  return Array.from(set).sort((a, b) => a - b);
 }

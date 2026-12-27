@@ -467,6 +467,131 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
           alpha: () => 0.45 + Math.random() * 0.45,
           driftAmp: 8,
         };
+      case 'clover_honey_orchard':
+        return {
+          count: 24,
+          kind: 'petal' as const,
+          colors: ['rgba(255,226,120,0.88)', 'rgba(255,196,138,0.84)', 'rgba(210,248,186,0.82)'],
+          vx: () => 6 + Math.random() * 10,
+          vy: () => 8 + Math.random() * 10,
+          r: () => 2.2 + Math.random() * 2.0,
+          alpha: () => 0.45 + Math.random() * 0.36,
+          driftAmp: 10,
+        };
+      case 'starlight_stained_gallery':
+        return {
+          count: 26,
+          kind: 'star' as const,
+          colors: [
+            'rgba(255,196,214,0.88)',
+            'rgba(176,228,255,0.9)',
+            'rgba(255,236,156,0.9)',
+            'rgba(218,188,255,0.86)',
+          ],
+          vx: () => (Math.random() - 0.5) * 6,
+          vy: () => -(3 + Math.random() * 7),
+          r: () => 1.8 + Math.random() * 2.2,
+          alpha: () => 0.44 + Math.random() * 0.44,
+          driftAmp: 5,
+        };
+      case 'celestial_orrery_dome':
+        return {
+          count: 24,
+          kind: 'scroll_mote' as const,
+          colors: ['rgba(255,224,132,0.9)', 'rgba(178,214,255,0.88)', 'rgba(244,200,126,0.84)'],
+          vx: () => (Math.random() - 0.5) * 7,
+          vy: () => -(5 + Math.random() * 9),
+          r: () => 1.9 + Math.random() * 1.9,
+          alpha: () => 0.44 + Math.random() * 0.42,
+          driftAmp: 6,
+        };
+      case 'demon_ashen_catacombs':
+        return {
+          count: 26,
+          kind: 'firefly' as const,
+          colors: ['rgba(255,142,88,0.88)', 'rgba(202,162,255,0.8)', 'rgba(232,208,186,0.78)'],
+          vx: () => (Math.random() - 0.5) * 10,
+          vy: () => -(5 + Math.random() * 10),
+          r: () => 1.5 + Math.random() * 1.9,
+          alpha: () => 0.38 + Math.random() * 0.42,
+          driftAmp: 7,
+        };
+      case 'demon_eclipse_treasury':
+        return {
+          count: 26,
+          kind: 'sparkle' as const,
+          colors: ['rgba(255,214,108,0.92)', 'rgba(196,138,255,0.86)', 'rgba(255,124,116,0.82)'],
+          vx: () => (Math.random() - 0.5) * 8,
+          vy: () => -(5 + Math.random() * 10),
+          r: () => 1.9 + Math.random() * 2.2,
+          alpha: () => 0.44 + Math.random() * 0.44,
+          driftAmp: 6,
+        };
+      case 'aetheria_prism_aurora_ridge':
+        return {
+          count: 28,
+          kind: 'sparkle' as const,
+          colors: [
+            'rgba(136,255,238,0.92)',
+            'rgba(255,176,232,0.88)',
+            'rgba(174,218,255,0.9)',
+            'rgba(255,244,166,0.88)',
+          ],
+          vx: () => 4 + Math.random() * 8,
+          vy: () => -(6 + Math.random() * 11),
+          r: () => 2.0 + Math.random() * 2.4,
+          alpha: () => 0.46 + Math.random() * 0.44,
+          driftAmp: 8,
+        };
+      case 'aetheria_sunken_starship_ruins':
+        return {
+          count: 24,
+          kind: 'bubble' as const,
+          colors: ['rgba(164,234,255,0.86)', 'rgba(206,192,255,0.82)', 'rgba(255,222,158,0.82)'],
+          vx: () => (Math.random() - 0.5) * 7,
+          vy: () => -(8 + Math.random() * 12),
+          r: () => 2.2 + Math.random() * 2.8,
+          alpha: () => 0.38 + Math.random() * 0.36,
+          driftAmp: 7,
+        };
+      case 'aetheria_chronos_garden':
+        return {
+          count: 26,
+          kind: 'petal' as const,
+          colors: ['rgba(255,232,148,0.9)', 'rgba(255,190,214,0.86)', 'rgba(178,242,218,0.84)'],
+          vx: () => 5 + Math.random() * 9,
+          vy: () => 7 + Math.random() * 10,
+          r: () => 2.2 + Math.random() * 2.1,
+          alpha: () => 0.46 + Math.random() * 0.38,
+          driftAmp: 11,
+        };
+      case 'aetheria_astral_forge_sanctum':
+        return {
+          count: 28,
+          kind: 'firefly' as const,
+          colors: ['rgba(255,174,88,0.94)', 'rgba(255,236,142,0.92)', 'rgba(148,224,255,0.84)'],
+          vx: () => (Math.random() - 0.5) * 12,
+          vy: () => -(12 + Math.random() * 16),
+          r: () => 1.6 + Math.random() * 2.0,
+          alpha: () => 0.46 + Math.random() * 0.44,
+          driftAmp: 7,
+        };
+      case 'aetheria_genesis_star_sea':
+        return {
+          count: 30,
+          kind: 'droplet' as const,
+          colors: [
+            'rgba(166,240,255,0.94)',
+            'rgba(255,242,172,0.92)',
+            'rgba(222,188,255,0.9)',
+            'rgba(142,255,224,0.88)',
+          ],
+          vx: () => (Math.random() - 0.5) * 5,
+          vy: () => -(24 + Math.random() * 24),
+          r: () => 1.7 + Math.random() * 2.1,
+          alpha: () => 0.48 + Math.random() * 0.42,
+          driftAmp: 4,
+        };
       default:
         return null;
     }
