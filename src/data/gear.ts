@@ -861,6 +861,106 @@ export const GEAR_ITEMS: GearItemData[] = [
     description:
       '태초 성좌의 방주와 영원한 새벽의 궤도를 한 손에 담은 창세 혼천의. 전 속성 피해 +24%와 최후의 창세 권능을 일깨운다.',
   },
+
+  // ===== 🧚 v14.0 Ch.9 요정계 티르 나 노그 사계절 신화 장비 세트 (46 -> 51) =====
+  {
+    id: 'staff_g4_tirnanog_worldtree',
+    name: '세계수 사계절의 태초 대마도장',
+    slot: 'staff',
+    setId: 'set_g4_tirnanog',
+    grade: 4,
+    icon: './assets/icons/gear/gear_g4_tirnanog_staff.webp',
+    rarity: 'mythic',
+    allElementPct: 78,
+    matk: 385,
+    hp: 530,
+    def: 72,
+    spd: 46,
+    costGold: 360000,
+    costMaterialId: 'mat_relic_dust',
+    costMaterialQty: 44,
+    requiresStoryId: 'ep_9_1',
+    description:
+      '천년 세계수의 에메랄드 뿌리와 사계절 화관의 마력을 하나로 빚은 궁극 신화 대마도장. 4원소 모든 마법과 Tier-5 오리진 위력을 +78% 증폭한다.',
+  },
+  {
+    id: 'gear_g4_tirnanog_robe',
+    name: '티르 나 노그 사계절 요정 성의',
+    slot: 'robe',
+    setId: 'set_g4_tirnanog',
+    grade: 4,
+    icon: './assets/icons/gear/gear_g4_tirnanog_robe.webp',
+    rarity: 'mythic',
+    matk: 218,
+    hp: 1180,
+    def: 142,
+    spd: 35,
+    costGold: 295000,
+    costMaterialId: 'mat_star_crystal',
+    costMaterialQty: 38,
+    requiresStoryId: 'ep_9_1',
+    description:
+      '봄꽃·여름비·가을단풍·겨울눈의 실로 직조한 요정계 대마도사 성의. 태초 여왕 티타니아의 격렬한 사계절 심판마저 포근히 받아 낸다.',
+  },
+  {
+    id: 'gear_g4_tirnanog_crown',
+    name: '태초 사계절 요정 화관 왕관',
+    slot: 'hat',
+    setId: 'set_g4_tirnanog',
+    grade: 4,
+    icon: './assets/icons/gear/gear_g4_tirnanog_crown.webp',
+    rarity: 'mythic',
+    allElementPct: 24,
+    matk: 252,
+    hp: 820,
+    def: 104,
+    spd: 40,
+    costGold: 285000,
+    costMaterialId: 'mat_star_crystal',
+    costMaterialQty: 40,
+    requiresStoryId: 'ep_9_1',
+    description:
+      '시들지 않는 사계절 꽃봉오리와 별빛 진주가 어우러진 요정계 왕관. 전 속성 피해 +24%와 극한의 마력 집중력을 부여한다.',
+  },
+  {
+    id: 'gear_g4_tirnanog_boots',
+    name: '은빛 안개 요정숲 날개 성화',
+    slot: 'boots',
+    setId: 'set_g4_tirnanog',
+    grade: 4,
+    icon: './assets/icons/gear/gear_g4_tirnanog_boots.webp',
+    rarity: 'mythic',
+    matk: 168,
+    hp: 860,
+    def: 114,
+    spd: 64,
+    costGold: 285000,
+    costMaterialId: 'mat_clock_gear',
+    costMaterialQty: 40,
+    requiresStoryId: 'ep_9_1',
+    description:
+      '안개 호수 수면과 거대 버섯 숲을 가볍게 내딛는 요정 날개 성화. 시공을 넘나드는 쾌속 영창과 기동력을 선사한다.',
+  },
+  {
+    id: 'gear_g4_tirnanog_brooch',
+    name: '영원 사계절 세계수 브로치',
+    slot: 'accessory',
+    setId: 'set_g4_tirnanog',
+    grade: 4,
+    icon: './assets/icons/gear/gear_g4_tirnanog_brooch.webp',
+    rarity: 'mythic',
+    allElementPct: 28,
+    matk: 336,
+    hp: 1320,
+    def: 142,
+    spd: 49,
+    costGold: 375000,
+    costMaterialId: 'mat_relic_dust',
+    costMaterialQty: 46,
+    requiresStoryId: 'ep_9_1',
+    description:
+      '세계수 심장부의 호박빛 수액과 네 계절의 인장을 담은 최종 신화 브로치. 전 속성 피해 +28%와 루미아 최정점의 신화 권능을 깨운다.',
+  },
 ];
 
 export const GEAR_MAP: Record<string, GearItemData> = Object.fromEntries(
@@ -923,7 +1023,7 @@ export interface GearSetBonusSummary {
 
 // IMPORTANT compatibility rules:
 // - No set may grant matkPct or hpPct (preserves exact flat delta stat tests).
-// - Only set_g4_eclipse and set_g4_aetheria grant allElemPct and originChargePct (preserves Abyss +64% and G3 originCharge === 18 tests).
+// - Only set_g4_eclipse, set_g4_aetheria, set_g4_starsea, and set_g4_tirnanog grant allElemPct and originChargePct (preserves Abyss +64% and G3 originCharge === 18 tests).
 export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
   set_g1_apprentice: {
     id: 'set_g1_apprentice',
@@ -1170,6 +1270,42 @@ export const GEAR_SETS: Record<GearSetId, GearSetDef> = {
         reactionPct: 36,
         originDmgPct: 44,
         originChargePct: 20,
+      },
+    ],
+  },
+  set_g4_tirnanog: {
+    id: 'set_g4_tirnanog',
+    name: '태초 요정계 사계절 신화 세트',
+    grade: 4,
+    accentColor: '#2ea889',
+    tiers: [
+      {
+        pieces: 2,
+        label: '마력 +150 · 최대 HP +760 · 전 속성 +22% · 치명타율 +11%',
+        matkFlat: 150,
+        hpFlat: 760,
+        allElemPct: 22,
+        critRatePct: 11,
+      },
+      {
+        pieces: 4,
+        label: '마력 +205 · 최대 HP +1020 · 속도 +42 · 전 속성 +26% · 보스 피해 +38% · 치명타 피해 +50%',
+        matkFlat: 205,
+        hpFlat: 1020,
+        spdFlat: 42,
+        allElemPct: 26,
+        bossDmgPct: 38,
+        critDmgPct: 50,
+      },
+      {
+        pieces: 5,
+        label: '마력 +260 · 방어 +118 · 전 속성 +28% · 원소 반응 +42% · 오리진 피해 +52% · 오리진 충전 +24%',
+        matkFlat: 260,
+        defFlat: 118,
+        allElemPct: 28,
+        reactionPct: 42,
+        originDmgPct: 52,
+        originChargePct: 24,
       },
     ],
   },

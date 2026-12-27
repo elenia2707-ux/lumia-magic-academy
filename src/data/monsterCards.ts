@@ -196,11 +196,50 @@ const NEW_V12_CARD_OVERRIDES: Record<string, BossCardOverride> = {
   boss_starship_admiral_chrononaut: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [6, 12, 18] },
 };
 
+// Explicit v14.0 overrides for all 28 new monsters & bosses (+9 weapon / +9 armor / +10 accessory)
+// -> Final MONSTER_CARDS.length === 278 with exact { weapon: 95, armor: 92, accessory: 91 }
+const NEW_V14_CARD_OVERRIDES: Record<string, BossCardOverride> = {
+  // Weapon (+9: 7 regular + 2 bosses)
+  mon_cherry_petal_bunny: { slot: 'weapon', statType: 'elem_pct', tierValues: [1, 2, 3] },
+  mon_iceflower_otter_mage: { slot: 'weapon', statType: 'elem_pct', tierValues: [2, 4, 6] },
+  mon_windmill_breeze_sylph: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [4, 7, 11] },
+  mon_chalice_crimson_templar: { slot: 'weapon', statType: 'matk_pct', tierValues: [3, 6, 9] },
+  mon_reed_harp_pixie: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [6, 10, 16] },
+  mon_teacup_sugar_fairy: { slot: 'weapon', statType: 'elem_pct', tierValues: [5, 9, 13] },
+  mon_four_season_archpixie: { slot: 'weapon', statType: 'matk_pct', tierValues: [5, 9, 14] },
+  boss_tirnanog_teaparty_duchess_mab: { slot: 'weapon', statType: 'crit_dmg_pct', tierValues: [9, 16, 25] },
+  boss_tirnanog_seasons_queen_titania: { slot: 'weapon', statType: 'matk_pct', tierValues: [10, 18, 28] },
+
+  // Armor (+9: 7 regular + 2 bosses)
+  mon_frost_waterfall_nixie: { slot: 'armor', statType: 'def_pct', tierValues: [2, 4, 6] },
+  mon_wheat_harvest_mouse: { slot: 'armor', statType: 'hp_pct', tierValues: [3, 5, 8] },
+  mon_silver_ferry_kelpie: { slot: 'armor', statType: 'def_pct', tierValues: [5, 9, 14] },
+  mon_truffle_boar_knight: { slot: 'armor', statType: 'hp_pct', tierValues: [5, 9, 14] },
+  mon_macaron_mirror_mimic: { slot: 'armor', statType: 'def_pct', tierValues: [5, 9, 14] },
+  mon_root_emerald_stag: { slot: 'armor', statType: 'hp_pct', tierValues: [6, 10, 15] },
+  mon_worldtree_sap_treant: { slot: 'armor', statType: 'def_pct', tierValues: [6, 10, 15] },
+  boss_tirnanog_mushroom_king_oberon: { slot: 'armor', statType: 'hp_pct', tierValues: [8, 15, 23] },
+  boss_tirnanog_root_guardian_cernunnos: { slot: 'armor', statType: 'def_pct', tierValues: [9, 16, 25] },
+
+  // Accessory (+10: 8 regular + 2 bosses)
+  mon_spring_bell_sparrow: { slot: 'accessory', statType: 'spd_flat', tierValues: [1, 2, 3] },
+  mon_obsidian_organ_phantom: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [3, 6, 9] },
+  mon_mist_lantern_swan: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [5, 9, 14] },
+  mon_glowcap_spore_druid: { slot: 'accessory', statType: 'reaction_pct', tierValues: [5, 9, 14] },
+  mon_maple_quill_owl: { slot: 'accessory', statType: 'spd_flat', tierValues: [6, 10, 15] },
+  mon_amber_bookmark_fox: { slot: 'accessory', statType: 'crit_rate_pct', tierValues: [4, 7, 11] },
+  mon_primordial_garland_valkyrie: { slot: 'accessory', statType: 'boss_dmg_pct', tierValues: [5, 9, 14] },
+  mon_fae_crown_pegasus: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [6, 11, 16] },
+  boss_tirnanog_ferryman_manannan: { slot: 'accessory', statType: 'reaction_pct', tierValues: [7, 13, 20] },
+  boss_tirnanog_autumn_chronicler_ogma: { slot: 'accessory', statType: 'origin_charge_pct', tierValues: [8, 14, 22] },
+};
+
 const ALL_CARD_OVERRIDES: Record<string, BossCardOverride> = {
   ...BOSS_CARD_OVERRIDES,
   ...NEW_V10_CARD_OVERRIDES,
   ...NEW_V11_CARD_OVERRIDES,
   ...NEW_V12_CARD_OVERRIDES,
+  ...NEW_V14_CARD_OVERRIDES,
 };
 
 function getRegularTierValues(

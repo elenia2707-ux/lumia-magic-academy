@@ -19,6 +19,7 @@ import { HONOR_TITLE_MAP } from '../data/titles';
 import { normalizeUnlockedTrophyIds } from '../data/trophies';
 import type {
   DeckPreset,
+  DormRoomThemeId,
   ElementType,
   GearSlot,
   PlayerSaveState,
@@ -41,6 +42,13 @@ const VALID_SLOT_CONDITIONS = new Set<SlotCondition>([
 
 const VALID_ORIGIN_IDS = new Set<string>(ORIGIN_SPELLS.map((s) => s.id));
 const VALID_ELEMENTS = new Set<ElementType>(['fire', 'ice', 'earth', 'lightning']);
+const VALID_DORM_THEMES = new Set<DormRoomThemeId>([
+  'hearth',
+  'study',
+  'greenhouse',
+  'aetheria',
+  'starsea',
+]);
 const VALID_GEAR_SLOTS: GearSlot[] = ['staff', 'robe', 'hat', 'boots', 'accessory'];
 const FORBIDDEN_RECORD_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
 
@@ -195,6 +203,7 @@ export function createInitialSave(): PlayerSaveState {
     petExpeditions: [null, null, null],
     unlockedTrophyIds: [],
     autoAdvanceZone: true,
+    dormRoomTheme: 'hearth',
     lastSavedAt: now,
     createdAt: now,
   };
@@ -717,6 +726,11 @@ export function migrateSave(parsed: Partial<PlayerSaveState>): PlayerSaveState {
     petExpeditions: normalizePetExpeditions(parsed.petExpeditions),
     unlockedTrophyIds: normalizeUnlockedTrophyIds(parsed.unlockedTrophyIds),
     autoAdvanceZone: typeof parsed.autoAdvanceZone === 'boolean' ? parsed.autoAdvanceZone : true,
+    dormRoomTheme:
+      typeof parsed.dormRoomTheme === 'string' &&
+      VALID_DORM_THEMES.has(parsed.dormRoomTheme as DormRoomThemeId)
+        ? (parsed.dormRoomTheme as DormRoomThemeId)
+        : 'hearth',
     lastSavedAt,
     createdAt,
   };

@@ -16,7 +16,9 @@ export type BgmTheme =
   | 'aetheria_sky'
   | 'empyrean_seraph'
   | 'starsea_voyage'
-  | 'eternal_dawn_finale';
+  | 'eternal_dawn_finale'
+  | 'tirnanog_fae_waltz'
+  | 'four_seasons_crown';
 export type BgmTrackMode = 'auto' | BgmTheme;
 
 export const BGM_THEMES: readonly BgmTheme[] = [
@@ -34,6 +36,8 @@ export const BGM_THEMES: readonly BgmTheme[] = [
   'empyrean_seraph',
   'starsea_voyage',
   'eternal_dawn_finale',
+  'tirnanog_fae_waltz',
+  'four_seasons_crown',
 ] as const;
 
 export const BGM_THEME_LABELS: Record<BgmTheme, string> = {
@@ -51,6 +55,8 @@ export const BGM_THEME_LABELS: Record<BgmTheme, string> = {
   empyrean_seraph: '🕊️ 에테리아 천상 왕좌',
   starsea_voyage: '🌌 별바다 성좌 항해',
   eternal_dawn_finale: '🌅 영원한 새벽 창세신',
+  tirnanog_fae_waltz: '🧚 티르 나 노그 요정 원무곡',
+  four_seasons_crown: '🌸 태초 사계절의 화관 왕좌',
 };
 
 export interface SoundPrefs {
@@ -749,6 +755,98 @@ const ETERNAL_DAWN_FINALE_BASS: (number | null)[] = [
   43, null, 50, null, 43, null, null, null,
 ];
 
+// Track 15 (v14.0 NEW): Tir Na Nog Fae Waltz — Silver Ferry, Mushroom Wood & Autumn Archive
+// Eb Major / C Minor lyrical Celtic celesta-lute waltz, woodland flute counter & shimmering fairy harp
+const TIRNANOG_FAE_WALTZ_MELODY: (number | null)[] = [
+  75, null, 79, 82, 87, null, 86, 82,
+  84, null, 82, 79, 77, null, 75, null,
+  72, null, 75, 79, 82, null, 80, 77,
+  79, null, 82, 84, 79, null, null, null,
+  87, null, 86, 84, 82, null, 79, 75,
+  80, null, 84, 82, 79, null, 77, null,
+  75, null, 79, 80, 82, null, 86, 82,
+  87, null, 82, null, 75, null, null, null,
+];
+
+const TIRNANOG_FAE_WALTZ_COUNTER: (number | null)[] = [
+  67, null, 70, null, 67, null, 63, 67,
+  68, null, 63, null, 65, null, 62, 65,
+  63, null, 67, null, 65, null, 62, 65,
+  67, null, 70, null, 72, null, 67, 63,
+  70, null, 67, null, 68, null, 63, 67,
+  65, null, 68, null, 67, null, 62, 65,
+  63, null, 67, null, 65, null, 68, 65,
+  67, null, 70, null, 63, null, 67, null,
+];
+
+const TIRNANOG_FAE_WALTZ_HARP: (number | null)[] = [
+  51, 58, 63, 67, 50, 58, 62, 65,
+  48, 55, 60, 63, 46, 53, 58, 62,
+  44, 51, 56, 60, 46, 53, 58, 62,
+  51, 58, 63, 67, 51, 58, 63, 67,
+  48, 55, 60, 63, 44, 51, 56, 60,
+  46, 53, 58, 62, 48, 55, 60, 63,
+  44, 51, 56, 60, 46, 53, 58, 62,
+  51, 58, 63, 67, 51, 58, 63, null,
+];
+
+const TIRNANOG_FAE_WALTZ_BASS: (number | null)[] = [
+  39, null, null, null, 46, null, null, null,
+  36, null, null, null, 43, null, null, null,
+  44, null, null, null, 46, null, null, null,
+  39, null, null, null, 46, null, null, null,
+  36, null, null, null, 44, null, null, null,
+  46, null, null, null, 36, null, null, null,
+  44, null, null, null, 46, null, null, null,
+  39, null, null, null, 46, null, 39, null,
+];
+
+// Track 16 (v14.0 NEW): Four Seasons Crown Throne — Queen Titania Mythic Finale
+// A Major / F# Minor grand mythic seasonal cathedral organ, soaring brass-strings, royal harp & timpani
+const FOUR_SEASONS_CROWN_MELODY: (number | null)[] = [
+  81, null, 85, 88, 93, null, 92, 88,
+  90, null, 88, 85, 88, null, 83, null,
+  85, 88, 90, 93, 97, null, 95, 93,
+  92, null, 90, 88, 92, null, null, null,
+  93, null, 95, 97, 100, null, 97, 93,
+  95, null, 92, 88, 90, null, 85, null,
+  86, null, 90, 93, 92, null, 88, 85,
+  93, null, 88, null, 81, null, null, null,
+];
+
+const FOUR_SEASONS_CROWN_COUNTER: (number | null)[] = [
+  73, null, 76, null, 73, null, 68, 73,
+  74, null, 69, null, 71, null, 68, 71,
+  69, null, 73, null, 74, null, 69, 74,
+  71, null, 76, null, 76, null, 71, 68,
+  73, null, 76, null, 78, null, 73, 69,
+  71, null, 76, null, 74, null, 69, 73,
+  74, null, 69, null, 71, null, 76, 73,
+  73, null, 76, null, 69, null, 73, null,
+];
+
+const FOUR_SEASONS_CROWN_HARP: (number | null)[] = [
+  57, 64, 69, 73, 52, 59, 64, 68,
+  50, 57, 62, 66, 52, 59, 64, 68,
+  54, 61, 66, 69, 50, 57, 62, 66,
+  52, 59, 64, 68, 52, 59, 64, 68,
+  57, 64, 69, 73, 54, 61, 66, 69,
+  52, 59, 64, 68, 50, 57, 62, 66,
+  50, 57, 62, 66, 52, 59, 64, 68,
+  57, 64, 69, 73, 57, 64, 69, null,
+];
+
+const FOUR_SEASONS_CROWN_BASS: (number | null)[] = [
+  45, null, 45, null, 40, null, 52, null,
+  38, null, 50, null, 40, null, 52, null,
+  42, null, 54, null, 38, null, 50, null,
+  40, null, 52, null, 40, null, 47, null,
+  45, null, 52, null, 42, null, 49, null,
+  40, null, 52, null, 38, null, 50, null,
+  38, null, 50, null, 40, null, 52, null,
+  45, null, 52, null, 45, null, null, null,
+];
+
 export const BGM_SCORE_BANK: Record<
   BgmTheme,
   {
@@ -811,6 +909,18 @@ export const BGM_SCORE_BANK: Record<
     counter: ETERNAL_DAWN_FINALE_COUNTER,
     harp: ETERNAL_DAWN_FINALE_HARP,
     bass: ETERNAL_DAWN_FINALE_BASS,
+  },
+  tirnanog_fae_waltz: {
+    melody: TIRNANOG_FAE_WALTZ_MELODY,
+    counter: TIRNANOG_FAE_WALTZ_COUNTER,
+    harp: TIRNANOG_FAE_WALTZ_HARP,
+    bass: TIRNANOG_FAE_WALTZ_BASS,
+  },
+  four_seasons_crown: {
+    melody: FOUR_SEASONS_CROWN_MELODY,
+    counter: FOUR_SEASONS_CROWN_COUNTER,
+    harp: FOUR_SEASONS_CROWN_HARP,
+    bass: FOUR_SEASONS_CROWN_BASS,
   },
 };
 
@@ -1034,6 +1144,7 @@ class LumiaSoundEngine {
   }
 
   private getStepSec(theme: BgmTheme): number {
+    if (theme === 'four_seasons_crown') return 0.242;
     if (theme === 'eternal_dawn_finale') return 0.246;
     if (theme === 'empyrean_seraph') return 0.252;
     if (theme === 'malleus_finale') return 0.258;
@@ -1041,6 +1152,7 @@ class LumiaSoundEngine {
     if (theme === 'demon_realm') return 0.268;
     if (theme === 'boss') return 0.275;
     if (theme === 'genesis') return 0.285;
+    if (theme === 'tirnanog_fae_waltz') return 0.288;
     if (theme === 'starsea_voyage') return 0.29;
     if (theme === 'aetheria_sky') return 0.295;
     if (theme === 'astra') return 0.3;
@@ -1066,11 +1178,15 @@ class LumiaSoundEngine {
         eff === 'malleus_finale' ||
         eff === 'empyrean_seraph' ||
         eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown' ||
         eff === 'demon_realm' ||
         eff === 'boss' ||
         eff === 'genesis';
       const bassDur =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 0.96
           : eff === 'demon_realm' || eff === 'boss'
             ? 0.62
@@ -1078,7 +1194,10 @@ class LumiaSoundEngine {
               ? 0.72
               : 1.15;
       const bassGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        (eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 0.032
           : eff === 'demon_realm' || eff === 'genesis'
             ? 0.028
@@ -1092,11 +1211,17 @@ class LumiaSoundEngine {
         bassDur,
         bassGain,
         isGrandBass ? 'triangle' : 'sine',
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        eff === 'malleus_finale' ||
+          eff === 'empyrean_seraph' ||
+          eff === 'eternal_dawn_finale' ||
+          eff === 'four_seasons_crown'
           ? 480
           : eff === 'demon_realm'
             ? 510
-            : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+            : eff === 'genesis' ||
+                eff === 'aetheria_sky' ||
+                eff === 'starsea_voyage' ||
+                eff === 'tirnanog_fae_waltz'
               ? 460
               : 380,
         bgmDest
@@ -1109,6 +1234,7 @@ class LumiaSoundEngine {
       eff === 'malleus_finale' ||
       eff === 'empyrean_seraph' ||
       eff === 'eternal_dawn_finale' ||
+      eff === 'four_seasons_crown' ||
       eff === 'tower_trial';
     if (hasTimpani) {
       const isDownbeat = idx % 8 === 0;
@@ -1118,12 +1244,16 @@ class LumiaSoundEngine {
           eff === 'demon_realm' ||
           eff === 'malleus_finale' ||
           eff === 'empyrean_seraph' ||
-          eff === 'eternal_dawn_finale');
+          eff === 'eternal_dawn_finale' ||
+          eff === 'four_seasons_crown');
       if (isDownbeat || isMidAccent) {
         const timpMidi = bassMidi !== null && bassMidi !== undefined ? bassMidi : 38;
         const timpGain =
           (isDownbeat
-            ? eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+            ? eff === 'malleus_finale' ||
+              eff === 'empyrean_seraph' ||
+              eff === 'eternal_dawn_finale' ||
+              eff === 'four_seasons_crown'
               ? 0.054
               : eff === 'demon_realm'
                 ? 0.05
@@ -1141,13 +1271,20 @@ class LumiaSoundEngine {
     const harpMidi = harp[idx];
     if (harpMidi !== null) {
       const isHarpsichord = eff === 'demon_realm' || eff === 'boss';
-      const isLute = eff === 'fairy_garden' || eff === 'campus';
+      const isLute = eff === 'fairy_garden' || eff === 'campus' || eff === 'tirnanog_fae_waltz';
       const harpGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        (eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 0.026
           : eff === 'demon_realm'
             ? 0.024
-            : eff === 'boss' || eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+            : eff === 'boss' ||
+                eff === 'genesis' ||
+                eff === 'aetheria_sky' ||
+                eff === 'starsea_voyage' ||
+                eff === 'tirnanog_fae_waltz'
               ? 0.027
               : eff === 'tower_trial'
                 ? 0.025
@@ -1163,9 +1300,15 @@ class LumiaSoundEngine {
               ? 1150
               : eff === 'abyss'
                 ? 1380
-                : eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+                : eff === 'malleus_finale' ||
+                    eff === 'empyrean_seraph' ||
+                    eff === 'eternal_dawn_finale' ||
+                    eff === 'four_seasons_crown'
                   ? 2150
-                  : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+                  : eff === 'genesis' ||
+                      eff === 'aetheria_sky' ||
+                      eff === 'starsea_voyage' ||
+                      eff === 'tirnanog_fae_waltz'
                     ? 1950
                     : eff === 'fairy_garden'
                       ? 1720
@@ -1176,7 +1319,10 @@ class LumiaSoundEngine {
         ? 0.3
         : eff === 'tower_trial'
           ? 0.4
-          : eff === 'abyss' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+          : eff === 'abyss' ||
+              eff === 'aetheria_sky' ||
+              eff === 'starsea_voyage' ||
+              eff === 'tirnanog_fae_waltz'
             ? 0.6
             : eff === 'fairy_garden'
               ? 0.56
@@ -1202,31 +1348,54 @@ class LumiaSoundEngine {
         eff === 'genesis' ||
         eff === 'aetheria_sky' ||
         eff === 'starsea_voyage' ||
+        eff === 'tirnanog_fae_waltz' ||
         eff === 'malleus_finale' ||
         eff === 'empyrean_seraph' ||
-        eff === 'eternal_dawn_finale'
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 1620
           : eff === 'demon_realm' || eff === 'dungeon'
             ? 1320
             : 1500;
       const padDur =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 1.18
-          : eff === 'abyss' || eff === 'fairy_garden' || eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+          : eff === 'abyss' ||
+              eff === 'fairy_garden' ||
+              eff === 'genesis' ||
+              eff === 'aetheria_sky' ||
+              eff === 'starsea_voyage' ||
+              eff === 'tirnanog_fae_waltz'
             ? 1.06
             : eff === 'tower_trial'
               ? 0.78
               : 0.92;
       const padGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        (eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 0.019
-          : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage' || eff === 'fairy_garden' || eff === 'abyss'
+          : eff === 'genesis' ||
+              eff === 'aetheria_sky' ||
+              eff === 'starsea_voyage' ||
+              eff === 'tirnanog_fae_waltz' ||
+              eff === 'fairy_garden' ||
+              eff === 'abyss'
             ? 0.016
             : eff === 'demon_realm' || eff === 'boss'
               ? 0.015
               : 0.014) * vol;
       const padWave: OscillatorType =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale' || eff === 'demon_realm' || eff === 'boss'
+        eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown' ||
+        eff === 'demon_realm' ||
+        eff === 'boss'
           ? 'sawtooth'
           : 'triangle';
       this.playWarmPadTone(
@@ -1245,17 +1414,26 @@ class LumiaSoundEngine {
     const melMidi = melody[idx];
     if (melMidi !== null) {
       const leadMode: 'organ' | 'harpsichord' | 'celesta' | 'lute' | 'chime' =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 'organ'
           : eff === 'demon_realm'
             ? 'harpsichord'
-            : eff === 'fairy_garden' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+            : eff === 'fairy_garden' ||
+                eff === 'aetheria_sky' ||
+                eff === 'starsea_voyage' ||
+                eff === 'tirnanog_fae_waltz'
               ? 'celesta'
               : eff === 'campus'
                 ? 'lute'
                 : 'chime';
       const baseWave: OscillatorType =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 'triangle'
           : eff === 'demon_realm'
             ? 'sawtooth'
@@ -1263,7 +1441,10 @@ class LumiaSoundEngine {
               ? 'triangle'
               : 'sine';
       const melFilter =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 3750
           : eff === 'demon_realm'
             ? 2650
@@ -1271,7 +1452,10 @@ class LumiaSoundEngine {
               ? 2300
               : eff === 'abyss'
                 ? 2950
-                : eff === 'genesis' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+                : eff === 'genesis' ||
+                    eff === 'aetheria_sky' ||
+                    eff === 'starsea_voyage' ||
+                    eff === 'tirnanog_fae_waltz'
                   ? 3550
                   : eff === 'fairy_garden'
                     ? 3550
@@ -1279,23 +1463,35 @@ class LumiaSoundEngine {
                       ? 3200
                       : 2850;
       const melDur =
-        eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 0.86
           : eff === 'tower_trial'
             ? 0.56
             : eff === 'demon_realm'
               ? 0.52
-              : eff === 'abyss' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+              : eff === 'abyss' ||
+                  eff === 'aetheria_sky' ||
+                  eff === 'starsea_voyage' ||
+                  eff === 'tirnanog_fae_waltz'
                 ? 0.78
                 : eff === 'fairy_garden'
                   ? 0.74
                   : 0.68;
       const melGain =
-        (eff === 'malleus_finale' || eff === 'empyrean_seraph' || eff === 'eternal_dawn_finale'
+        (eff === 'malleus_finale' ||
+        eff === 'empyrean_seraph' ||
+        eff === 'eternal_dawn_finale' ||
+        eff === 'four_seasons_crown'
           ? 0.031
           : eff === 'demon_realm'
             ? 0.025
-            : eff === 'fairy_garden' || eff === 'aetheria_sky' || eff === 'starsea_voyage'
+            : eff === 'fairy_garden' ||
+                eff === 'aetheria_sky' ||
+                eff === 'starsea_voyage' ||
+                eff === 'tirnanog_fae_waltz'
               ? 0.032
               : 0.031) * vol;
       this.playLeadTone(ctx, bgmDest, mtof(melMidi), playAt, melDur, melGain, baseWave, melFilter, leadMode);

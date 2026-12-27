@@ -2,37 +2,27 @@ import React, { useMemo, useState } from 'react';
 import { CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { PET_MAP } from '../data/pets';
 import {
+  DORM_ROOM_THEMES,
+  DORM_ROOM_THEME_MAP,
   TROPHIES,
   TROPHY_MAP,
   computeTrophyBonuses,
   getEligibleTrophyIds,
+  isDormRoomThemeUnlocked,
   normalizeUnlockedTrophyIds,
   type TrophyData,
   type TrophyRarity,
 } from '../data/trophies';
 import { getHeroPortraitSrc } from '../engine/assets';
-import type { PlayerSaveState } from '../types/game';
+import type { DormRoomThemeId, PlayerSaveState } from '../types/game';
 
 interface DormitoryRoomSectionProps {
   save: PlayerSaveState;
   onClaimTrophies: (trophyIds?: string[]) => void;
+  onChangeDormRoomTheme?: (themeId: DormRoomThemeId) => void;
 }
 
-type DormRoomKey = 'hearth' | 'study';
 type DormSpeaker = 'hero' | 'pet' | 'classmate';
-
-const ROOM_META: Record<DormRoomKey, { bg: string; label: string; badge: string }> = {
-  hearth: {
-    bg: './assets/backgrounds/bg_campus_dorm_fireplace.webp',
-    label: '🔥 벽난로 방',
-    badge: '벽난로의 온기',
-  },
-  study: {
-    bg: './assets/backgrounds/bg_campus_grand_library.webp',
-    label: '🏫 방과후 서재',
-    badge: '방과후 자습실',
-  },
-};
 
 const RARITY_META: Record<
   TrophyRarity,
@@ -111,8 +101,8 @@ function chunkShelves(items: TrophyData[], perShelf: number): TrophyData[][] {
 }
 
 export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.memo(
-  ({ save, onClaimTrophies }) => {
-    const [room, setRoom] = useState<DormRoomKey>('hearth');
+  ({ save, onClaimTrophies, onChangeDormRoomTheme }) => {
+    const [localRoom, setLocalRoom] = useState<DormRoomThemeId>(() => save.dormRoomTheme ?? 'hearth');
     const [activeSpeaker, setActiveSpeaker] = useState<DormSpeaker>('hero');
     const [lineIndices, setLineIndices] = useState<Record<DormSpeaker, number>>({
       hero: 0,
@@ -120,6 +110,21 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
       classmate: 0,
     });
     const [selectedTrophyId, setSelectedTrophyId] = useState<string | null>(null);
+
+    const requestedRoom: DormRoomThemeId = onChangeDormRoomTheme
+      ? save.dormRoomTheme ?? localRoom
+      : localRoom;
+    const room: DormRoomThemeId =
+      DORM_ROOM_THEME_MAP[requestedRoom] && isDormRoomThemeUnlocked(save, requestedRoom)
+        ? requestedRoom
+        : 'hearth';
+    const roomMeta = DORM_ROOM_THEME_MAP[room] ?? DORM_ROOM_THEME_MAP.hearth;
+
+    const handleSelectRoom = (themeId: DormRoomThemeId) => {
+      if (!isDormRoomThemeUnlocked(save, themeId)) return;
+      setLocalRoom(themeId);
+      onChangeDormRoomTheme?.(themeId);
+    };
 
     const gradeKey = getGradeKey(save.grade ?? 1);
     const heroPortraitSrc = useMemo(
@@ -157,18 +162,34 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
 
     const doneAetheriaStart = save.completedStories.includes('ep_7_1');
     const doneAetheriaEnd = save.completedStories.includes('ep_7_7');
+    const doneTirnanogStart = save.completedStories.includes('ep_9_1');
+    const doneTirnanogEnd = save.completedStories.includes('ep_9_6');
 
     const heroLines = useMemo(() => {
       const base = [...HERO_LINES_BY_GRADE[gradeKey]];
       if (bonuses.displayedCount >= TROPHIES.length) {
-        base.push('진열장 24칸을 전부 채웠어! 루미아 최고의 전설 기숙사 완성이다!');
+        base.push(`진열장 ${TROPHIES.length}칸을 전부 채웠어! 루미아 최고의 전설 기숙사 완성이다!`);
       } else if (claimableIds.length > 0) {
         base.push(`새로 얻은 트로피가 ${claimableIds.length}개나 있어! 얼른 진열장에 올려두자.`);
       }
       if (room === 'study') {
         base.push('조용한 방과후 서재에서 책장을 넘기니 마음이 차분하게 가라앉아.');
+      } else if (room === 'greenhouse') {
+        base.push('유리온실 다과방에 가득한 허브티 향기! 비 오는 날에도 햇살처럼 포근해.');
+      } else if (room === 'aetheria') {
+        base.push('에테리아 천공 발코니 바람이 시원해. 구름 바다를 내려다보며 쉬기 딱 좋네.');
+      } else if (room === 'starsea') {
+        base.push('별바다 천문 라운지의 유리 돔 너머로 오로라와 은하 고래가 지나가는 게 보여!');
       }
-      if (doneAetheriaEnd) {
+      if (doneTirnanogEnd) {
+        base.push(
+          '티르 나 노그 사계절의 화관 왕좌까지 완주했어! 봄·여름·가을·겨울이 모두 우리 기숙사에 깃든 기분이야.'
+        );
+      } else if (doneTirnanogStart) {
+        base.push(
+          '안개 호수의 은빛 나루터를 건너 티르 나 노그에 다녀왔어! 반딧불이 버섯 숲이 정말 신비로웠지.'
+        );
+      } else if (doneAetheriaEnd) {
         base.push(
           '에테리아 천공 황궁까지 다녀오다니, 꿈처럼 찬란한 여정이었어. 그래도 돌아올 곳은 언제나 여기야.'
         );
@@ -181,31 +202,66 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
         );
       }
       return base;
-    }, [gradeKey, bonuses.displayedCount, claimableIds.length, room, doneAetheriaStart, doneAetheriaEnd]);
+    }, [
+      gradeKey,
+      bonuses.displayedCount,
+      claimableIds.length,
+      room,
+      doneAetheriaStart,
+      doneAetheriaEnd,
+      doneTirnanogStart,
+      doneTirnanogEnd,
+    ]);
 
     const petLines = useMemo(() => {
       if (!mainPet) return [];
       const roomLine =
         room === 'hearth'
           ? '벽난로 옆 양탄자가 제일 따뜻해~ 잠깐만 여기서 웅크릴래!'
-          : '서재 창가 햇살 냄새 좋다! 다음 모험 지도 같이 보자!';
+          : room === 'study'
+            ? '서재 창가 햇살 냄새 좋다! 다음 모험 지도 같이 보자!'
+            : room === 'greenhouse'
+              ? '다과방 쿠키 냄새 솔솔 나~ 초록 잎사귀 사이에서 낮잠 자야지!'
+              : room === 'aetheria'
+                ? '천공 발코니 구름이 손에 닿을 것 같아! 바람도 달콤하고 시원해!'
+                : '유리 수조 속 별 물고기가 반짝반짝 헤엄쳐! 나도 같이 둥실둥실~';
       const gradeLine =
         gradeKey >= 4
           ? '대마도사가 되어도 간식 시간은 절대 빼먹지 말기! 약속!'
           : '네가 트로피를 하나씩 모을 때마다 나도 꼬리가 저절로 흔들려!';
       const lines = [mainPet.speech, roomLine, gradeLine];
-      if (doneAetheriaEnd) {
+      if (doneTirnanogEnd) {
+        lines.push('티르 나 노그 여왕님 화관도 멋졌지만, 네 옆에서 먹는 요정 마카롱이 최고야!');
+      } else if (doneTirnanogStart) {
+        lines.push('거대 버섯 숲 반딧불이들이 내 꼬리를 따라다니더라! 다음에도 꼭 같이 가자~');
+      } else if (doneAetheriaEnd) {
         lines.push('천공 성좌의 바람도 시원했지만, 네 옆에서 먹는 간식이 세상에서 제일 달콤해!');
       } else if (doneAetheriaStart) {
         lines.push('에테리아 구름은 솜사탕 같았어! 얼른 다음 하늘 섬에도 놀러 가자~');
       }
       return lines;
-    }, [mainPet, room, gradeKey, doneAetheriaStart, doneAetheriaEnd]);
+    }, [mainPet, room, gradeKey, doneAetheriaStart, doneAetheriaEnd, doneTirnanogStart, doneTirnanogEnd]);
 
     const classmateLines = useMemo(() => {
       if (!strikerClassmate) return [];
       const lines = [...(strikerClassmate.gradeLines[gradeKey] ?? [])];
-      if (doneAetheriaEnd) {
+      if (doneTirnanogEnd) {
+        const faeEndBanter: Record<string, string> = {
+          leon: '티타니아 여왕의 사계절 왕좌까지 돌파했어! 이제 루미아 전설 연대기 맨 첫 장은 우리 이름이야!',
+          yuna: '티르 나 노그 단풍 서고에서 얻은 고대 요정 문헌 정리 끝났어. 유리온실 다과방에서 같이 읽자.',
+          toby: '요정여왕님 유리 다과회 마카롱 레시피 받아 왔어! 별바다 천문 라운지에서 파티하자!',
+          fina: '사계절이 영원히 피어나는 화관처럼, 우리의 인연도 영원히 변치 않을 거야. 고마워!',
+        };
+        if (faeEndBanter[strikerClassmate.id]) lines.push(faeEndBanter[strikerClassmate.id]);
+      } else if (doneTirnanogStart) {
+        const faeStartBanter: Record<string, string> = {
+          leon: '안개 호수 은빛 나루터 분위기 엄청나더라! 다음은 거대 버섯 숲이니까 든든하게 챙기자!',
+          yuna: '요정계 티르 나 노그는 시간 흐름이 달라. 출발 전에 나침반이랑 장비 세팅을 한 번 더 확인해.',
+          toby: '은빛 백조 배 타고 건널 때 물안개가 무지개빛으로 빛났어! 진짜 동화 속 같았지?',
+          fina: '요정들의 하프 소리가 마음까지 포근하게 감싸줬어. 끝까지 함께 걸어가자, 파트너!',
+        };
+        if (faeStartBanter[strikerClassmate.id]) lines.push(faeStartBanter[strikerClassmate.id]);
+      } else if (doneAetheriaEnd) {
         const endBanter: Record<string, string> = {
           leon: '천공 황궁에서 마주 본 오로라는 평생 못 잊을 거야. 우리 동기들, 정말 최고의 원정대지!',
           yuna: '에테리아에서 가져온 비취 서고 기록 정리 끝났어. 벽난로 앞에서 차 마시면서 같이 읽어볼래?',
@@ -223,7 +279,7 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
         if (startBanter[strikerClassmate.id]) lines.push(startBanter[strikerClassmate.id]);
       }
       return lines;
-    }, [strikerClassmate, gradeKey, doneAetheriaStart, doneAetheriaEnd]);
+    }, [strikerClassmate, gradeKey, doneAetheriaStart, doneAetheriaEnd, doneTirnanogStart, doneTirnanogEnd]);
 
     const resolvedSpeaker: DormSpeaker =
       activeSpeaker === 'pet' && !mainPet
@@ -345,13 +401,34 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
               linear-gradient(180deg, rgba(38, 28, 16, 0.22) 0%, rgba(38, 28, 16, 0.04) 48%, rgba(26, 17, 11, 0.56) 100%);
           }
 
+          .dorm-diorama-atmosphere.is-greenhouse {
+            background:
+              radial-gradient(circle at 26% 16%, rgba(188, 245, 198, 0.28) 0%, rgba(120, 200, 140, 0) 50%),
+              radial-gradient(circle at 78% 28%, rgba(255, 244, 188, 0.22) 0%, rgba(255, 220, 140, 0) 45%),
+              linear-gradient(180deg, rgba(20, 38, 24, 0.22) 0%, rgba(20, 38, 24, 0.04) 48%, rgba(14, 28, 18, 0.58) 100%);
+          }
+
+          .dorm-diorama-atmosphere.is-aetheria {
+            background:
+              radial-gradient(circle at 50% 10%, rgba(186, 232, 255, 0.34) 0%, rgba(130, 198, 255, 0) 55%),
+              radial-gradient(circle at 80% 35%, rgba(255, 240, 206, 0.22) 0%, rgba(255, 220, 168, 0) 42%),
+              linear-gradient(180deg, rgba(26, 46, 76, 0.2) 0%, rgba(32, 54, 88, 0.04) 50%, rgba(18, 30, 54, 0.56) 100%);
+          }
+
+          .dorm-diorama-atmosphere.is-starsea {
+            background:
+              radial-gradient(circle at 28% 18%, rgba(178, 144, 255, 0.3) 0%, rgba(108, 82, 210, 0) 52%),
+              radial-gradient(circle at 76% 24%, rgba(114, 232, 255, 0.26) 0%, rgba(64, 178, 224, 0) 48%),
+              linear-gradient(180deg, rgba(14, 16, 44, 0.3) 0%, rgba(18, 22, 56, 0.08) 48%, rgba(10, 12, 34, 0.64) 100%);
+          }
+
           .dorm-room-topbar {
             position: relative;
             z-index: 4;
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 5px;
             padding: 8px 9px 0;
           }
 
@@ -372,10 +449,12 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
           }
 
           .dorm-room-toggle {
-            display: inline-flex;
+            display: flex;
+            flex-wrap: wrap;
             align-items: center;
+            gap: 2px;
             padding: 2px;
-            border-radius: 999px;
+            border-radius: 12px;
             background: rgba(29, 20, 14, 0.82);
             border: 1px solid rgba(201, 161, 85, 0.6);
             backdrop-filter: blur(4px);
@@ -385,13 +464,18 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
             border: none;
             background: transparent;
             color: #e6d5b7;
-            font-size: 10.5px;
+            font-size: 9.5px;
             font-weight: 700;
-            padding: 3px 8px;
+            padding: 3px 6px;
             border-radius: 999px;
             cursor: pointer;
             transition: background 0.18s ease, color 0.18s ease;
             white-space: nowrap;
+          }
+
+          .dorm-room-toggle-btn.is-locked {
+            opacity: 0.58;
+            cursor: not-allowed;
           }
 
           .dorm-room-toggle-btn.is-active {
@@ -1017,29 +1101,36 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
         <div className="dorm-diorama-card">
           <div
             className="dorm-diorama-stage"
-            style={{ backgroundImage: `url(${ROOM_META[room].bg})` }}
+            style={{ backgroundImage: `url(${roomMeta.bg})` }}
           >
             <div className={`dorm-diorama-atmosphere is-${room}`} />
 
             <div className="dorm-room-topbar">
-              <span className="dorm-room-badge">🏠 {ROOM_META[room].badge}</span>
+              <span className="dorm-room-badge">🏠 {roomMeta.badge}</span>
               <div className="dorm-room-toggle" role="group" aria-label="기숙사 배경 전환">
-                <button
-                  type="button"
-                  className={`dorm-room-toggle-btn ${room === 'hearth' ? 'is-active' : ''}`}
-                  aria-pressed={room === 'hearth'}
-                  onClick={() => setRoom('hearth')}
-                >
-                  {ROOM_META.hearth.label}
-                </button>
-                <button
-                  type="button"
-                  className={`dorm-room-toggle-btn ${room === 'study' ? 'is-active' : ''}`}
-                  aria-pressed={room === 'study'}
-                  onClick={() => setRoom('study')}
-                >
-                  {ROOM_META.study.label}
-                </button>
+                {DORM_ROOM_THEMES.map((theme) => {
+                  const unlocked = isDormRoomThemeUnlocked(save, theme.id);
+                  const active = room === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      className={[
+                        'dorm-room-toggle-btn',
+                        active ? 'is-active' : '',
+                        !unlocked ? 'is-locked' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      aria-pressed={active}
+                      disabled={!unlocked}
+                      title={unlocked ? theme.label : `🔒 ${theme.unlockHint}`}
+                      onClick={() => handleSelectRoom(theme.id)}
+                    >
+                      {unlocked ? theme.label : `🔒 ${theme.label}`}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1153,7 +1244,7 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
           )}
         </div>
 
-        {/* Bottom 4-Shelf Wooden Trophy Cabinet */}
+        {/* Bottom 6-Shelf Wooden Trophy Cabinet (6x6 = 36) */}
         <div className="dorm-cabinet">
           <div className="dorm-cabinet-head">
             <span className="dorm-cabinet-title">🏆 루미아 명예 트로피 진열장</span>
@@ -1197,7 +1288,11 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
                         />
 
                         <div className="dorm-slot-icon-box">
-                          <img src={trophy.icon} alt={trophy.name} className="dorm-slot-icon" />
+                          <img
+                            src={trophy.iconSrc || trophy.icon}
+                            alt={trophy.name}
+                            className="dorm-slot-icon"
+                          />
                           {!isDisplayed && !isClaimable && (
                             <span className="dorm-slot-lock" aria-hidden="true">
                               🔒
@@ -1227,7 +1322,10 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
                 boxShadow: selectedIsDisplayed ? `0 0 12px ${selectedRarity.glow}` : undefined,
               }}
             >
-              <img src={resolvedSelectedTrophy.icon} alt={resolvedSelectedTrophy.name} />
+              <img
+                src={resolvedSelectedTrophy.iconSrc || resolvedSelectedTrophy.icon}
+                alt={resolvedSelectedTrophy.name}
+              />
             </div>
 
             <div className="dorm-detail-info">

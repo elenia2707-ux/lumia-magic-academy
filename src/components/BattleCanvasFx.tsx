@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import {
   BOSS_PROJECTILE_SPRITES,
+  PET_PROJECTILE_SPRITES,
+  STRIKER_PROJECTILE_SPRITES,
   getBossProjectileSpriteSrc,
+  getPetProjectileSpriteSrc,
+  getStrikerProjectileSpriteSrc,
 } from '../engine/assets';
 import {
   drawBossChargingVortex,
@@ -22,6 +26,7 @@ import type {
 export interface BattleCanvasFxProps {
   zoneId: string;
   activeVfx: BattleVfx | null;
+  strikerActiveVfx?: BattleVfx | null;
   enemyActiveVfx?: BattleVfx | null;
   battleSpeed?: 1 | 1.5 | 2;
   originSequence?: OriginSequenceState;
@@ -193,6 +198,8 @@ interface RibbonProjectile {
   burstCount: number;
   burstDone: boolean;
   projectileSprite?: BossProjectileSpriteId;
+  allyProjectileKind?: 'striker' | 'pet';
+  strikerSpriteId?: ClassmateId;
   spinSpeed?: number;
   shieldBlocked?: boolean;
   isBossRank?: BossSkillRank;
@@ -603,10 +610,87 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
           alpha: () => 0.48 + Math.random() * 0.42,
           driftAmp: 4,
         };
+      case 'cherry_clock_promenade':
+        return {
+          count: 28,
+          kind: 'petal' as const,
+          colors: [
+            'rgba(255,192,216,0.92)',
+            'rgba(255,222,235,0.9)',
+            'rgba(255,232,162,0.86)',
+            'rgba(248,164,198,0.88)',
+          ],
+          vx: () => 9 + Math.random() * 11,
+          vy: () => 9 + Math.random() * 10,
+          r: () => 2.3 + Math.random() * 2.2,
+          alpha: () => 0.48 + Math.random() * 0.4,
+          driftAmp: 12,
+        };
+      case 'iceflower_crystal_falls':
+        return {
+          count: 28,
+          kind: 'star' as const,
+          colors: [
+            'rgba(218,248,255,0.94)',
+            'rgba(162,228,255,0.9)',
+            'rgba(226,210,255,0.86)',
+            'rgba(255,255,255,0.92)',
+          ],
+          vx: () => (Math.random() - 0.5) * 6,
+          vy: () => -(4 + Math.random() * 8),
+          r: () => 1.9 + Math.random() * 2.2,
+          alpha: () => 0.48 + Math.random() * 0.42,
+          driftAmp: 6,
+        };
+      case 'golden_wheat_ridge':
+        return {
+          count: 28,
+          kind: 'firefly' as const,
+          colors: [
+            'rgba(255,224,116,0.94)',
+            'rgba(255,244,174,0.9)',
+            'rgba(244,196,94,0.86)',
+            'rgba(226,246,162,0.82)',
+          ],
+          vx: () => 4 + Math.random() * 9,
+          vy: () => -(2 + Math.random() * 6),
+          r: () => 1.6 + Math.random() * 2.0,
+          alpha: () => 0.46 + Math.random() * 0.42,
+          driftAmp: 10,
+        };
       default:
         return null;
     }
   })();
+
+  if (zoneId.startsWith('tirnanog_')) {
+    const fairyPalette = [
+      'rgba(255,196,226,0.9)',
+      'rgba(255,234,132,0.92)',
+      'rgba(168,248,208,0.86)',
+      'rgba(216,188,255,0.88)',
+      'rgba(255,246,196,0.9)',
+    ];
+    return Array.from({ length: 30 }, (_, idx) => {
+      const mode = idx % 3;
+      const kind: AmbientMote['kind'] =
+        mode === 0 ? 'petal' : mode === 1 ? 'firefly' : 'sparkle';
+      return {
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: mode === 0 ? 7 + Math.random() * 10 : (Math.random() - 0.5) * 9,
+        vy: mode === 0 ? 8 + Math.random() * 9 : -(3 + Math.random() * 8),
+        r: mode === 0 ? 2.2 + Math.random() * 2.2 : 1.6 + Math.random() * 2.0,
+        alpha: 0.44 + Math.random() * 0.44,
+        phase: Math.random() * Math.PI * 2,
+        color: fairyPalette[idx % fairyPalette.length],
+        kind,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 2.4,
+        driftAmp: mode === 0 ? 12 : 9,
+      };
+    });
+  }
 
   if (zoneId.startsWith('starsea_')) {
     const seaPalette = [
@@ -751,6 +835,7 @@ function createAmbientMotes(zoneId: string, w: number, h: number): AmbientMote[]
 export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   zoneId,
   activeVfx,
+  strikerActiveVfx = null,
   enemyActiveVfx = null,
   battleSpeed = 1,
   originSequence,
@@ -776,10 +861,13 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   const bossOverlaysRef = useRef<BossOverlayEffect[]>([]);
   const ambientRef = useRef<AmbientMote[]>([]);
   const bossProjImgsRef = useRef<Partial<Record<BossProjectileSpriteId, HTMLImageElement>>>({});
+  const strikerProjImgsRef = useRef<Partial<Record<ClassmateId, HTMLImageElement>>>({});
+  const petProjImgsRef = useRef<Partial<Record<ElementType, HTMLImageElement>>>({});
   const originSeqRef = useRef<OriginSequenceState | undefined>(originSequence);
   const enemyBoundRef = useRef<boolean>(enemyBound);
   const enemyChargingRef = useRef<EnemyChargingVisualState | undefined>(enemyCharging);
   const lastAllyVfxIdRef = useRef<number>(0);
+  const lastStrikerVfxIdRef = useRef<number>(0);
   const lastEnemyVfxIdRef = useRef<number>(0);
 
   useEffect(() => {
@@ -787,6 +875,16 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       const img = new Image();
       img.src = getBossProjectileSpriteSrc(id);
       bossProjImgsRef.current[id] = img;
+    });
+    (Object.keys(STRIKER_PROJECTILE_SPRITES) as ClassmateId[]).forEach((id) => {
+      const img = new Image();
+      img.src = getStrikerProjectileSpriteSrc(id);
+      strikerProjImgsRef.current[id] = img;
+    });
+    (Object.keys(PET_PROJECTILE_SPRITES) as ElementType[]).forEach((el) => {
+      const img = new Image();
+      img.src = getPetProjectileSpriteSrc(el);
+      petProjImgsRef.current[el] = img;
     });
   }, []);
 
@@ -1091,15 +1189,29 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         });
       }
 
-      // Dedicated 60fps Ally-to-Enemy Striker Signature Choreography
-      if (vfx.strikerId) {
-        const sid = vfx.strikerId;
-        const sx = sid === 'toby' ? w * 0.16 : sid === 'yuna' ? w * 0.14 : w * 0.12;
-        const sy = sid === 'fina' ? h * 0.46 : sid === 'yuna' ? h * 0.56 : h * 0.64;
+      // Dedicated 60fps Ally-to-Enemy Striker Signature Choreography (hand-painted rightward sprite projectile!)
+      const activeStrikerId =
+        vfx.strikerId ?? (vfx.caster === 'striker' ? 'leon' : undefined);
+      if (activeStrikerId) {
+        const sid = activeStrikerId;
+        const cameoX = w * 0.16;
+        const cameoY = h * 0.62;
+        const strikerElem: ElementType =
+          sid === 'leon'
+            ? 'fire'
+            : sid === 'yuna'
+              ? 'ice'
+              : sid === 'toby'
+                ? 'earth'
+                : 'lightning';
+        const sPal = ELEMENT_PALETTE[strikerElem];
+        const sRadius = sid === 'leon' ? 31 : sid === 'yuna' ? 30 : sid === 'toby' ? 29 : 28;
+        const sDur = (sid === 'fina' ? 0.28 : sid === 'toby' ? 0.34 : 0.30) * spdScale;
+
         strikersRef.current.push({
           strikerId: sid,
-          sx,
-          sy,
+          sx: cameoX,
+          sy: cameoY,
           tx: enemyX,
           ty: enemyY,
           heroX: heroCenterX,
@@ -1107,18 +1219,68 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           life: 0,
           maxLife: (sid === 'toby' ? 0.72 : 0.64) * spdScale,
         });
+
+        // Rightward hand-painted watercolor striker projectile (natively facing ->, rotated via atan2(vy, vx))
+        orbsRef.current.push({
+          x: cameoX,
+          y: cameoY,
+          sx: cameoX,
+          sy: cameoY,
+          tx: enemyX,
+          ty: enemyY,
+          arcHeight: sid === 'leon' ? 14 : sid === 'yuna' ? 22 : sid === 'toby' ? 18 : 10,
+          t: 0,
+          delay: 0.02 * spdScale,
+          duration: sDur,
+          color: sPal.main,
+          coreColor: sPal.core,
+          element: strikerElem,
+          radius: sRadius,
+          style: 'orb',
+          trail: [],
+          burstCount: 24,
+          burstDone: false,
+          allyProjectileKind: 'striker',
+          strikerSpriteId: sid,
+        });
+
+        // Soft caster sigil at cameo launch point + Toby hero ward ring + elemental arrival cues
+        spawnSigil(
+          cameoX,
+          cameoY + 12,
+          sid === 'toby' ? 30 : 28,
+          0.42,
+          3,
+          0.56,
+          sPal.main,
+          sPal.core,
+          3,
+          true
+        );
+
         if (sid === 'leon') {
-          spawnRing(enemyX, enemyY, 82, 0.42, 3.8, '#ff5252', 0.24 * spdScale);
-          spawnBurst(enemyX, enemyY, 18, 118, 'shard', true);
+          spawnRing(enemyX, enemyY, 84, 0.44, 3.8, '#ff5252', sDur);
+          spawnBurst(cameoX, cameoY, 12, 54, 'shard');
         } else if (sid === 'yuna') {
-          spawnSigil(sx, sy, 28, 0.85, 3, 0.58, '#80d8ff', '#ffffff', 3, true);
-          spawnRing(enemyX, enemyFootY, 84, 0.48, 3.4, '#81d4fa', 0.20 * spdScale, 0.34);
+          spawnRing(enemyX, enemyFootY, 86, 0.48, 3.6, '#81d4fa', sDur, 0.34);
+          spawnBurst(cameoX, cameoY, 12, 52, 'shard');
         } else if (sid === 'toby') {
+          wardsRef.current.push({
+            x: heroCenterX,
+            y: heroCenterY,
+            kind: 'shield',
+            ringCount: 2,
+            color: '#66bb6a',
+            coreColor: '#fff59d',
+            life: 0,
+            maxLife: 0.62 * spdScale,
+          });
           spawnBurst(heroCenterX, heroCenterY, 16, 62, 'leaf');
-          spawnRing(heroCenterX, heroCenterY, 62, 0.52, 3.2, '#81c784', 0.05 * spdScale);
+          spawnRing(heroCenterX, heroCenterY, 64, 0.54, 3.4, '#81c784', 0.05 * spdScale);
+          spawnRing(enemyX, enemyY, 76, 0.44, 3.2, '#a5d6a7', sDur);
         } else {
-          spawnSigil(sx, sy, 22, 0.9, 3, 0.52, '#ffd54f', '#80d8ff', 3, true);
-          spawnRing(enemyX, enemyY, 78, 0.38, 3.6, '#ffd54f', 0.16 * spdScale);
+          spawnRing(enemyX, enemyY, 82, 0.42, 3.8, '#ffd54f', sDur);
+          spawnBurst(cameoX, cameoY, 12, 58, 'prism');
         }
       }
     };
@@ -1286,6 +1448,10 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
     spawnKeystoneAndStriker();
 
+    if (vfx.caster === 'striker') {
+      return;
+    }
+
     // 3. Tier-5 Manual Origin Multi-Hit Mythic Domain Choreography (ZERO hero face cut-in!)
     if (tier >= 5 && vfx.caster === 'hero') {
       const hitIdx = vfx.originHitIndex ?? 1;
@@ -1425,15 +1591,16 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         arcHeight: 22,
         t: 0,
         delay: 0,
-        duration: 0.23 * spdScale,
+        duration: 0.28 * spdScale,
         color: pal.main,
         coreColor: pal.core,
         element: vfx.element,
         radius: vfx.caster === 'subPet' ? 11 : 13,
         style: 'orb',
         trail: [],
-        burstCount: 16,
+        burstCount: 18,
         burstDone: false,
+        allyProjectileKind: vfx.caster === 'pet' || vfx.caster === 'subPet' ? 'pet' : undefined,
       });
       return;
     }
@@ -2504,13 +2671,29 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     }
   }, [battleSpeed]);
 
-  // Independent ally & enemy VFX channels so simultaneous/2x-speed casts never drop boss projectiles!
+  // Independent ally, striker & enemy VFX channels so simultaneous/2x-speed casts never drop projectiles!
   useEffect(() => {
-    if (paused || !activeVfx || activeVfx.caster === 'enemy') return;
+    if (
+      paused ||
+      !activeVfx ||
+      activeVfx.caster === 'enemy' ||
+      activeVfx.caster === 'striker'
+    ) {
+      return;
+    }
     if (activeVfx.id === lastAllyVfxIdRef.current) return;
     lastAllyVfxIdRef.current = activeVfx.id;
     spawnVfxEffect(activeVfx);
   }, [activeVfx, paused, spawnVfxEffect]);
+
+  useEffect(() => {
+    const strikerVfxCandidate =
+      strikerActiveVfx ?? (activeVfx?.caster === 'striker' ? activeVfx : null);
+    if (paused || !strikerVfxCandidate) return;
+    if (strikerVfxCandidate.id === lastStrikerVfxIdRef.current) return;
+    lastStrikerVfxIdRef.current = strikerVfxCandidate.id;
+    spawnVfxEffect(strikerVfxCandidate);
+  }, [strikerActiveVfx, activeVfx, paused, spawnVfxEffect]);
 
   useEffect(() => {
     const enemyVfxCandidate =
@@ -2874,81 +3057,76 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       if (env <= 0.01) return;
 
       ctx.save();
+      const waveT = Math.min(1, p * 1.45);
+      const auraX = st.sx + (st.tx - st.sx) * waveT;
+      const auraY = st.sy + (st.ty - st.sy) * waveT;
+
       if (st.strikerId === 'leon') {
-        // Crimson spiral dragon-flame lance
-        const headT = Math.min(1, p * 1.9);
-        const tailT = Math.max(0, headT - 0.52);
-        const dx = st.tx - st.sx;
-        const dy = st.ty - st.sy;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        const nx = -dy / len;
-        const ny = dx / len;
-        for (let strand = 0; strand < 2; strand += 1) {
-          ctx.beginPath();
-          for (let i = 0; i <= 18; i += 1) {
-            const u = tailT + (headT - tailT) * (i / 18);
-            const wave = Math.sin(u * 16 - p * 18 + strand * Math.PI) * 14 * (1 - u * 0.35);
-            const px = st.sx + dx * u + nx * wave;
-            const py = st.sy + dy * u + ny * wave;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.globalAlpha = env * 0.88;
-          ctx.strokeStyle = strand === 0 ? '#ff3d00' : '#ffd54f';
-          ctx.lineWidth = strand === 0 ? 7.5 : 3.4;
-          ctx.lineCap = 'round';
-          ctx.stroke();
-        }
-        const hx = st.sx + dx * headT;
-        const hy = st.sy + dy * headT;
-        ctx.translate(hx, hy);
-        ctx.rotate(Math.atan2(dy, dx));
-        ctx.fillStyle = '#fff5c8';
+        // Soft crimson-gold dragon-flame ignition halo at cameo + drifting ember aura wake
+        const originGlow = ctx.createRadialGradient(st.sx, st.sy, 4, st.sx, st.sy, 46 + p * 14);
+        originGlow.addColorStop(0, '#fff5c8');
+        originGlow.addColorStop(0.45, '#ff5722aa');
+        originGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = env * 0.72;
+        ctx.fillStyle = originGlow;
         ctx.beginPath();
-        ctx.moveTo(24, 0);
-        ctx.lineTo(-10, -9);
-        ctx.lineTo(-4, 0);
-        ctx.lineTo(-10, 9);
-        ctx.closePath();
+        ctx.arc(st.sx, st.sy, 46 + p * 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        const wakeGlow = ctx.createRadialGradient(auraX, auraY, 4, auraX, auraY, 36);
+        wakeGlow.addColorStop(0, '#ffd54f');
+        wakeGlow.addColorStop(0.55, '#ff3d0066');
+        wakeGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = env * 0.56;
+        ctx.fillStyle = wakeGlow;
+        ctx.beginPath();
+        ctx.arc(auraX, auraY, 36, 0, Math.PI * 2);
         ctx.fill();
       } else if (st.strikerId === 'yuna') {
-        // Glacier hex prism mantra & frost wave sweeping to enemy
-        const waveX = st.sx + (st.tx - st.sx) * Math.min(1, p * 1.45);
-        const waveY = st.sy + (st.ty - st.sy) * Math.min(1, p * 1.45);
-        ctx.translate(waveX, waveY);
-        ctx.globalAlpha = env * 0.85;
+        // Soft crystalline frost aura glow + translucent curved frost crescent wake
+        const originGlow = ctx.createRadialGradient(st.sx, st.sy, 4, st.sx, st.sy, 44);
+        originGlow.addColorStop(0, '#ffffff');
+        originGlow.addColorStop(0.5, '#66c8ff88');
+        originGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = env * 0.65;
+        ctx.fillStyle = originGlow;
+        ctx.beginPath();
+        ctx.arc(st.sx, st.sy, 44, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(auraX, auraY);
+        ctx.globalAlpha = env * 0.72;
         ctx.strokeStyle = '#80d8ff';
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, 26 + p * 22, -Math.PI * 0.45, Math.PI * 0.45);
-        ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.8;
-        ctx.rotate(p * 3.2);
-        ctx.beginPath();
-        for (let k = 0; k <= 6; k += 1) {
-          const a = (k * Math.PI) / 3;
-          const r = 18;
-          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        }
+        ctx.arc(0, 0, 26 + p * 22, -Math.PI * 0.42, Math.PI * 0.42);
         ctx.stroke();
       } else if (st.strikerId === 'toby') {
-        // Emerald world-tree shield wave protecting hero & sweeping to enemy
-        const arcR = 36 + p * 18;
+        // Soft emerald sanctuary aura + curved world-tree shield arc protecting hero
+        const heroGlow = ctx.createRadialGradient(st.heroX, st.heroY, 8, st.heroX, st.heroY, 54);
+        heroGlow.addColorStop(0, '#fff59d66');
+        heroGlow.addColorStop(0.6, '#66bb6a44');
+        heroGlow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.globalAlpha = env * 0.78;
-        ctx.strokeStyle = '#66bb6a';
-        ctx.lineWidth = 4.2;
+        ctx.fillStyle = heroGlow;
         ctx.beginPath();
-        ctx.arc(st.heroX, st.heroY, arcR, -Math.PI * 0.48, Math.PI * 0.48);
+        ctx.arc(st.heroX, st.heroY, 54, 0, Math.PI * 2);
+        ctx.fill();
+
+        const arcR = 38 + p * 16;
+        ctx.globalAlpha = env * 0.8;
+        ctx.strokeStyle = '#66bb6a';
+        ctx.lineWidth = 4.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(st.heroX, st.heroY, arcR, -Math.PI * 0.46, Math.PI * 0.46);
         ctx.stroke();
 
-        const waveX = st.heroX + (st.tx - st.heroX) * Math.min(1, p * 1.3);
-        const waveY = st.heroY + (st.ty - st.heroY) * Math.min(1, p * 1.3);
         ctx.strokeStyle = '#dce775';
         ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(waveX, waveY, 24, -Math.PI * 0.4, Math.PI * 0.4);
+        ctx.arc(auraX, auraY, 22 + p * 10, -Math.PI * 0.36, Math.PI * 0.36);
         ctx.stroke();
 
         for (let m = 0; m < 5; m += 1) {
@@ -2960,44 +3138,30 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           ctx.fill();
         }
       } else {
-        // Fina: Golden magitech twin railgun lightning beams
-        const dx = st.tx - st.sx;
-        const dy = st.ty - st.sy;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        const nx = -dy / len;
-        const ny = dx / len;
-        const beamEnd = Math.min(1, p * 2.5);
-        [-7, 7].forEach((offset, idx) => {
-          const x0 = st.sx + nx * offset;
-          const y0 = st.sy + ny * offset;
-          const x1 = st.sx + dx * beamEnd + nx * offset * 0.45;
-          const y1 = st.sy + dy * beamEnd + ny * offset * 0.45;
-          ctx.globalAlpha = env * 0.92;
-          ctx.strokeStyle = idx === 0 ? '#ffd54f' : '#80d8ff';
-          ctx.lineWidth = 5.4;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.stroke();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.0;
-          ctx.stroke();
-        });
-        // Cross-arc pulses between the twin rails
-        ctx.globalAlpha = env * 0.85;
-        ctx.strokeStyle = '#fff59d';
-        ctx.lineWidth = 1.6;
-        for (let c = 1; c <= 4; c += 1) {
-          const u = (c / 5) * beamEnd;
-          const cx = st.sx + dx * u;
-          const cy = st.sy + dy * u;
-          ctx.beginPath();
-          ctx.moveTo(cx - nx * 7, cy - ny * 7);
-          ctx.lineTo(cx + nx * (Math.sin(p * 30 + c) * 4), cy + ny * (Math.sin(p * 30 + c) * 4));
-          ctx.lineTo(cx + nx * 7, cy + ny * 7);
-          ctx.stroke();
-        }
+        // Fina: Soft golden-cyan magitech aura bloom + translucent curved shockwave arcs (NO railgun lines!)
+        const originGlow = ctx.createRadialGradient(st.sx, st.sy, 4, st.sx, st.sy, 44);
+        originGlow.addColorStop(0, '#fff59d');
+        originGlow.addColorStop(0.5, '#80d8ff88');
+        originGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = env * 0.7;
+        ctx.fillStyle = originGlow;
+        ctx.beginPath();
+        ctx.arc(st.sx, st.sy, 44, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(auraX, auraY);
+        ctx.globalAlpha = env * 0.74;
+        ctx.strokeStyle = '#ffd54f';
+        ctx.lineWidth = 3.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, 22 + p * 20, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.stroke();
+        ctx.strokeStyle = '#80d8ff';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(-8, 0, 16 + p * 18, -Math.PI * 0.32, Math.PI * 0.32);
+        ctx.stroke();
       }
       ctx.restore();
     };
@@ -3649,20 +3813,29 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         orb.x = orb.sx + (orb.tx - orb.sx) * ease;
         orb.y = orb.sy + (orb.ty - orb.sy) * ease + arcY;
 
+        const isSpriteProj = Boolean(orb.projectileSprite || orb.allyProjectileKind);
         orb.trail.push({ x: orb.x, y: orb.y });
-        if (orb.trail.length > (orb.projectileSprite ? 14 : 10)) orb.trail.shift();
+        if (orb.trail.length > (isSpriteProj ? 14 : 10)) orb.trail.shift();
 
         // Draw smooth tapered glowing mana ribbon wake
         if (orb.trail.length >= 2) {
+          const baseTrailW =
+            orb.allyProjectileKind === 'striker'
+              ? Math.max(14, orb.radius * 0.56)
+              : orb.allyProjectileKind === 'pet'
+                ? Math.max(10, orb.radius * 0.95)
+                : orb.projectileSprite
+                  ? Math.max(12, orb.radius * 1.15)
+                  : orb.radius * 0.78;
           for (let k = 1; k < orb.trail.length; k += 1) {
             const tf = k / orb.trail.length;
             ctx.beginPath();
             ctx.moveTo(orb.trail[k - 1].x, orb.trail[k - 1].y);
             ctx.lineTo(orb.trail[k].x, orb.trail[k].y);
             ctx.strokeStyle = tf > 0.72 ? orb.coreColor : orb.color;
-            ctx.lineWidth = (orb.projectileSprite ? Math.max(12, orb.radius * 1.15) : orb.radius * 0.78) * tf;
+            ctx.lineWidth = baseTrailW * tf;
             ctx.lineCap = 'round';
-            ctx.globalAlpha = tf * (orb.projectileSprite ? 0.56 : 0.62);
+            ctx.globalAlpha = tf * (isSpriteProj ? 0.56 : 0.62);
             ctx.stroke();
           }
         }
@@ -3679,26 +3852,48 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             maxLife: 0.22,
             color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
             gravity: 0,
-            shape: orb.element === 'ice' ? 'shard' : 'dot',
+            shape: orb.element === 'ice' ? 'shard' : orb.allyProjectileKind ? 'prism' : 'dot',
           });
         }
 
-        const spriteImg = orb.projectileSprite
-          ? bossProjImgsRef.current[orb.projectileSprite]
-          : undefined;
+        const isAllyRightwardSprite = Boolean(orb.allyProjectileKind);
+        const spriteImg =
+          orb.allyProjectileKind === 'striker' && orb.strikerSpriteId
+            ? strikerProjImgsRef.current[orb.strikerSpriteId]
+            : orb.allyProjectileKind === 'pet'
+              ? petProjImgsRef.current[orb.element]
+              : orb.projectileSprite
+                ? bossProjImgsRef.current[orb.projectileSprite]
+                : undefined;
         const hasSprite = Boolean(spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0);
 
         ctx.save();
         ctx.translate(orb.x, orb.y);
         if (hasSprite && spriteImg) {
           const drawSize =
-            orb.isBossRank === 'ultimate' ? 64 : orb.isBossRank === 'signature' ? 50 : 38;
+            orb.allyProjectileKind === 'striker'
+              ? orb.strikerSpriteId === 'leon'
+                ? 62
+                : orb.strikerSpriteId === 'yuna'
+                  ? 60
+                  : orb.strikerSpriteId === 'toby'
+                    ? 58
+                    : 56
+              : orb.allyProjectileKind === 'pet'
+                ? orb.radius <= 11
+                  ? 36
+                  : 42
+                : orb.isBossRank === 'ultimate'
+                  ? 64
+                  : orb.isBossRank === 'signature'
+                    ? 50
+                    : 38;
           // Soft multi-layered radial aura halo behind watercolor projectile
           const outerHalo = ctx.createRadialGradient(0, 0, drawSize * 0.08, 0, 0, drawSize * 0.85);
           outerHalo.addColorStop(0, orb.coreColor);
           outerHalo.addColorStop(0.45, orb.color);
           outerHalo.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.globalAlpha = 0.62;
+          ctx.globalAlpha = orb.allyProjectileKind === 'striker' ? 0.68 : 0.62;
           ctx.fillStyle = outerHalo;
           ctx.beginPath();
           ctx.arc(0, 0, drawSize * 0.85, 0, Math.PI * 2);
@@ -3710,10 +3905,13 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             vx = orb.tx - orb.sx;
             vy = orb.ty - orb.sy;
           }
-          // proj_boss_*.webp natively faces LEFT (<-), so align with velocity via atan2(vy, vx) - PI
-          const rot = orb.spinSpeed
-            ? orb.t * orb.spinSpeed
-            : Math.atan2(vy, vx) - Math.PI;
+          // Ally striker/pet sprites natively face RIGHT (->): atan2(vy, vx).
+          // proj_boss_*.webp natively faces LEFT (<-): atan2(vy, vx) - PI.
+          const rot = isAllyRightwardSprite
+            ? Math.atan2(vy, vx)
+            : orb.spinSpeed
+              ? orb.t * orb.spinSpeed
+              : Math.atan2(vy, vx) - Math.PI;
           ctx.rotate(rot);
           ctx.globalCompositeOperation = 'source-over';
           ctx.globalAlpha = 0.98;
@@ -3832,16 +4030,32 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
               });
             }
           } else {
-            if (orb.projectileSprite && ringsRef.current.length < 18) {
+            if (isSpriteProj && ringsRef.current.length < 18) {
               ringsRef.current.push({
                 x: orb.tx,
                 y: orb.ty,
-                maxR: orb.isBossRank === 'ultimate' ? 72 : orb.isBossRank === 'signature' ? 54 : 40,
+                maxR:
+                  orb.allyProjectileKind === 'striker'
+                    ? 66
+                    : orb.allyProjectileKind === 'pet'
+                      ? orb.radius <= 11
+                        ? 42
+                        : 50
+                      : orb.isBossRank === 'ultimate'
+                        ? 72
+                        : orb.isBossRank === 'signature'
+                          ? 54
+                          : 40,
                 life: 0,
                 delay: 0,
                 maxLife: 0.34,
                 color: orb.color,
-                lineWidth: orb.isBossRank === 'ultimate' ? 4.2 : 3.0,
+                lineWidth:
+                  orb.allyProjectileKind === 'striker'
+                    ? 4.0
+                    : orb.isBossRank === 'ultimate'
+                      ? 4.2
+                      : 3.0,
               });
             }
             for (let i = 0; i < cnt; i += 1) {
@@ -3859,7 +4073,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                 color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
                 gravity: orb.element === 'fire' ? -40 : 105,
                 shape:
-                  orb.projectileSprite && i % 2 === 0
+                  isSpriteProj && i % 2 === 0
                     ? 'prism'
                     : orb.element === 'ice' || orb.style === 'boulder'
                       ? 'shard'

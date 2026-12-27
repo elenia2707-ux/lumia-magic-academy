@@ -18,8 +18,10 @@ export interface ClassmateData {
   element: ElementType;
   sprite: string;
   gradSprite: string;
+  actionSprite: string;
   artbook: string;
   gradArtbook: string;
+  actionArtbook: string;
   accentColor: string;
   personalityTag: string;
   gradPersonalityTag: string;
@@ -43,8 +45,10 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     element: 'fire',
     sprite: './assets/characters/classmate_leon.webp',
     gradSprite: './assets/characters/classmate_leon_grad.webp',
+    actionSprite: './assets/characters/striker_action_leon.webp',
     artbook: './assets/artbook/classmate_leon.webp',
     gradArtbook: './assets/artbook/classmate_leon_grad.webp',
+    actionArtbook: './assets/artbook/striker_action_leon.webp',
     accentColor: '#c4452b',
     personalityTag: '🔥 열혈 라이벌',
     gradPersonalityTag: '🔥 20세 홍련 선봉장',
@@ -90,8 +94,10 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     element: 'ice',
     sprite: './assets/characters/classmate_yuna.webp',
     gradSprite: './assets/characters/classmate_yuna_grad.webp',
+    actionSprite: './assets/characters/striker_action_yuna.webp',
     artbook: './assets/artbook/classmate_yuna.webp',
     gradArtbook: './assets/artbook/classmate_yuna_grad.webp',
+    actionArtbook: './assets/artbook/striker_action_yuna.webp',
     accentColor: '#2d6fa3',
     personalityTag: '❄️ 이론 수석 반장',
     gradPersonalityTag: '❄️ 20세 빙하 총참모',
@@ -137,8 +143,10 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     element: 'earth',
     sprite: './assets/characters/classmate_toby.webp',
     gradSprite: './assets/characters/classmate_toby_grad.webp',
+    actionSprite: './assets/characters/striker_action_toby.webp',
     artbook: './assets/artbook/classmate_toby.webp',
     gradArtbook: './assets/artbook/classmate_toby_grad.webp',
+    actionArtbook: './assets/artbook/striker_action_toby.webp',
     accentColor: '#3f7d48',
     personalityTag: '🌿 온순파 방패·요리사',
     gradPersonalityTag: '🌿 20세 세계수 수호기사',
@@ -184,8 +192,10 @@ export const CLASSMATES: Record<ClassmateId, ClassmateData> = {
     element: 'lightning',
     sprite: './assets/characters/classmate_fina.webp',
     gradSprite: './assets/characters/classmate_fina_grad.webp',
+    actionSprite: './assets/characters/striker_action_fina.webp',
     artbook: './assets/artbook/classmate_fina.webp',
     gradArtbook: './assets/artbook/classmate_fina_grad.webp',
+    actionArtbook: './assets/artbook/striker_action_fina.webp',
     accentColor: '#b37e16',
     personalityTag: '⚡ 엉뚱 발명 소녀',
     gradPersonalityTag: '⚡ 20세 수석 마도기공사',
@@ -233,6 +243,14 @@ export function getClassmateSprite(id: ClassmateId, useGradRegalia: boolean): st
 export function getClassmateArtbook(id: ClassmateId, useGradRegalia: boolean): string {
   const cm = CLASSMATES[id];
   return useGradRegalia ? cm.gradArtbook : cm.artbook;
+}
+
+export function getClassmateActionSprite(id: ClassmateId): string {
+  return CLASSMATES[id].actionSprite;
+}
+
+export function getClassmateActionArtbook(id: ClassmateId): string {
+  return CLASSMATES[id].actionArtbook;
 }
 
 export function normalizeClassmateBondLevels(raw: unknown): Record<ClassmateId, number> {

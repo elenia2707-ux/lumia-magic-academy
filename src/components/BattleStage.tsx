@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BOSS_RUSH_MAX_WAVE } from '../data/bossRush';
-import { CLASSMATES, getClassmateSprite } from '../data/classmates';
+import { ALL_CLASSMATE_IDS, CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP, ZONES } from '../data/monsters';
 import {
@@ -10,6 +10,7 @@ import {
   getHeroCastSheetSrc,
   getOriginDomainBgSrc,
   getSpellVfxSheetSrc,
+  getStrikerVfxSheetSrc,
 } from '../engine/assets';
 import { formatCombatNumber } from '../engine/combat';
 import { soundEngine } from '../engine/sound';
@@ -139,21 +140,41 @@ const FLOATING_ENEMY_IDS = new Set<string>([
   'boss_starsea_nebula_twins_castor',
   'boss_starsea_ark_leviathan_tiamat',
   'boss_starsea_dawn_creator_lumiere',
+  // v14.0 flying monsters & bosses
+  'mon_spring_bell_sparrow',
+  'mon_frost_waterfall_nixie',
+  'mon_windmill_breeze_sylph',
+  'mon_obsidian_organ_phantom',
+  'mon_mist_lantern_swan',
+  'mon_reed_harp_pixie',
+  'mon_teacup_sugar_fairy',
+  'mon_maple_quill_owl',
+  'mon_four_season_archpixie',
+  'mon_primordial_garland_valkyrie',
+  'mon_fae_crown_pegasus',
+  'boss_tirnanog_teaparty_duchess_mab',
+  'boss_tirnanog_autumn_chronicler_ogma',
+  'boss_tirnanog_seasons_queen_titania',
 ]);
 
 function getZoneAtmosphereClass(zoneId: string): string {
   switch (zoneId) {
     case 'coral_beach_cove':
     case 'moonlit_waterlily_lake':
+    case 'tirnanog_silver_ferry':
       return 'atmo-coastal';
     case 'misty_forest':
     case 'fairy_herb_pond':
+    case 'tirnanog_giant_mushroom_wood':
+    case 'tirnanog_worldtree_root_shrine':
       return 'atmo-forest';
     case 'firefly_willow_creek':
     case 'aetheria_chronos_garden':
     case 'starlight_candy_attic':
+    case 'tirnanog_fairy_tea_pavilion':
       return 'atmo-firefly';
     case 'sundial_rose_labyrinth':
+    case 'cherry_clock_promenade':
       return 'atmo-rose';
     case 'milkyway_glass_conservatory':
     case 'starlight_stained_gallery':
@@ -163,9 +184,11 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'moonlight_alchemy_attic':
     case 'clocktower_interior':
     case 'aetheria_astral_forge_sanctum':
+    case 'tirnanog_autumn_archive':
       return 'atmo-lantern';
     case 'frozen_lake':
     case 'blizzard_spire_wall':
+    case 'iceflower_crystal_falls':
       return 'atmo-frost';
     case 'crystal_cave':
     case 'starlight_observatory':
@@ -177,6 +200,7 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'demon_ashen_catacombs':
     case 'demon_eclipse_treasury':
     case 'abyss_dragonbone_altar':
+    case 'obsidian_chalice_cathedral':
       return 'atmo-abyss';
     case 'aetheria_rainbow_cloud_dock':
     case 'aetheria_windsong_plateau':
@@ -203,8 +227,10 @@ function getZoneAtmosphereClass(zoneId: string): string {
     case 'twilight_astrolabe_terrace':
     case 'starsea_primordial_ark_deck':
     case 'starsea_eternal_dawn_throne':
+    case 'tirnanog_four_seasons_throne':
       return 'atmo-celestial';
     case 'clover_honey_orchard':
+    case 'golden_wheat_ridge':
     default:
       return 'atmo-meadow';
   }
@@ -763,7 +789,7 @@ const ActorSprite24f: React.FC<{
 
 // High-DPI 480x480 60fps optical sub-frame cross-dissolve watercolor spell core renderer
 const SpellVfx24f: React.FC<{
-  channel: 'ally' | 'enemy';
+  channel: 'ally' | 'striker' | 'enemy';
   vfx: BattleVfx | null;
   battleSpeed: 1 | 1.5 | 2;
   hasSubPet?: boolean;
@@ -796,54 +822,63 @@ const SpellVfx24f: React.FC<{
         sheetsRef.current[bossKey] = img;
       });
     });
+    ALL_CLASSMATE_IDS.forEach((cid) => {
+      const strikerImg = new Image();
+      strikerImg.src = getStrikerVfxSheetSrc(cid);
+      sheetsRef.current[`striker_${cid}`] = strikerImg;
+    });
     const aegisImg = new Image();
     aegisImg.src = getHeroAegisVfxSheetSrc();
     sheetsRef.current.hero_aegis = aegisImg;
   }, []);
 
   const placementClass =
-    channel === 'enemy'
-      ? vfx?.target === 'enemy'
-        ? 'vfx-canvas-enemy'
-        : `vfx-canvas-hero-hit${hasSubPet ? ' with-subpet' : ''}`
-      : !vfx
-        ? 'vfx-canvas-enemy'
-        : vfx.style === 'lightning_strike'
-          ? 'vfx-canvas-lightning'
-          : vfx.style === 'earth_rise'
-            ? 'vfx-canvas-earth'
-            : vfx.style === 'ice_lance'
-              ? 'vfx-canvas-ice'
-              : vfx.style === 'pet_orb'
-                ? 'vfx-canvas-pet'
-                : vfx.style === 'heal_aura' ||
-                    vfx.style === 'shield_aura' ||
-                    vfx.style === 'buff_aura'
-                  ? vfx.target === 'enemy'
-                    ? 'vfx-canvas-enemy'
-                    : 'vfx-canvas-hero'
-                  : 'vfx-canvas-enemy';
+    channel === 'striker'
+      ? 'vfx-canvas-striker'
+      : channel === 'enemy'
+        ? vfx?.target === 'enemy'
+          ? 'vfx-canvas-enemy'
+          : `vfx-canvas-hero-hit${hasSubPet ? ' with-subpet' : ''}`
+        : !vfx
+          ? 'vfx-canvas-enemy'
+          : vfx.style === 'lightning_strike'
+            ? 'vfx-canvas-lightning'
+            : vfx.style === 'earth_rise'
+              ? 'vfx-canvas-earth'
+              : vfx.style === 'ice_lance'
+                ? 'vfx-canvas-ice'
+                : vfx.style === 'pet_orb'
+                  ? 'vfx-canvas-pet'
+                  : vfx.style === 'heal_aura' ||
+                      vfx.style === 'shield_aura' ||
+                      vfx.style === 'buff_aura'
+                    ? vfx.target === 'enemy'
+                      ? 'vfx-canvas-enemy'
+                      : 'vfx-canvas-hero'
+                    : 'vfx-canvas-enemy';
 
   const rawSpellLv = vfx?.spellLevel ?? 1;
   const heroGrade = vfx?.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
   const spellLv = rawSpellLv >= 20 ? 3 : rawSpellLv >= 10 ? 2 : 1;
   const spellTier = vfx?.spellTier ?? 1;
   const lvClass =
-    vfx?.caster === 'hero'
-      ? spellTier >= 5
-        ? 'vfx-lv-3 vfx-tier-5'
-        : spellTier === 4
-          ? 'vfx-lv-3 vfx-tier-4'
-          : spellTier >= 3
-            ? 'vfx-lv-3 vfx-tier-3'
-            : spellTier >= 2
-              ? 'vfx-lv-3 vfx-tier-2'
-              : `vfx-lv-${spellLv}`
-      : vfx?.caster === 'enemy' && spellTier >= 3
-        ? 'vfx-lv-3 vfx-tier-3'
-        : vfx?.caster === 'enemy' && spellTier >= 2
-          ? 'vfx-lv-3 vfx-tier-2'
-          : 'vfx-lv-1';
+    channel === 'striker'
+      ? 'vfx-lv-3 vfx-tier-3'
+      : vfx?.caster === 'hero'
+        ? spellTier >= 5
+          ? 'vfx-lv-3 vfx-tier-5'
+          : spellTier === 4
+            ? 'vfx-lv-3 vfx-tier-4'
+            : spellTier >= 3
+              ? 'vfx-lv-3 vfx-tier-3'
+              : spellTier >= 2
+                ? 'vfx-lv-3 vfx-tier-2'
+                : `vfx-lv-${spellLv}`
+        : vfx?.caster === 'enemy' && spellTier >= 3
+          ? 'vfx-lv-3 vfx-tier-3'
+          : vfx?.caster === 'enemy' && spellTier >= 2
+            ? 'vfx-lv-3 vfx-tier-2'
+            : 'vfx-lv-1';
   const showCallout = Boolean(
     channel === 'ally' &&
       !suppressTopBanner &&
@@ -871,12 +906,19 @@ const SpellVfx24f: React.FC<{
       vfx.target === 'hero' &&
       (vfx.bossSkillRank === 'signature' || vfx.bossSkillRank === 'ultimate');
     const sheetKey =
-      channel === 'enemy'
-        ? isBossSigOrUlt
-          ? `boss_${vfx.element}_${vfx.bossSkillRank}`
-          : `${sheetEl}_t2`
-        : `${sheetEl}_t${resolvedTier}`;
-    const fallbackKey = channel === 'enemy' ? `${sheetEl}_t2` : `${sheetEl}_t1`;
+      channel === 'striker' && vfx.strikerId
+        ? `striker_${vfx.strikerId}`
+        : channel === 'enemy'
+          ? isBossSigOrUlt
+            ? `boss_${vfx.element}_${vfx.bossSkillRank}`
+            : `${sheetEl}_t2`
+          : `${sheetEl}_t${resolvedTier}`;
+    const fallbackKey =
+      channel === 'striker'
+        ? `${sheetEl}_t3`
+        : channel === 'enemy'
+          ? `${sheetEl}_t2`
+          : `${sheetEl}_t1`;
     const secondaryFallbackKey = `${sheetEl}_t1`;
 
     const isOriginMultiHit = spellTier >= 5 && Boolean(vfx.originHitIndex);
@@ -889,28 +931,32 @@ const SpellVfx24f: React.FC<{
           : 1;
     const onsetDelayMs = isOriginMultiHit
       ? 0
-      : channel === 'enemy'
-        ? 95 / speedDiv
-        : vfx.caster === 'hero'
-          ? 185 / speedDiv
-          : 180 / speedDiv;
+      : channel === 'striker'
+        ? 155 / speedDiv
+        : channel === 'enemy'
+          ? 95 / speedDiv
+          : vfx.caster === 'hero'
+            ? 185 / speedDiv
+            : 180 / speedDiv;
     const totalAnimMs = isOriginMultiHit
       ? vfx.isOriginFinisher
         ? 640
         : 420
-      : (spellTier >= 5
-          ? 1140
-          : spellTier >= 4
-            ? 980
-            : spellTier >= 3
-              ? 880
-              : spellTier >= 2
-                ? 790
-                : vfx.style === 'lightning_strike'
-                  ? 640
-                  : vfx.style === 'enemy_bolt'
-                    ? 540
-                    : 720) / speedDiv;
+      : (channel === 'striker'
+          ? 820
+          : spellTier >= 5
+            ? 1140
+            : spellTier >= 4
+              ? 980
+              : spellTier >= 3
+                ? 880
+                : spellTier >= 2
+                  ? 790
+                  : vfx.style === 'lightning_strike'
+                    ? 640
+                    : vfx.style === 'enemy_bolt'
+                      ? 540
+                      : 720) / speedDiv;
 
     const startTime = performance.now();
     let rafId = 0;
@@ -931,7 +977,9 @@ const SpellVfx24f: React.FC<{
 
       if (!sfxPlayed) {
         sfxPlayed = true;
-        if (spellTier >= 5 && vfx.originHitIndex) {
+        if (channel === 'striker') {
+          // soundEngine.playStrikerAssist already fires cleanly on latestStrikerFloaterId
+        } else if (spellTier >= 5 && vfx.originHitIndex) {
           soundEngine.playOriginHitSfx(
             vfx.element,
             vfx.originHitIndex,
@@ -1106,7 +1154,13 @@ const SpellVfx24f: React.FC<{
 
   return (
     <div
-      className={`stage-vfx-layer ${channel === 'enemy' ? 'channel-enemy' : 'channel-ally'}`}
+      className={`stage-vfx-layer ${
+        channel === 'striker'
+          ? 'channel-striker'
+          : channel === 'enemy'
+            ? 'channel-enemy'
+            : 'channel-ally'
+      }`}
       aria-hidden="true"
     >
       {showCallout && vfx && (
@@ -1208,15 +1262,29 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   }, [zoneMenuOpen]);
 
   const allyVfxCandidate =
-    battle.activeVfx && battle.activeVfx.caster !== 'enemy' ? battle.activeVfx : null;
+    battle.activeVfx &&
+    battle.activeVfx.caster !== 'enemy' &&
+    battle.activeVfx.caster !== 'striker'
+      ? battle.activeVfx
+      : null;
+  const strikerVfxCandidate =
+    battle.strikerActiveVfx ??
+    (battle.activeVfx?.caster === 'striker' ? battle.activeVfx : null);
   const enemyVfxCandidate =
     battle.enemyActiveVfx ??
     (battle.activeVfx?.caster === 'enemy' ? battle.activeVfx : null);
 
   const [latchedAllyVfx, setLatchedAllyVfx] = useState<BattleVfx | null>(null);
+  const [latchedStrikerVfx, setLatchedStrikerVfx] = useState<BattleVfx | null>(null);
   const [latchedEnemyVfx, setLatchedEnemyVfx] = useState<BattleVfx | null>(null);
   const lastAllyVfxIdRef = useRef<number>(0);
+  const lastStrikerVfxIdRef = useRef<number>(0);
   const lastEnemyVfxIdRef = useRef<number>(0);
+
+  const [dismissedStrikerCameoId, setDismissedStrikerCameoId] = useState<number>(0);
+  const [dismissedStrikerCalloutId, setDismissedStrikerCalloutId] = useState<number>(0);
+  const strikerCameoTimerRef = useRef<number | null>(null);
+  const strikerCalloutTimerRef = useRef<number | null>(null);
 
   const [latchedBossCallout, setLatchedBossCallout] = useState<{
     id: number;
@@ -1231,11 +1299,77 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const lastHeroVignetteIdRef = useRef<number>(0);
   const heroVignetteTimerRef = useRef<number | null>(null);
 
+  // Preload active striker's action cutout sprite so dash-in cameo is flicker-free
+  useEffect(() => {
+    if (!battle.activeStrikerId || !CLASSMATES[battle.activeStrikerId]) return;
+    const img = new Image();
+    img.src = CLASSMATES[battle.activeStrikerId].actionSprite;
+  }, [battle.activeStrikerId]);
+
   useEffect(() => {
     if (!allyVfxCandidate || allyVfxCandidate.id === lastAllyVfxIdRef.current) return;
     lastAllyVfxIdRef.current = allyVfxCandidate.id;
     setLatchedAllyVfx(allyVfxCandidate);
   }, [allyVfxCandidate]);
+
+  useEffect(() => {
+    if (!strikerVfxCandidate || strikerVfxCandidate.id === lastStrikerVfxIdRef.current) return;
+    lastStrikerVfxIdRef.current = strikerVfxCandidate.id;
+    setLatchedStrikerVfx(strikerVfxCandidate);
+  }, [strikerVfxCandidate]);
+
+  const activeStrikerVfx =
+    !paused &&
+    latchedStrikerVfx &&
+    latchedStrikerVfx.strikerId &&
+    CLASSMATES[latchedStrikerVfx.strikerId]
+      ? latchedStrikerVfx
+      : null;
+  const activeStrikerVfxId = activeStrikerVfx?.id ?? 0;
+  const strikerCameoSpeedDiv = battleSpeed === 2 ? 1.5 : battleSpeed === 1.5 ? 1.25 : 1;
+  const strikerCameoDurationMs = Math.round(760 / strikerCameoSpeedDiv);
+  const showStrikerCameo = Boolean(
+    activeStrikerVfxId > 0 && dismissedStrikerCameoId !== activeStrikerVfxId
+  );
+  const showStrikerCallout = Boolean(
+    activeStrikerVfxId > 0 && dismissedStrikerCalloutId !== activeStrikerVfxId
+  );
+
+  useEffect(() => {
+    if (!showStrikerCameo || activeStrikerVfxId === 0) return;
+    const idToDismiss = activeStrikerVfxId;
+    if (strikerCameoTimerRef.current !== null) {
+      window.clearTimeout(strikerCameoTimerRef.current);
+    }
+    strikerCameoTimerRef.current = window.setTimeout(() => {
+      setDismissedStrikerCameoId(idToDismiss);
+      strikerCameoTimerRef.current = null;
+    }, strikerCameoDurationMs);
+    return () => {
+      if (strikerCameoTimerRef.current !== null) {
+        window.clearTimeout(strikerCameoTimerRef.current);
+        strikerCameoTimerRef.current = null;
+      }
+    };
+  }, [showStrikerCameo, activeStrikerVfxId, strikerCameoDurationMs]);
+
+  useEffect(() => {
+    if (!showStrikerCallout || activeStrikerVfxId === 0) return;
+    const idToDismiss = activeStrikerVfxId;
+    if (strikerCalloutTimerRef.current !== null) {
+      window.clearTimeout(strikerCalloutTimerRef.current);
+    }
+    strikerCalloutTimerRef.current = window.setTimeout(() => {
+      setDismissedStrikerCalloutId(idToDismiss);
+      strikerCalloutTimerRef.current = null;
+    }, 960);
+    return () => {
+      if (strikerCalloutTimerRef.current !== null) {
+        window.clearTimeout(strikerCalloutTimerRef.current);
+        strikerCalloutTimerRef.current = null;
+      }
+    };
+  }, [showStrikerCallout, activeStrikerVfxId]);
 
   useEffect(() => {
     if (!enemyVfxCandidate || enemyVfxCandidate.id === lastEnemyVfxIdRef.current) return;
@@ -1302,6 +1436,12 @@ export const BattleStage: React.FC<BattleStageProps> = ({
 
   useEffect(() => {
     return () => {
+      if (strikerCameoTimerRef.current !== null) {
+        window.clearTimeout(strikerCameoTimerRef.current);
+      }
+      if (strikerCalloutTimerRef.current !== null) {
+        window.clearTimeout(strikerCalloutTimerRef.current);
+      }
       if (bossCalloutTimerRef.current !== null) {
         window.clearTimeout(bossCalloutTimerRef.current);
       }
@@ -1319,8 +1459,13 @@ export const BattleStage: React.FC<BattleStageProps> = ({
     allyVfxCandidate && allyVfxCandidate.caster === 'subPet' ? allyVfxCandidate.id : 0;
   const enemyCastId = enemyVfxCandidate?.id ?? 0;
   const enemyHitId =
-    allyVfxCandidate && allyVfxCandidate.target === 'enemy' && battle.enemy.hp > 0
-      ? allyVfxCandidate.id
+    battle.enemy.hp > 0
+      ? Math.max(
+          allyVfxCandidate && allyVfxCandidate.target === 'enemy' ? allyVfxCandidate.id : 0,
+          strikerVfxCandidate && strikerVfxCandidate.target === 'enemy'
+            ? strikerVfxCandidate.id
+            : 0
+        )
       : 0;
 
   const petSheetSrc = battle.pet ? getActorSheetSrc(battle.pet.sprite) : '';
@@ -1687,9 +1832,15 @@ export const BattleStage: React.FC<BattleStageProps> = ({
                             ? `🏮 은하 등대 성광포 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
                             : battle.enemy.bossPattern === 'siren_lorelei'
                               ? `🐚 별바다 해류 아리아 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
-                              : battle.enemy.bossPattern === 'sphinx_aion'
-                                ? `⏳ 무중력 모래시계 정지 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
-                                : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
+                                : battle.enemy.bossPattern === 'sphinx_aion'
+                                  ? `⏳ 무중력 모래시계 정지 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                                  : battle.enemy.bossPattern === 'manannan_ferry'
+                                    ? `🌊 은안개 대나룻 해일 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                                    : battle.enemy.bossPattern === 'oberon_spore'
+                                      ? `🍄 달빛 환몽 포자 폭풍 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                                      : battle.enemy.bossPattern === 'duchess_mab'
+                                        ? `🫖 홍차 폭주 만찬회 차징! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`
+                                        : `⚡ 과부하 방출 준비 중! (${battle.enemy.chargeTurns}턴) · ❄️빙결·🌟오리진 캔슬`}
         </div>
       )}
 
@@ -1705,8 +1856,45 @@ export const BattleStage: React.FC<BattleStageProps> = ({
         </div>
       )}
 
+      {/* v14.0 Independent Striker Joint-Skill Callout Pill (never collides with hero/boss banners) */}
+      {!activeOriginSeq &&
+        showStrikerCallout &&
+        activeStrikerVfx?.strikerId &&
+        CLASSMATES[activeStrikerVfx.strikerId] && (
+          <div
+            key={`striker-callout-${activeStrikerVfx.id}`}
+            className={`striker-callout-pill elem-${activeStrikerVfx.element}`}
+            aria-hidden="true"
+          >
+            🤝 {CLASSMATES[activeStrikerVfx.strikerId].name} 합동 오의 ·{' '}
+            {CLASSMATES[activeStrikerVfx.strikerId].strikerSkill.name}!
+          </div>
+        )}
+
       {/* 3. Grounded Foreground Watercolor Arena */}
       <div className="stage-arena grounded">
+        {/* v14.0 On-Stage Striker Dash-In Cameo (position: absolute, GPU translate3d + opacity only) */}
+        {!activeOriginSeq &&
+          showStrikerCameo &&
+          activeStrikerVfx?.strikerId &&
+          CLASSMATES[activeStrikerVfx.strikerId] && (
+            <div
+              key={`striker-cameo-${activeStrikerVfx.id}`}
+              className={`striker-cameo-layer elem-${activeStrikerVfx.element}`}
+              style={
+                {
+                  '--striker-cameo-ms': `${strikerCameoDurationMs}ms`,
+                } as React.CSSProperties
+              }
+              aria-hidden="true"
+            >
+              <img
+                src={CLASSMATES[activeStrikerVfx.strikerId].actionSprite}
+                alt=""
+                className="striker-cameo-img"
+              />
+            </div>
+          )}
         <div className={`hero-group grounded-actors ${battle.subPet ? 'has-subpet' : ''}`}>
           {battle.subPet && (
             <div className="subpet-sprite-wrap">
@@ -1860,12 +2048,19 @@ export const BattleStage: React.FC<BattleStageProps> = ({
           </div>
         </div>
 
-        {/* High-DPI 480x480 60fps dual-channel sub-frame cross-dissolved watercolor spell VFX cores */}
+        {/* High-DPI 480x480 60fps tri-channel sub-frame cross-dissolved watercolor spell VFX cores */}
         <SpellVfx24f
           channel="ally"
           vfx={latchedAllyVfx}
           battleSpeed={battleSpeed}
           suppressTopBanner={Boolean(activeOriginSeq)}
+          paused={paused}
+        />
+        <SpellVfx24f
+          channel="striker"
+          vfx={latchedStrikerVfx}
+          battleSpeed={battleSpeed}
+          suppressTopBanner
           paused={paused}
         />
         <SpellVfx24f
@@ -1894,6 +2089,7 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       <BattleCanvasFx
         zoneId={battle.zoneId}
         activeVfx={battle.activeVfx}
+        strikerActiveVfx={latchedStrikerVfx}
         enemyActiveVfx={latchedEnemyVfx}
         battleSpeed={battleSpeed}
         originSequence={activeOriginSeq}

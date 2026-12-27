@@ -205,7 +205,13 @@ export type BossPatternId =
   | 'sphinx_aion'
   | 'nebula_castor'
   | 'ark_tiamat'
-  | 'dawn_lumiere';
+  | 'dawn_lumiere'
+  | 'manannan_ferry'
+  | 'oberon_spore'
+  | 'duchess_mab'
+  | 'ogma_chronicler'
+  | 'cernunnos_root'
+  | 'queen_titania';
 
 export interface MonsterData {
   id: string;
@@ -254,6 +260,7 @@ export type GearSetId =
   | 'set_g4_eclipse'
   | 'set_g4_aetheria'
   | 'set_g4_starsea'
+  | 'set_g4_tirnanog'
   | 'set_elemental_school';
 
 export type MonsterCardSlot = 'weapon' | 'armor' | 'accessory';
@@ -421,6 +428,8 @@ export interface TowerTrialInfo {
 
 export type HeroSkinGrade = 1 | 2 | 3 | 4;
 
+export type DormRoomThemeId = 'hearth' | 'study' | 'greenhouse' | 'aetheria' | 'starsea';
+
 export interface PlayerSaveState {
   version: number; // 3 in v3.0+
   playerName: string;
@@ -506,6 +515,8 @@ export interface PlayerSaveState {
   unlockedTrophyIds: string[];
   // v10.0 QoL preference (default true)
   autoAdvanceZone?: boolean;
+  // v14.0 Dormitory My-Room watercolor theme (default 'hearth')
+  dormRoomTheme?: DormRoomThemeId;
   // Timestamps
   lastSavedAt: number;
   createdAt: number;
@@ -607,7 +618,7 @@ export interface BossSignatureVisualSpec {
 export interface BattleVfx {
   id: number;
   element: ElementType;
-  caster: 'hero' | 'pet' | 'subPet' | 'enemy';
+  caster: 'hero' | 'pet' | 'subPet' | 'striker' | 'enemy';
   target: 'hero' | 'enemy';
   style: BattleVfxStyle;
   spellId?: string; // Exact spell ID across all 32 spells for v6.4 dedicated 60fps choreography
@@ -685,6 +696,7 @@ export interface BattleState {
   originSequence?: OriginSequenceState; // Active 1.9s Full-Screen Watercolor Origin Domain & sequential multi-hit state
   lastActionText: string;
   activeVfx: BattleVfx | null;
+  strikerActiveVfx?: BattleVfx | null;
   enemyActiveVfx?: BattleVfx | null;
   heroAnim: 'idle' | 'cast' | 'hit';
   enemyAnim: 'idle' | 'cast' | 'hit' | 'defeated';

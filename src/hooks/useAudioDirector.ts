@@ -92,12 +92,45 @@ const ETERNAL_DAWN_BOSSES = new Set([
   'dawn_lumiere',
 ]);
 
+const TIRNANOG_FAE_ZONES = new Set([
+  'tirnanog_silver_ferry',
+  'tirnanog_giant_mushroom_wood',
+  'tirnanog_fairy_tea_pavilion',
+  'tirnanog_autumn_archive',
+  'tirnanog_worldtree_root_shrine',
+]);
+
+const TIRNANOG_FAE_BOSSES = new Set([
+  'manannan_ferry',
+  'oberon_spore',
+  'duchess_mab',
+  'ogma_chronicler',
+  'cernunnos_root',
+]);
+
 export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
   const bossPattern = battle.enemy.bossPattern;
   const isCh5AstralBoss = Boolean(bossPattern && CH5_ASTRAL_BOSSES.has(bossPattern));
   const isEmpyreanBoss = Boolean(bossPattern && AETHERIA_EMPYREAN_BOSSES.has(bossPattern));
   const isStarseaVoyageBoss = Boolean(bossPattern && STARSEA_VOYAGE_BOSSES.has(bossPattern));
   const isEternalDawnBoss = Boolean(bossPattern && ETERNAL_DAWN_BOSSES.has(bossPattern));
+  const isTirnanogFaeBoss = Boolean(bossPattern && TIRNANOG_FAE_BOSSES.has(bossPattern));
+
+  if (
+    battle.zoneId === 'tirnanog_four_seasons_throne' ||
+    bossPattern === 'queen_titania' ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 62)
+  ) {
+    return 'four_seasons_crown';
+  }
+
+  if (
+    TIRNANOG_FAE_ZONES.has(battle.zoneId) ||
+    isTirnanogFaeBoss ||
+    (battle.mode === 'boss_rush' && (battle.bossRushWave ?? 0) >= 57 && (battle.bossRushWave ?? 0) <= 61)
+  ) {
+    return 'tirnanog_fae_waltz';
+  }
 
   if (
     ETERNAL_DAWN_ZONES.has(battle.zoneId) ||

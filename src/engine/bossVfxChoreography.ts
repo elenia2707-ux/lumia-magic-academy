@@ -58,7 +58,13 @@ export interface BossOverlayEffect {
     | 'sphinx_zero_g_dial'
     | 'nebula_twins_orbit'
     | 'ark_leviathan_surge'
-    | 'dawn_genesis_corona';
+    | 'dawn_genesis_corona'
+    | 'fairy_ferry_mist'
+    | 'mushroom_spore_crown'
+    | 'rose_teaparty_parasol'
+    | 'autumn_rune_tablets'
+    | 'worldtree_root_antlers'
+    | 'four_seasons_crown_aura';
   x: number;
   y: number;
   tx: number;
@@ -265,6 +271,12 @@ const PATTERN_TO_DEFAULT_BOSS_ID: Record<BossPatternId, string> = {
   nebula_castor: 'boss_starsea_nebula_twins_castor',
   ark_tiamat: 'boss_starsea_ark_leviathan_tiamat',
   dawn_lumiere: 'boss_starsea_dawn_creator_lumiere',
+  manannan_ferry: 'boss_tirnanog_ferryman_manannan',
+  oberon_spore: 'boss_tirnanog_mushroom_king_oberon',
+  duchess_mab: 'boss_tirnanog_teaparty_duchess_mab',
+  ogma_chronicler: 'boss_tirnanog_autumn_chronicler_ogma',
+  cernunnos_root: 'boss_tirnanog_root_guardian_cernunnos',
+  queen_titania: 'boss_tirnanog_seasons_queen_titania',
 };
 
 const BOSS_SPECS: Record<string, BossSpecTableEntry> = {
@@ -692,6 +704,59 @@ const BOSS_SPECS: Record<string, BossSpecTableEntry> = {
       beamCount: 7,
       projectileCount: 12,
       spireCount: 5,
+      ringCount: 7,
+      hasEclipseCorona: true,
+    },
+  },
+
+  // --- v14.0 Ch.9 Tir Na Nog Fairy Sovereign Finale Bosses (6) ---
+  boss_tirnanog_ferryman_manannan: {
+    normal: { title: '은빛 안개 노 젓기', beamCount: 0, projectileCount: 3, spireCount: 1, ringCount: 2 },
+    signature: { title: '마난난 요정나루 빙무 해류', beamCount: 2, projectileCount: 6, spireCount: 3, ringCount: 3 },
+    ultimate: { title: '영원항로 망각의 빙하 물안개', beamCount: 4, projectileCount: 9, spireCount: 5, ringCount: 5 },
+  },
+  boss_tirnanog_mushroom_king_oberon: {
+    normal: { title: '발광 버섯 포자탄', beamCount: 0, projectileCount: 3, spireCount: 1, ringCount: 2 },
+    signature: { title: '오베론 환각 포자 왕관진', beamCount: 2, projectileCount: 6, spireCount: 3, ringCount: 3 },
+    ultimate: { title: '신비숲 황금버섯 대포자 폭발', beamCount: 4, projectileCount: 9, spireCount: 5, ringCount: 5 },
+  },
+  boss_tirnanog_teaparty_duchess_mab: {
+    normal: { title: '홍차 장미 찻잔탄', beamCount: 1, projectileCount: 3, spireCount: 0, ringCount: 2 },
+    signature: { title: '매브 공작부인의 장미 양산 불꽃', beamCount: 3, projectileCount: 6, spireCount: 2, ringCount: 4 },
+    ultimate: { title: '영원 다과회 홍련 장미 화염무', beamCount: 5, projectileCount: 9, spireCount: 4, ringCount: 5 },
+  },
+  boss_tirnanog_autumn_chronicler_ogma: {
+    normal: { title: '가을 룬 목판 뇌탄', beamCount: 1, projectileCount: 4, spireCount: 1, ringCount: 2 },
+    signature: { title: '오그마 단풍 룬문자 뇌격진', beamCount: 3, projectileCount: 7, spireCount: 3, ringCount: 4 },
+    ultimate: {
+      title: '황혼 연대기 천고 룬 뇌광폭',
+      beamCount: 5,
+      projectileCount: 10,
+      spireCount: 4,
+      ringCount: 6,
+      hasEclipseCorona: true,
+    },
+  },
+  boss_tirnanog_root_guardian_cernunnos: {
+    normal: { title: '고대 뿌리 가시뿔격', beamCount: 1, projectileCount: 4, spireCount: 2, ringCount: 2 },
+    signature: { title: '케르눈노스 사슴뿔 세계수 뿌리진', beamCount: 3, projectileCount: 7, spireCount: 4, ringCount: 4 },
+    ultimate: {
+      title: '세계수 심장부 대자연 뿔 심판',
+      beamCount: 5,
+      projectileCount: 10,
+      spireCount: 6,
+      ringCount: 6,
+      hasEclipseCorona: true,
+    },
+  },
+  boss_tirnanog_seasons_queen_titania: {
+    normal: { title: '사계절 꽃잎 성광탄', beamCount: 1, projectileCount: 4, spireCount: 1, ringCount: 2 },
+    signature: { title: '티타니아 춘하추동 요정왕관 심판', beamCount: 4, projectileCount: 8, spireCount: 4, ringCount: 5 },
+    ultimate: {
+      title: '티르나노그 영원 사계절 대관식',
+      beamCount: 7,
+      projectileCount: 12,
+      spireCount: 6,
       ringCount: 7,
       hasEclipseCorona: true,
     },
@@ -1151,6 +1216,25 @@ function pickBossProjectileSprite(
         ? 'abyss_eclipse'
         : 'thunder_spear';
 
+    // Ch.9 Tir Na Nog Fairy Sovereign Finale Bosses (6)
+    case 'boss_tirnanog_ferryman_manannan':
+      return 'frost_lance';
+    case 'boss_tirnanog_mushroom_king_oberon':
+    case 'boss_tirnanog_root_guardian_cernunnos':
+      return 'thorn_scythe';
+    case 'boss_tirnanog_teaparty_duchess_mab':
+      return 'clockwork_rose';
+    case 'boss_tirnanog_autumn_chronicler_ogma':
+      if (element === 'fire') return 'crimson_claw';
+      if (element === 'ice') return 'frost_lance';
+      if (element === 'earth') return 'thorn_scythe';
+      return 'thunder_spear';
+    case 'boss_tirnanog_seasons_queen_titania':
+      if (element === 'fire') return 'clockwork_rose';
+      if (element === 'ice') return 'frost_lance';
+      if (element === 'lightning') return 'mirror_prism';
+      return 'abyss_eclipse';
+
     default:
       if (element === 'fire') return 'crimson_claw';
       if (element === 'ice') return 'frost_lance';
@@ -1298,27 +1382,37 @@ export function spawnBossAttackChoreography(
                 ? '#ff7a45'
                 : bossId === 'boss_starsea_ark_leviathan_tiamat'
                   ? '#67e8f9'
-                  : bossId === 'boss_starsea_dawn_creator_lumiere'
+                  : bossId === 'boss_starsea_dawn_creator_lumiere' ||
+                      bossId === 'boss_tirnanog_autumn_chronicler_ogma' ||
+                      bossId === 'boss_tirnanog_seasons_queen_titania'
                     ? livePal.main
-                    : bossId === 'boss_sanctum_eclipse_twin_knights'
-                      ? livePal.main
-                      : '#ffd54f',
+                    : bossId === 'boss_tirnanog_root_guardian_cernunnos'
+                      ? '#4ade80'
+                      : bossId === 'boss_sanctum_eclipse_twin_knights'
+                        ? livePal.main
+                        : '#ffd54f',
       coreColor: '#140b24',
       accentColor:
         bossId === 'boss_abyssal_glacier_wyrm' || bossId === 'boss_starsea_ark_leviathan_tiamat'
           ? '#b3e5fc'
-          : bossId === 'boss_sanctum_eclipse_twin_knights'
-            ? vfx.element === 'ice'
-              ? '#e0f7fa'
-              : '#ffd54f'
-            : '#ffcf5c',
+          : bossId === 'boss_tirnanog_seasons_queen_titania'
+            ? '#f9a8d4'
+            : bossId === 'boss_tirnanog_root_guardian_cernunnos'
+              ? '#fde047'
+              : bossId === 'boss_tirnanog_autumn_chronicler_ogma'
+                ? '#fb923c'
+                : bossId === 'boss_sanctum_eclipse_twin_knights'
+                  ? vfx.element === 'ice'
+                    ? '#e0f7fa'
+                    : '#ffd54f'
+                  : '#ffcf5c',
       scale: 1.25,
       delay: 0,
       maxLife: 1.35,
     });
   }
 
-  // Right-to-left bespoke choreography for ALL 56 exact boss IDs
+  // Right-to-left bespoke choreography for ALL 62 exact boss IDs
   switch (bossId) {
     case 'boss_scarecrow_golem': {
       for (let i = 0; i < spec.projectileCount; i += 1) {
@@ -4828,6 +4922,425 @@ export function spawnBossAttackChoreography(
       break;
     }
 
+    case 'boss_tirnanog_ferryman_manannan': {
+      makeOverlay('fairy_ferry_mist', {
+        x: enemyX - 10,
+        y: enemyY - 12,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#7dd3fc',
+        coreColor: '#f0f9ff',
+        accentColor: '#c4b5fd',
+        scale: isUlt ? 1.56 : isSig ? 1.24 : 0.94,
+        delay: 0.02,
+        maxLife: isUlt ? 1.42 : 0.98,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'ice',
+          sx: enemyX - 16 + b * 12,
+          sy: 14,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 16,
+          ty: heroFootY,
+          width: isUlt ? 42 : 28,
+          delay: scaleD(0.06 + b * 0.05),
+          maxLife: dur(0.68),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: 'pillar',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 24,
+          y: heroFootY,
+          width: 24,
+          height: isUlt ? 136 : 94,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.08,
+          kind: 'ice',
+          color: s % 2 === 0 ? '#7dd3fc' : '#c4b5fd',
+          coreColor: '#f0f9ff',
+          delay: scaleD(0.12 + s * 0.042),
+          maxLife: dur(0.86),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 18 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 14,
+          arcHeight: i % 2 === 0 ? 30 : -22,
+          delay: scaleD(i * 0.036),
+          duration: dur(0.32),
+          color: i % 2 === 0 ? '#7dd3fc' : '#c4b5fd',
+          coreColor: '#f8fafc',
+          element: 'ice',
+          radius: isUlt ? 12 : 9,
+          style: i % 2 === 0 ? 'lance' : 'wisp',
+          burstCount: 15,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 76 : 48, 8, '#bae6fd', '#c4b5fd', scaleD(0.18), dur(0.64));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 34 : 18, 210, 'shard');
+      break;
+    }
+
+    case 'boss_tirnanog_mushroom_king_oberon': {
+      makeOverlay('mushroom_spore_crown', {
+        x: enemyX - 10,
+        y: enemyY - 8,
+        tx: heroCenterX,
+        ty: heroFootY - 12,
+        color: '#4ade80',
+        coreColor: '#fef9c3',
+        accentColor: '#d8b4fe',
+        scale: isUlt ? 1.56 : isSig ? 1.24 : 0.94,
+        delay: 0.02,
+        maxLife: isUlt ? 1.44 : 1.0,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'earth',
+          sx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 24,
+          sy: 12,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 14,
+          ty: heroFootY,
+          width: isUlt ? 44 : 28,
+          delay: scaleD(0.06 + b * 0.05),
+          maxLife: dur(0.68),
+          isFinisher: isUlt && b === 0,
+          kind: 'pillar',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 24,
+          y: heroFootY,
+          width: s === Math.floor(spec.spireCount / 2) ? 38 : 22,
+          height: isUlt ? 132 : 92,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.06,
+          kind: s % 2 === 0 ? 'worldtree' : 'thorn',
+          color: s % 2 === 0 ? '#4ade80' : '#c084fc',
+          coreColor: '#fef9c3',
+          delay: scaleD(0.12 + s * 0.04),
+          maxLife: dur(0.88),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 14 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 14,
+          arcHeight: i % 2 === 0 ? 34 : 18,
+          delay: scaleD(i * 0.036),
+          duration: dur(0.32),
+          color: i % 3 === 0 ? '#fde047' : i % 2 === 0 ? '#4ade80' : '#d8b4fe',
+          coreColor: '#fefce8',
+          element: 'earth',
+          radius: isUlt ? 12 : 9,
+          style: i % 2 === 0 ? 'orb' : 'wisp',
+          burstCount: 15,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 76 : 48, 8, '#fde047', '#4ade80', scaleD(0.18), dur(0.64));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 34 : 20, 214, 'leaf');
+      break;
+    }
+
+    case 'boss_tirnanog_teaparty_duchess_mab': {
+      makeOverlay('rose_teaparty_parasol', {
+        x: enemyX - 10,
+        y: enemyY - 14,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#fb7185',
+        coreColor: '#fff1f2',
+        accentColor: '#fbbf24',
+        scale: isUlt ? 1.58 : isSig ? 1.24 : 0.94,
+        delay: 0.02,
+        maxLife: isUlt ? 1.44 : 1.0,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'fire',
+          sx: enemyX - 14 + b * 10,
+          sy: 14,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 14,
+          ty: heroFootY,
+          width: isUlt ? 46 : 30,
+          delay: scaleD(0.05 + b * 0.048),
+          maxLife: dur(0.7),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b % 2 === 0 ? 'vortex' : 'pillar',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 26,
+          y: heroFootY,
+          width: 24,
+          height: isUlt ? 128 : 92,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.1,
+          kind: 'thorn',
+          color: s % 2 === 0 ? '#f43f5e' : '#fbbf24',
+          coreColor: '#fff1f2',
+          delay: scaleD(0.12 + s * 0.042),
+          maxLife: dur(0.84),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 20 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 14,
+          arcHeight: i % 2 === 0 ? 28 : -24,
+          delay: scaleD(i * 0.034),
+          duration: dur(0.31),
+          color: i % 2 === 0 ? '#fb7185' : '#fbbf24',
+          coreColor: '#fff7ed',
+          element: 'fire',
+          radius: isUlt ? 12.5 : 9.5,
+          style: i % 2 === 0 ? 'wing' : 'orb',
+          burstCount: 16,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 80 : 50, 8, '#fbbf24', '#fb7185', scaleD(0.18), dur(0.68));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 36 : 20, 222, 'prism');
+      break;
+    }
+
+    case 'boss_tirnanog_autumn_chronicler_ogma': {
+      const activeElem: ElementType = vfx.element;
+      const primaryColor = activeElem === 'lightning' ? '#f59e0b' : livePal.main;
+      makeOverlay('autumn_rune_tablets', {
+        x: enemyX - 10,
+        y: enemyY - 14,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: primaryColor,
+        coreColor: '#fef3c7',
+        accentColor: '#c084fc',
+        scale: isUlt ? 1.62 : isSig ? 1.28 : 0.96,
+        delay: 0.02,
+        maxLife: isUlt ? 1.48 : 1.04,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        if (activeElem === 'lightning') {
+          spawnBolt({
+            sx: enemyX - 16 + b * 8,
+            sy: 10,
+            mx: midX + (b % 2 === 0 ? -24 : 24),
+            my: midY - 26,
+            tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 12,
+            ty: heroCenterY,
+            color: b % 2 === 0 ? '#fbbf24' : '#c084fc',
+            coreColor: '#ffffff',
+            width: isUlt ? 7.5 : 5.2,
+            branches: isUlt ? 4 : 2,
+            delay: scaleD(0.05 + b * 0.048),
+            maxLife: dur(0.46),
+          });
+        } else {
+          spawnBeam({
+            element: activeElem,
+            sx: enemyX - 16 + b * 8,
+            sy: 12,
+            tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 14,
+            ty: heroFootY,
+            width: isUlt ? 48 : 30,
+            delay: scaleD(0.05 + b * 0.048),
+            maxLife: dur(0.72),
+            isFinisher: isUlt && b === spec.beamCount - 1,
+            kind: isUlt && b === 0 ? 'supernova' : 'pillar',
+          });
+        }
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 26,
+          y: heroFootY,
+          width: 24,
+          height: isUlt ? 142 : 98,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.07,
+          kind: activeElem === 'ice' ? 'ice' : 'monolith',
+          color: s % 2 === 0 ? '#fb923c' : '#fde047',
+          coreColor: '#fef3c7',
+          delay: scaleD(0.12 + s * 0.04),
+          maxLife: dur(0.88),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 22 + (i % 4) * 10,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 15,
+          arcHeight: i % 2 === 0 ? -28 : 28,
+          delay: scaleD(i * 0.032),
+          duration: dur(0.31),
+          color: i % 2 === 0 ? '#fb923c' : '#c084fc',
+          coreColor: '#fffbeb',
+          element: activeElem,
+          radius: isUlt ? 12.5 : 9.5,
+          style: i % 2 === 0 ? 'lance' : 'wing',
+          burstCount: 16,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 86 : 54, 8, '#fde047', '#fb923c', scaleD(0.16), dur(0.7));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 38 : 22, 224, 'prism');
+      break;
+    }
+
+    case 'boss_tirnanog_root_guardian_cernunnos': {
+      makeOverlay('worldtree_root_antlers', {
+        x: enemyX - 10,
+        y: enemyY - 16,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: '#22c55e',
+        coreColor: '#fef9c3',
+        accentColor: '#eab308',
+        scale: isUlt ? 1.66 : isSig ? 1.3 : 0.98,
+        delay: 0.02,
+        maxLife: isUlt ? 1.5 : 1.06,
+      });
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: 'earth',
+          sx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 24,
+          sy: 10,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 14,
+          ty: heroFootY,
+          width: isUlt ? 50 : 32,
+          delay: scaleD(0.05 + b * 0.048),
+          maxLife: dur(0.74),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b % 2 === 0 ? 'vortex' : 'pillar',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 22,
+          y: heroFootY,
+          width: s % 3 === 0 ? 44 : 26,
+          height: isUlt ? 152 : 104,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.09,
+          kind: s % 2 === 0 ? 'worldtree' : 'thorn',
+          color: s % 2 === 0 ? '#22c55e' : '#ca8a04',
+          coreColor: '#fef9c3',
+          delay: scaleD(0.1 + s * 0.036),
+          maxLife: dur(0.92),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 22 + (i % 4) * 11,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 15,
+          arcHeight: i % 2 === 0 ? 34 : 16,
+          delay: scaleD(i * 0.032),
+          duration: dur(0.32),
+          color: i % 2 === 0 ? '#4ade80' : '#facc15',
+          coreColor: '#fefce8',
+          element: 'earth',
+          radius: isUlt ? 13 : 9.5,
+          style: i % 2 === 0 ? 'boulder' : 'lance',
+          burstCount: 16,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 88 : 54, 8, '#facc15', '#4ade80', scaleD(0.16), dur(0.72));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 40 : 24, 228, 'leaf');
+      break;
+    }
+
+    case 'boss_tirnanog_seasons_queen_titania': {
+      const activeElem: ElementType = vfx.element;
+      const seasonPrimary = livePal.main;
+      const seasonAccent =
+        activeElem === 'fire'
+          ? '#fb923c'
+          : activeElem === 'ice'
+            ? '#7dd3fc'
+            : activeElem === 'lightning'
+              ? '#c4b5fd'
+              : '#f9a8d4';
+      makeOverlay('four_seasons_crown_aura', {
+        x: enemyX - 10,
+        y: enemyY - 18,
+        tx: heroCenterX,
+        ty: heroCenterY,
+        color: seasonPrimary,
+        coreColor: '#ffffff',
+        accentColor: seasonAccent,
+        scale: isUlt ? 1.74 : isSig ? 1.38 : 1.02,
+        delay: 0.02,
+        maxLife: isUlt ? 1.58 : 1.12,
+      });
+      if (isUlt) {
+        makeOverlay('zodiac_judgment', {
+          x: heroCenterX,
+          y: heroCenterY,
+          color: '#fde047',
+          coreColor: '#ffffff',
+          accentColor: seasonAccent,
+          scale: 1.56,
+          delay: 0.14,
+          maxLife: 1.4,
+        });
+      }
+      for (let b = 0; b < spec.beamCount; b += 1) {
+        spawnBeam({
+          element: activeElem,
+          sx: enemyX - 18 + b * 7,
+          sy: 12,
+          tx: heroCenterX + (b - (spec.beamCount - 1) / 2) * 14,
+          ty: heroFootY,
+          width: isUlt ? 56 : 34,
+          delay: scaleD(0.04 + b * 0.042),
+          maxLife: dur(0.76),
+          isFinisher: isUlt && b === spec.beamCount - 1,
+          kind: isUlt && b % 3 === 0 ? 'supernova' : 'vortex',
+        });
+      }
+      for (let s = 0; s < spec.spireCount; s += 1) {
+        spawnSpire({
+          x: heroCenterX + (s - (spec.spireCount - 1) / 2) * 24,
+          y: heroFootY,
+          width: s % 3 === 0 ? 36 : 24,
+          height: isUlt ? 158 : 112,
+          tilt: (s % 2 === 0 ? -1 : 1) * 0.08,
+          kind: activeElem === 'ice' ? 'ice' : s % 2 === 0 ? 'worldtree' : 'thorn',
+          color: ['#f9a8d4', '#4ade80', '#fb923c', '#7dd3fc'][s % 4],
+          coreColor: '#ffffff',
+          delay: scaleD(0.11 + s * 0.036),
+          maxLife: dur(0.94),
+        });
+      }
+      for (let i = 0; i < spec.projectileCount; i += 1) {
+        spawnOrb({
+          sx: enemyX,
+          sy: enemyY - 24 + (i % 4) * 11,
+          tx: heroCenterX,
+          ty: heroCenterY + ((i % 3) - 1) * 16,
+          arcHeight: i % 2 === 0 ? -32 : 32,
+          delay: scaleD(i * 0.028),
+          duration: dur(0.32),
+          color: ['#f9a8d4', '#4ade80', '#fb923c', '#7dd3fc'][i % 4],
+          coreColor: '#ffffff',
+          element: activeElem,
+          radius: isUlt ? 13 : 9.5,
+          style: i % 2 === 0 ? 'wing' : 'lance',
+          burstCount: 16,
+        });
+      }
+      spawnStar(heroCenterX, heroCenterY, isUlt ? 96 : 60, 8, '#fde047', seasonAccent, scaleD(0.16), dur(0.76));
+      spawnBurst(heroCenterX, heroCenterY, isUlt ? 44 : 26, 236, 'prism');
+      break;
+    }
+
     default: {
       for (let i = 0; i < spec.projectileCount; i += 1) {
         spawnOrb({
@@ -6756,6 +7269,319 @@ function drawBossOverlayEffect(
         ctx.fill();
       }
       drawFourPointStar(ctx, 0, 0, 42 * sc * alpha, 13 * sc * alpha, prog * 1.6);
+      ctx.fillStyle = eff.coreColor;
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'fairy_ferry_mist': {
+      // Silver-cyan fairy ferry lantern halo at boss + sweeping misty crescent river arcs over hero
+      ctx.save();
+      ctx.translate(eff.x - 10 * sc, eff.y - 12 * sc);
+      const lGrad = ctx.createRadialGradient(0, 0, 3 * sc, 0, 0, 34 * sc);
+      lGrad.addColorStop(0, eff.coreColor);
+      lGrad.addColorStop(0.5, `${eff.color}aa`);
+      lGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = lGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34 * sc, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(eff.tx, eff.ty + 6 * sc);
+      for (let i = 0; i < 3; i += 1) {
+        const wave = (prog * 1.35 + i * 0.28) % 1;
+        const rx = (34 + wave * 64) * sc;
+        const ry = (14 + wave * 24) * sc;
+        ctx.globalAlpha = alpha * (1 - wave * 0.65) * 0.85;
+        ctx.strokeStyle = i % 2 === 0 ? eff.color : accent;
+        ctx.lineWidth = (9 - i * 2) * sc;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(0, (i - 1) * 14 * sc, rx, ry, 0, Math.PI * 0.12, Math.PI * 0.88);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = alpha * 0.9;
+      for (let k = 0; k < 7; k += 1) {
+        const a = (k * Math.PI * 2) / 7 + prog * 2.1;
+        const rad = (24 + prog * 46) * sc;
+        drawFourPointStar(
+          ctx,
+          Math.cos(a) * rad,
+          Math.sin(a) * rad * 0.65 - 12 * sc,
+          8.5 * sc * alpha,
+          2.8 * sc * alpha,
+          a
+        );
+        ctx.fillStyle = k % 2 === 0 ? eff.coreColor : accent;
+        ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+
+    case 'mushroom_spore_crown': {
+      // Glowing fairy-ring toadstool silhouettes + drifting emerald/lavender luminous spore halo rings
+      ctx.save();
+      ctx.translate(eff.tx, eff.ty + 10 * sc);
+      const rise = prog < 0.28 ? 1 - Math.pow(1 - prog / 0.28, 3) : 1;
+      for (let i = 0; i < 3; i += 1) {
+        const wave = (prog * 1.2 + i * 0.3) % 1;
+        ctx.globalAlpha = alpha * (1 - wave) * 0.78;
+        ctx.strokeStyle = i % 2 === 0 ? eff.color : accent;
+        ctx.lineWidth = (8 - i * 1.8) * sc;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, (24 + wave * 68) * sc, (10 + wave * 26) * sc, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = alpha * 0.9;
+      const caps = [-44, 0, 44];
+      caps.forEach((ox, idx) => {
+        const capW = (idx === 1 ? 26 : 19) * sc * rise;
+        const capH = (idx === 1 ? 18 : 13) * sc * rise;
+        const cy = idx % 2 === 0 ? -12 * sc * rise : -20 * sc * rise;
+        ctx.fillStyle = idx === 1 ? eff.coreColor : `${accent}cc`;
+        ctx.fillRect((ox - 3) * sc, cy, 6 * sc, 20 * sc * rise);
+        ctx.fillStyle = idx === 1 ? accent : eff.color;
+        ctx.beginPath();
+        ctx.ellipse(ox * sc, cy, capW, capH, 0, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = eff.coreColor;
+        ctx.beginPath();
+        ctx.arc((ox - 5) * sc, cy - capH * 0.38, 2.6 * sc, 0, Math.PI * 2);
+        ctx.arc((ox + 5) * sc, cy - capH * 0.25, 2.2 * sc, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      for (let s = 0; s < 10; s += 1) {
+        const ang = s * 0.68 + prog * 1.8;
+        const rad = (20 + (s % 3) * 18) * sc;
+        const sy = -prog * 58 * sc - (s % 4) * 8 * sc;
+        ctx.fillStyle = s % 2 === 0 ? eff.coreColor : eff.color;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * rad, sy, (3.2 + (s % 2)) * sc * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+
+    case 'rose_teaparty_parasol': {
+      // Twirling crimson-gold scalloped parasol canopy arcs + swirling rose petal ribbons around hero
+      ctx.save();
+      ctx.translate(eff.tx, eff.ty - 14 * sc);
+      const canopyR = (42 + Math.sin(prog * Math.PI) * 20) * sc;
+      const g = ctx.createRadialGradient(0, 0, canopyR * 0.14, 0, 0, canopyR * 1.5);
+      g.addColorStop(0, eff.coreColor);
+      g.addColorStop(0.5, `${eff.color}77`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, canopyR * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let p = 0; p < 6; p += 1) {
+        const a0 = prog * 2.8 + (p * Math.PI) / 3;
+        ctx.strokeStyle = p % 2 === 0 ? eff.color : accent;
+        ctx.lineWidth = 10 * sc * alpha;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, canopyR * 0.85, a0, a0 + 0.65);
+        ctx.stroke();
+      }
+      for (let r = 0; r < 8; r += 1) {
+        const a = (r * Math.PI) / 4 - prog * 3.1;
+        const rad = (24 + prog * 48) * sc;
+        ctx.save();
+        ctx.translate(Math.cos(a) * rad, Math.sin(a) * rad * 0.8 + 10 * sc);
+        ctx.rotate(a + prog * 4.2);
+        ctx.fillStyle = r % 2 === 0 ? eff.color : eff.coreColor;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10 * sc, 5.2 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      drawFourPointStar(ctx, 0, 0, 26 * sc * alpha, 8 * sc * alpha, prog * 2.4);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'autumn_rune_tablets': {
+      // Orbiting autumn maple-gold rune tablets + drifting crimson/amber leaves & golden rings
+      ctx.save();
+      ctx.translate(eff.tx, eff.ty);
+      const orbitR = (46 + Math.sin(prog * Math.PI) * 18) * sc;
+      ctx.strokeStyle = eff.color;
+      ctx.lineWidth = 4.5 * sc * alpha;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, orbitR, orbitR * 0.56, -0.18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let t = 0; t < 5; t += 1) {
+        const a = prog * 2.3 + (t * Math.PI * 2) / 5;
+        const tx = Math.cos(a) * orbitR;
+        const ty = Math.sin(a) * orbitR * 0.56;
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(Math.sin(prog * 3 + t) * 0.25);
+        ctx.fillStyle = t % 2 === 0 ? '#78350f' : '#581c87';
+        ctx.strokeStyle = eff.coreColor;
+        ctx.lineWidth = 2.2 * sc * alpha;
+        ctx.beginPath();
+        ctx.roundRect(-8 * sc, -13 * sc, 16 * sc, 26 * sc, 3 * sc);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = eff.color;
+        ctx.lineWidth = 1.6 * sc * alpha;
+        ctx.beginPath();
+        ctx.moveTo(0, -8 * sc);
+        ctx.lineTo(0, 8 * sc);
+        ctx.moveTo(-4 * sc, -3 * sc);
+        ctx.lineTo(4 * sc, -3 * sc);
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (let l = 0; l < 6; l += 1) {
+        const a = -prog * 2.8 + (l * Math.PI) / 3;
+        const rad = (20 + prog * 52) * sc;
+        ctx.save();
+        ctx.translate(Math.cos(a) * rad, Math.sin(a) * rad * 0.72);
+        ctx.rotate(a * 1.4);
+        ctx.fillStyle = l % 2 === 0 ? '#fb923c' : accent;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 8.5 * sc, 4.2 * sc, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+      break;
+    }
+
+    case 'worldtree_root_antlers': {
+      // Sweeping golden-emerald stag antlers crowning hero + curling World-Tree root arcs below
+      ctx.save();
+      ctx.translate(eff.tx, eff.ty);
+      const grow = prog < 0.24 ? 1 - Math.pow(1 - prog / 0.24, 3) : 1;
+      const g = ctx.createRadialGradient(0, -10 * sc, 6 * sc, 0, -10 * sc, 72 * sc);
+      g.addColorStop(0, `${eff.coreColor}88`);
+      g.addColorStop(0.5, `${eff.color}44`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, -10 * sc, 72 * sc, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side * grow, grow);
+        // Main sweeping golden antler arc
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 7.5 * sc * alpha;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(8 * sc, -24 * sc);
+        ctx.bezierCurveTo(36 * sc, -30 * sc, 56 * sc, -56 * sc, 42 * sc, -78 * sc);
+        ctx.stroke();
+        // Inner emerald core highlight
+        ctx.strokeStyle = eff.coreColor;
+        ctx.lineWidth = 2.6 * sc * alpha;
+        ctx.stroke();
+        // Secondary curling branch
+        ctx.strokeStyle = eff.color;
+        ctx.lineWidth = 5 * sc * alpha;
+        ctx.beginPath();
+        ctx.moveTo(28 * sc, -38 * sc);
+        ctx.quadraticCurveTo(44 * sc, -42 * sc, 52 * sc, -58 * sc);
+        ctx.stroke();
+        // Curling root tendril rising from beneath hero
+        ctx.strokeStyle = '#15803d';
+        ctx.lineWidth = 6.5 * sc * alpha;
+        ctx.beginPath();
+        ctx.moveTo(4 * sc, 36 * sc);
+        ctx.bezierCurveTo(48 * sc, 38 * sc, 62 * sc, 8 * sc, 38 * sc, -6 * sc);
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawFourPointStar(ctx, 0, -48 * sc, 22 * sc * alpha, 7 * sc * alpha, prog * 1.4);
+      ctx.fillStyle = eff.coreColor;
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+
+    case 'four_seasons_crown_aura': {
+      // Transcendent 4-season chromatic fairy crown + iridescent butterfly-wing light plumes
+      const seasonColors = ['#f9a8d4', '#4ade80', '#fb923c', '#7dd3fc'];
+      const r = (54 + Math.sin(prog * Math.PI) * 32) * sc;
+      ctx.save();
+      ctx.translate(eff.tx, eff.ty - 10 * sc);
+      const sg = ctx.createRadialGradient(0, 0, r * 0.14, 0, 0, r * 1.75);
+      sg.addColorStop(0, eff.coreColor);
+      sg.addColorStop(0.36, '#fde047cc');
+      sg.addColorStop(0.68, `${accent}66`);
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.75, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Translucent chromatic butterfly-wing plumes
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        for (let wIdx = 0; wIdx < 2; wIdx += 1) {
+          ctx.fillStyle = `${seasonColors[wIdx * 2 + (side > 0 ? 0 : 1)]}66`;
+          ctx.strokeStyle = '#fef9c3';
+          ctx.lineWidth = 2.4 * sc * alpha;
+          ctx.beginPath();
+          ctx.ellipse(
+            (38 + wIdx * 10) * sc,
+            (wIdx === 0 ? -18 : 16) * sc,
+            (34 - wIdx * 6) * sc,
+            (18 - wIdx * 3) * sc,
+            wIdx === 0 ? -0.45 : 0.35,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 4-season rotating chromatic crown arcs
+      for (let q = 0; q < 4; q += 1) {
+        const a0 = prog * 2.0 + (q * Math.PI) / 2;
+        ctx.strokeStyle = seasonColors[q];
+        ctx.lineWidth = 9.5 * sc * alpha;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, a0, a0 + Math.PI * 0.42);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4.2 * sc * alpha;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k * Math.PI) / 4 - prog * 1.45;
+        drawFourPointStar(
+          ctx,
+          Math.cos(a) * r * 1.06,
+          Math.sin(a) * r * 1.06,
+          (k % 2 === 0 ? 14 : 9) * sc * alpha,
+          4.2 * sc * alpha,
+          a
+        );
+        ctx.fillStyle = k % 2 === 0 ? '#fde047' : seasonColors[k % 4];
+        ctx.fill();
+      }
+      drawFourPointStar(ctx, 0, 0, 44 * sc * alpha, 14 * sc * alpha, prog * 1.6);
       ctx.fillStyle = eff.coreColor;
       ctx.fill();
       ctx.restore();

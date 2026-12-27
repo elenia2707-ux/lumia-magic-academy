@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CLASSMATES, type ClassmateData } from '../data/classmates';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { ZONE_MAP } from '../data/monsters';
 import { SPELL_MAP } from '../data/spells';
@@ -7,6 +8,7 @@ import {
   getHeroAegisVfxSheetSrc,
   getHeroPortraitSrc,
   getSpellVfxSheetSrc,
+  getStrikerVfxSheetSrc,
 } from '../engine/assets';
 import { getBossSignatureVisualSpec } from '../engine/bossVfxChoreography';
 import { soundEngine } from '../engine/sound';
@@ -15,6 +17,7 @@ import type {
   BattleVfxStyle,
   BossPatternId,
   BossSkillRank,
+  ClassmateId,
   ElementType,
   EnemyChargingVisualState,
   MonsterData,
@@ -26,6 +29,7 @@ import { BattleCanvasFx, computeSpellGradeVisualProfile } from './BattleCanvasFx
 export interface SpellShowcaseModalProps {
   spellId?: string | null;
   previewBoss?: MonsterData | null;
+  previewClassmateId?: ClassmateId | null;
   initialGrade: 1 | 2 | 3 | 4;
   spellLevel?: number;
   bonusProjectiles?: number;
@@ -60,6 +64,9 @@ const ASTRAL_BOSS_PATTERNS = new Set<BossPatternId>([
   'nebula_castor',
   'ark_tiamat',
   'dawn_lumiere',
+  'ogma_chronicler',
+  'cernunnos_root',
+  'queen_titania',
 ]);
 
 const ELEMENT_SHIFTING_BOSS_IDS = new Set<string>([
@@ -68,6 +75,8 @@ const ELEMENT_SHIFTING_BOSS_IDS = new Set<string>([
   'boss_mirror_archmage',
   'boss_archbishop_malakai',
   'boss_starsea_dawn_creator_lumiere',
+  'boss_tirnanog_autumn_chronicler_ogma',
+  'boss_tirnanog_seasons_queen_titania',
 ]);
 
 function resolveSpellVfxStyle(spell: SpellData): BattleVfxStyle {
@@ -83,14 +92,18 @@ function resolveSpellVfxStyle(spell: SpellData): BattleVfxStyle {
 export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   spellId = null,
   previewBoss = null,
+  previewClassmateId = null,
   initialGrade,
   spellLevel = 1,
   bonusProjectiles = 0,
   hasMeteorKeystone = false,
   onClose,
 }) => {
-  const boss = previewBoss?.isBoss ? previewBoss : null;
-  const spell = !boss && spellId ? SPELL_MAP[spellId] ?? null : null;
+  const strikerClassmate: ClassmateData | null = previewClassmateId
+    ? CLASSMATES[previewClassmateId] ?? null
+    : null;
+  const boss = !strikerClassmate && previewBoss?.isBoss ? previewBoss : null;
+  const spell = !strikerClassmate && !boss && spellId ? SPELL_MAP[spellId] ?? null : null;
 
   // Prop-keyed Hero spell state
   const gradeKey = `${spellId ?? ''}:${initialGrade}`;
@@ -103,6 +116,16 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   const [critCombo, setCritCombo] = useState<boolean>(false);
   const [activeVfx, setActiveVfx] = useState<BattleVfx | null>(null);
   const [originSequence, setOriginSequence] = useState<OriginSequenceState | undefined>(undefined);
+
+  // Prop-keyed Classmate Striker cameo showcase state
+  const strikerKey = strikerClassmate?.id ?? '';
+  const [strikerVfxState, setStrikerVfxState] = useState<{
+    key: string;
+    vfx: BattleVfx;
+  } | null>(null);
+  const strikerActiveVfx = strikerVfxState?.key === strikerKey ? strikerVfxState.vfx : null;
+  const [strikerTargetHit, setStrikerTargetHit] = useState<boolean>(false);
+  const [strikerCalloutVisible, setStrikerCalloutVisible] = useState<boolean>(false);
 
   // Prop-keyed Boss pattern state
   const bossKey = boss ? `${boss.id}:${boss.element}` : '';
@@ -141,9 +164,14 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   const timersRef = useRef<number[]>([]);
   const bossSpriteRef = useRef<HTMLImageElement | null>(null);
   const bossImpactCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const strikerSpriteRef = useRef<HTMLImageElement | null>(null);
+  const strikerImpactCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const bossSheetsRef = useRef<Record<string, HTMLImageElement>>({});
+  const strikerSheetsRef = useRef<Partial<Record<ClassmateId, HTMLImageElement>>>({});
   const bossLungeRafRef = useRef<number>(0);
   const bossImpactRafRef = useRef<number>(0);
+  const strikerDashRafRef = useRef<number>(0);
+  const strikerImpactRafRef = useRef<number>(0);
 
   useEffect(() => {
     ELEMENT_ORDER.forEach((el) => {
@@ -155,6 +183,11 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
       const fallback = new Image();
       fallback.src = getSpellVfxSheetSrc(el, 2);
       bossSheetsRef.current[`t2_${el}`] = fallback;
+    });
+    (['leon', 'yuna', 'toby', 'fina'] as const).forEach((cid) => {
+      const sImg = new Image();
+      sImg.src = getStrikerVfxSheetSrc(cid);
+      strikerSheetsRef.current[cid] = sImg;
     });
     const aegisImg = new Image();
     aegisImg.src = getHeroAegisVfxSheetSrc();
@@ -195,18 +228,35 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
       window.cancelAnimationFrame(bossImpactRafRef.current);
       bossImpactRafRef.current = 0;
     }
+    if (strikerDashRafRef.current) {
+      window.cancelAnimationFrame(strikerDashRafRef.current);
+      strikerDashRafRef.current = 0;
+    }
+    if (strikerImpactRafRef.current) {
+      window.cancelAnimationFrame(strikerImpactRafRef.current);
+      strikerImpactRafRef.current = 0;
+    }
     if (bossSpriteRef.current) {
       bossSpriteRef.current.style.transform = 'translateX(0px) scale(1)';
+    }
+    if (strikerSpriteRef.current) {
+      strikerSpriteRef.current.style.transform = 'translateX(-42px) scale(0.86)';
+      strikerSpriteRef.current.style.opacity = '0';
     }
     const impactCanvas = bossImpactCanvasRef.current;
     if (impactCanvas) {
       const ctx = impactCanvas.getContext('2d');
       if (ctx) ctx.clearRect(0, 0, impactCanvas.width, impactCanvas.height);
     }
+    const sImpactCanvas = strikerImpactCanvasRef.current;
+    if (sImpactCanvas) {
+      const ctx = sImpactCanvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, sImpactCanvas.width, sImpactCanvas.height);
+    }
   }, []);
 
   useEffect(() => {
-    if (!spell && !boss) return;
+    if (!spell && !boss && !strikerClassmate) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose();
@@ -214,7 +264,7 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [spell, boss, onClose]);
+  }, [spell, boss, strikerClassmate, onClose]);
 
   const fireShowcase = useCallback(
     (targetSpell: SpellData, grade: 1 | 2 | 3 | 4, comboOn: boolean) => {
@@ -470,6 +520,158 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
     [clearTimers]
   );
 
+  const fireStrikerShowcase = useCallback(
+    (cm: ClassmateData) => {
+      clearTimers();
+      setStrikerTargetHit(false);
+      setStrikerCalloutVisible(true);
+      soundEngine.playStrikerAssist(cm.element);
+
+      // 60fps cameo dash-in for cm.actionSprite (112x112 crisp cutout)
+      const dashDuration = 820;
+      const dashStart = performance.now();
+      const tickDash = (now: number) => {
+        const el = strikerSpriteRef.current;
+        if (!el) return;
+        const p = Math.min(1, (now - dashStart) / dashDuration);
+        let tx = 0;
+        let sc = 1;
+        let op = 1;
+        if (p < 0.22) {
+          const u = p / 0.22;
+          const ease = 1 - Math.pow(1 - u, 3);
+          tx = -42 + 48 * ease;
+          sc = 0.86 + 0.2 * ease;
+          op = ease;
+        } else if (p < 0.72) {
+          const u = (p - 0.22) / 0.5;
+          tx = 6 - 6 * Math.sin(u * Math.PI * 0.5);
+          sc = 1.06 - 0.06 * u;
+          op = 1;
+        } else {
+          const u = (p - 0.72) / 0.28;
+          tx = -10 * u;
+          sc = 1 - 0.05 * u;
+          op = Math.max(0.28, 1 - 0.65 * u);
+        }
+        el.style.transform = `translateX(${tx.toFixed(2)}px) scale(${sc.toFixed(3)})`;
+        el.style.opacity = op.toFixed(3);
+        if (p < 1) {
+          strikerDashRafRef.current = window.requestAnimationFrame(tickDash);
+        } else {
+          strikerDashRafRef.current = 0;
+        }
+      };
+      strikerDashRafRef.current = window.requestAnimationFrame(tickDash);
+
+      // Emit strikerActiveVfx so BattleCanvasFx launches rightward STRIKER_PROJECTILE_SPRITES[cm.id]
+      const nextId = vfxIdRef.current;
+      vfxIdRef.current += 1;
+      setStrikerVfxState({
+        key: cm.id,
+        vfx: {
+          id: nextId,
+          element: cm.element,
+          caster: 'striker',
+          target: 'enemy',
+          style: 'pet_orb',
+          strikerId: cm.id,
+          spellTier: 3,
+          spellName: cm.strikerSkill.name,
+          createdAt: Date.now(),
+        },
+      });
+
+      // Target hit recoil + 24-frame striker watercolor impact explosion at arrival (~240ms)
+      const impactDelayMs = 240;
+      const totalImpactMs = 780;
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setStrikerTargetHit(true);
+          timersRef.current.push(
+            window.setTimeout(() => setStrikerTargetHit(false), 280)
+          );
+
+          const canvas = strikerImpactCanvasRef.current;
+          if (!canvas) return;
+          const impactStart = performance.now();
+          const tickImpact = (now: number) => {
+            const elapsed = now - impactStart;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+            if (elapsed >= totalImpactMs) {
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              strikerImpactRafRef.current = 0;
+              return;
+            }
+            const primaryImg = strikerSheetsRef.current[cm.id];
+            const img =
+              primaryImg && primaryImg.complete && primaryImg.naturalWidth > 0
+                ? primaryImg
+                : bossSheetsRef.current[`t2_${cm.element}`];
+            if (img && img.complete && img.naturalWidth > 0) {
+              const cellW = img.naturalWidth / SHEET_COLS;
+              const cellH = img.naturalHeight / SHEET_ROWS;
+              const prog = Math.max(0, Math.min(0.9999, elapsed / totalImpactMs));
+              const exactF = prog * 23.99;
+              const f0 = Math.min(23, Math.floor(exactF));
+              const f1 = Math.min(23, f0 + 1);
+              const frac = exactF - f0;
+              const smoothFrac = frac * frac * (3 - 2 * frac);
+              const dynScale = 0.88 + 0.18 * Math.sin(Math.min(1, prog * 1.25) * Math.PI);
+              const fadeOut = prog > 0.8 ? Math.max(0, (1 - prog) / 0.2) : 1;
+              const dw = canvas.width * dynScale;
+              const dh = canvas.height * dynScale;
+              const dx = (canvas.width - dw) * 0.5;
+              const dy = (canvas.height - dh) * 0.5;
+
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              const c0 = f0 % SHEET_COLS;
+              const r0 = Math.floor(f0 / SHEET_COLS);
+              ctx.globalCompositeOperation = 'source-over';
+              ctx.globalAlpha = (1 - smoothFrac * 0.45) * fadeOut;
+              ctx.drawImage(img, c0 * cellW, r0 * cellH, cellW, cellH, dx, dy, dw, dh);
+              if (f1 !== f0 && smoothFrac > 0.01) {
+                const c1 = f1 % SHEET_COLS;
+                const r1 = Math.floor(f1 / SHEET_COLS);
+                ctx.globalAlpha = smoothFrac * fadeOut;
+                ctx.drawImage(img, c1 * cellW, r1 * cellH, cellW, cellH, dx, dy, dw, dh);
+              }
+              const glowAlpha = Math.sin(prog * Math.PI) * 0.28 * fadeOut;
+              if (glowAlpha > 0.02) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.globalAlpha = glowAlpha;
+                ctx.drawImage(img, c0 * cellW, r0 * cellH, cellW, cellH, dx, dy, dw, dh);
+              }
+            }
+            strikerImpactRafRef.current = window.requestAnimationFrame(tickImpact);
+          };
+          strikerImpactRafRef.current = window.requestAnimationFrame(tickImpact);
+        }, impactDelayMs)
+      );
+
+      timersRef.current.push(
+        window.setTimeout(() => {
+          setStrikerCalloutVisible(false);
+        }, 1450)
+      );
+    },
+    [clearTimers]
+  );
+
+  useEffect(() => {
+    if (!strikerClassmate) return undefined;
+    const tid = window.setTimeout(() => {
+      fireStrikerShowcase(strikerClassmate);
+    }, 60);
+    return () => {
+      window.clearTimeout(tid);
+      clearTimers();
+    };
+  }, [strikerClassmate, fireStrikerShowcase, clearTimers]);
+
   useEffect(() => {
     if (!spell) return undefined;
     const tid = window.setTimeout(() => {
@@ -502,6 +704,333 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
       bonusProjectiles
     );
   }, [spell, previewGrade, spellLevel, bonusProjectiles]);
+
+  if (strikerClassmate) {
+    const cm = strikerClassmate;
+    const elem = ELEMENTS[cm.element];
+    const heroPortrait = getHeroPortraitSrc(initialGrade, cm.element);
+    const isGrad = initialGrade >= 4;
+    const strikerChips = [
+      { label: `${elem.emoji} ${elem.label}`, highlight: elem.softBg },
+      { label: `쿨타임 ${cm.strikerSkill.cooldownHeroTurns}턴`, highlight: '#f3d286' },
+      { label: `기본 위력 ${Math.round(cm.strikerSkill.basePower * 100)}%`, highlight: '#fce6dc' },
+      { label: `${cm.strikerSkill.hits}연타 합동`, highlight: '#d8e8f8' },
+    ];
+
+    return (
+      <div
+        className="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${cm.name} 합동 오의 시연장`}
+        onClick={onClose}
+      >
+        <div
+          className="dialog-card"
+          style={{ maxWidth: 420, padding: 14 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Striker Header */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              marginBottom: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+              <img
+                src={isGrad ? cm.gradSprite : cm.sprite}
+                alt={cm.name}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 10,
+                  border: `1.5px solid ${elem.borderColor}`,
+                  background: elem.softBg,
+                  objectFit: 'contain',
+                  objectPosition: 'top center',
+                  flexShrink: 0,
+                }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <span
+                    style={{
+                      fontFamily: 'var(--font-serif)',
+                      fontSize: 15,
+                      fontWeight: 700,
+                      color: cm.accentColor,
+                    }}
+                  >
+                    {cm.name}
+                  </span>
+                  <span className="grade-pill">🤝 동기 합동 오의 시연장</span>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    flexWrap: 'wrap',
+                    fontSize: 11,
+                    color: 'var(--ink-secondary)',
+                    marginTop: 2,
+                  }}
+                >
+                  <span
+                    className="elem-pill"
+                    style={{
+                      background: elem.softBg,
+                      color: elem.color,
+                      borderColor: elem.borderColor,
+                    }}
+                  >
+                    {elem.emoji} {elem.label}
+                  </span>
+                  <span style={{ fontWeight: 700 }}>{cm.strikerSkill.name}</span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '5px 9px', fontSize: 11.5, flexShrink: 0 }}
+              onClick={onClose}
+            >
+              닫기
+            </button>
+          </div>
+
+          {/* 210px Live 60fps Classmate Striker Joint Attack Arena */}
+          <div
+            style={{
+              position: 'relative',
+              height: 210,
+              borderRadius: 12,
+              overflow: 'hidden',
+              border: '2px solid var(--brass)',
+              backgroundImage: "url('./assets/backgrounds/bg_starlight_observatory.webp')",
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              boxShadow: 'inset 0 0 24px rgba(12, 9, 22, 0.55)',
+              marginBottom: 9,
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background:
+                  'linear-gradient(180deg, rgba(16, 12, 30, 0.24) 0%, rgba(16, 12, 30, 0.06) 58%, rgba(16, 12, 30, 0.44) 100%)',
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Striker Callout Pill */}
+            {strikerCalloutVisible && (
+              <div
+                className="striker-callout-pill"
+                style={{
+                  position: 'absolute',
+                  top: 30,
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  zIndex: 9,
+                  padding: '4px 12px',
+                  borderRadius: 999,
+                  background: 'rgba(28, 19, 14, 0.88)',
+                  color: '#fff3c4',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  border: `1.5px solid ${elem.borderColor}`,
+                  boxShadow: '0 4px 14px rgba(0, 0, 0, 0.42)',
+                  whiteSpace: 'nowrap',
+                  pointerEvents: 'none',
+                }}
+              >
+                {`🤝 ${cm.name} 합동 오의 · ${cm.strikerSkill.name}!`}
+              </div>
+            )}
+
+            {/* Hero Unit (left) */}
+            <img
+              src={heroPortrait}
+              alt={`주인공 ${initialGrade}학년`}
+              style={{
+                position: 'absolute',
+                left: '6%',
+                bottom: '16%',
+                width: 78,
+                height: 108,
+                objectFit: 'contain',
+                zIndex: 2,
+                filter: 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45))',
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Classmate Action Cutout (112x112 crisp dash-in cameo) */}
+            <img
+              ref={strikerSpriteRef}
+              src={cm.actionSprite}
+              alt={`${cm.name} 합동 오의`}
+              style={{
+                position: 'absolute',
+                left: '14%',
+                bottom: '15%',
+                width: 112,
+                height: 112,
+                objectFit: 'contain',
+                zIndex: 4,
+                opacity: 0,
+                transform: 'translateX(-42px) scale(0.86)',
+                willChange: 'transform, opacity',
+                filter: `drop-shadow(0 0 10px ${cm.accentColor}aa) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5))`,
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Target Dummy / Boss (right) */}
+            <img
+              src="./assets/monsters/boss_scarecrow_golem.webp"
+              alt="연습용 허수아비 골렘"
+              style={{
+                position: 'absolute',
+                right: '10%',
+                bottom: '16%',
+                width: 92,
+                height: 116,
+                objectFit: 'contain',
+                zIndex: 3,
+                filter: strikerTargetHit
+                  ? 'brightness(1.38) drop-shadow(0 4px 10px rgba(255, 224, 130, 0.72))'
+                  : 'drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45))',
+                transform: strikerTargetHit
+                  ? 'translateX(6px) scale(0.95)'
+                  : 'translateX(0) scale(1)',
+                transition: 'transform 140ms ease-out, filter 160ms ease-out',
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* 24-Frame Watercolor Striker Impact Explosion over Target */}
+            <canvas
+              ref={strikerImpactCanvasRef}
+              width={240}
+              height={240}
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                right: '2%',
+                bottom: '4%',
+                width: 156,
+                height: 156,
+                zIndex: 6,
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Live 60fps Canvas VFX Layer (strikerActiveVfx drives rightward sprite projectile) */}
+            <BattleCanvasFx
+              zoneId="cherry_clock_promenade"
+              activeVfx={null}
+              strikerActiveVfx={strikerActiveVfx}
+              battleSpeed={1}
+            />
+
+            <div
+              style={{
+                position: 'absolute',
+                top: 7,
+                left: 8,
+                zIndex: 8,
+                padding: '2px 8px',
+                borderRadius: 999,
+                background: 'rgba(28, 19, 14, 0.74)',
+                color: '#f8e6bd',
+                fontSize: 10,
+                fontWeight: 700,
+                border: '1px solid rgba(224, 184, 98, 0.5)',
+                pointerEvents: 'none',
+              }}
+            >
+              합동 오의 · 실시간 60fps
+            </div>
+          </div>
+
+          {/* Replay Control */}
+          <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ flex: 1, padding: '8px 10px', fontSize: 12 }}
+              onClick={() => fireStrikerShowcase(cm)}
+            >
+              ⚡ 합동 오의 재시전
+            </button>
+          </div>
+
+          {/* Skill Summary Box */}
+          <div
+            style={{
+              fontSize: 11,
+              fontWeight: 700,
+              color: cm.accentColor,
+              background: elem.softBg,
+              border: `1px solid ${elem.borderColor}`,
+              borderRadius: 8,
+              padding: '5px 9px',
+              marginBottom: 8,
+              textAlign: 'center',
+            }}
+          >
+            {cm.strikerSkill.summary}
+          </div>
+
+          {/* Chips */}
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 5,
+              marginBottom: 8,
+            }}
+          >
+            {strikerChips.map((chip) => (
+              <span
+                key={chip.label}
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                  border: '1px solid #c29b50',
+                  background: chip.highlight,
+                  color: '#2b1c0e',
+                }}
+              >
+                ✦ {chip.label}
+              </span>
+            ))}
+          </div>
+
+          <p
+            style={{
+              margin: 0,
+              fontSize: 11.5,
+              color: 'var(--ink-secondary)',
+              lineHeight: 1.45,
+            }}
+          >
+            {isGrad ? cm.gradLore : cm.lore}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (boss && bossSpec) {
     const elem = ELEMENTS[previewElement];

@@ -1,8 +1,8 @@
 import { MONSTER_MAP } from './monsters';
 import type { BossPatternId, ElementType, PlayerSaveState } from '../types/game';
 
-export const BOSS_RUSH_MAX_WAVE = 56;
-export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36, 42, 50, 56] as const;
+export const BOSS_RUSH_MAX_WAVE = 62;
+export const BOSS_RUSH_MILESTONES = [5, 10, 15, 20, 25, 30, 36, 42, 50, 56, 62] as const;
 
 export interface BossRushMilestoneBonus {
   gold: number;
@@ -99,6 +99,13 @@ const BOSS_RUSH_ORDER: readonly string[] = [
   'boss_starsea_nebula_twins_castor',  // Wave 54 (v13.0)
   'boss_starsea_ark_leviathan_tiamat', // Wave 55 (v13.0)
   'boss_starsea_dawn_creator_lumiere', // Wave 56 (v13.0, Milestone)
+  // Ch.9 Fairy Realm Tir Na Nog Finale (Waves 57..62)
+  'boss_tirnanog_ferryman_manannan',      // Wave 57 (v14.0)
+  'boss_tirnanog_mushroom_king_oberon',        // Wave 58 (v14.0)
+  'boss_tirnanog_teaparty_duchess_mab',     // Wave 59 (v14.0)
+  'boss_tirnanog_autumn_chronicler_ogma',        // Wave 60 (v14.0)
+  'boss_tirnanog_root_guardian_cernunnos',      // Wave 61 (v14.0)
+  'boss_tirnanog_seasons_queen_titania', // Wave 62 (v14.0, Milestone)
 ];
 
 const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
@@ -181,6 +188,14 @@ const MILESTONE_BONUSES: Partial<Record<number, BossRushMilestoneBonus>> = {
     relicDust: 185,
     starCrystals: 125,
     guaranteedBossCardId: 'boss_starsea_dawn_creator_lumiere',
+  },
+  62: {
+    gold: 3200000,
+    credits: 1650,
+    scrolls: 110,
+    relicDust: 250,
+    starCrystals: 170,
+    guaranteedBossCardId: 'boss_tirnanog_seasons_queen_titania',
   },
 };
 

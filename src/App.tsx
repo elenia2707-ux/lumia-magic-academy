@@ -84,7 +84,9 @@ import {
 import { HONOR_TITLE_MAP, HONOR_TITLES } from './data/titles';
 import {
   computeTrophyBonuses,
+  DORM_ROOM_THEME_MAP,
   getEligibleTrophyIds,
+  isDormRoomThemeUnlocked,
   normalizeUnlockedTrophyIds,
   TROPHY_MAP,
 } from './data/trophies';
@@ -167,6 +169,7 @@ import { useSaveVault } from './hooks/useSaveVault';
 import type {
   AutoDeckMode,
   CombatDamageBreakdown,
+  DormRoomThemeId,
   GoldFurnaceTrackId,
   BattleState,
   DeckPreset,
@@ -234,6 +237,9 @@ export function App() {
   const [pendingCampusEvent, setPendingCampusEvent] = useState<CampusEventData | null>(null);
   const [showCampusEventModal, setShowCampusEventModal] = useState(false);
   const [showDamageBreakdown, setShowDamageBreakdown] = useState(false);
+  const [quickZoneFilter, setQuickZoneFilter] = useState<
+    'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea' | 'tirnanog'
+  >('all');
   const [farmSession, setFarmSession] = useState(() => {
     const now = Date.now();
     return {
@@ -3446,6 +3452,24 @@ export function App() {
     [notify]
   );
 
+  const handleChangeDormRoomTheme = useCallback(
+    (themeId: DormRoomThemeId) => {
+      const curr = saveRef.current;
+      const theme = DORM_ROOM_THEME_MAP[themeId];
+      if (!theme || !isDormRoomThemeUnlocked(curr, themeId)) return;
+      if ((curr.dormRoomTheme ?? 'hearth') === themeId) return;
+      const nextSave: PlayerSaveState = {
+        ...curr,
+        dormRoomTheme: themeId,
+      };
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      soundEngine.playUiTap();
+      notify(`🏠 마이룸 테마 변경: ${theme.label}`);
+    },
+    [notify]
+  );
+
   const handleSelectCampusEventChoice = useCallback(
     (eventId: string, choiceIndex: number) => {
       const ev = CAMPUS_EVENT_MAP[eventId];
@@ -4013,8 +4037,50 @@ export function App() {
                 <h2 className="section-title">🗺️ 사냥터 빠른 전환</h2>
                 <span className="section-sub">🔥&gt;❄️&gt;🌿&gt;⚡&gt;🔥</span>
               </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 7 }}>
+                {(
+                  [
+                    ['all', '전체'],
+                    ['academy', '학원'],
+                    ['abyss', '심연·마계'],
+                    ['aetheria', '☁️ 에테리아'],
+                    ['starsea', '🌌 별바다'],
+                    ['tirnanog', '🧚 요정계'],
+                  ] as const
+                ).map(([fKey, label]) => (
+                  <button
+                    key={fKey}
+                    type="button"
+                    className={`artbook-filter-pill${quickZoneFilter === fKey ? ' active' : ''}`}
+                    onClick={() => setQuickZoneFilter(fKey)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="zone-chip-grid">
-                {ZONES.map((z) => {
+                {ZONES.filter((z) => {
+                  if (quickZoneFilter === 'tirnanog') return z.id.startsWith('tirnanog_');
+                  if (quickZoneFilter === 'starsea') return z.id.startsWith('starsea_');
+                  if (quickZoneFilter === 'aetheria') return z.id.startsWith('aetheria_');
+                  if (quickZoneFilter === 'abyss') {
+                    return (
+                      z.grade >= 4 &&
+                      !z.id.startsWith('aetheria_') &&
+                      !z.id.startsWith('starsea_') &&
+                      !z.id.startsWith('tirnanog_')
+                    );
+                  }
+                  if (quickZoneFilter === 'academy') {
+                    return (
+                      z.grade < 4 &&
+                      !z.id.startsWith('aetheria_') &&
+                      !z.id.startsWith('starsea_') &&
+                      !z.id.startsWith('tirnanog_')
+                    );
+                  }
+                  return true;
+                }).map((z) => {
                   const unlocked = isZoneUnlocked(save, z.id);
                   const active = save.currentZoneId === z.id;
                   return (
@@ -4160,6 +4226,7 @@ export function App() {
                 onChangeUniformElement={handleChangeUniformElement}
                 onChangeSkinGrade={handleChangeSkinGrade}
                 onClaimTrophies={handleClaimTrophies}
+                onChangeDormRoomTheme={handleChangeDormRoomTheme}
               />
             )}
           </Suspense>

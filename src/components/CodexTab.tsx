@@ -3,7 +3,12 @@ import { ELEMENTS } from '../data/elements';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS, ZONE_MAP } from '../data/monsters';
 import { PETS } from '../data/pets';
 import { SPELL_MAP, SPELLS } from '../data/spells';
-import { ALL_CLASSMATE_IDS, CLASSMATES, formatClassmateActiveEffect } from '../data/classmates';
+import {
+  ALL_CLASSMATE_IDS,
+  CLASSMATES,
+  formatClassmateActiveEffect,
+  isClassmateStrikerUnlocked,
+} from '../data/classmates';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
 import { MAX_HERO_LEVEL } from '../engine/progression';
@@ -25,7 +30,14 @@ import {
 } from '../engine/progression';
 import { computeConstellationBonuses } from '../data/constellationTree';
 import { getEligibleTrophyIds, normalizeUnlockedTrophyIds } from '../data/trophies';
-import type { ElementType, HeroSkinGrade, MonsterData, PlayerSaveState } from '../types/game';
+import type {
+  ClassmateId,
+  DormRoomThemeId,
+  ElementType,
+  HeroSkinGrade,
+  MonsterData,
+  PlayerSaveState,
+} from '../types/game';
 
 const DormitoryRoomSection = lazy(() =>
   import('./DormitoryRoomSection').then((m) => ({ default: m.DormitoryRoomSection }))
@@ -38,16 +50,26 @@ interface CodexTabProps {
   save: PlayerSaveState;
   onChangeUniformElement?: (element: ElementType) => void;
   onChangeSkinGrade?: (skinGrade: HeroSkinGrade) => void;
+  onChangeDormRoomTheme?: (themeId: DormRoomThemeId) => void;
   onClaimTrophies?: (trophyIds?: string[]) => void;
 }
 
-type GalleryFilter = 'all' | 'boss' | 'monster' | 'pet' | 'character' | 'aetheria' | 'starsea';
+type GalleryFilter =
+  | 'all'
+  | 'boss'
+  | 'monster'
+  | 'pet'
+  | 'character'
+  | 'aetheria'
+  | 'starsea'
+  | 'tirnanog';
 
 interface ArtbookGalleryItem {
   key: string;
-  category: Exclude<GalleryFilter, 'all' | 'aetheria' | 'starsea'>;
+  category: Exclude<GalleryFilter, 'all' | 'aetheria' | 'starsea' | 'tirnanog'>;
   isAetheria?: boolean;
   isStarSea?: boolean;
+  isTirNaNog?: boolean;
   eyebrow: string;
   title: string;
   subtitle?: string;
@@ -104,14 +126,23 @@ const HERO_ARTBOOK_META: Array<{
 ];
 
 export const CodexTab: React.FC<CodexTabProps> = React.memo(
-  ({ save, onChangeUniformElement, onChangeSkinGrade, onClaimTrophies }) => {
+  ({
+    save,
+    onChangeUniformElement,
+    onChangeSkinGrade,
+    onChangeDormRoomTheme,
+    onClaimTrophies,
+  }) => {
     const [sub, setSub] = useState<'monsters' | 'spells' | 'gallery' | 'room' | 'stats'>('monsters');
-    const [monsterRegion, setMonsterRegion] = useState<'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea'>('all');
+    const [monsterRegion, setMonsterRegion] = useState<
+      'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea' | 'tirnanog'
+    >('all');
     const [petRegion, setPetRegion] = useState<'all' | 'aetheria' | 'starsea'>('all');
     const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('all');
     const [selectedArtbookKey, setSelectedArtbookKey] = useState<string | null>(null);
     const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
     const [showcaseBoss, setShowcaseBoss] = useState<MonsterData | null>(null);
+    const [showcaseClassmateId, setShowcaseClassmateId] = useState<ClassmateId | null>(null);
     const stats = computeHeroStats(save);
 
     const unlockedTrophySet = useMemo(
@@ -169,6 +200,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           category: mon.isBoss ? 'boss' : 'monster',
           isAetheria: mon.zoneId.startsWith('aetheria_'),
           isStarSea: mon.zoneId.startsWith('starsea_'),
+          isTirNaNog: mon.zoneId.startsWith('tirnanog_'),
           eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label}${
             mon.isBoss ? ' · BOSS' : ' · MONSTER'
           }`,
@@ -200,6 +232,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           category: 'pet',
           isAetheria: Boolean(pet.recruitStoryId?.startsWith('ep_7_')),
           isStarSea: pet.id.startsWith('pet_starsea_'),
+          isTirNaNog: pet.id.startsWith('pet_tirnanog_'),
           eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ${elemMeta.emoji} ${elemMeta.label} · ${gradeTag}`,
           title: `${pet.name} (${pet.species})`,
           subtitle: pet.astralAuraLabel ?? `고유 기술: ${pet.skillName}`,
@@ -318,6 +351,24 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             '⚔️ 마왕성 원정 선봉',
           ],
         });
+
+        items.push({
+          key: `classmate_action:${cid}`,
+          category: 'character',
+          eyebrow: `🎨 LUMIA WATERCOLOR ARTBOOK · ⚡ 동기 합동 오의 (${cmMeta.emoji} ${cmMeta.label})`,
+          title: `${cm.name} — 합동 오의 (${cm.strikerSkill.name})`,
+          subtitle: cm.strikerSkill.summary,
+          badge: `⚡ 합동 오의 · ${cmMeta.emoji}${cmMeta.label}`,
+          artbookSrc: cm.actionArtbook,
+          unlocked: isClassmateStrikerUnlocked(save, cid) || bondLv >= 1 || isGraduated,
+          unlockHint: '우정 스터디 Lv.1 달성 또는 졸업(Ch.3-5) 완료 시 합동 오의 액션 화보 해금',
+          lore: `${cm.strikerSkill.summary} — ${cm.lore}`,
+          metaItems: [
+            `쿨타임 ${cm.strikerSkill.cooldownHeroTurns}턴`,
+            `기본 위력 ${Math.round(cm.strikerSkill.basePower * 100)}%`,
+            `우정 스터디 Lv.${bondLv}/5`,
+          ],
+        });
       }
 
       return items;
@@ -336,15 +387,27 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const filteredMonsters = useMemo(
       () =>
         MONSTERS.filter((m) => {
+          const isTirNaNog = m.zoneId.startsWith('tirnanog_');
           const isStarSea = m.zoneId.startsWith('starsea_');
           const isAetheria = m.zoneId.startsWith('aetheria_');
+          if (monsterRegion === 'tirnanog') return isTirNaNog;
           if (monsterRegion === 'starsea') return isStarSea;
           if (monsterRegion === 'aetheria') return isAetheria;
           if (monsterRegion === 'abyss') {
-            return !isAetheria && !isStarSea && (ZONE_MAP[m.zoneId]?.grade ?? 1) >= 4;
+            return (
+              !isAetheria &&
+              !isStarSea &&
+              !isTirNaNog &&
+              (ZONE_MAP[m.zoneId]?.grade ?? 1) >= 4
+            );
           }
           if (monsterRegion === 'academy') {
-            return !isAetheria && !isStarSea && (ZONE_MAP[m.zoneId]?.grade ?? 1) <= 3;
+            return (
+              !isAetheria &&
+              !isStarSea &&
+              !isTirNaNog &&
+              (ZONE_MAP[m.zoneId]?.grade ?? 1) <= 3
+            );
           }
           return true;
         }),
@@ -365,11 +428,13 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       () =>
         galleryFilter === 'all'
           ? allArtbooks
-          : galleryFilter === 'starsea'
-            ? allArtbooks.filter((item) => item.isStarSea)
-            : galleryFilter === 'aetheria'
-              ? allArtbooks.filter((item) => item.isAetheria)
-              : allArtbooks.filter((item) => item.category === galleryFilter),
+          : galleryFilter === 'tirnanog'
+            ? allArtbooks.filter((item) => item.isTirNaNog)
+            : galleryFilter === 'starsea'
+              ? allArtbooks.filter((item) => item.isStarSea)
+              : galleryFilter === 'aetheria'
+                ? allArtbooks.filter((item) => item.isAetheria)
+                : allArtbooks.filter((item) => item.category === galleryFilter),
       [allArtbooks, galleryFilter]
     );
 
@@ -378,11 +443,13 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         const subset =
           cat === 'all'
             ? allArtbooks
-            : cat === 'starsea'
-              ? allArtbooks.filter((i) => i.isStarSea)
-              : cat === 'aetheria'
-                ? allArtbooks.filter((i) => i.isAetheria)
-                : allArtbooks.filter((i) => i.category === cat);
+            : cat === 'tirnanog'
+              ? allArtbooks.filter((i) => i.isTirNaNog)
+              : cat === 'starsea'
+                ? allArtbooks.filter((i) => i.isStarSea)
+                : cat === 'aetheria'
+                  ? allArtbooks.filter((i) => i.isAetheria)
+                  : allArtbooks.filter((i) => i.category === cat);
         const u = subset.filter((i) => i.unlocked).length;
         return { unlocked: u, total: subset.length };
       };
@@ -394,6 +461,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
         character: countFor('character'),
         aetheria: countFor('aetheria'),
         starsea: countFor('starsea'),
+        tirnanog: countFor('tirnanog'),
       };
     }, [allArtbooks]);
 
@@ -477,6 +545,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   ['abyss', '심연·마계'],
                   ['aetheria', '☁️ 에테리아'],
                   ['starsea', '🌌 별바다'],
+                  ['tirnanog', '🧚 요정계'],
                 ] as const
               ).map(([rKey, label]) => (
                 <button
@@ -560,6 +629,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         style={{ marginTop: 'auto' }}
                         onClick={(e) => {
                           e.stopPropagation();
+                          setShowcaseClassmateId(null);
                           setShowcaseSpellId(null);
                           setShowcaseBoss(mon);
                         }}
@@ -619,6 +689,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                       className="spell-showcase-btn"
                       onClick={(e) => {
                         e.stopPropagation();
+                        setShowcaseClassmateId(null);
                         setShowcaseBoss(null);
                         setShowcaseSpellId(sp.id);
                       }}
@@ -723,6 +794,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     id: 'starsea',
                     label: `🌌 별바다 ${categoryCounts.starsea.unlocked}/${categoryCounts.starsea.total}`,
                   },
+                  {
+                    id: 'tirnanog',
+                    label: `🧚 요정계 ${categoryCounts.tirnanog.unlocked}/${categoryCounts.tirnanog.total}`,
+                  },
                 ] as Array<{ id: GalleryFilter; label: string }>
               ).map((tab) => (
                 <button
@@ -782,6 +857,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             <DormitoryRoomSection
               save={save}
               onClaimTrophies={onClaimTrophies ?? (() => {})}
+              onChangeDormRoomTheme={onChangeDormRoomTheme}
             />
           </Suspense>
         )}
@@ -1166,6 +1242,9 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   const bondLv = save.classmateBondLevels?.[cid] ?? 0;
                   const cmArtUnlocked = Boolean(artbookMap[`classmate:${cid}`]?.unlocked);
                   const cmGradArtUnlocked = Boolean(artbookMap[`classmate_grad:${cid}`]?.unlocked);
+                  const cmActionArtUnlocked = Boolean(
+                    artbookMap[`classmate_action:${cid}`]?.unlocked
+                  );
                   const shownSprite = isGraduated ? cm.gradSprite : cm.sprite;
                   const shownTag = isGraduated ? cm.gradPersonalityTag : cm.personalityTag;
                   const shownTitle = isGraduated ? cm.gradTitle : cm.title;
@@ -1201,7 +1280,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                             </div>
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 4 }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                           <button
                             type="button"
                             className="artbook-inline-btn"
@@ -1217,6 +1296,25 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                             onClick={() => setSelectedArtbookKey(`classmate_grad:${cid}`)}
                           >
                             {cmGradArtUnlocked ? '⚔️ 토벌 화보' : '🔒 졸업 후'}
+                          </button>
+                          <button
+                            type="button"
+                            className="artbook-inline-btn"
+                            disabled={!cmActionArtUnlocked}
+                            onClick={() => setSelectedArtbookKey(`classmate_action:${cid}`)}
+                          >
+                            {cmActionArtUnlocked ? '⚡ 합동 화보' : '🔒 합동 후'}
+                          </button>
+                          <button
+                            type="button"
+                            className="boss-showcase-btn"
+                            onClick={() => {
+                              setShowcaseBoss(null);
+                              setShowcaseSpellId(null);
+                              setShowcaseClassmateId(cid);
+                            }}
+                          >
+                            🎬 합동 연출
                           </button>
                         </div>
                       </div>
@@ -1299,7 +1397,15 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           </div>
         )}
 
-        {showcaseBoss ? (
+        {showcaseClassmateId ? (
+          <Suspense fallback={<div className="subtab-lazy-fallback">도감 화보 펼치는 중...</div>}>
+            <SpellShowcaseModal
+              previewClassmateId={showcaseClassmateId}
+              initialGrade={showcaseInitialGrade}
+              onClose={() => setShowcaseClassmateId(null)}
+            />
+          </Suspense>
+        ) : showcaseBoss ? (
           <Suspense fallback={<div className="subtab-lazy-fallback">도감 화보 펼치는 중...</div>}>
             <SpellShowcaseModal
               previewBoss={showcaseBoss}

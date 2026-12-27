@@ -78,6 +78,7 @@ export * from ${JSON.stringify(path.join(ROOT, 'src/engine/sound.ts'))};
 export * from ${JSON.stringify(path.join(ROOT, 'src/engine/saveVault.ts'))};
 export { resolveAutoBgmTheme } from ${JSON.stringify(path.join(ROOT, 'src/hooks/useAudioDirector.ts'))};
 export { getBossRushCheckpoints } from ${JSON.stringify(path.join(ROOT, 'src/data/bossRush.ts'))};
+export { DORM_ROOM_THEMES, DORM_ROOM_THEME_MAP, isDormRoomThemeUnlocked } from ${JSON.stringify(path.join(ROOT, 'src/data/trophies.ts'))};
 export { computeSpellGradeVisualProfile } from ${JSON.stringify(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'))};
 export * as bossVfx from ${JSON.stringify(path.join(ROOT, 'src/engine/bossVfxChoreography.ts'))};
 `
@@ -186,8 +187,10 @@ async function main() {
   for (const cm of Object.values(eng.CLASSMATES)) {
     checkFile(cm.sprite);
     checkFile(cm.gradSprite);
+    checkFile(cm.actionSprite);
     assert(Boolean(cm.artbook), `Missing artbook on classmate ${cm.id}`);
     assert(Boolean(cm.gradArtbook), `Missing gradArtbook on classmate ${cm.id}`);
+    assert(Boolean(cm.actionArtbook), `Missing actionArtbook on classmate ${cm.id}`);
     if (cm.artbook) {
       checkFile(cm.artbook, { w: 720, h: 960 });
       artbookCount += 1;
@@ -196,15 +199,34 @@ async function main() {
       checkFile(cm.gradArtbook, { w: 720, h: 960 });
       artbookCount += 1;
     }
+    if (cm.actionArtbook) {
+      checkFile(cm.actionArtbook, { w: 720, h: 960 });
+      artbookCount += 1;
+    }
+  }
+  for (const cid of eng.ALL_CLASSMATE_IDS) {
+    checkFile(eng.getStrikerVfxSheetSrc(cid), { w: 1440, h: 960 });
+  }
+  for (const spPath of Object.values(eng.STRIKER_PROJECTILE_SPRITES)) {
+    checkFile(spPath, { w: 256, h: 256 });
+  }
+  for (const ppPath of Object.values(eng.PET_PROJECTILE_SPRITES)) {
+    checkFile(ppPath, { w: 256, h: 256 });
+  }
+  for (const th of eng.DORM_ROOM_THEMES) {
+    checkFile(th.bg, { w: 1280, h: 720 });
+  }
+  for (const tr of eng.TROPHIES) {
+    checkFile(tr.iconSrc, { w: 160, h: 160 });
   }
   assert(
-    artbookCount === 301,
-    `Expected all 301 artbook plates (250 monsters/bosses + 28 pets + 4 hero + 11 teachers + 8 classmates school+grad), got ${artbookCount}`
+    artbookCount === 337,
+    `Expected all 337 artbook plates (278 monsters/bosses + 32 pets + 4 hero + 11 teachers + 12 classmates school+grad+action), got ${artbookCount}`
   );
   const bossList = eng.MONSTERS.filter((m) => m.isBoss);
   assert(
-    bossList.length === 56 && bossList.every((b) => Boolean(b.artbook)),
-    `Expected all 56/56 bosses to have artbook wired, got ${bossList.length}`
+    bossList.length === 62 && bossList.every((b) => Boolean(b.artbook)),
+    `Expected all 62/62 bosses to have artbook wired, got ${bossList.length}`
   );
   for (const sp of eng.SPELLS) {
     checkFile(sp.icon, (sp.tier ?? 1) >= 4 ? { w: 160, h: 160 } : null);
@@ -226,7 +248,8 @@ async function main() {
     }
   }
 
-  assert(checkedPaths.size === 1130, `Expected 1130 unique WebP assets in v13.0, got ${checkedPaths.size}`);
+  assert(new Set(eng.GEAR_ITEMS.map((g) => g.icon)).size === 51, `Expected 51 unique gear icons, got ${new Set(eng.GEAR_ITEMS.map((g) => g.icon)).size}`);
+  assert(checkedPaths.size === 1270, `Expected 1270 unique WebP assets in v14.0, got ${checkedPaths.size}`);
   console.log(`   -> Verified ${checkedPaths.size} unique WebP asset files (${artbookCount} artbook plates) & all 6x4 grids.`);
 
   // ---------------------------------------------------------
@@ -235,10 +258,10 @@ async function main() {
   console.log('2) Checking Grade 1~4 economy softlock prevention, materials & 7-teacher letters...');
   assert(eng.SPELLS.length === 32, `Expected 32 spells (24 G1~G3 + 4 T4 Awakening + 4 T5 Origin), got ${eng.SPELLS.length}`);
   assert(eng.ORIGIN_SPELLS.length === 4, `Expected 4 6th-Job Origin spells, got ${eng.ORIGIN_SPELLS.length}`);
-  assert(eng.GEAR_ITEMS.length === 46, `Expected 46 gear items (26 G1~G3 + 5 G4 Abyss + 5 G4 Eclipse + 5 G4 Aetheria + 5 G4 Star-Sea), got ${eng.GEAR_ITEMS.length}`);
-  assert(eng.PETS.length === 28, `Expected 28 pets (16 G1~G4 Awakened + 4 Mascots + 4 Ch.7 Aetheria + 4 Ch.8 Star-Sea), got ${eng.PETS.length}`);
-  assert(eng.ZONES.length === 60, `Expected 60 zones (G1:9+G2:9+G3:9+Grad:15+Aetheria:12+StarSea:6), got ${eng.ZONES.length}`);
-  assert(eng.MONSTERS.length === 250, `Expected 250 monsters (194 regular + 56 bosses), got ${eng.MONSTERS.length}`);
+  assert(eng.GEAR_ITEMS.length === 51, `Expected 51 gear items (26 G1~G3 + 5 G4 Abyss + 5 G4 Eclipse + 5 G4 Aetheria + 5 G4 Star-Sea + 5 G4 Tir Na Nog), got ${eng.GEAR_ITEMS.length}`);
+  assert(eng.PETS.length === 32, `Expected 32 pets (16 G1~G4 Awakened + 4 Mascots + 4 Mascot Awakened + 4 Ch.7 Aetheria + 4 Ch.8 Star-Sea), got ${eng.PETS.length}`);
+  assert(eng.ZONES.length === 70, `Expected 70 zones (G1:10+G2:10+G3:10+Grad:16+Aetheria:12+StarSea:6+TirNaNog:6), got ${eng.ZONES.length}`);
+  assert(eng.MONSTERS.length === 278, `Expected 278 monsters (216 regular + 62 bosses), got ${eng.MONSTERS.length}`);
 
   const regularG3Credits = 4 * 30 * 15; // 4 * Lv.30 * 15 = 1800 (+ infinite Self-Study)
   assert(regularG3Credits >= 1800, `Regular Lv.30 credits check failed (${regularG3Credits})`);
@@ -856,11 +879,11 @@ async function main() {
   const chronicleStories = eng.STORIES.filter((s) => s.isChronicleStory);
   const mainStoryCount = eng.STORIES.filter((s) => !s.isSideStory).length;
   assert(
-    mainStoryCount === 67 &&
+    mainStoryCount === 73 &&
       bondStories.length === 11 &&
       chronicleStories.length === 5 &&
-      eng.STORIES.length === 114,
-    `Expected 67 main + 11 bond + 5 chronicle + 31 side = 114 stories, got ${eng.STORIES.length}`
+      eng.STORIES.length === 120,
+    `Expected 73 main + 11 bond + 5 chronicle + 31 side = 120 stories, got ${eng.STORIES.length}`
   );
   const baseNoBond = eng.computeHeroStats({ ...g1Save, completedStories: [] });
   const allBondSave = eng.computeHeroStats({
@@ -1807,7 +1830,7 @@ async function main() {
 
   // 8F. Verify 10-Track 4-Voice Chamber Orchestra Web Audio BGM Score Bank & Jukebox Switching
   assert(
-    eng.BGM_THEMES.length === 14 &&
+    eng.BGM_THEMES.length === 16 &&
       eng.BGM_THEMES.includes('abyss') &&
       eng.BGM_THEMES.includes('genesis') &&
       eng.BGM_THEMES.includes('tower_trial') &&
@@ -1817,8 +1840,10 @@ async function main() {
       eng.BGM_THEMES.includes('aetheria_sky') &&
       eng.BGM_THEMES.includes('empyrean_seraph') &&
       eng.BGM_THEMES.includes('starsea_voyage') &&
-      eng.BGM_THEMES.includes('eternal_dawn_finale'),
-    `Expected 14 BGM themes including v13.0 tracks (starsea_voyage/eternal_dawn_finale), got ${eng.BGM_THEMES.join(',')}`
+      eng.BGM_THEMES.includes('eternal_dawn_finale') &&
+      eng.BGM_THEMES.includes('tirnanog_fae_waltz') &&
+      eng.BGM_THEMES.includes('four_seasons_crown'),
+    `Expected 16 BGM themes including v14.0 tracks (tirnanog_fae_waltz/four_seasons_crown), got ${eng.BGM_THEMES.join(',')}`
   );
   for (const themeId of eng.BGM_THEMES) {
     assert(Boolean(eng.BGM_THEME_LABELS[themeId]), `Missing label for BGM theme ${themeId}`);
@@ -3356,8 +3381,8 @@ async function main() {
   ];
   const zoneOrders = eng.ZONES.map((z) => z.order);
   assert(
-    new Set(zoneOrders).size === 60 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 60,
-    `Expected unique sequential zone orders 1..60, got ${zoneOrders.join(',')}`
+    new Set(zoneOrders).size === 70 && Math.min(...zoneOrders) === 1 && Math.max(...zoneOrders) === 70,
+    `Expected unique sequential zone orders 1..70, got ${zoneOrders.join(',')}`
   );
 
   for (const nz of v65NewZones) {
@@ -3559,9 +3584,9 @@ async function main() {
 
   // 18C. 116 Monster Cards (1:1, 1★~3★, Codex T2 pity) & 7 Gear Sets (incl. 5pc Eclipse Mythic)
   assert(
-    eng.MONSTER_CARDS.length === 250 &&
-      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 250,
-    `Expected 250 unique monster cards, got ${eng.MONSTER_CARDS.length}`
+    eng.MONSTER_CARDS.length === 278 &&
+      new Set(eng.MONSTER_CARDS.map((c) => c.monsterId)).size === 278,
+    `Expected 278 unique monster cards, got ${eng.MONSTER_CARDS.length}`
   );
   for (const mon of eng.MONSTERS) {
     const card = eng.MONSTER_CARD_MAP[mon.id];
@@ -3573,8 +3598,8 @@ async function main() {
   const slotCounts = { weapon: 0, armor: 0, accessory: 0 };
   for (const c of eng.MONSTER_CARDS) slotCounts[c.slot] += 1;
   assert(
-    slotCounts.weapon === 86 && slotCounts.armor === 83 && slotCounts.accessory === 81,
-    `Monster card slots mismatch (expected 86/83/81): ${JSON.stringify(slotCounts)}`
+    slotCounts.weapon === 95 && slotCounts.armor === 92 && slotCounts.accessory === 91,
+    `Monster card slots mismatch (expected 95/92/91): ${JSON.stringify(slotCounts)}`
   );
 
   const regularMob = eng.MONSTERS.find((m) => !m.isBoss);
@@ -3623,11 +3648,12 @@ async function main() {
   );
 
   assert(
-    eng.GEAR_SET_LIST.length === 9 &&
+    eng.GEAR_SET_LIST.length === 10 &&
       Boolean(eng.GEAR_SETS.set_g4_eclipse) &&
       Boolean(eng.GEAR_SETS.set_g4_aetheria) &&
-      Boolean(eng.GEAR_SETS.set_g4_starsea),
-    `Expected 9 gear sets including set_g4_starsea, got ${eng.GEAR_SET_LIST.length}`
+      Boolean(eng.GEAR_SETS.set_g4_starsea) &&
+      Boolean(eng.GEAR_SETS.set_g4_tirnanog),
+    `Expected 10 gear sets including set_g4_tirnanog, got ${eng.GEAR_SET_LIST.length}`
   );
   const eclipseEquipped = {
     staff: 'staff_g4_eclipse_sovereign',
@@ -3740,8 +3766,8 @@ async function main() {
 
   // 30-Wave Boss Rush hierarchy & +25% HP/MP carry-over
   assert(
-    eng.BOSS_RUSH_WAVES.length === 56 &&
-      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 56 &&
+    eng.BOSS_RUSH_WAVES.length === 62 &&
+      new Set(eng.BOSS_RUSH_WAVES.map((w) => w.monsterId)).size === 62 &&
       eng.BOSS_RUSH_WAVES.every((w) => eng.MONSTER_MAP[w.monsterId]?.isBoss === true) &&
       eng.BOSS_RUSH_WAVES[0].monsterId === 'boss_scarecrow_golem' &&
       eng.BOSS_RUSH_WAVES[11].monsterId === 'boss_masked_raven' &&
@@ -3750,8 +3776,14 @@ async function main() {
       eng.BOSS_RUSH_WAVES[39].monsterId === 'boss_demon_king_malleus' &&
       eng.BOSS_RUSH_WAVES[45].monsterId === 'boss_aetheria_seraph_prime_luminas' &&
       eng.BOSS_RUSH_WAVES[49].monsterId === 'boss_genesis_eternity_ouroboros' &&
-      eng.BOSS_RUSH_WAVES[55].monsterId === 'boss_starsea_dawn_creator_lumiere',
-    'BOSS_RUSH_WAVES 56-boss hierarchy check failed'
+      eng.BOSS_RUSH_WAVES[55].monsterId === 'boss_starsea_dawn_creator_lumiere' &&
+      eng.BOSS_RUSH_WAVES[56].monsterId === 'boss_tirnanog_ferryman_manannan' &&
+      eng.BOSS_RUSH_WAVES[57].monsterId === 'boss_tirnanog_mushroom_king_oberon' &&
+      eng.BOSS_RUSH_WAVES[58].monsterId === 'boss_tirnanog_teaparty_duchess_mab' &&
+      eng.BOSS_RUSH_WAVES[59].monsterId === 'boss_tirnanog_autumn_chronicler_ogma' &&
+      eng.BOSS_RUSH_WAVES[60].monsterId === 'boss_tirnanog_root_guardian_cernunnos' &&
+      eng.BOSS_RUSH_WAVES[61].monsterId === 'boss_tirnanog_seasons_queen_titania',
+    'BOSS_RUSH_WAVES 62-boss hierarchy check failed'
   );
   const rushBaseStats = eng.computeHeroStats(baseCardSave);
   const rushCarry = eng.createBattleState(
@@ -4026,7 +4058,7 @@ async function main() {
   );
 
   // 8 Pet Expedition Routes & 3-Slot Dispatch (active combat pet exclusion!)
-  assert(eng.EXPEDITION_ROUTES.length === 20, `Expected 20 expedition routes, got ${eng.EXPEDITION_ROUTES.length}`);
+  assert(eng.EXPEDITION_ROUTES.length === 24, `Expected 24 expedition routes, got ${eng.EXPEDITION_ROUTES.length}`);
   const expSave = eng.migrateSave({
     ...eng.createInitialSave(),
     grade: 4,
@@ -4064,7 +4096,7 @@ async function main() {
   assert(autoPlan.length >= 1, 'Auto expedition plan should schedule idle pets');
 
   // 24 Dormitory Trophies
-  assert(eng.TROPHIES.length === 24, `Expected 24 trophies, got ${eng.TROPHIES.length}`);
+  assert(eng.TROPHIES.length === 36, `Expected 36 trophies, got ${eng.TROPHIES.length}`);
   for (const tr of eng.TROPHIES) {
     const trAbs = path.join(ROOT, 'public', tr.icon.replace(/^\.\//, ''));
     assert(fs.existsSync(trAbs), `Trophy ${tr.id} missing icon ${tr.icon}`);
@@ -4112,7 +4144,7 @@ async function main() {
 
   // 20A. All 30/30 Bosses have unique normal/signature/ultimate titles & monotonic visual counts
   const v9Bosses = eng.MONSTERS.filter((m) => m.isBoss);
-  assert(v9Bosses.length === 56, `Expected 56 bosses, got ${v9Bosses.length}`);
+  assert(v9Bosses.length === 62, `Expected 62 bosses, got ${v9Bosses.length}`);
   const sigTitles = new Set();
   const ultTitles = new Set();
   for (const boss of v9Bosses) {
@@ -4560,8 +4592,8 @@ async function main() {
   // 22A. 41/41 unique gear icons + set_g4_aetheria superiority
   const gearIconSetV11 = new Set(eng.GEAR_ITEMS.map((g) => g.icon));
   assert(
-    gearIconSetV11.size === 46,
-    `Expected 46 unique gear icons (0 duplicates), got ${gearIconSetV11.size} / ${eng.GEAR_ITEMS.length}`
+    gearIconSetV11.size === 51,
+    `Expected 51 unique gear icons (0 duplicates), got ${gearIconSetV11.size} / ${eng.GEAR_ITEMS.length}`
   );
   const aetheriaItemsV11 = eng.GEAR_ITEMS.filter((g) => g.setId === 'set_g4_aetheria');
   assert(aetheriaItemsV11.length === 5, `Expected 5 set_g4_aetheria items, got ${aetheriaItemsV11.length}`);
@@ -4579,8 +4611,8 @@ async function main() {
   const g4PetsV11 = eng.PETS.filter((p) => p.grade === 4);
   const aetheriaPetsV11 = eng.PETS.filter((p) => p.recruitStoryId === 'ep_7_1');
   assert(
-    g4PetsV11.length === 12 && aetheriaPetsV11.length === 4,
-    `Expected 12 G4 pets (4 awakened + 4 Aetheria + 4 Star-Sea), got ${g4PetsV11.length} / ${aetheriaPetsV11.length}`
+    g4PetsV11.length === 16 && aetheriaPetsV11.length === 4,
+    `Expected 16 G4 pets (4 awakened + 4 awakened mascots + 4 Aetheria + 4 Star-Sea), got ${g4PetsV11.length} / ${aetheriaPetsV11.length}`
   );
   const petLockSaveV11 = {
     ...eng.createInitialSave(),
@@ -4753,11 +4785,13 @@ async function main() {
   const brCp0 = eng.getBossRushCheckpoints(0);
   const brCp14 = eng.getBossRushCheckpoints(14);
   const brCp56 = eng.getBossRushCheckpoints(56);
+  const brCp62 = eng.getBossRushCheckpoints(62);
   assert(
     JSON.stringify(brCp0) === JSON.stringify([1]) &&
       JSON.stringify(brCp14) === JSON.stringify([1, 6, 11, 15]) &&
-      JSON.stringify(brCp56) === JSON.stringify([1, 6, 11, 16, 21, 26, 31, 36, 41, 46, 51, 56]),
-    `getBossRushCheckpoints mismatch: brCp0=${JSON.stringify(brCp0)}, brCp14=${JSON.stringify(brCp14)}, brCp56=${JSON.stringify(brCp56)}`
+      JSON.stringify(brCp56) === JSON.stringify([1, 6, 11, 16, 21, 26, 31, 36, 41, 46, 51, 56, 57]) &&
+      JSON.stringify(brCp62) === JSON.stringify([1, 6, 11, 16, 21, 26, 31, 36, 41, 46, 51, 56, 61, 62]),
+    `getBossRushCheckpoints mismatch: brCp0=${JSON.stringify(brCp0)}, brCp14=${JSON.stringify(brCp14)}, brCp56=${JSON.stringify(brCp56)}, brCp62=${JSON.stringify(brCp62)}`
   );
 
   // 23C. All 8 new campus interior backgrounds (1280x720 RGB WebP) + preservation of legacy 3
@@ -4890,8 +4924,8 @@ async function main() {
     }
   }
   assert(
-    v13Bosses.length === 56 && all168Titles.size === 168,
-    `Expected 56 bosses & 168 unique titles, got ${v13Bosses.length} / ${all168Titles.size}`
+    v13Bosses.length === 62 && all168Titles.size === 186,
+    `Expected 62 bosses & 186 unique titles, got ${v13Bosses.length} / ${all168Titles.size}`
   );
   const choreoSrcV13 = fs.readFileSync(path.join(ROOT, 'src/engine/bossVfxChoreography.ts'), 'utf8');
   const drawFnSlice = choreoSrcV13.slice(choreoSrcV13.indexOf('function drawBossOverlayEffect'));
@@ -4974,11 +5008,208 @@ async function main() {
     `   -> v13.0 Boss Combat Impact Remaster & Ch.8 Star-Sea Finale (Dual-Channel VFX, 56/56 Zero-Wireframe Specs, 60 Zones, 250 Monsters/Cards, 28 Pets, 46 Gear Icons, 114 Stories, 14 BGMs & LUMIA3) 100% verified!`
   );
 
+  // ---------------------------------------------------------
+  // 25. v14.0 STRIKER CAMEO, MASCOT AWAKENING, MY-ROOM & CH.9 TIR NA NOG AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '25) Auditing v14.0 Classmate Striker 3-Channel VFX, 4 Awakened Mascots, 5 Dorm Themes, 36 Illustrated Trophies & Ch.9 Tir Na Nog (70 Zones, 278 Monsters/Cards, 51 Gear Icons, 120 Stories, 16 BGMs)...'
+  );
+
+  // 25A. Live 3-channel stepBattle test: Striker emits battle.strikerActiveVfx on 3rd hero turn without clobbering battle.activeVfx
+  const strikerTestSave = eng.migrateSave({
+    ...v11BossSave,
+    activeStrikerClassmateId: 'leon',
+    classmateBondLevels: { ...v11BossSave.classmateBondLevels, leon: 3, yuna: 3, toby: 3, fina: 3 },
+  });
+  let strikerBattle = eng.createBattleState(strikerTestSave, 'farm', undefined, 'tirnanog_silver_ferry');
+  strikerBattle.enemy.maxHp = 1e9;
+  strikerBattle.enemy.hp = 1e9;
+  strikerBattle.hero.atb = 100;
+  strikerBattle.enemy.atb = 0;
+  strikerBattle.strikerCooldownTurns = 1;
+  strikerBattle = eng.stepBattle(strikerBattle, strikerTestSave, 50).battle;
+  assert(
+    Boolean(
+      strikerBattle.strikerActiveVfx &&
+        strikerBattle.strikerActiveVfx.caster === 'striker' &&
+        strikerBattle.strikerActiveVfx.strikerId === 'leon' &&
+        strikerBattle.activeVfx &&
+        strikerBattle.activeVfx.caster === 'hero'
+    ),
+    `3-channel striker emit failed: striker=${JSON.stringify(strikerBattle.strikerActiveVfx)}, active=${JSON.stringify(strikerBattle.activeVfx)}`
+  );
+
+  // 25B. Static UI/CSS & zero-wireframe drawStrikerFx contracts
+  const stageV14 = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  const cssV14 = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  const fxV14 = fs.readFileSync(path.join(ROOT, 'src/components/BattleCanvasFx.tsx'), 'utf8');
+  const strikerFnStart = fxV14.indexOf('const drawStrikerFx =');
+  const strikerFnEnd = fxV14.indexOf('const frame = (now: number) => {', strikerFnStart + 10);
+  const strikerFnSlice = fxV14.slice(strikerFnStart, strikerFnEnd > strikerFnStart ? strikerFnEnd : strikerFnStart + 2500);
+  assert(
+    stageV14.includes('channel="striker"') &&
+      stageV14.includes('striker-cameo-layer') &&
+      stageV14.includes('striker-callout-pill') &&
+      cssV14.includes('.striker-cameo-layer') &&
+      cssV14.includes('.striker-callout-pill') &&
+      fxV14.includes('STRIKER_PROJECTILE_SPRITES') &&
+      fxV14.includes('PET_PROJECTILE_SPRITES') &&
+      !strikerFnSlice.includes('.moveTo(') &&
+      !strikerFnSlice.includes('.lineTo('),
+    'v14.0 striker cameo / CSS / watercolor sprite projectile / zero-wireframe drawStrikerFx contract failed'
+  );
+  const classroomsV14 = fs.readFileSync(path.join(ROOT, 'src/components/ClassroomsTab.tsx'), 'utf8');
+  const codexV14 = fs.readFileSync(path.join(ROOT, 'src/components/CodexTab.tsx'), 'utf8');
+  const showcaseV14 = fs.readFileSync(path.join(ROOT, 'src/components/SpellShowcaseModal.tsx'), 'utf8');
+  assert(
+    classroomsV14.includes('🎬 합동 연출') &&
+      codexV14.includes('🎬 합동 연출') &&
+      codexV14.includes('actionArtbook') &&
+      showcaseV14.includes('previewClassmateId'),
+    'v14.0 Classrooms/Codex/SpellShowcase striker preview wiring check failed'
+  );
+
+  // 25C. 4 Awakened Mythic Mascot Pets (canAwakenPet ok: true at Lv.50 + affinity 100)
+  const awkMascotPairs = [
+    ['pet_fire_phoenix_chick', 'pet_fire_phoenix_chick_awk'],
+    ['pet_ice_seal_pup', 'pet_ice_seal_pup_awk'],
+    ['pet_earth_acorn_hedgehog', 'pet_earth_acorn_hedgehog_awk'],
+    ['pet_lightning_pegasus_foal', 'pet_lightning_pegasus_foal_awk'],
+  ];
+  const mascotReadySave = {
+    ...v11BossSave,
+    gold: Math.max(v11BossSave.gold ?? 0, 200000),
+    materials: {
+      ...v11BossSave.materials,
+      mat_star_crystal: 100,
+      mat_clock_gear: 100,
+      item_scroll: 50,
+    },
+    ownedPets: {
+      ...v11BossSave.ownedPets,
+      pet_fire_phoenix_chick: { level: 50, exp: 0 },
+      pet_ice_seal_pup: { level: 50, exp: 0 },
+      pet_earth_acorn_hedgehog: { level: 50, exp: 0 },
+      pet_lightning_pegasus_foal: { level: 50, exp: 0 },
+    },
+    petAffinity: {
+      ...v11BossSave.petAffinity,
+      pet_fire_phoenix_chick: 100,
+      pet_ice_seal_pup: 100,
+      pet_earth_acorn_hedgehog: 100,
+      pet_lightning_pegasus_foal: 100,
+    },
+  };
+  for (const [srcId, awkId] of awkMascotPairs) {
+    delete mascotReadySave.ownedPets[awkId];
+    const awkPet = eng.PET_MAP[awkId];
+    const chk = eng.canAwakenPet(mascotReadySave, awkId);
+    assert(
+      Boolean(awkPet && awkPet.awakensFromPetId === srcId && chk.ok === true),
+      `Mascot awakening failed for ${awkId}: ${JSON.stringify(chk)}`
+    );
+  }
+
+  // 25D. Dormitory My-Room 5 Watercolor Themes & 36 Illustrated Trophies
+  assert(
+    eng.DORM_ROOM_THEMES.length === 5 &&
+      eng.isDormRoomThemeUnlocked(eng.createInitialSave(), 'hearth') === true &&
+      eng.isDormRoomThemeUnlocked(eng.createInitialSave(), 'study') === true &&
+      eng.isDormRoomThemeUnlocked(eng.createInitialSave(), 'greenhouse') === false &&
+      eng.isDormRoomThemeUnlocked({ ...eng.createInitialSave(), grade: 2 }, 'greenhouse') === true &&
+      eng.isDormRoomThemeUnlocked({ ...eng.createInitialSave(), completedStories: ['ep_7_1'] }, 'aetheria') === true &&
+      eng.isDormRoomThemeUnlocked({ ...eng.createInitialSave(), completedStories: ['ep_8_1'] }, 'starsea') === true,
+    'DORM_ROOM_THEMES 5-theme unlock contract failed'
+  );
+  assert(
+    eng.TROPHIES.length === 36 &&
+      eng.TROPHIES.every((tr) => /^\.\/assets\/icons\/items\/trophy_watercolor_(academy|bestiary|clocktower|abyss|aetheria|starsea)\.webp$/.test(tr.iconSrc)),
+    'Expected 36 trophies all wired to trophy_watercolor_*.webp icons'
+  );
+
+  // 25E. Ch.9 Tir Na Nog 6 Boss Exams, Titania Astral Barrier + Manual Origin Shatter, set_g4_tirnanog > set_g4_starsea, 16-track BGM & LUMIA3 round-trip
+  const ch9Pairs = [
+    ['ep_9_1', 'boss_tirnanog_ferryman_manannan'],
+    ['ep_9_2', 'boss_tirnanog_mushroom_king_oberon'],
+    ['ep_9_3', 'boss_tirnanog_teaparty_duchess_mab'],
+    ['ep_9_4', 'boss_tirnanog_autumn_chronicler_ogma'],
+    ['ep_9_5', 'boss_tirnanog_root_guardian_cernunnos'],
+    ['ep_9_6', 'boss_tirnanog_seasons_queen_titania'],
+  ];
+  for (const [epId, bossId] of ch9Pairs) {
+    const bb = eng.createBattleState(v11BossSave, 'exam', epId);
+    assert(bb.enemy.monsterId === bossId, `v14.0 Exam ${epId} spawned ${bb.enemy.monsterId} != ${bossId}`);
+    const spec = eng.bossVfx.getBossSignatureVisualSpec(bossId, 'ultimate');
+    assert(spec && spec.title.length > 0, `Missing ultimate VFX spec for ${bossId}`);
+  }
+  let bTitania = eng.createBattleState(v11BossSave, 'exam', 'ep_9_6');
+  bTitania.enemy.hp = Math.floor(bTitania.enemy.maxHp * 0.65);
+  bTitania.hero.atb = 100;
+  bTitania.enemy.atb = 0;
+  bTitania = eng.stepBattle(bTitania, v11BossSave, 50).battle;
+  assert(
+    bTitania.enemy.isAstralCharge === true && (bTitania.enemy.bossPhase ?? 1) >= 2,
+    `Titania failed to deploy Astral Barrier #1 at <=68% HP (isAstral=${bTitania.enemy.isAstralCharge}, phase=${bTitania.enemy.bossPhase})`
+  );
+  bTitania.originGauge = 100;
+  bTitania = eng.castManualOriginSpell(bTitania, v11BossSave).battle;
+  assert(
+    bTitania.enemy.isAstralCharge === false && bTitania.enemy.chargeTurns === 0,
+    'Manual Tier-5 Origin failed to shatter Titania Astral Barrier #1!'
+  );
+  const tirnanogItems = eng.GEAR_ITEMS.filter((g) => g.setId === 'set_g4_tirnanog');
+  const tirnanogEq = Object.fromEntries(tirnanogItems.map((g) => [g.slot, g.id]));
+  const tirnanogBonus = eng.computeGearSetBonuses(tirnanogEq);
+  assert(
+    tirnanogItems.length === 5 &&
+      tirnanogItems.every((g) => g.requiresStoryId === 'ep_9_1') &&
+      tirnanogBonus.allElemPct > starSeaBonus.allElemPct &&
+      tirnanogBonus.bossDmgPct > starSeaBonus.bossDmgPct &&
+      tirnanogBonus.originDmgPct > starSeaBonus.originDmgPct &&
+      tirnanogBonus.originChargePct > starSeaBonus.originChargePct &&
+      !tirnanogBonus.matkPct &&
+      !tirnanogBonus.hpPct,
+    `set_g4_tirnanog 5pc must beat set_g4_starsea 5pc and have no matkPct/hpPct: ${JSON.stringify(tirnanogBonus)} vs ${JSON.stringify(starSeaBonus)}`
+  );
+  assert(
+    eng.resolveAutoBgmTheme({ mode: 'farm', zoneId: 'tirnanog_silver_ferry', enemy: {} }) === 'tirnanog_fae_waltz' &&
+      eng.resolveAutoBgmTheme({ mode: 'farm', zoneId: 'tirnanog_four_seasons_throne', enemy: {} }) === 'four_seasons_crown' &&
+      eng.resolveAutoBgmTheme({ mode: 'boss_rush', zoneId: 'tirnanog_silver_ferry', bossRushWave: 58, enemy: { bossPattern: 'oberon_spore' } }) === 'tirnanog_fae_waltz' &&
+      eng.resolveAutoBgmTheme({ mode: 'boss_rush', zoneId: 'tirnanog_four_seasons_throne', bossRushWave: 62, enemy: { bossPattern: 'queen_titania' } }) === 'four_seasons_crown',
+    'v14.0 16-track BGM routing check failed'
+  );
+  const v14Rt = eng.decodeSaveCode(
+    eng.encodeSaveCode({
+      ...v11BossSave,
+      dormRoomTheme: 'starsea',
+      bossRushBestWave: 62,
+      completedStories: [...v11BossSave.completedStories, 'ep_9_1', 'ep_9_6'],
+      ownedPets: { ...v11BossSave.ownedPets, pet_fire_phoenix_chick_awk: { level: 65, exp: 0 } },
+      ownedGearIds: [...v11BossSave.ownedGearIds, ...tirnanogItems.map((g) => g.id)],
+      equippedGear: tirnanogEq,
+    })
+  );
+  assert(
+    Boolean(
+      v14Rt &&
+        v14Rt.dormRoomTheme === 'starsea' &&
+        v14Rt.bossRushBestWave === 62 &&
+        v14Rt.completedStories.includes('ep_9_6') &&
+        v14Rt.ownedPets.pet_fire_phoenix_chick_awk?.level === 65 &&
+        v14Rt.equippedGear.staff === 'staff_g4_tirnanog_worldtree'
+    ),
+    'LUMIA3 v14.0 round-trip failed'
+  );
+
+  console.log(
+    `   -> v14.0 Striker Cameo, Mascot Awakening, My-Room & Ch.9 Tir Na Nog (3-Channel VFX, 4 Awakened Mascots, 5 Dorm Themes, 36 Watercolor Trophies, 70 Zones, 278 Monsters/Cards, 51 Gear Icons, 120 Stories, 16 BGMs & LUMIA3) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v13.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v14.0 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

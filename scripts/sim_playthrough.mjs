@@ -51,6 +51,9 @@ const LATE_ASTRAL_PATTERNS = new Set([
   'nebula_castor',
   'ark_tiamat',
   'dawn_lumiere',
+  'ogma_chronicler',
+  'cernunnos_root',
+  'queen_titania',
 ]);
 
 const STARTER_SPELL_BY_ELEMENT = {
@@ -795,11 +798,14 @@ function managePets(eng, save, tracker) {
     }
   }
 
-  // Feed treats to active pets first, then G3 awakening candidates (via computeBulkPetFeed)
+  // Feed treats to active pets first, then G3 awakening candidates + post-grad G2 mascots (via computeBulkPetFeed)
   const feedPriority = [
     next.activePetIds[0],
     next.grade >= 2 ? next.activePetIds[1] : null,
     ...eng.PETS.filter((p) => p.grade === 3 && next.ownedPets[p.id]).map((p) => p.id),
+    ...(next.grade >= 4
+      ? ['pet_fire_phoenix_chick', 'pet_ice_seal_pup'].filter((id) => next.ownedPets[id])
+      : []),
     ...Object.keys(next.ownedPets),
   ].filter((id, idx, arr) => id && next.ownedPets[id] && arr.indexOf(id) === idx);
 
@@ -1564,6 +1570,7 @@ function simulateElement(eng, starterEl) {
           if (ep.id === 'ep_3_5') tracker.milestones.g3Min = tracker.virtualSec / 60;
           if (ep.id === 'ep_7_7') tracker.milestones.ch7Min = tracker.virtualSec / 60;
           if (ep.id === 'ep_8_6') tracker.milestones.ch8Min = tracker.virtualSec / 60;
+          if (ep.id === 'ep_9_6') tracker.milestones.ch9Min = tracker.virtualSec / 60;
 
           if (graduatedG4) {
             save = optimizeHero(eng, save, tracker, baseEpochMs, rng, undefined, true);
@@ -1606,13 +1613,14 @@ function simulateElement(eng, starterEl) {
     }
 
     const ownsStarSea = save.ownedGearIds.some((id) => eng.GEAR_MAP[id]?.setId === 'set_g4_starsea');
-    if (!save.completedStories.includes('ep_8_6') || !ownsStarSea) {
+    const ownsTirNaNog = save.ownedGearIds.some((id) => eng.GEAR_MAP[id]?.setId === 'set_g4_tirnanog');
+    if (!save.completedStories.includes('ep_8_6') || !ownsStarSea || !save.completedStories.includes('ep_9_6') || !ownsTirNaNog) {
       return {
         element: starterEl,
         ok: false,
         tracker,
         save,
-        error: `Missing v13.0 finale requirement: ep_8_6=${save.completedStories.includes('ep_8_6')}, ownsStarSea=${ownsStarSea}`,
+        error: `Missing v14.0 finale requirement: ep_8_6=${save.completedStories.includes('ep_8_6')}, ownsStarSea=${ownsStarSea}, ep_9_6=${save.completedStories.includes('ep_9_6')}, ownsTirNaNog=${ownsTirNaNog}`,
       };
     }
 
@@ -1639,6 +1647,7 @@ function printSummary(results) {
     'Ch.6 min',
     'Ch.7 min',
     'Ch.8 min',
+    'Ch.9 min',
     'Total Gold',
     'Total Credits',
     'Scrolls',
@@ -1659,6 +1668,7 @@ function printSummary(results) {
       fmtMin(r.tracker.milestones.ch6Min),
       fmtMin(r.tracker.milestones.ch7Min),
       fmtMin(r.tracker.milestones.ch8Min),
+      fmtMin(r.tracker.milestones.ch9Min),
       fmtNum(r.tracker.totalGoldEarned),
       fmtNum(r.tracker.totalCreditsEarned),
       fmtNum(r.tracker.totalScrollsEarned),
@@ -1672,7 +1682,7 @@ function printSummary(results) {
   const fmtRow = (row) => row.map((cell, i) => cell.padStart(widths[i])).join(' | ');
   const sep = widths.map((w) => '-'.repeat(w)).join('-+-');
 
-  console.log('\n=== Lumia Magic Academy v13.0 Full Playthrough Simulation Summary ===');
+  console.log('\n=== Lumia Magic Academy v14.0 Full Playthrough Simulation Summary ===');
   console.log(fmtRow(headers));
   console.log(sep);
   for (const row of rows) {
@@ -1695,7 +1705,7 @@ async function main() {
         console.error(`  [FAIL] ${el}: ${res.error}`);
       } else {
         console.log(
-          `  [OK] ${el}: cleared ep_8_6 in ${fmtMin(res.tracker.milestones.ch8Min)} min (Ch.7 ${fmtMin(res.tracker.milestones.ch7Min)} min, Lv.${res.save.level}, tower ${res.save.infiniteTowerBestFloor}F, retries=${res.tracker.retries})`
+          `  [OK] ${el}: cleared ep_9_6 in ${fmtMin(res.tracker.milestones.ch9Min)} min (Ch.8 ${fmtMin(res.tracker.milestones.ch8Min)} min, Lv.${res.save.level}, tower ${res.save.infiniteTowerBestFloor}F, retries=${res.tracker.retries})`
         );
       }
     }

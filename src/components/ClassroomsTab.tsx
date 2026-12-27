@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { MATERIALS } from '../data/monsters';
 import { SPELLS } from '../data/spells';
@@ -42,6 +42,10 @@ import {
 } from '../engine/progression';
 import type { ClassmateId, ElementType, PlayerSaveState, StoryEpisodeData, TeacherId } from '../types/game';
 
+const SpellShowcaseModal = lazy(() =>
+  import('./SpellShowcaseModal').then((m) => ({ default: m.SpellShowcaseModal }))
+);
+
 interface ClassroomsTabProps {
   save: PlayerSaveState;
   isExamRunning?: boolean;
@@ -84,6 +88,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     const [abyssIdx, setAbyssIdx] = useState(0);
     const [selectedClassmateId, setSelectedClassmateId] = useState<ClassmateId>('leon');
     const [classmateLineIdx, setClassmateLineIdx] = useState(0);
+    const [showcaseClassmateId, setShowcaseClassmateId] = useState<ClassmateId | null>(null);
 
     const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
@@ -1105,7 +1110,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     const unlocked = isClassmateStrikerUnlocked(save, selectedClassmateId);
                     const isActive = save.activeStrikerClassmateId === selectedClassmateId;
                     return (
-                      <div style={{ marginTop: 6 }}>
+                      <div style={{ marginTop: 6, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         <button
                           type="button"
                           className={isActive ? 'btn-secondary active' : 'btn-primary'}
@@ -1119,6 +1124,14 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                           onClick={() => onToggleStriker(selectedClassmateId)}
                         >
                           {isActive ? '✅ 동행 중 (해제)' : '⚔️ 전투 스트라이커 동행'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ fontSize: 11, padding: '5px 10px' }}
+                          onClick={() => setShowcaseClassmateId(selectedClassmateId)}
+                        >
+                          🎬 합동 연출
                         </button>
                       </div>
                     );
@@ -1145,6 +1158,16 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
             </div>
           );
         })()}
+
+        {showcaseClassmateId && (
+          <Suspense fallback={<div className="subtab-lazy-fallback">합동 연출 불러오는 중...</div>}>
+            <SpellShowcaseModal
+              previewClassmateId={showcaseClassmateId}
+              initialGrade={save.skinGrade}
+              onClose={() => setShowcaseClassmateId(null)}
+            />
+          </Suspense>
+        )}
       </>
     );
   }

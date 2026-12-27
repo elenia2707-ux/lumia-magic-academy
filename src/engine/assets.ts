@@ -1,4 +1,4 @@
-import type { BossProjectileSpriteId, ElementType, HeroSkinGrade } from '../types/game';
+import type { BossProjectileSpriteId, ClassmateId, ElementType, HeroSkinGrade } from '../types/game';
 
 /**
  * Centralized hero & VFX asset path resolver.
@@ -67,6 +67,32 @@ export function getBossVfxSheetSrc(
 
 export function getHeroAegisVfxSheetSrc(): string {
   return './assets/vfx/vfx_hero_aegis_ward_24f_sheet.webp';
+}
+
+export function getStrikerVfxSheetSrc(id: ClassmateId): string {
+  return `./assets/vfx/vfx_striker_${id}_24f_sheet.webp`;
+}
+
+export const STRIKER_PROJECTILE_SPRITES: Record<ClassmateId, string> = {
+  leon: './assets/vfx/proj_striker_leon.webp',
+  yuna: './assets/vfx/proj_striker_yuna.webp',
+  toby: './assets/vfx/proj_striker_toby.webp',
+  fina: './assets/vfx/proj_striker_fina.webp',
+};
+
+export function getStrikerProjectileSpriteSrc(id: ClassmateId): string {
+  return STRIKER_PROJECTILE_SPRITES[id];
+}
+
+export const PET_PROJECTILE_SPRITES: Record<ElementType, string> = {
+  fire: './assets/vfx/proj_pet_fire.webp',
+  ice: './assets/vfx/proj_pet_ice.webp',
+  earth: './assets/vfx/proj_pet_earth.webp',
+  lightning: './assets/vfx/proj_pet_lightning.webp',
+};
+
+export function getPetProjectileSpriteSrc(el: ElementType): string {
+  return PET_PROJECTILE_SPRITES[el];
 }
 
 export const BOSS_PROJECTILE_SPRITES: Record<BossProjectileSpriteId, string> = {

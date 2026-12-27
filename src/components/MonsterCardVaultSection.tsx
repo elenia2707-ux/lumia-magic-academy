@@ -67,7 +67,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
     const [slotFilter, setSlotFilter] = useState<'all' | MonsterCardSlot>('all');
     const [elementFilter, setElementFilter] = useState<'all' | ElementType>('all');
     const [regionFilter, setRegionFilter] = useState<
-      'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea'
+      'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea' | 'tirnanog'
     >('all');
     const [ownedOnly, setOwnedOnly] = useState(false);
 
@@ -110,12 +110,14 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
         if (!mon) return false;
         if (slotFilter !== 'all' && card.slot !== slotFilter) return false;
         if (elementFilter !== 'all' && mon.element !== elementFilter) return false;
+        if (regionFilter === 'tirnanog' && !mon.zoneId.startsWith('tirnanog_')) return false;
         if (regionFilter === 'starsea' && !mon.zoneId.startsWith('starsea_')) return false;
         if (regionFilter === 'aetheria' && !mon.zoneId.startsWith('aetheria_')) return false;
         if (
           regionFilter === 'abyss' &&
           (mon.zoneId.startsWith('aetheria_') ||
             mon.zoneId.startsWith('starsea_') ||
+            mon.zoneId.startsWith('tirnanog_') ||
             (ZONE_MAP[mon.zoneId]?.grade ?? 1) < 4)
         ) {
           return false;
@@ -124,6 +126,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
           regionFilter === 'academy' &&
           (mon.zoneId.startsWith('aetheria_') ||
             mon.zoneId.startsWith('starsea_') ||
+            mon.zoneId.startsWith('tirnanog_') ||
             (ZONE_MAP[mon.zoneId]?.grade ?? 1) >= 4)
         ) {
           return false;
@@ -388,6 +391,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                 ['abyss', '심연·마계'],
                 ['aetheria', '☁️ 에테리아'],
                 ['starsea', '🌌 별바다'],
+                ['tirnanog', '🧚 요정계'],
               ] as const
             ).map(([rKey, label]) => (
               <button

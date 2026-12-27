@@ -1639,6 +1639,17 @@ export function computeHeroStats(save: HeroStatInput): ComputedHeroStats {
       matk += 85;
       maxHp += 680;
     }
+    if (doneStories.includes('ep_9_6')) {
+      elementBonusPct.fire += 24;
+      elementBonusPct.ice += 24;
+      elementBonusPct.earth += 24;
+      elementBonusPct.lightning += 24;
+      extraBossDmgPct += 18;
+      originDamagePct += 24;
+      originChargeBonusPct += 14;
+      matk += 110;
+      maxHp += 880;
+    }
   }
 
   // v6.1 New Faculty Affinity Passives (Clara HP/DEF, Silvie SPD, Raven Boss/Crit; Lv.1 = +0 to preserve legacy baselines)
@@ -2372,7 +2383,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
       zoneId === 'windmill_clover_meadow' ||
       zoneId === 'firefly_willow_creek' ||
       zoneId === 'clover_honey_orchard' ||
-      zoneId === 'starlight_candy_attic') &&
+      zoneId === 'starlight_candy_attic' ||
+      zoneId === 'cherry_clock_promenade') &&
     save.grade >= 2
   ) {
     return true;
@@ -2383,7 +2395,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
       zoneId === 'underground_crystal_aqueduct' ||
       zoneId === 'sundial_rose_labyrinth' ||
       zoneId === 'starlight_stained_gallery' ||
-      zoneId === 'moonlit_waterlily_lake') &&
+      zoneId === 'moonlit_waterlily_lake' ||
+      zoneId === 'iceflower_crystal_falls') &&
     save.grade >= 3
   ) {
     return true;
@@ -2394,7 +2407,8 @@ export function isZoneUnlocked(save: PlayerSaveState, zoneId: string): boolean {
       zoneId === 'twilight_belltower_roof' ||
       zoneId === 'milkyway_glass_conservatory' ||
       zoneId === 'celestial_orrery_dome' ||
-      zoneId === 'twilight_astrolabe_terrace') &&
+      zoneId === 'twilight_astrolabe_terrace' ||
+      zoneId === 'golden_wheat_ridge') &&
     save.grade >= 4
   ) {
     return true;
@@ -2814,7 +2828,8 @@ function buildRecommendedGearLoadout(
     targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
     targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
     targetBossId === 'boss_genesis_eternity_ouroboros' ||
-    targetBossId === 'boss_starsea_dawn_creator_lumiere';
+    targetBossId === 'boss_starsea_dawn_creator_lumiere' ||
+    targetBossId === 'boss_tirnanog_seasons_queen_titania';
   const ownedBySlot: Record<GearSlot, GearItemData[]> = {
     staff: [],
     robe: [],
@@ -3089,7 +3104,8 @@ export function buildRecommendedDeck(
     targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
     targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
     targetBossId === 'boss_genesis_eternity_ouroboros' ||
-    targetBossId === 'boss_starsea_dawn_creator_lumiere'
+    targetBossId === 'boss_starsea_dawn_creator_lumiere' ||
+    targetBossId === 'boss_tirnanog_seasons_queen_titania'
   ) {
     addSpell(bestFreeze?.id, 'default');
     const usedEls = new Set<ElementType>(bestFreeze ? [bestFreeze.element] : []);
@@ -3181,7 +3197,8 @@ export function buildRecommendedDeck(
         targetBossId === 'boss_sanctum_eclipse_twin_knights' ||
         targetBossId === 'boss_aetheria_seraph_prime_luminas' ||
         targetBossId === 'boss_genesis_eternity_ouroboros' ||
-        targetBossId === 'boss_starsea_dawn_creator_lumiere') &&
+        targetBossId === 'boss_starsea_dawn_creator_lumiere' ||
+        targetBossId === 'boss_tirnanog_seasons_queen_titania') &&
       save.grade >= 2 &&
       ownedPetEntries.length >= 2
     ) {

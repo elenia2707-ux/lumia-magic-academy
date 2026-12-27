@@ -4235,4 +4235,101 @@ body {
   100% { opacity: 0; }
 }
 
+/* === v14.0 Striker 24f Channel, On-Stage Dash-In Cameo & Callout Pill (0.00px layout shift) === */
+.stage-vfx-layer.channel-striker {
+  z-index: 7;
+  overflow: visible;
+}
 
+.vfx-canvas-striker {
+  right: -6px;
+  bottom: -2px;
+  width: 176px;
+  height: 176px;
+  z-index: 3;
+}
+
+.striker-cameo-layer {
+  position: absolute;
+  left: -4px;
+  bottom: 18px;
+  width: 112px;
+  height: 112px;
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: strikerCameoDash var(--striker-cameo-ms, 760ms) cubic-bezier(0.22, 0.85, 0.3, 1) forwards;
+}
+
+.striker-cameo-img {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.striker-cameo-layer.elem-fire .striker-cameo-img {
+  filter: drop-shadow(0 0 10px rgba(255, 118, 56, 0.78));
+}
+.striker-cameo-layer.elem-ice .striker-cameo-img {
+  filter: drop-shadow(0 0 10px rgba(110, 203, 255, 0.78));
+}
+.striker-cameo-layer.elem-earth .striker-cameo-img {
+  filter: drop-shadow(0 0 10px rgba(123, 227, 130, 0.78));
+}
+.striker-cameo-layer.elem-lightning .striker-cameo-img {
+  filter: drop-shadow(0 0 10px rgba(255, 226, 89, 0.82));
+}
+
+@keyframes strikerCameoDash {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, 0, 0);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+}
+
+.striker-callout-pill {
+  position: absolute;
+  top: 150px;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  z-index: 11;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fffaf0;
+  background: linear-gradient(90deg, rgba(28, 30, 56, 0.92), rgba(54, 38, 22, 0.92), rgba(28, 30, 56, 0.92));
+  border: 1.5px solid #ffd875;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 12px rgba(255, 222, 122, 0.48);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: strikerCalloutPop 0.96s ease-out forwards;
+}
+
+.striker-callout-pill.elem-fire { border-color: #ff9955; }
+.striker-callout-pill.elem-ice { border-color: #8fd3ff; }
+.striker-callout-pill.elem-earth { border-color: #9be07a; }
+.striker-callout-pill.elem-lightning { border-color: #ffe066; }
+
+@keyframes strikerCalloutPop {
+  0% { opacity: 0; transform: translate3d(-50%, 6px, 0) scale(0.92); }
+  16% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1.03); }
+  76% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -6px, 0) scale(0.96); }
+}

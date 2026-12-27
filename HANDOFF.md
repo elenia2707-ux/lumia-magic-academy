@@ -729,3 +729,40 @@ git push origin main --tags
 - **Gate 3 (`audit_lumia_v3.mjs` × 5 consecutive runs)**: `5/5` PASS (`1130` unique WebPs, `301` artbooks, Sections 1–24, `0 ERRORS`).
 - **Gate 4 (`npm run lint` + legacy tier grep)**: `0 warnings, 0 errors` (56 files, 116 rules), `0` occurrences of `5차`/`6차` in `src/`.
 - **Gate 5 (`npm run build`)**: `tsc -b && vite build` succeeded with `0` warnings/errors, `dist/sw.js` stamped `lumia-academy-v13.0-static`.
+
+---
+
+## v14.0 — Classmate Striker Cameo Spectacle, Pet Awakening, My-Room Watercolor Upgrade & Ch.9 Tir Na Nog Finale (`v14.0-striker-cameo-and-tirnanog-finale`, 1,270 WebPs)
+
+- **Baseline**: `v13.0-boss-combat-remaster-and-starsea-finale` (`44911d7` — 1,130 WebPs / 301 artbooks / 60 zones / 250 monsters / 56 bosses / 28 pets / 46 gear / 114 stories / 14 BGMs).
+- **Cache Key**: `public/sw.js` → `'lumia-academy-v14.0-static'` (all split chunks precached automatically).
+- **Strict Invariants Preserved**: 5-tab layout unchanged, `.battle-stage` `height: 286px; display: block; contain: layout paint;` (`0.00px` outer shift), Tier-5 Origin manual-only (`0` auto-casts, `0` hero face cut-in), `0` occurrences of `5차`/`6차` in `src/`, `MONSTERS[0..249]` order untouched, `BOSS_RUSH_WAVES[0..55]` order untouched, `LUMIA1`/`LUMIA2`/`LUMIA3` & overleveled `G1 Lv.58` saves 100% preserved, `100%` genuine `generate_image` sepia-ink watercolor art (zero procedural PIL/SVG placeholders).
+
+### 1. Pillar 1 — Classmate Striker (`레온·유나·토비·피나`) On-Stage Dash-In Cameo & 3-Channel Independent Watercolor VFX
+- **Triple-Channel Independent VFX (`src/types/game.ts`, `src/engine/assets.ts`, `src/engine/combat.ts`, `src/components/BattleStage.tsx`, `src/index.css`)**:
+  - Added `BattleState.strikerActiveVfx`, `BattleVfx['caster']` + `'striker'` (`strikerId`), `ClassmateData.actionSprite`/`actionArtbook`, `getStrikerVfxSheetSrc`, `STRIKER_PROJECTILE_SPRITES` (`4`), and `PET_PROJECTILE_SPRITES` (`4`).
+  - Decoupled `<SpellVfx24f channel="striker" />` (`176×176px`) independently from `ally` and `enemy` channels so rapid casts never cancel Striker joint attacks.
+  - Added GPU-only `.striker-cameo-layer` (`112×112px`, `760ms / speedDiv` dash-in/hold/afterimage fade) and `.striker-callout-pill` (`960ms`).
+- **Watercolor Projectiles & Previews (`src/components/BattleCanvasFx.tsx`, `src/components/ClassroomsTab.tsx`, `src/components/CodexTab.tsx`, `src/components/SpellShowcaseModal.tsx`)**:
+  - Replaced procedural lines in `drawStrikerFx` and plain orbs in `pet_orb` with preloaded rightward watercolor `proj_striker_*.webp` and `proj_pet_*.webp` cutouts (`256×256` RGBA, `border_alpha = 0`) plus 4 dedicated `1440×960` RGBA `vfx_striker_*_24f_sheet.webp` impact explosions.
+  - Added `[🎬 합동 연출]` 60fps preview (`previewClassmateId`) in `ClassroomsTab.tsx` & `CodexTab.tsx` and 4 `actionArtbook` plates in Codex Gallery.
+
+### 2. Pillar 2 — 4 Awakened Mythic Mascot Pets (`PETS: 28 → 32`, `+12` WebPs, facing `3/4 RIGHT`)
+- Added `pet_fire_phoenix_chick_awk`, `pet_ice_seal_pup_awk`, `pet_earth_acorn_hedgehog_awk`, and `pet_lightning_pegasus_foal_awk` (`awakeningCost: { gold: 18000, starCrystals: 14, clockGears: 14, scrolls: 5 }`, `Lv.50` + `affinity 100`).
+
+### 3. Pillar 3 — Dormitory My-Room 5 Watercolor Themes & 36 Illustrated Trophies
+- Added `DORM_ROOM_THEMES` (`hearth`, `study`, `greenhouse`, `aetheria`, `starsea`) persisted via `PlayerSaveState.dormRoomTheme` with 3 new `1280×720` RGB watercolor room backgrounds (`bg_dorm_greenhouse_teatable`, `bg_dorm_aetheria_sky_terrace`, `bg_dorm_starsea_aquarium_lounge`).
+- Expanded `TROPHIES: 24 → 36` (`6×6` shelves), every trophy wired to 6 `160×160` RGB watercolor icons (`trophy_watercolor_{academy|bestiary|clocktower|abyss|aetheria|starsea}.webp`).
+
+### 4. Pillar 4 — Ch.9 Primordial Fairy Realm 『태초 요정계 티르 나 노그』 & Seasonal Grounds (`+140` New Genuine Watercolor WebPs → `1,270` Total / `337` Artbooks)
+- **+10 Hunting Grounds (`ZONES: 60 → 70`, `order: 1..70`, `1280×720` RGB)**: 4 seasonal/abyss zones (`1-10`, `2-10`, `3-10`, `4-16`) + 6 Ch.9 Tir Na Nog zones (`7-1 tirnanog_silver_ferry` ~ `7-6 tirnanog_four_seasons_throne`).
+- **+28 Monsters & Ch.9 Mythic Bosses (`MONSTERS: 250 → 278`: `216` regular + `62` bosses, `+84` WebPs, all `3/4 LEFT`)**: 22 regular (`440×440`, `1320×880`, `720×960`) + 6 bosses (`560×560`, `1680×1120`, `720×960`): `manannan_ferry`, `oberon_spore`, `duchess_mab`, `ogma_chronicler` (Astral Barrier), `cernunnos_root` (Astral Barrier), and 62nd pinnacle queen `queen_titania` (4-season element cycle + 2× Astral Barrier).
+- **+5 Tir Na Nog Mythic Gear Items (`GEAR_ITEMS: 46 → 51`, `51/51` unique icons, `GEAR_SETS: 9 → 10`, `+5` WebPs in `public/assets/icons/gear/`)**: `set_g4_tirnanog` (`requiresStoryId: 'ep_9_1'`, strictly beating `set_g4_starsea` with zero `matkPct`/`hpPct`).
+- **Cross-System Sync**: `MONSTER_CARDS: 278` (`95` weapon / `92` armor / `91` accessory), `BOSS_RUSH_WAVES: 62` (milestones `[5,10,15,20,25,30,36,42,50,56,62]`), `STORIES: 120` (`73` main incl. `ep_9_1~ep_9_6` + `11` bond + `5` chronicle + `31` side), `EXPEDITION_ROUTES: 24`, `BGM_THEMES: 16` (`tirnanog_fae_waltz`, `four_seasons_crown`), `BOSS_TIPS: 62/62`, `bossVfxChoreography.ts` `62/62` bosses (`186/186` unique titles), `[🧚 요정계]` (`tirnanog`) filters across UI.
+
+### 5. Verification Gates (`v14.0`)
+- **Gate 1 (`fuzz_lumia_v9.mjs`)**: PASS (`3,000` save/clock ops, `11,425` combat ticks [`5,500` pure-auto], `0` auto-Origin casts, `0` violations).
+- **Gate 2 (`sim_playthrough.mjs`)**: PASS (`fire` 770.6m [`Lv.100+M233`], `ice` 854.1m [`Lv.100+M335`], `earth` 757.4m [`Lv.100+M204`], `lightning` 766.7m [`Lv.100+M275`] — all 4/4 cleared `ep_9_6` with `retries=0`).
+- **Gate 3 (`audit_lumia_v3.mjs` × 5 consecutive runs)**: `5/5` PASS (`1270` unique WebPs, `337` artbooks, Sections 1–25, `0 ERRORS`).
+- **Gate 4 (`npm run lint` + legacy tier grep)**: `0 warnings, 0 errors` (56 files, 116 rules), `0` occurrences of `5차`/`6차` in `src/`.
+- **Gate 5 (`npm run build`)**: `tsc -b && vite build` succeeded in `3.42s` (`0` warnings/errors), `dist/sw.js` stamped `lumia-academy-v14.0-static` (`index` entry `82.00 kB`).
