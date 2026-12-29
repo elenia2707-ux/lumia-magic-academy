@@ -3309,8 +3309,8 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         return;
       }
 
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
+      const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
+      lastTime = Math.max(lastTime, now);
 
       const w = canvas.clientWidth || 390;
       const h = canvas.clientHeight || 286;
@@ -3621,7 +3621,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           ctx.closePath();
           ctx.fill();
 
-          const crownR = hw * 1.15 * rise;
+          const crownR = Math.max(0.5, hw * 1.15 * rise);
           const cg = ctx.createRadialGradient(0, -curH * 0.75, 4, 0, -curH * 0.75, crownR);
           cg.addColorStop(0, sp.coreColor);
           cg.addColorStop(0.5, sp.color);

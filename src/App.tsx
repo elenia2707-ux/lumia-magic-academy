@@ -238,6 +238,11 @@ export function App() {
   const [pendingCampusEvent, setPendingCampusEvent] = useState<CampusEventData | null>(null);
   const [showCampusEventModal, setShowCampusEventModal] = useState(false);
   const [showDamageBreakdown, setShowDamageBreakdown] = useState(false);
+  const [castingDeckSpell, setCastingDeckSpell] = useState<{
+    spellId: string;
+    vfxId: number;
+  } | null>(null);
+  const castingDeckTimerRef = useRef<number | null>(null);
   const [quickZoneFilter, setQuickZoneFilter] = useState<
     'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea' | 'tirnanog'
   >('all');
@@ -540,6 +545,31 @@ export function App() {
     pendingOfflineRef.current = pendingOffline;
     pendingCampusEventRef.current = pendingCampusEvent;
   }, [save, battle, stats, pendingOffline, pendingCampusEvent]);
+
+  const castingLastVfxIdRef = useRef<number | null>(null);
+  const pulseCastingDeckSpell = useCallback((vfx: BattleState['activeVfx']) => {
+    if (!vfx || vfx.caster !== 'hero' || !vfx.spellId) return;
+    if (castingLastVfxIdRef.current === vfx.id) return;
+    castingLastVfxIdRef.current = vfx.id;
+    const { spellId, id: vfxId } = vfx;
+    setCastingDeckSpell({ spellId, vfxId });
+    if (castingDeckTimerRef.current !== null) {
+      window.clearTimeout(castingDeckTimerRef.current);
+    }
+    castingDeckTimerRef.current = window.setTimeout(() => {
+      setCastingDeckSpell((prev) => (prev?.vfxId === vfxId ? null : prev));
+      castingDeckTimerRef.current = null;
+    }, 380);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (castingDeckTimerRef.current !== null) {
+        window.clearTimeout(castingDeckTimerRef.current);
+        castingDeckTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Listen for new PWA Service Worker build availability
   useEffect(() => {
@@ -1400,6 +1430,7 @@ export function App() {
       accumulateDamageBreakdown(res.damageBreakdown);
       battleRef.current = res.battle;
       setBattle(res.battle);
+      pulseCastingDeckSpell(res.battle.activeVfx);
 
       if (res.outcome === 'victory' && res.defeatedMonsterId) {
         settleBattleVictory(prevBattle, currSave, res.defeatedMonsterId);
@@ -1433,6 +1464,7 @@ export function App() {
     setManualOriginQueue,
     queueCampusEvent,
     accumulateDamageBreakdown,
+    pulseCastingDeckSpell,
   ]);
 
   // Manual-Only 6th-Job Origin Activation Handler (triggered strictly by user tap!)
@@ -1462,12 +1494,19 @@ export function App() {
     accumulateDamageBreakdown(res.damageBreakdown);
     battleRef.current = res.battle;
     setBattle(res.battle);
+    pulseCastingDeckSpell(res.battle.activeVfx);
     soundEngine.playFanfare('origin');
 
     if (res.outcome === 'victory' && res.defeatedMonsterId) {
       settleBattleVictory(prevBattle, currSave, res.defeatedMonsterId);
     }
-  }, [paused, settleBattleVictory, setManualOriginQueue, accumulateDamageBreakdown]);
+  }, [
+    paused,
+    settleBattleVictory,
+    setManualOriginQueue,
+    accumulateDamageBreakdown,
+    pulseCastingDeckSpell,
+  ]);
 
   // Derived next available story/exam CTA (v6.6: main stories strictly prioritized over side/bond stories)
   const nextReadyStory = useMemo(() => {
@@ -3824,57 +3863,6 @@ export function App() {
               {save.starlightMasteryLv > 0 ? `✦${save.starlightMasteryLv}` : ''} {save.playerName}
             </h1>
           </div>
-          <div className="header-sub-row">
-            <div
-              className="header-exp-track"
-              title={
-                save.level >= MAX_HERO_LEVEL
-                  ? `별빛 각성 EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
-                  : isWaitingForPromotion
-                    ? `🎓 진급 대기 (학년 상한 Lv.${gradeLevelCap} · EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()} 보관 중)`
-                    : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
-              }
-            >
-              <div className="header-exp-fill" style={{ width: `${expPct}%` }} />
-            </div>
-            {isWaitingForPromotion && (
-              <button
-                type="button"
-                className="promo-wait-pill clickable"
-                onClick={handleJumpToPromotionExam}
-                title={`현재 학년 권장 상한(Lv.${gradeLevelCap})에 도달해 레벨업이 대기 중입니다. 터치하여 진급시험 목표로 이동합니다.`}
-              >
-                🎓 진급 대기
-              </button>
-            )}
-            {save.equippedTitleId && HONOR_TITLE_MAP[save.equippedTitleId] ? (
-              <button
-                type="button"
-                className="honor-title-pill clickable"
-                style={{ background: HONOR_TITLE_MAP[save.equippedTitleId].accentColor }}
-                title={`장착 칭호: ${HONOR_TITLE_MAP[save.equippedTitleId].bonusLabel} (터치하여 변경)`}
-                onClick={() => {
-                  setQuestsInitialTab('titles');
-                  setShowQuests(true);
-                }}
-              >
-                {HONOR_TITLE_MAP[save.equippedTitleId].badge}
-              </button>
-            ) : (
-              HONOR_TITLES.some((t) => isHonorTitleUnlocked(save, t.id)) && (
-                <button
-                  type="button"
-                  className="honor-title-pill empty clickable"
-                  onClick={() => {
-                    setQuestsInitialTab('titles');
-                    setShowQuests(true);
-                  }}
-                >
-                  🎖️ 칭호 장착
-                </button>
-              )
-            )}
-          </div>
         </div>
 
         <div className="header-resources">
@@ -3905,6 +3893,58 @@ export function App() {
           >
             <Settings size={16} />
           </button>
+        </div>
+
+        <div className="header-sub-row">
+          <div
+            className="header-exp-track"
+            title={
+              save.level >= MAX_HERO_LEVEL
+                ? `별빛 각성 EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
+                : isWaitingForPromotion
+                  ? `🎓 진급 대기 (학년 상한 Lv.${gradeLevelCap} · EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()} 보관 중)`
+                  : `EXP ${save.exp.toLocaleString()}/${nextExpReq.toLocaleString()}`
+            }
+          >
+            <div className="header-exp-fill" style={{ width: `${expPct}%` }} />
+          </div>
+          {isWaitingForPromotion && (
+            <button
+              type="button"
+              className="promo-wait-pill clickable"
+              onClick={handleJumpToPromotionExam}
+              title={`현재 학년 권장 상한(Lv.${gradeLevelCap})에 도달해 레벨업이 대기 중입니다. 터치하여 진급시험 목표로 이동합니다.`}
+            >
+              🎓 진급 대기
+            </button>
+          )}
+          {save.equippedTitleId && HONOR_TITLE_MAP[save.equippedTitleId] ? (
+            <button
+              type="button"
+              className="honor-title-pill clickable"
+              style={{ background: HONOR_TITLE_MAP[save.equippedTitleId].accentColor }}
+              title={`장착 칭호: ${HONOR_TITLE_MAP[save.equippedTitleId].bonusLabel} (터치하여 변경)`}
+              onClick={() => {
+                setQuestsInitialTab('titles');
+                setShowQuests(true);
+              }}
+            >
+              {HONOR_TITLE_MAP[save.equippedTitleId].badge}
+            </button>
+          ) : (
+            HONOR_TITLES.some((t) => isHonorTitleUnlocked(save, t.id)) && (
+              <button
+                type="button"
+                className="honor-title-pill empty clickable"
+                onClick={() => {
+                  setQuestsInitialTab('titles');
+                  setShowQuests(true);
+                }}
+              >
+                🎖️ 칭호 장착
+              </button>
+            )
+          )}
         </div>
       </header>
 
@@ -4023,7 +4063,12 @@ export function App() {
       )}
 
       {activeCampusBuffChips.length > 0 && (
-        <div className="campus-buff-strip" aria-label="활성 캠퍼스 버프">
+        <div
+          className={`campus-buff-strip${
+            pendingCampusEvent && !showCampusEventModal ? ' has-event-banner' : ''
+          }`}
+          aria-label="활성 캠퍼스 버프"
+        >
           {activeCampusBuffChips.map(({ def, timerText }) => (
             <span
               key={def.id}
@@ -4106,7 +4151,7 @@ export function App() {
             </div>
 
             {/* Quick Active Deck Overview */}
-            <div className="section-card">
+            <section className="section-card current-deck-card">
               <div className="section-heading">
                 <h2 className="section-title">✨ 현재 마법 덱 {originUnlocked ? '& 수동 오리진' : ''}</h2>
                 <button
@@ -4123,11 +4168,14 @@ export function App() {
                   const sp = SPELL_MAP[spId];
                   const cd = battle.spellCooldowns[spId] ?? 0;
                   if (!sp) return null;
+                  const isCasting = castingDeckSpell?.spellId === sp.id;
+                  const cdMax = Math.max(1, sp.cooldownTurns || 1);
+                  const cdRatio = cd > 0 ? Math.min(1, cd / cdMax) : 0;
                   return (
                     <div
                       key={`${spId}-${idx}`}
-                      className="deck-slot"
-                      style={{ cursor: 'pointer', opacity: cd > 0 ? 0.65 : 1 }}
+                      className={`deck-slot${isCasting ? ` is-casting elem-${sp.element}` : ''}`}
+                      style={{ cursor: 'pointer', opacity: cd > 0 && !isCasting ? 0.65 : 1 }}
                       onClick={() => setActiveTab('deck')}
                     >
                       <img src={sp.icon} alt={sp.name} className="rpg-icon" />
@@ -4145,6 +4193,14 @@ export function App() {
                       <span className="deck-slot-name">
                         {ELEMENTS[sp.element].emoji} {sp.name}
                       </span>
+                      {cd > 0 && (
+                        <div className="deck-slot-cd-track" aria-hidden="true">
+                          <div
+                            className="deck-slot-cd-fill"
+                            style={{ transform: `scaleX(${cdRatio})` }}
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -4180,7 +4236,7 @@ export function App() {
                   </button>
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Active Pet(s) + Quick Stats */}
             <div className="section-card">

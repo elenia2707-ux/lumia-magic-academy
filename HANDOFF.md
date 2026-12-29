@@ -826,3 +826,44 @@ git push origin main --tags
 - **Gate 3 (`audit_lumia_v3.mjs` × 5 consecutive runs)**: `5/5` PASS (`1270` unique WebPs, `337` artbooks, Sections 1–27 incl. `LRU Cap=18`, `Zero-GC Canvas`, `Deferred boss-vfx`, `Two-Tier SW 260 Cap`, `148.65 MiB` asset diet, `ALL LUMIA v15.1 AUDIT CHECKS PASSED (0 ERRORS)!`).
 - **Gate 4 (`npm run lint` + legacy tier grep)**: `0 warnings and 0 errors` (59 files, 116 rules), `0` occurrences of `5차`/`6차` in `src/`.
 - **Gate 5 (`npm run build`)**: `tsc -b && vite build` succeeded in `3.53s` (`0` warnings/errors), `dist/index.html` has `0` `boss-vfx-` references, `dist/sw.js` stamped `lumia-academy-v15.1-static` & `lumia-academy-v15.1-media` with `teacher_homeroom.webp` and `boss-vfx-BpeMRjL6.js`.
+
+
+---
+
+## v15.3 — Live iPhone Video Telemetry UX Perfection & Mobile E2E / Soak QA Suite (`v15.3-video-telemetry-ux-perfection`)
+
+### 1. Strict Zero-Feature Scope & Preserved Invariants
+- Zero new tabs, gameplay systems, zones (`70`), monsters (`278`, `62` bosses), pets (`32`), gear (`51`), trophies (`36`), stories (`120`), BGMs (`16`), combat math (`src/engine/combat.ts` untouched), dependencies (`package.json` untouched), or WebP assets (`1,270` unique WebPs, `337` artbooks, `148.65 MiB`).
+- `.battle-stage` height permanently locked at `286px` (`0.00px` outer vertical shift), Tier-5 Origin strictly manual-only (`0` auto-casts, `0` hero face cut-in), `0` `5차`/`6차` occurrences in `src/`, `LUMIA1`/`LUMIA2`/`LUMIA3` lossless compatibility preserved.
+
+### 2. Five Live-Video Telemetry Fixes + Real E2E Defect Caught & Fixed
+1. **Fix #1 — Zero-CLS Campus Event Notification & Buff Chips (`src/App.tsx`, `src/index.css`)**:
+   - Added `.current-deck-card` class to Battle tab's `✨ 현재 마법 덱` card and removed normal-flow flex insertion for `.campus-event-banner` & `.campus-buff-strip`.
+   - Both now render as `position: fixed` floating overlays above `.bottom-nav` (`.campus-buff-strip.has-event-banner` shifts cleanly above the event pill), guaranteeing **`0.00px` vertical shift** on `.telemetry-strip` and `.current-deck-card`.
+2. **Fix #2 — Strictly Disjoint Stage HUD Spatial Lanes (`src/components/BattleStage.tsx`, `src/index.css`)**:
+   - Root cause fixed: hoisted `.spell-callout-pill` out of `<SpellVfx24f>` inside `.stage-arena.grounded` (where `top: 98px` resolved to `y = 217..241px` overlapping `.striker-hud-badge`) directly into `.battle-stage` root.
+   - Added `.hero-hud-card`, `.enemy-hud-card`, and `.has-boss-charge` classes; placed `.spell-callout-pill` at `top: 100px; left: 10px; max-width: 56%;`, `.boss-attack-callout-pill` at `top: 100px; right: 10px; max-width: min(36%, calc(44% - 26px));`, and `.striker-callout-pill` at `top: 126px; left: 10px;` (with `.has-boss-charge` offsets `124px` / `149px`), removed upward drift/scale expansion from callout keyframes, and shifted `heroFloaters`/`enemyFloaters` anchors into actor torso lanes.
+3. **Fix #3 — Readable Top Header `.honor-title-pill` (`src/App.tsx`, `src/index.css`)**:
+   - Moved `.header-sub-row` out of `.header-identity` onto a full-width second row of `.top-header` (`flex-wrap: wrap`, `flex: 1 1 100%`), compacted `.header-exp-track` (`44~64px`), and widened `.honor-title-pill` (`min-width: 116px; max-width: 210px;`) so full honor titles stay readable alongside `🎓 진급 대기` on `375px~402px` iPhones.
+4. **Fix #4 — `230ms` Overkill Defeat Visual Latch & Deck Cast Pulse (`src/components/BattleStage.tsx`, `src/App.tsx`, `src/index.css`)**:
+   - Purely visual `defeatedGhost` hold/dissolve (`enemyOverkillImpactDissolve`, `brightness(1.58)` hit-flash → upward-right watercolor dissolve over `Math.min(280, round(230 / speedDiv) + ...)` ms) with opacity-gated incoming live enemy settle (`0%` change to kill rate).
+   - Added `380ms` GPU-only `.deck-slot.is-casting` elemental border/glow pulse (`translate3d(0, -2px, 0)`) and `.deck-slot-cd-fill` `scaleX` sweep inside `.current-deck-card`.
+5. **Fix #5 — iOS AirPods `ambient` AudioSession, Strict Mute `suspend()`, Interruption Recovery & SFX Polyphony (`src/engine/sound.ts`, `src/hooks/useAudioDirector.ts`)**:
+   - Safely sets `navigator.audioSession.type = 'ambient'`; added `masterGain`, `isEffectivelyMuted()` (zero `AudioContext` instantiation or `resume()` while muted, smooth `setTargetAtTime` ramp + `ctx.suspend()` on mute), `statechange`/`pageshow`/`focus`/`visibilitychange` interruption recovery, and `MAX_CONCURRENT_SFX = 16` polyphony/burst limiter.
+6. **Live Headless Chrome E2E Catch — Negative Canvas `dt` Guard (`src/components/BattleCanvasFx.tsx`)**:
+   - Fixed unclamped `const dt = Math.min(0.05, (now - lastTime) / 1000)` (which could go negative when the initial RAF timestamp preceded `performance.now()`, throwing `arc` / `createRadialGradient` negative-radius `pageerror`s) to `Math.max(0, Math.min(0.05, (now - lastTime) / 1000))` with monotonic `lastTime` and `Math.max(0.5, crownR)`.
+
+### 3. New QA Suites & Service Worker (`scripts/`, `public/sw.js`)
+- **`scripts/soak_test_v15_2.mjs`**: 72,000-tick (1h @ 20Hz) Rolldown-bundled soak & leak harness (`0` auto-Origin, `0` NaN/Infinity, bounded buffers, `heapDelta=0.71 MiB`).
+- **`scripts/e2e_mobile_qa_v15_2.mjs`**: Zero-dependency headless Chrome (`playwright.sync_api`) live E2E suite testing `375×812`, `390×844`, and `402×874` across Gates A–F (zero console/page/404/broken-img/overflow tour across 5 tabs + all subtabs + all modals, `.battle-stage` `286px` lock, `0.00px` Campus Event CLS, `0` HUD overlaps, `.honor-title-pill >= 110px`, muted `AudioContext` non-hijack).
+- **`scripts/audit_lumia_v3.mjs`**: Section 27C relaxed to `v15.x` regex + added Section 28 (`v15.2` soak/E2E/audio hardening) & Section 29 (`v15.3` live telemetry UX fixes).
+- **`public/sw.js`**: Bumped to `lumia-academy-v15.3-static` & `lumia-academy-v15.3-media` (`260`-entry media cap retained).
+
+### 4. Verification Gates (`v15.3`)
+- **Gate 1 (`node --expose-gc scripts/soak_test_v15_2.mjs`)**: PASS (`72,000` ticks, `0` auto-Origin, `0` NaN/Infinity, `heapDelta=0.71 MiB`, `maxFloatingTexts=24/40`, `maxStatuses=9/16`).
+- **Gate 2 (`node scripts/e2e_mobile_qa_v15_2.mjs`)**: **PASS 3/3 iPhone viewports (`375×812`, `390×844`, `402×874`), Gates A–F all green** (`CLS=0.00px`, `StageH=locked@286 [originTapped=True]`, `HonorW=116.0px`, `AudioCtxs=[]`, `0` HUD overlaps across all 7 pills observed live, `0` errors/404s/broken images/overflows).
+- **Gate 3 (`node scripts/fuzz_lumia_v9.mjs`)**: PASS (`3,000` save/clock ops, `11,424` combat ticks [`5,500` pure-auto], `0` auto-Origin, `TOTAL VIOLATIONS = 0`).
+- **Gate 4 (`node scripts/sim_playthrough.mjs`)**: PASS (`fire` 770.6m, `ice` 854.1m, `earth` 757.4m, `lightning` 766.7m — `4/4` cleared `ep_9_6`, `retries=0`).
+- **Gate 5 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs)**: **`5/5` PASS** (Sections 1–29, `ALL LUMIA v15.3 AUDIT CHECKS PASSED (0 ERRORS)!`).
+- **Gate 6 (`npm run lint` + `rg -n "5차|6차" src/`)**: PASS (`61` files, `0 warnings and 0 errors`, `ZERO 5차/6차 MATCHES`).
+- **Gate 7 (`npm run build` + `dist/` check)**: PASS (`1.78s`, `0` errors/warnings, `dist/sw.js` stamped `lumia-academy-v15.3-static` & `lumia-academy-v15.3-media`, `dist/index.html` excludes `boss-vfx-`).

@@ -229,20 +229,37 @@ export function resolveAutoBgmTheme(battle: AudioThemeBattleInput): BgmTheme {
 export function useAudioDirector(battle: BattleState): SoundPrefs {
   const [soundPrefs, setSoundPrefs] = useState<SoundPrefs>(() => soundEngine.getPrefs());
 
-  // Unlock Web Audio cleanly on first user interaction & sync toggle/volume preferences
+  // Keep persistent gesture & foreground-return listeners so booting muted never hijacks external audio,
+  // and unmuting later or returning from an iOS interruption resumes cleanly.
   useEffect(() => {
     const unsub = soundEngine.subscribe(setSoundPrefs);
-    const unlockOnce = () => {
+    const handleGestureUnlock = () => {
+      if (soundEngine.isEffectivelyMuted()) return;
       soundEngine.unlock();
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('touchstart', unlockOnce);
     };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
-    window.addEventListener('touchstart', unlockOnce, { passive: true });
+    const handleForegroundResume = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (soundEngine.isEffectivelyMuted()) return;
+      soundEngine.resumeIfActive();
+    };
+    window.addEventListener('pointerdown', handleGestureUnlock, { passive: true });
+    window.addEventListener('touchstart', handleGestureUnlock, { passive: true });
+    window.addEventListener('keydown', handleGestureUnlock, { passive: true });
+    window.addEventListener('focus', handleForegroundResume);
+    window.addEventListener('pageshow', handleForegroundResume);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleForegroundResume);
+    }
     return () => {
       unsub();
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('touchstart', unlockOnce);
+      window.removeEventListener('pointerdown', handleGestureUnlock);
+      window.removeEventListener('touchstart', handleGestureUnlock);
+      window.removeEventListener('keydown', handleGestureUnlock);
+      window.removeEventListener('focus', handleForegroundResume);
+      window.removeEventListener('pageshow', handleForegroundResume);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleForegroundResume);
+      }
     };
   }, []);
 

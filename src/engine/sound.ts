@@ -926,6 +926,7 @@ export const BGM_SCORE_BANK: Record<
 
 class LumiaSoundEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private bgmBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private prefs: SoundPrefs = loadPrefs();
@@ -934,21 +935,125 @@ class LumiaSoundEngine {
   private nextNoteTime = 0;
   private theme: BgmTheme = 'campus';
   private unlocked = false;
+  private wasInterrupted = false;
   private listeners = new Set<(prefs: SoundPrefs) => void>();
+  private readonly MAX_CONCURRENT_SFX = 16;
+  private sfxWindowTimestamps: number[] = [];
+  private lastSfxByKey = new Map<string, number>();
 
   constructor() {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           this.stopBgmLoop();
-        } else if (this.unlocked) {
-          this.ensureContext();
-          if (this.prefs.bgmEnabled) {
-            this.startBgmLoop();
-          }
+        } else {
+          this.resumeIfActive();
         }
       });
     }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const onForeground = () => this.resumeIfActive();
+      window.addEventListener('focus', onForeground);
+      window.addEventListener('pageshow', onForeground);
+    }
+  }
+
+  private applyAmbientAudioSession(): void {
+    if (typeof navigator === 'undefined') return;
+    try {
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      if (nav.audioSession && nav.audioSession.type !== 'ambient') {
+        nav.audioSession.type = 'ambient';
+      }
+    } catch {
+      // Unsupported browser or restricted audioSession
+    }
+  }
+
+  isEffectivelyMuted(): boolean {
+    const bgmActive = this.prefs.bgmEnabled && this.prefs.bgmVolume > 0.01;
+    const sfxActive = this.prefs.sfxEnabled && this.prefs.sfxVolume > 0.01;
+    return !bgmActive && !sfxActive;
+  }
+
+  private syncMutePolicy(): void {
+    if (this.isEffectivelyMuted()) {
+      this.stopBgmLoop();
+      if (this.ctx) {
+        if (this.masterGain) {
+          this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.015);
+        }
+        if ((this.ctx.state as string) === 'running') {
+          this.ctx.suspend().catch(() => {});
+        }
+      }
+      return;
+    }
+
+    if (this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  resumeIfActive(): void {
+    if (typeof window === 'undefined') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!this.unlocked || this.isEffectivelyMuted()) return;
+    if (!this.ctx) return;
+
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted' || this.wasInterrupted) {
+      this.applyAmbientAudioSession();
+      this.ctx.resume().catch(() => {});
+      if (this.masterGain) {
+        this.masterGain.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.02);
+      }
+      this.wasInterrupted = false;
+    }
+    if (this.prefs.bgmEnabled && this.prefs.bgmVolume > 0.01) {
+      this.startBgmLoop();
+    }
+  }
+
+  private canPlaySfx(key: string, minGapMs = 36, windowMs = 220): boolean {
+    const now =
+      typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+    const cutoff = now - windowMs;
+
+    // Prune expired timestamps in-place without allocating a new array
+    let writeIdx = 0;
+    const timestamps = this.sfxWindowTimestamps;
+    for (let i = 0; i < timestamps.length; i += 1) {
+      const ts = timestamps[i];
+      if (ts >= cutoff) {
+        timestamps[writeIdx] = ts;
+        writeIdx += 1;
+      }
+    }
+    timestamps.length = writeIdx;
+
+    if (this.lastSfxByKey.size > 64) {
+      for (const [k, ts] of this.lastSfxByKey) {
+        if (ts < now - 2000) {
+          this.lastSfxByKey.delete(k);
+        }
+      }
+    }
+
+    const last = this.lastSfxByKey.get(key);
+    if (last !== undefined && now - last < minGapMs) {
+      return false;
+    }
+
+    if (timestamps.length >= this.MAX_CONCURRENT_SFX) {
+      return false;
+    }
+
+    timestamps.push(now);
+    this.lastSfxByKey.set(key, now);
+    return true;
   }
 
   getPrefs(): SoundPrefs {
@@ -977,13 +1082,18 @@ class LumiaSoundEngine {
 
   private initBgmBus(ctx: AudioContext): void {
     const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(this.isEffectivelyMuted() ? 0.0001 : 1.0, now);
+    master.connect(ctx.destination);
+    this.masterGain = master;
+
     const bus = ctx.createGain();
     bus.gain.setValueAtTime(1.0, now);
 
     const dryGain = ctx.createGain();
     dryGain.gain.setValueAtTime(0.88, now);
     bus.connect(dryGain);
-    dryGain.connect(ctx.destination);
+    dryGain.connect(master);
 
     // Persistent warm hall ambience stereo echo (created once per AudioContext so zero nodes leak)
     const addEchoChannel = (delaySec: number, pan: number) => {
@@ -1010,9 +1120,9 @@ class LumiaSoundEngine {
         const panner = ctx.createStereoPanner();
         panner.pan.setValueAtTime(pan, now);
         wet.connect(panner);
-        panner.connect(ctx.destination);
+        panner.connect(master);
       } else {
-        wet.connect(ctx.destination);
+        wet.connect(master);
       }
     };
 
@@ -1024,18 +1134,49 @@ class LumiaSoundEngine {
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
+    if (this.isEffectivelyMuted()) return null;
+    this.applyAmbientAudioSession();
     if (!this.ctx) {
       const AC =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext })
           .webkitAudioContext;
       if (!AC) return null;
-      this.ctx = new AC();
-      this.noiseBuffer = this.createNoiseBuffer(this.ctx);
-      this.initBgmBus(this.ctx);
+      const ctx = new AC();
+      this.ctx = ctx;
+      if (typeof ctx.addEventListener === 'function') {
+        ctx.addEventListener('statechange', () => {
+          const nextState = ctx.state as string;
+          if (
+            nextState === 'interrupted' ||
+            (nextState === 'suspended' && !this.isEffectivelyMuted())
+          ) {
+            this.wasInterrupted = true;
+          } else if (nextState === 'running') {
+            this.wasInterrupted = false;
+            if (this.masterGain && !this.isEffectivelyMuted()) {
+              this.masterGain.gain.setTargetAtTime(1.0, ctx.currentTime, 0.02);
+            }
+            if (
+              this.unlocked &&
+              this.prefs.bgmEnabled &&
+              this.prefs.bgmVolume > 0.01 &&
+              (typeof document === 'undefined' || !document.hidden)
+            ) {
+              this.startBgmLoop();
+            }
+          }
+        });
+      }
+      this.noiseBuffer = this.createNoiseBuffer(ctx);
+      this.initBgmBus(ctx);
     }
-    if ((this.ctx.state as string) !== 'running') {
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
       this.ctx.resume().catch(() => {});
+      if (this.masterGain) {
+        this.masterGain.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.02);
+      }
     }
     return this.ctx;
   }
@@ -1051,10 +1192,28 @@ class LumiaSoundEngine {
   }
 
   unlock(): void {
+    if (this.isEffectivelyMuted()) return;
+    if (
+      this.unlocked &&
+      this.ctx &&
+      (this.ctx.state as string) === 'running' &&
+      !this.wasInterrupted &&
+      (!this.prefs.bgmEnabled ||
+        this.prefs.bgmVolume <= 0.01 ||
+        this.bgmTimer !== null ||
+        (typeof document !== 'undefined' && document.hidden))
+    ) {
+      return;
+    }
+    this.applyAmbientAudioSession();
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.unlocked = true;
-    if (this.prefs.bgmEnabled && !document.hidden) {
+    if (
+      this.prefs.bgmEnabled &&
+      this.prefs.bgmVolume > 0.01 &&
+      (typeof document === 'undefined' || !document.hidden)
+    ) {
       this.startBgmLoop();
     }
   }
@@ -1073,7 +1232,12 @@ class LumiaSoundEngine {
     this.bgmStep = 0;
     if (this.bgmTimer !== null) {
       this.stopBgmLoop();
-      if (this.prefs.bgmEnabled && !document.hidden) {
+      if (
+        this.prefs.bgmEnabled &&
+        this.prefs.bgmVolume > 0.01 &&
+        !this.isEffectivelyMuted() &&
+        (typeof document === 'undefined' || !document.hidden)
+      ) {
         this.startBgmLoop();
       }
     }
@@ -1087,7 +1251,12 @@ class LumiaSoundEngine {
     this.bgmStep = 0;
     if (this.bgmTimer !== null) {
       this.stopBgmLoop();
-      if (this.prefs.bgmEnabled && !document.hidden) {
+      if (
+        this.prefs.bgmEnabled &&
+        this.prefs.bgmVolume > 0.01 &&
+        !this.isEffectivelyMuted() &&
+        (typeof document === 'undefined' || !document.hidden)
+      ) {
         this.startBgmLoop();
       }
     }
@@ -1095,23 +1264,46 @@ class LumiaSoundEngine {
   }
 
   setBgmVolume(vol: number): void {
+    const wasMuted = this.isEffectivelyMuted();
     this.prefs = { ...this.prefs, bgmVolume: clampVol(vol, 0.85) };
     savePrefs(this.prefs);
+    this.syncMutePolicy();
+    if (!this.isEffectivelyMuted()) {
+      if (this.prefs.bgmEnabled && this.prefs.bgmVolume > 0.01) {
+        if (wasMuted || this.unlocked) {
+          this.unlock();
+        }
+      } else {
+        this.stopBgmLoop();
+      }
+    }
     this.emit();
   }
 
   setSfxVolume(vol: number): void {
+    const wasMuted = this.isEffectivelyMuted();
     this.prefs = { ...this.prefs, sfxVolume: clampVol(vol, 0.85) };
     savePrefs(this.prefs);
+    this.syncMutePolicy();
+    if (!this.isEffectivelyMuted() && wasMuted) {
+      this.unlock();
+    }
     this.emit();
   }
 
   setBgmEnabled(enabled: boolean): void {
     this.prefs = { ...this.prefs, bgmEnabled: enabled };
     savePrefs(this.prefs);
+    this.syncMutePolicy();
     if (enabled) {
       this.unlock();
-      this.startBgmLoop();
+      if (
+        !this.isEffectivelyMuted() &&
+        this.prefs.bgmVolume > 0.01 &&
+        (typeof document === 'undefined' || !document.hidden)
+      ) {
+        this.startBgmLoop();
+      }
     } else {
       this.stopBgmLoop();
     }
@@ -1121,6 +1313,7 @@ class LumiaSoundEngine {
   setSfxEnabled(enabled: boolean): void {
     this.prefs = { ...this.prefs, sfxEnabled: enabled };
     savePrefs(this.prefs);
+    this.syncMutePolicy();
     if (enabled) {
       this.unlock();
       this.playUiTap();
@@ -1133,9 +1326,9 @@ class LumiaSoundEngine {
     const next = !anyOn;
     this.prefs = { ...this.prefs, bgmEnabled: next, sfxEnabled: next };
     savePrefs(this.prefs);
+    this.syncMutePolicy();
     if (next) {
       this.unlock();
-      this.startBgmLoop();
       this.playUiTap();
     } else {
       this.stopBgmLoop();
@@ -1166,7 +1359,7 @@ class LumiaSoundEngine {
     const vol = this.prefs.bgmVolume;
     const score = BGM_SCORE_BANK[eff] ?? BGM_SCORE_BANK.campus;
     const { melody, counter, harp, bass } = score;
-    const bgmDest: AudioNode = this.bgmBus ?? ctx.destination;
+    const bgmDest: AudioNode = this.bgmBus ?? this.masterGain ?? ctx.destination;
 
     const idx = this.bgmStep % melody.length;
     this.bgmStep += 1;
@@ -1499,13 +1692,31 @@ class LumiaSoundEngine {
   }
 
   private startBgmLoop(): void {
-    if (this.bgmTimer !== null || !this.prefs.bgmEnabled) return;
+    if (
+      typeof window === 'undefined' ||
+      typeof document === 'undefined' ||
+      this.bgmTimer !== null ||
+      !this.prefs.bgmEnabled ||
+      this.prefs.bgmVolume <= 0.01 ||
+      this.isEffectivelyMuted() ||
+      document.hidden
+    ) {
+      return;
+    }
     const initialCtx = this.ensureContext();
-    this.nextNoteTime = initialCtx ? initialCtx.currentTime + 0.04 : 0;
+    if (!initialCtx) return;
+    this.nextNoteTime = initialCtx.currentTime + 0.04;
 
     const LOOKAHEAD_SEC = 0.12;
     this.bgmTimer = window.setInterval(() => {
-      if (!this.prefs.bgmEnabled || document.hidden || this.prefs.bgmVolume <= 0.01) return;
+      if (
+        !this.prefs.bgmEnabled ||
+        document.hidden ||
+        this.prefs.bgmVolume <= 0.01 ||
+        this.isEffectivelyMuted()
+      ) {
+        return;
+      }
       const ctx = this.ensureContext();
       if (!ctx || ctx.state !== 'running') return;
 
@@ -1769,7 +1980,7 @@ class LumiaSoundEngine {
 
     osc.connect(filter);
     filter.connect(gain);
-    gain.connect(dest ?? ctx.destination);
+    gain.connect(dest ?? this.masterGain ?? ctx.destination);
 
     osc.start(startTime);
     osc.stop(startTime + duration + 0.02);
@@ -1802,7 +2013,7 @@ class LumiaSoundEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain ?? ctx.destination);
 
     src.start(startTime);
     src.stop(startTime + duration + 0.02);
@@ -1812,6 +2023,7 @@ class LumiaSoundEngine {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
+    if (!this.canPlaySfx('ui_tap')) return;
     const now = ctx.currentTime;
     this.playSoftTone(ctx, 640, now, 0.055, 0.045 * this.prefs.sfxVolume, 'triangle', 1600);
   }
@@ -1825,6 +2037,7 @@ class LumiaSoundEngine {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
+    if (!this.canPlaySfx(`spell:${style}:${element}:${spellTier}`)) return;
     const now = ctx.currentTime;
     const sfxVol = this.prefs.sfxVolume;
     const impactLv = spellLevel >= 20 ? 3 : spellLevel >= 10 ? 2 : 1;
@@ -1862,7 +2075,7 @@ class LumiaSoundEngine {
       );
       subGain.gain.exponentialRampToValueAtTime(0.0001, now + subDur + 0.02);
       sub.connect(subGain);
-      subGain.connect(ctx.destination);
+      subGain.connect(this.masterGain ?? ctx.destination);
       sub.start(now);
       sub.stop(now + subDur + 0.05);
 
@@ -1915,7 +2128,7 @@ class LumiaSoundEngine {
       g.gain.setValueAtTime((spellTier >= 2 ? 0.095 : 0.06) * sfxVol, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
       osc.connect(g);
-      g.connect(ctx.destination);
+      g.connect(this.masterGain ?? ctx.destination);
       osc.start(now);
       osc.stop(now + 0.24);
       return;
@@ -1937,7 +2150,7 @@ class LumiaSoundEngine {
       g.gain.setValueAtTime(0.075 * lvBoost, now + 0.03);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
       osc.connect(g);
-      g.connect(ctx.destination);
+      g.connect(this.masterGain ?? ctx.destination);
       osc.start(now + 0.03);
       osc.stop(now + 0.34);
       // Warm harmonic ember fifth layer (grows richer from Tier-1 to Tier-5)
@@ -1995,7 +2208,7 @@ class LumiaSoundEngine {
       g.gain.setValueAtTime(0.09 * lvBoost, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
       osc.connect(g);
-      g.connect(ctx.destination);
+      g.connect(this.masterGain ?? ctx.destination);
       osc.start(now);
       osc.stop(now + 0.34);
 
@@ -2027,7 +2240,7 @@ class LumiaSoundEngine {
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
       osc.connect(filt);
       filt.connect(g);
-      g.connect(ctx.destination);
+      g.connect(this.masterGain ?? ctx.destination);
       osc.start(now);
       osc.stop(now + 0.22);
 
@@ -2049,6 +2262,7 @@ class LumiaSoundEngine {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
+    if (!this.canPlaySfx(`striker:${element}`)) return;
     const now = ctx.currentTime;
     const sfxVol = this.prefs.sfxVolume;
 
@@ -2087,7 +2301,7 @@ class LumiaSoundEngine {
       oscA.connect(filt);
       oscB.connect(filt);
       filt.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain ?? ctx.destination);
 
       oscA.start(start);
       oscB.start(start);
@@ -2120,6 +2334,7 @@ class LumiaSoundEngine {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
+    if (!this.canPlaySfx(isBoss ? 'card_drop:boss' : 'card_drop:normal')) return;
     const now = ctx.currentTime;
     const sfxVol = this.prefs.sfxVolume;
 
@@ -2155,6 +2370,7 @@ class LumiaSoundEngine {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
+    if (!this.canPlaySfx(`origin:${element}:${isFinisher ? 'finisher' : hitIndex}`, 24)) return;
     const now = ctx.currentTime;
     const sfxVol = this.prefs.sfxVolume;
 
@@ -2179,7 +2395,7 @@ class LumiaSoundEngine {
       subG.gain.linearRampToValueAtTime(0.18 * sfxVol, now + 0.025);
       subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
       sub.connect(subG);
-      subG.connect(ctx.destination);
+      subG.connect(this.masterGain ?? ctx.destination);
       sub.start(now);
       sub.stop(now + 0.72);
 
@@ -2200,7 +2416,7 @@ class LumiaSoundEngine {
     punchG.gain.setValueAtTime((0.08 + progress * 0.03) * sfxVol, now);
     punchG.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
     punch.connect(punchG);
-    punchG.connect(ctx.destination);
+    punchG.connect(this.masterGain ?? ctx.destination);
     punch.start(now);
     punch.stop(now + 0.2);
 
@@ -2226,6 +2442,7 @@ class LumiaSoundEngine {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
+    if (!this.canPlaySfx(`boss_ult:${element}:${rank}:${isAstral ? 1 : 0}`)) return;
     const now = ctx.currentTime;
     const sfxVol = Math.max(0, Math.min(1, this.prefs.sfxVolume));
     const useCathedral = rank === 'ultimate' || isAstral;
@@ -2255,7 +2472,7 @@ class LumiaSoundEngine {
     subGain.gain.linearRampToValueAtTime(timpaniPeak, now + 0.015);
     subGain.gain.exponentialRampToValueAtTime(0.0001, now + timpaniDur + 0.03);
     sub.connect(subGain);
-    subGain.connect(ctx.destination);
+    subGain.connect(this.masterGain ?? ctx.destination);
     sub.start(now);
     sub.stop(now + timpaniDur + 0.06);
 
@@ -2283,7 +2500,7 @@ class LumiaSoundEngine {
 
         osc.connect(filt);
         filt.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.masterGain ?? ctx.destination);
         osc.start(start);
         osc.stop(start + 0.82);
       });
@@ -2322,7 +2539,7 @@ class LumiaSoundEngine {
 
         osc.connect(filt);
         filt.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.masterGain ?? ctx.destination);
         osc.start(start);
         osc.stop(start + 0.46);
       });
@@ -2373,6 +2590,7 @@ class LumiaSoundEngine {
     if (!this.prefs.sfxEnabled || !this.unlocked || this.prefs.sfxVolume <= 0.01) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
+    if (!this.canPlaySfx(`fanfare:${kind}`)) return;
     const now = ctx.currentTime;
     const sfxVol = this.prefs.sfxVolume;
 

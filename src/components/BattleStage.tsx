@@ -945,7 +945,6 @@ const SpellVfx24f: React.FC<{
   vfx,
   battleSpeed,
   hasSubPet = false,
-  suppressTopBanner = false,
   paused = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -998,14 +997,7 @@ const SpellVfx24f: React.FC<{
           : vfx?.caster === 'enemy' && spellTier >= 2
             ? 'vfx-lv-3 vfx-tier-2'
             : 'vfx-lv-1';
-  const showCallout = Boolean(
-    channel === 'ally' &&
-      !suppressTopBanner &&
-      vfx &&
-      vfx.spellName &&
-      vfx.caster === 'hero' &&
-      (spellLv >= 3 || spellTier >= 2)
-  );
+
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1319,33 +1311,6 @@ const SpellVfx24f: React.FC<{
       }`}
       aria-hidden="true"
     >
-      {showCallout && vfx && (
-        <div
-          key={`callout-${vfx.id}`}
-          className={`spell-callout-pill elem-${vfx.element} ${
-            spellTier >= 5
-              ? 'tier-5-banner'
-              : spellTier >= 4
-                ? 'tier-4-banner'
-                : spellTier >= 3
-                  ? 'tier-3-banner'
-                  : spellTier >= 2
-                    ? 'tier-2-banner'
-                    : ''
-          }`}
-        >
-          {spellTier >= 5
-            ? '🌟 T5 오리진 · '
-            : spellTier >= 4
-              ? '✦ T4 각성 · '
-              : spellTier >= 3
-                ? '✦ 궁극 · '
-                : spellTier >= 2
-                  ? '✦ 비기 · '
-                  : '✨ '}
-          {ELEMENTS[vfx.element].emoji} {vfx.spellName} Lv.{rawSpellLv}!
-        </div>
-      )}
       <canvas
         ref={canvasRef}
         width={VFX_RENDER_S}
@@ -1647,6 +1612,43 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
   const enemySpawnKeyRef = useRef(`${enemySpawnBaseKey}|0`);
   const enemyAliveRef = useRef(battle.enemy.hp > 0);
 
+  const [showAllyCallout, setShowAllyCallout] = useState(false);
+  const [allyCalloutVfx, setAllyCalloutVfx] = useState<BattleVfx | null>(null);
+  const lastAllyCalloutIdRef = useRef<number>(0);
+  const allyCalloutOnsetTimerRef = useRef<number | null>(null);
+  const allyCalloutClearTimerRef = useRef<number | null>(null);
+
+  const lastAliveEnemyRef = useRef<{
+    spawnBaseKey: string;
+    monsterId: string;
+    name: string;
+    element: ElementType;
+    isBoss: boolean;
+    isFloating: boolean;
+    sheetSrc: string;
+    zoneId: string;
+    mode: BattleState['mode'];
+  } | null>(null);
+  const lastAllyLaunchAtRef = useRef<number>(0);
+  const lastEnemyLaunchVfxIdRef = useRef<number>(0);
+  const lastStrikerLaunchVfxIdRef = useRef<number>(0);
+  const [defeatedGhost, setDefeatedGhost] = useState<{
+    key: string;
+    sheetSrc: string;
+    isBoss: boolean;
+    isFloating: boolean;
+    element: ElementType;
+    holdMs: number;
+    mode: BattleState['mode'];
+    zoneId: string;
+  } | null>(null);
+  const [ghostHideIncoming, setGhostHideIncoming] = useState(false);
+  const defeatedGhostRevealTimerRef = useRef<number | null>(null);
+  const defeatedGhostClearTimerRef = useRef<number | null>(null);
+  const defeatedGhostGenRef = useRef<number>(0);
+  const prevGhostSpawnBaseKeyRef = useRef<string>(enemySpawnBaseKey);
+  const prevGhostEnemyAnimRef = useRef<BattleState['enemyAnim']>(battle.enemyAnim);
+
   const [syncedEnemyHitId, setSyncedEnemyHitId] = useState(0);
   const lastScheduledEnemyHitIdRef = useRef(0);
   const lastEnemyHitModeRef = useRef<BattleState['mode']>(battle.mode);
@@ -1696,6 +1698,19 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
       if (heroVignetteTimerRef.current !== null) {
         window.clearTimeout(heroVignetteTimerRef.current);
       }
+      if (allyCalloutOnsetTimerRef.current !== null) {
+        window.clearTimeout(allyCalloutOnsetTimerRef.current);
+      }
+      if (allyCalloutClearTimerRef.current !== null) {
+        window.clearTimeout(allyCalloutClearTimerRef.current);
+      }
+      defeatedGhostGenRef.current += 1;
+      if (defeatedGhostRevealTimerRef.current !== null) {
+        window.clearTimeout(defeatedGhostRevealTimerRef.current);
+      }
+      if (defeatedGhostClearTimerRef.current !== null) {
+        window.clearTimeout(defeatedGhostClearTimerRef.current);
+      }
       if (enemySpawnStartTimerRef.current !== null) {
         window.clearTimeout(enemySpawnStartTimerRef.current);
       }
@@ -1712,6 +1727,95 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
   useEffect(() => {
     enemyAliveRef.current = battle.enemy.hp > 0;
   }, [battle.enemy.hp]);
+
+  useEffect(() => {
+    if (
+      battle.activeVfx &&
+      battle.activeVfx.caster !== 'enemy' &&
+      battle.activeVfx.target === 'enemy' &&
+      battle.activeVfx.id !== lastEnemyLaunchVfxIdRef.current
+    ) {
+      lastEnemyLaunchVfxIdRef.current = battle.activeVfx.id;
+      lastAllyLaunchAtRef.current = Date.now();
+    }
+  }, [battle.activeVfx]);
+
+  useEffect(() => {
+    if (
+      strikerVfxCandidate &&
+      strikerVfxCandidate.target === 'enemy' &&
+      strikerVfxCandidate.id !== lastStrikerLaunchVfxIdRef.current
+    ) {
+      lastStrikerLaunchVfxIdRef.current = strikerVfxCandidate.id;
+      lastAllyLaunchAtRef.current = Date.now();
+    }
+  }, [strikerVfxCandidate]);
+
+  useEffect(() => {
+    const clearCalloutTimers = () => {
+      if (allyCalloutOnsetTimerRef.current !== null) {
+        window.clearTimeout(allyCalloutOnsetTimerRef.current);
+        allyCalloutOnsetTimerRef.current = null;
+      }
+      if (allyCalloutClearTimerRef.current !== null) {
+        window.clearTimeout(allyCalloutClearTimerRef.current);
+        allyCalloutClearTimerRef.current = null;
+      }
+    };
+
+    if (paused || activeOriginForCap) {
+      clearCalloutTimers();
+      allyCalloutClearTimerRef.current = window.setTimeout(() => {
+        allyCalloutClearTimerRef.current = null;
+        setShowAllyCallout(false);
+        setAllyCalloutVfx(null);
+      }, 0);
+      return;
+    }
+
+    if (
+      !latchedAllyVfx ||
+      latchedAllyVfx.caster === 'enemy' ||
+      latchedAllyVfx.caster === 'pet' ||
+      latchedAllyVfx.caster === 'subPet' ||
+      latchedAllyVfx.caster === 'striker' ||
+      !latchedAllyVfx.spellName
+    ) {
+      return;
+    }
+
+    const rawLv = latchedAllyVfx.spellLevel ?? 1;
+    const tier = latchedAllyVfx.spellTier ?? 1;
+    if (rawLv < 20 && tier < 2) {
+      return;
+    }
+
+    if (latchedAllyVfx.id === lastAllyCalloutIdRef.current) {
+      return;
+    }
+    lastAllyCalloutIdRef.current = latchedAllyVfx.id;
+
+    clearCalloutTimers();
+    const isHeroSupport =
+      latchedAllyVfx.target !== 'enemy' ||
+      latchedAllyVfx.style === 'shield_aura' ||
+      latchedAllyVfx.style === 'heal_aura' ||
+      latchedAllyVfx.style === 'buff_aura';
+    const onsetDelayMs = isHeroSupport ? 0 : Math.round(150 / stageSpeedDiv);
+    const showDurationMs = Math.round(860 / stageSpeedDiv);
+    const targetVfx = latchedAllyVfx;
+
+    allyCalloutOnsetTimerRef.current = window.setTimeout(() => {
+      allyCalloutOnsetTimerRef.current = null;
+      setAllyCalloutVfx(targetVfx);
+      setShowAllyCallout(true);
+      allyCalloutClearTimerRef.current = window.setTimeout(() => {
+        allyCalloutClearTimerRef.current = null;
+        setAllyCalloutVfx((curr) => (curr?.id === targetVfx.id ? null : curr));
+        setShowAllyCallout(false);
+      }, showDurationMs);
+    }, onsetDelayMs);
+  }, [latchedAllyVfx, activeOriginForCap, paused, stageSpeedDiv]);
 
   useEffect(() => {
     const baseChanged = enemySpawnBaseKey !== prevEnemySpawnBaseKeyRef.current;
@@ -2001,6 +2105,170 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
   const zoneAtmoClass = getZoneAtmosphereClass(battle.zoneId);
   const isFloatingEnemy = FLOATING_ENEMY_IDS.has(battle.enemy.monsterId);
 
+  useEffect(() => {
+    const prevBaseKey = prevGhostSpawnBaseKeyRef.current;
+    const prevAnim = prevGhostEnemyAnimRef.current;
+    const baseChanged = enemySpawnBaseKey !== prevBaseKey;
+    const enteredDefeated = prevAnim !== 'defeated' && battle.enemyAnim === 'defeated';
+
+    prevGhostSpawnBaseKeyRef.current = enemySpawnBaseKey;
+    prevGhostEnemyAnimRef.current = battle.enemyAnim;
+
+    const clearGhostTimers = () => {
+      if (defeatedGhostRevealTimerRef.current !== null) {
+        window.clearTimeout(defeatedGhostRevealTimerRef.current);
+        defeatedGhostRevealTimerRef.current = null;
+      }
+      if (defeatedGhostClearTimerRef.current !== null) {
+        window.clearTimeout(defeatedGhostClearTimerRef.current);
+        defeatedGhostClearTimerRef.current = null;
+      }
+    };
+
+    const outgoing = lastAliveEnemyRef.current;
+    const updateAliveSnapshot = () => {
+      if (battle.enemy.hp > 0 && battle.enemyAnim !== 'defeated') {
+        lastAliveEnemyRef.current = {
+          spawnBaseKey: enemySpawnBaseKey,
+          monsterId: battle.enemy.monsterId,
+          name: battle.enemy.name,
+          element: battle.enemy.element,
+          isBoss: Boolean(battle.enemy.isBoss),
+          isFloating: isFloatingEnemy,
+          sheetSrc: enemySheetSrc,
+          zoneId: battle.zoneId,
+          mode: battle.mode,
+        };
+      }
+    };
+
+    if (paused) {
+      defeatedGhostGenRef.current += 1;
+      clearGhostTimers();
+      defeatedGhostClearTimerRef.current = window.setTimeout(() => {
+        defeatedGhostClearTimerRef.current = null;
+        setDefeatedGhost(null);
+        setGhostHideIncoming(false);
+      }, 0);
+      updateAliveSnapshot();
+      return;
+    }
+
+    const isManualZoneOrModeSwitch =
+      outgoing !== null &&
+      (outgoing.mode !== battle.mode ||
+        (battle.mode === 'farm' && outgoing.zoneId !== battle.zoneId));
+
+    if (isManualZoneOrModeSwitch) {
+      defeatedGhostGenRef.current += 1;
+      clearGhostTimers();
+      defeatedGhostClearTimerRef.current = window.setTimeout(() => {
+        defeatedGhostClearTimerRef.current = null;
+        setDefeatedGhost(null);
+        setGhostHideIncoming(false);
+      }, 0);
+      updateAliveSnapshot();
+      return;
+    }
+
+    const shouldLatchFromSwap = baseChanged && prevAnim !== 'defeated';
+    const hasCombatContext = Boolean(
+      battle.activeVfx ||
+        latchedAllyVfx ||
+        latchedStrikerVfx ||
+        battle.enemyAnim === 'defeated' ||
+        (outgoing && outgoing.zoneId === battle.zoneId)
+    );
+
+    if (
+      (shouldLatchFromSwap || enteredDefeated) &&
+      outgoing &&
+      outgoing.spawnBaseKey === prevBaseKey &&
+      hasCombatContext
+    ) {
+      const holdMs = Math.min(
+        280,
+        Math.round(230 / stageSpeedDiv) +
+          (Date.now() - lastAllyLaunchAtRef.current < 120 ? Math.round(90 / stageSpeedDiv) : 0)
+      );
+      const revealDelayMs = Math.max(0, holdMs - 90);
+      defeatedGhostGenRef.current += 1;
+      const latchGen = defeatedGhostGenRef.current;
+      const ghostKey = `defeat-ghost-${outgoing.monsterId}-${latchGen}`;
+      const ghostPayload = {
+        key: ghostKey,
+        sheetSrc: outgoing.sheetSrc,
+        isBoss: outgoing.isBoss,
+        isFloating: outgoing.isFloating,
+        element: outgoing.element,
+        holdMs,
+        mode: outgoing.mode,
+        zoneId: outgoing.zoneId,
+      };
+
+      clearGhostTimers();
+      queueMicrotask(() => {
+        if (defeatedGhostGenRef.current !== latchGen) return;
+        setDefeatedGhost(ghostPayload);
+        setGhostHideIncoming(true);
+      });
+
+      defeatedGhostRevealTimerRef.current = window.setTimeout(() => {
+        defeatedGhostRevealTimerRef.current = null;
+        setGhostHideIncoming(false);
+        if (enemySpawnStartTimerRef.current !== null) {
+          window.clearTimeout(enemySpawnStartTimerRef.current);
+          enemySpawnStartTimerRef.current = null;
+        }
+        if (enemySpawnTimerRef.current !== null) {
+          window.clearTimeout(enemySpawnTimerRef.current);
+          enemySpawnTimerRef.current = null;
+        }
+        setEnemySpawnActive(true);
+        enemySpawnTimerRef.current = window.setTimeout(() => {
+          enemySpawnTimerRef.current = null;
+          setEnemySpawnActive(false);
+        }, 110);
+      }, revealDelayMs);
+
+      defeatedGhostClearTimerRef.current = window.setTimeout(() => {
+        defeatedGhostClearTimerRef.current = null;
+        setDefeatedGhost((curr) => (curr?.key === ghostKey ? null : curr));
+        setGhostHideIncoming(false);
+      }, holdMs);
+    }
+
+    updateAliveSnapshot();
+  }, [
+    enemySpawnBaseKey,
+    battle.enemyAnim,
+    battle.enemy.hp,
+    battle.enemy.monsterId,
+    battle.enemy.name,
+    battle.enemy.element,
+    battle.enemy.isBoss,
+    battle.zoneId,
+    battle.mode,
+    battle.activeVfx,
+    latchedAllyVfx,
+    latchedStrikerVfx,
+    isFloatingEnemy,
+    enemySheetSrc,
+    stageSpeedDiv,
+    paused,
+  ]);
+
+  const activeDefeatedGhost =
+    !paused &&
+    defeatedGhost &&
+    defeatedGhost.mode === battle.mode &&
+    (battle.mode !== 'farm' || defeatedGhost.zoneId === battle.zoneId)
+      ? defeatedGhost
+      : null;
+  const activeGhostHideIncoming = Boolean(
+    activeDefeatedGhost && ghostHideIncoming && battle.enemy.hp > 0
+  );
+
   const hasOriginDock = Boolean(originUnlocked && originSpell);
   const heroVisibleStatuses = battle.hero.statuses.filter((s) => s.id !== 'shield');
   const heroTagCount = (battle.hero.shield > 0 ? 1 : 0) + heroVisibleStatuses.length;
@@ -2018,6 +2286,8 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
     <section
       className={`battle-stage zone-mood-${battle.zoneId} ${zoneAtmoClass} ${
         hasOriginDock ? 'has-origin-dock' : ''
+      } ${
+        (battle.enemy.chargeTurns ?? 0) > 0 && !activeOriginSeq ? 'has-boss-charge' : ''
       } ${
         activeOriginSeq ? `origin-domain-active elem-${activeOriginSeq.element}` : ''
       }`}
@@ -2149,7 +2419,7 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
 
       {/* 2. Sleek Top Dual-HUD (60/120fps GPU scaleX bars + console-RPG damage after-bar) */}
       <div className="stage-hud-row">
-        <div className="unit-hud compact">
+        <div className="unit-hud compact hero-hud-card">
           <div className="unit-hud-top">
             <span className="unit-name">
               {heroElem.emoji} {battle.hero.name}
@@ -2201,7 +2471,7 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
           </div>
         </div>
 
-        <div className="unit-hud compact">
+        <div className="unit-hud compact enemy-hud-card">
           <div className="unit-hud-top">
             <span className="unit-name">
               {enemyElem.emoji} {battle.enemy.name}
@@ -2307,6 +2577,42 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
         </div>
       )}
 
+      {/* v15.3 Hoisted Hero Spell Callout Pill (positioned in .battle-stage root coordinate space, never overlaps striker badge) */}
+      {!activeOriginSeq && !paused && showAllyCallout && allyCalloutVfx && (() => {
+        const calloutTier = allyCalloutVfx.spellTier ?? 1;
+        const calloutLv = allyCalloutVfx.spellLevel ?? 1;
+        const calloutDurationMs = Math.round(860 / stageSpeedDiv);
+        return (
+          <div
+            key={`callout-${allyCalloutVfx.id}`}
+            className={`spell-callout-pill elem-${allyCalloutVfx.element} ${
+              calloutTier >= 5
+                ? 'tier-5-banner'
+                : calloutTier >= 4
+                  ? 'tier-4-banner'
+                  : calloutTier >= 3
+                    ? 'tier-3-banner'
+                    : calloutTier >= 2
+                      ? 'tier-2-banner'
+                      : ''
+            }`}
+            style={{ animationDuration: `${calloutDurationMs}ms` }}
+            aria-hidden="true"
+          >
+            {calloutTier >= 5
+              ? '🌟 T5 오리진 · '
+              : calloutTier >= 4
+                ? '✦ T4 각성 · '
+                : calloutTier >= 3
+                  ? '✦ 궁극 · '
+                  : calloutTier >= 2
+                    ? '✦ 비기 · '
+                    : '✨ '}
+            {ELEMENTS[allyCalloutVfx.element].emoji} {allyCalloutVfx.spellName} Lv.{calloutLv}!
+          </div>
+        );
+      })()}
+
       {/* v13.0 Independent Boss Signature/Ultimate Callout Pill (never collides with .spell-callout-pill) */}
       {!activeOriginSeq && latchedBossCallout && (
         <div
@@ -2393,7 +2699,7 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
             <div className="floating-layer">
               {heroFloaters.map((f) => {
                 const lane = f.id % 3;
-                const topPx = f.kind === 'heal' ? -8 + lane * 14 : 2 + lane * 15;
+                const topPx = f.kind === 'heal' ? 42 + lane * 13 : 48 + lane * 13;
                 const leftPct = 50 + (lane === 0 ? 0 : lane === 1 ? -9 : 9);
                 return (
                   <div
@@ -2441,30 +2747,61 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
               battle.enemy.isBoss ? 'boss-shadow' : 'enemy-shadow'
             }`}
           />
-          <ActorSprite24f
-            sheetSrc={enemySheetSrc}
-            cellSize={battle.enemy.isBoss ? 280 : 220}
-            castTriggerId={enemyCastId}
-            hitTriggerId={syncedEnemyHitId}
-            actorRole="enemy"
-            isBoss={battle.enemy.isBoss}
-            attackRank={enemyVfxCandidate?.bossSkillRank ?? latchedEnemyVfx?.bossSkillRank}
-            element={battle.enemy.element}
-            battleSpeed={battleSpeed}
-            baseClass={`enemy-anim-frame ${battle.enemy.isBoss ? 'is-boss' : ''}`}
-            idleClass={isFloatingEnemy ? 'enemy-idle-float' : 'enemy-idle-breath'}
-            stateClass={
-              battle.enemyAnim === 'defeated'
-                ? 'anim-defeated'
-                : battle.enemyAnim === 'hit'
-                  ? 'anim-hit'
-                  : enemySpawnActive
-                    ? 'anim-spawn-in'
-                    : ''
+          {activeDefeatedGhost && (
+            <div
+              key={activeDefeatedGhost.key}
+              className={`enemy-defeat-ghost-wrap ${activeDefeatedGhost.isBoss ? 'is-boss' : ''} ${activeDefeatedGhost.isFloating ? 'is-floating' : ''}`}
+              style={{ '--defeat-hold-ms': `${activeDefeatedGhost.holdMs}ms` } as React.CSSProperties}
+              aria-hidden="true"
+            >
+              <div
+                className={`enemy-defeat-ghost-sprite elem-${activeDefeatedGhost.element}`}
+                style={{ backgroundImage: `url(${activeDefeatedGhost.sheetSrc})` }}
+              />
+            </div>
+          )}
+          <div
+            className={
+              activeGhostHideIncoming
+                ? 'enemy-live-incoming-hidden'
+                : 'enemy-live-slot'
             }
-            paused={paused}
-            ariaLabel={battle.enemy.name}
-          />
+            style={{
+              opacity: activeGhostHideIncoming ? 0 : 1,
+              width: '100%',
+              height: '100%',
+              display: 'flex',
+              alignItems: 'flex-end',
+              justifyContent: 'center',
+              position: 'relative',
+              zIndex: 2,
+            }}
+          >
+            <ActorSprite24f
+              sheetSrc={enemySheetSrc}
+              cellSize={battle.enemy.isBoss ? 280 : 220}
+              castTriggerId={enemyCastId}
+              hitTriggerId={syncedEnemyHitId}
+              actorRole="enemy"
+              isBoss={battle.enemy.isBoss}
+              attackRank={enemyVfxCandidate?.bossSkillRank ?? latchedEnemyVfx?.bossSkillRank}
+              element={battle.enemy.element}
+              battleSpeed={battleSpeed}
+              baseClass={`enemy-anim-frame ${battle.enemy.isBoss ? 'is-boss' : ''}`}
+              idleClass={isFloatingEnemy ? 'enemy-idle-float' : 'enemy-idle-breath'}
+              stateClass={
+                battle.enemyAnim === 'defeated'
+                  ? 'anim-defeated'
+                  : battle.enemyAnim === 'hit'
+                    ? 'anim-hit'
+                    : enemySpawnActive && !activeGhostHideIncoming
+                      ? 'anim-spawn-in'
+                      : ''
+              }
+              paused={paused}
+              ariaLabel={battle.enemy.name}
+            />
+          </div>
           <div className="floating-layer">
             {enemyFloaters.map((f) => {
               const isOriginHit =
@@ -2475,18 +2812,18 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
               const strikerLane = f.id % 2;
               const topPx =
                 f.kind === 'origin_finisher'
-                  ? -26
+                  ? 6
                   : isOriginHit
-                    ? -10 + (slot % 5) * 15
+                    ? 14 + (slot % 5) * 13
                     : f.kind === 'reaction'
-                      ? -22
+                      ? 8
                       : f.kind === 'striker_damage'
-                        ? 10 + strikerLane * 14
+                        ? 24 + strikerLane * 13
                         : f.kind === 'pet_damage'
-                          ? 26 + petLane * 14
+                          ? 38 + petLane * 13
                           : f.kind === 'status'
-                            ? 42
-                            : -4 + lane * 16;
+                            ? 52
+                            : 18 + lane * 14;
               const leftPct =
                 f.kind === 'origin_finisher' || f.kind === 'reaction'
                   ? 50

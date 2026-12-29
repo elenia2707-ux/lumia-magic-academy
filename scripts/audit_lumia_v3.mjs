@@ -5384,12 +5384,12 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   const swSrcV151 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
   const viteSrcV151 = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
   assert(
-    swSrcV151.includes("'lumia-academy-v15.1-static'") &&
-      swSrcV151.includes("'lumia-academy-v15.1-media'") &&
+    /lumia-academy-v15\.\d+-static/.test(swSrcV151) &&
+      /lumia-academy-v15\.\d+-media/.test(swSrcV151) &&
       swSrcV151.includes('260') &&
       viteSrcV151.includes('./assets/teachers/teacher_homeroom.webp') &&
       !viteSrcV151.includes('teacher_homeroom_lina.webp'),
-    'v15.1 two-tier SW cache keys / 260 cap / vite teacher_homeroom.webp check failed'
+    'v15.x two-tier SW cache keys / 260 cap / vite teacher_homeroom.webp check failed'
   );
 
   let totalAssetsBytes = 0;
@@ -5411,11 +5411,180 @@ print(json.dumps({"checked": len(names), "errors": errors}))
     `   -> v15.1 Performance Optimization (LRU Cap=${maxPoolCap}, Zero-GC Canvas, Deferred boss-vfx, Two-Tier SW 260 Cap & Asset Diet ${(totalAssetsBytes / (1024 * 1024)).toFixed(2)} MiB) 100% verified!`
   );
 
+  // =========================================================================
+  // 28. v15.2 Soak/E2E QA Harness & WebAudio Interruption/Polyphony Hardening
+  // =========================================================================
+  console.log('\n[28] Verifying v15.2 Soak/E2E QA Harness & WebAudio Hardening...');
+  const soakPathV152 = path.join(ROOT, 'scripts/soak_test_v15_2.mjs');
+  const e2ePathV152 = path.join(ROOT, 'scripts/e2e_mobile_qa_v15_2.mjs');
+  assert(fs.existsSync(soakPathV152), 'v15.2 scripts/soak_test_v15_2.mjs is missing');
+  assert(fs.existsSync(e2ePathV152), 'v15.2 scripts/e2e_mobile_qa_v15_2.mjs is missing');
+  const soakSrcV152 = fs.existsSync(soakPathV152) ? fs.readFileSync(soakPathV152, 'utf8') : '';
+  const e2eSrcV152 = fs.existsSync(e2ePathV152) ? fs.readFileSync(e2ePathV152, 'utf8') : '';
+  assert(
+    (soakSrcV152.includes('72_000') ||
+      soakSrcV152.includes('72000') ||
+      soakSrcV152.includes('72,000') ||
+      (soakSrcV152.includes('36_000') &&
+        soakSrcV152.includes('PHASE_A_TICKS + PHASE_B_TICKS'))) &&
+      soakSrcV152.includes('stepBattle') &&
+      soakSrcV152.includes('castManualOriginSpell'),
+    'v15.2 soak_test_v15_2.mjs must execute 72,000 ticks with stepBattle & castManualOriginSpell'
+  );
+  assert(
+    e2eSrcV152.includes('375') &&
+      e2eSrcV152.includes('390') &&
+      e2eSrcV152.includes('402') &&
+      e2eSrcV152.includes('current-deck-card') &&
+      e2eSrcV152.includes('honor-title-pill'),
+    'v15.2 e2e_mobile_qa_v15_2.mjs must test 375/390/402 viewports, current-deck-card & honor-title-pill'
+  );
+
+  const soundSrcV152 = fs.readFileSync(path.join(ROOT, 'src/engine/sound.ts'), 'utf8');
+  assert(
+    soundSrcV152.includes('MAX_CONCURRENT_SFX') &&
+      soundSrcV152.includes('statechange') &&
+      soundSrcV152.includes('isEffectivelyMuted'),
+    'v15.2 src/engine/sound.ts must contain MAX_CONCURRENT_SFX, statechange interruption handling & isEffectivelyMuted'
+  );
+  console.log(
+    '   -> v15.2 Soak (72k ticks), Mobile E2E (375/390/402) & WebAudio Polyphony/Interruption Hardening 100% verified!'
+  );
+
+  // =========================================================================
+  // 29. v15.3 Live iPhone Video Telemetry UX Perfection
+  // =========================================================================
+  console.log('\n[29] Verifying v15.3 Live iPhone Video Telemetry UX Perfection...');
+  const appSrcV153 = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const stageSrcV153 = fs.readFileSync(path.join(ROOT, 'src/components/BattleStage.tsx'), 'utf8');
+  const cssSrcV153 = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
+  const audioDirSrcV153 = fs.readFileSync(path.join(ROOT, 'src/hooks/useAudioDirector.ts'), 'utf8');
+  const swSrcV153 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+
+  // Verify .header-sub-row is placed outside .header-identity
+  const headerIdMatch = appSrcV153.match(/<div[^>]*className=["'{][^"'}]*header-identity[^>]*>/);
+  let headerSubOutside = false;
+  if (headerIdMatch && headerIdMatch.index !== undefined) {
+    let depth = 0;
+    let cursor = headerIdMatch.index;
+    const tagRe = /<\/?div\b[^>]*>/g;
+    tagRe.lastIndex = cursor;
+    let closeEnd = -1;
+    let m;
+    while ((m = tagRe.exec(appSrcV153)) !== null) {
+      const tag = m[0];
+      if (tag.startsWith('</div')) {
+        depth -= 1;
+        if (depth === 0) {
+          closeEnd = m.index + tag.length;
+          break;
+        }
+      } else if (!tag.endsWith('/>')) {
+        depth += 1;
+      }
+    }
+    if (closeEnd > 0) {
+      const insideHeaderId = appSrcV153.slice(headerIdMatch.index, closeEnd);
+      const afterHeaderId = appSrcV153.slice(closeEnd, closeEnd + 2500);
+      headerSubOutside =
+        !insideHeaderId.includes('header-sub-row') && afterHeaderId.includes('header-sub-row');
+    }
+  }
+  assert(
+    appSrcV153.includes('current-deck-card') &&
+      (appSrcV153.includes('castingDeckSpell') || appSrcV153.includes('is-casting')) &&
+      appSrcV153.includes('campus-buff-strip') &&
+      appSrcV153.includes('has-event-banner') &&
+      headerSubOutside,
+    'v15.3 src/App.tsx must include current-deck-card, castingDeckSpell/is-casting, campus-buff-strip, has-event-banner, and .header-sub-row outside .header-identity'
+  );
+
+  // Verify .spell-callout-pill is rendered in BattleStage, NOT inside SpellVfx24f
+  const spellVfxFnStartV153 = stageSrcV153.search(/(?:function|const)\s+SpellVfx24f\b/);
+  const battleStageFnStartV153 = stageSrcV153.search(/export\s+(?:const|function)\s+BattleStage\b/);
+  const spellVfxSliceV153 =
+    spellVfxFnStartV153 >= 0 && battleStageFnStartV153 > spellVfxFnStartV153
+      ? stageSrcV153.slice(spellVfxFnStartV153, battleStageFnStartV153)
+      : '';
+  assert(
+    stageSrcV153.includes('hero-hud-card') &&
+      stageSrcV153.includes('enemy-hud-card') &&
+      stageSrcV153.includes('has-boss-charge') &&
+      stageSrcV153.includes('defeatedGhost') &&
+      stageSrcV153.includes('enemy-defeat-ghost-wrap') &&
+      stageSrcV153.includes('spell-callout-pill') &&
+      spellVfxFnStartV153 >= 0 &&
+      battleStageFnStartV153 > spellVfxFnStartV153 &&
+      !spellVfxSliceV153.includes('spell-callout-pill'),
+    'v15.3 BattleStage.tsx must include hero-hud-card, enemy-hud-card, has-boss-charge, defeatedGhost, enemy-defeat-ghost-wrap, and hoist .spell-callout-pill outside SpellVfx24f'
+  );
+
+  // CSS helper: inspect all rule blocks for a selector (cascade-aware)
+  const getRuleBodies = (css, selectorRe) => {
+    const bodies = [];
+    const blockRe = new RegExp(`${selectorRe}\\s*\\{([^}]*)\\}`, 'g');
+    let match;
+    while ((match = blockRe.exec(css)) !== null) {
+      bodies.push(match[1]);
+    }
+    return bodies;
+  };
+  const getLastProp = (bodies, propRe) => {
+    let val = null;
+    for (const body of bodies) {
+      const m = body.match(propRe);
+      if (m) val = m[1].trim();
+    }
+    return val;
+  };
+  const eventBannerPos = getLastProp(
+    getRuleBodies(cssSrcV153, '\\.campus-event-banner'),
+    /position\s*:\s*([^;]+)/i
+  );
+  const buffStripPos = getLastProp(
+    getRuleBodies(cssSrcV153, '\\.campus-buff-strip'),
+    /position\s*:\s*([^;]+)/i
+  );
+  const honorMaxWStr = getLastProp(
+    getRuleBodies(cssSrcV153, '\\.honor-title-pill'),
+    /max-width\s*:\s*(\d+)px/i
+  );
+  const honorMaxW = honorMaxWStr ? Number(honorMaxWStr) : 0;
+  const bossCalloutBodies = getRuleBodies(cssSrcV153, '\\.boss-attack-callout-pill');
+  const bossCalloutRight = getLastProp(bossCalloutBodies, /(?:^|[;\s])right\s*:\s*([^;]+)/i);
+
+  assert(
+    eventBannerPos === 'fixed' &&
+      buffStripPos === 'fixed' &&
+      cssSrcV153.includes('.deck-slot.is-casting') &&
+      cssSrcV153.includes('enemyOverkillImpactDissolve') &&
+      honorMaxW >= 156 &&
+      bossCalloutRight === '10px',
+    `v15.3 src/index.css check failed (eventBannerPos=${eventBannerPos}, buffStripPos=${buffStripPos}, honorMaxW=${honorMaxW}, bossCalloutRight=${bossCalloutRight})`
+  );
+
+  assert(
+    soundSrcV152.includes('audioSession') &&
+      soundSrcV152.includes("'ambient'") &&
+      soundSrcV152.includes('suspend()') &&
+      audioDirSrcV153.includes('isEffectivelyMuted'),
+    "v15.3 sound.ts must include audioSession, 'ambient', suspend(), and useAudioDirector.ts must check isEffectivelyMuted"
+  );
+
+  assert(
+    swSrcV153.includes("'lumia-academy-v15.3-static'") &&
+      swSrcV153.includes("'lumia-academy-v15.3-media'"),
+    "v15.3 public/sw.js must bump caches to 'lumia-academy-v15.3-static' and 'lumia-academy-v15.3-media'"
+  );
+  console.log(
+    `   -> v15.3 Live Telemetry UX (Zero-CLS fixed overlays, HUD hoist, honor max-width=${honorMaxW}px, ambient audioSession & SW v15.3) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v15.1 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v15.3 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {
