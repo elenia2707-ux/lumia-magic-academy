@@ -5,14 +5,15 @@ import { ZONE_MAP } from '../data/monsters';
 import { SPELL_MAP } from '../data/spells';
 import {
   getBossVfxSheetSrc,
-  getHeroAegisVfxSheetSrc,
   getHeroCastSheetSrc,
   getHeroPortraitSrc,
   getSpellVfxSheetSrc,
   getStrikerVfxSheetSrc,
 } from '../engine/assets';
-import { getBossSignatureVisualSpec } from '../engine/bossVfxChoreography';
+import { getBossSignatureVisualSpec } from '../engine/bossSignatureSpecs';
+import { loadBossVfxChoreography } from '../engine/bossVfxLoader';
 import { soundEngine } from '../engine/sound';
+import { acquireVfxSheet, warmupActiveCombatSheets } from '../engine/vfxTexturePool';
 import type {
   BattleVfx,
   BattleVfxStyle,
@@ -324,33 +325,33 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
   const bossImpactCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const strikerSpriteRef = useRef<HTMLImageElement | null>(null);
   const strikerImpactCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const bossSheetsRef = useRef<Record<string, HTMLImageElement>>({});
-  const strikerSheetsRef = useRef<Partial<Record<ClassmateId, HTMLImageElement>>>({});
   const bossLungeRafRef = useRef<number>(0);
   const bossImpactRafRef = useRef<number>(0);
   const strikerDashRafRef = useRef<number>(0);
   const strikerImpactRafRef = useRef<number>(0);
 
   useEffect(() => {
-    ELEMENT_ORDER.forEach((el) => {
-      (['signature', 'ultimate'] as const).forEach((rank) => {
-        const img = new Image();
-        img.src = getBossVfxSheetSrc(el, rank);
-        bossSheetsRef.current[`boss_${el}_${rank}`] = img;
+    if (boss) {
+      void loadBossVfxChoreography().catch(() => undefined);
+      warmupActiveCombatSheets({
+        deckElements: [],
+        heroElement: previewElement,
+        isBossEncounter: true,
+        bossElement: previewElement,
       });
-      const fallback = new Image();
-      fallback.src = getSpellVfxSheetSrc(el, 2);
-      bossSheetsRef.current[`t2_${el}`] = fallback;
-    });
-    (['leon', 'yuna', 'toby', 'fina'] as const).forEach((cid) => {
-      const sImg = new Image();
-      sImg.src = getStrikerVfxSheetSrc(cid);
-      strikerSheetsRef.current[cid] = sImg;
-    });
-    const aegisImg = new Image();
-    aegisImg.src = getHeroAegisVfxSheetSrc();
-    bossSheetsRef.current.aegis = aegisImg;
-  }, []);
+    } else if (strikerClassmate) {
+      acquireVfxSheet(
+        `striker_${strikerClassmate.id}`,
+        getStrikerVfxSheetSrc(strikerClassmate.id)
+      );
+    } else if (spell) {
+      const clampedTier = Math.max(1, Math.min(5, spell.tier ?? 1));
+      acquireVfxSheet(
+        `${spell.element}_t${clampedTier}`,
+        getSpellVfxSheetSrc(spell.element, spell.tier ?? 1)
+      );
+    }
+  }, [boss, previewElement, strikerClassmate, spell]);
 
   const isAstralBoss = Boolean(
     boss?.bossPattern && ASTRAL_BOSS_PATTERNS.has(boss.bossPattern)
@@ -420,9 +421,18 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
         onClose();
       }
     };
+    const onVis = () => {
+      if (document.hidden) {
+        clearTimers();
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [spell, boss, strikerClassmate, onClose]);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [spell, boss, strikerClassmate, onClose, clearTimers]);
 
   const fireShowcase = useCallback(
     (targetSpell: SpellData, grade: 1 | 2 | 3 | 4, comboOn: boolean) => {
@@ -601,29 +611,37 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
           );
 
           const canvas = bossImpactCanvasRef.current;
-          if (!canvas) return;
+          if (!canvas || document.hidden) return;
           const primaryKey =
             rank === 'ultimate'
               ? `boss_${element}_ultimate`
               : rank === 'signature'
                 ? `boss_${element}_signature`
-                : `t2_${element}`;
-          const fallbackKey = `t2_${element}`;
+                : `${element}_t2`;
+          const primarySrc =
+            rank === 'ultimate' || rank === 'signature'
+              ? getBossVfxSheetSrc(element, rank)
+              : getSpellVfxSheetSrc(element, 2);
+          const fallbackKey = `${element}_t2`;
+          const primaryImg = acquireVfxSheet(primaryKey, primarySrc);
+          const fallbackImg =
+            primaryKey === fallbackKey
+              ? primaryImg
+              : acquireVfxSheet(fallbackKey, getSpellVfxSheetSrc(element, 2));
           const impactStart = performance.now();
           const tickImpact = (now: number) => {
             const elapsed = now - impactStart;
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
-            if (elapsed >= totalImpactMs) {
+            if (document.hidden || elapsed >= totalImpactMs) {
               ctx.clearRect(0, 0, canvas.width, canvas.height);
               bossImpactRafRef.current = 0;
               return;
             }
-            const primaryImg = bossSheetsRef.current[primaryKey];
             const img =
               primaryImg && primaryImg.complete && primaryImg.naturalWidth > 0
                 ? primaryImg
-                : bossSheetsRef.current[fallbackKey];
+                : fallbackImg;
             if (img && img.complete && img.naturalWidth > 0) {
               const cellW = img.naturalWidth / SHEET_COLS;
               const cellH = img.naturalHeight / SHEET_ROWS;
@@ -767,22 +785,29 @@ export const SpellShowcaseModal: React.FC<SpellShowcaseModalProps> = ({
           );
 
           const canvas = strikerImpactCanvasRef.current;
-          if (!canvas) return;
+          if (!canvas || document.hidden) return;
+          const primaryImg = acquireVfxSheet(
+            `striker_${cm.id}`,
+            getStrikerVfxSheetSrc(cm.id)
+          );
+          const fallbackImg = acquireVfxSheet(
+            `${cm.element}_t2`,
+            getSpellVfxSheetSrc(cm.element, 2)
+          );
           const impactStart = performance.now();
           const tickImpact = (now: number) => {
             const elapsed = now - impactStart;
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
-            if (elapsed >= totalImpactMs) {
+            if (document.hidden || elapsed >= totalImpactMs) {
               ctx.clearRect(0, 0, canvas.width, canvas.height);
               strikerImpactRafRef.current = 0;
               return;
             }
-            const primaryImg = strikerSheetsRef.current[cm.id];
             const img =
               primaryImg && primaryImg.complete && primaryImg.naturalWidth > 0
                 ? primaryImg
-                : bossSheetsRef.current[`t2_${cm.element}`];
+                : fallbackImg;
             if (img && img.complete && img.naturalWidth > 0) {
               const cellW = img.naturalWidth / SHEET_COLS;
               const cellH = img.naturalHeight / SHEET_ROWS;

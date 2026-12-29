@@ -788,3 +788,41 @@ git push origin main --tags
 - **Gate 3 (`audit_lumia_v3.mjs` × 5 consecutive runs)**: `5/5` PASS (`1270` unique WebPs, `337` artbooks, Sections 1–26 incl. 16 hero cast sheets / 384 zero-border cells, `ALL LUMIA v15.0 AUDIT CHECKS PASSED (0 ERRORS)!`).
 - **Gate 4 (`npm run lint` + legacy tier grep)**: `0 warnings and 0 errors` (56 files, 116 rules), `0` occurrences of `5차`/`6차` in `src/`.
 - **Gate 5 (`npm run build`)**: `tsc -b && vite build` succeeded cleanly (`0` warnings/errors), `dist/sw.js` stamped `lumia-academy-v15.0-static` (`index` entry `82.22 kB`).
+
+## v15.1 — Full-Course iOS Memory Pool, WebP Diet, Zero-GC Canvas, 10Hz/20Hz Re-render Isolation & Cold-Boot Split Optimization (`v15.1-full-course-performance-optimization`, 1,270 WebPs)
+- **Strict Optimization-Only Scope & Invariants**: Zero gameplay, feature, balance, tab, spell, monster (`278` [`62` bosses]), zone (`70`), pet (`32`), gear (`51`), trophy (`36`), story (`120`), or BGM (`16`) changes. `1,270` unique referenced WebPs / `337` artbooks preserved exact. `.battle-stage` `height: 286px; display: block; contain: layout paint;` (`0.00px` shift), Tier-5 Origin manual-only (`0` auto-casts, `0` hero face cut-in), `0` occurrences of `5차`/`6차` in `src/`, `0` `hero_grade` in `BattleCanvasFx.tsx`, all Section 1–26 contracts preserved, and `LUMIA1`/`LUMIA2`/`LUMIA3` saves 100% lossless.
+
+### 1. Before / After Benchmark Table (`v15.0` `545e2c3` → `v15.1`)
+| Metric | `v15.0` Before | `v15.1` After | Delta |
+| --- | ---: | ---: | ---: |
+| **Boot Decoded VFX Texture RAM** (`1440×960` RGBA sheets) | `99` sheets (`3 × 33`) ≈ **`547.43 MB`** (`521.9 MiB`) | `5~8` active sheets ≈ **`27.6~44.2 MB`** (hard LRU cap `18` sheets `<= 99.5 MB`) | **-92% to -95%** typical boot |
+| **Total `public/assets` Disk Size** (`1,274` `.webp` files) | `187,601,762` B (`187.60 MB` / `178.91 MiB`) | **`155,869,530` B** (`155.87 MB` / `148.65 MiB`) | **`-31,732,232` B (`-31.73 MB` / `-30.26 MiB` / `-16.91%`)** |
+| **Initial Critical-Path Eager JS** (`dist/index.html`) | `10` chunks (`1,528.15 kB` raw / `428.88 kB` gzip, incl. `boss-vfx` `126.43 kB`) | **`9` chunks** (`1,431.47 kB` raw / `410.52 kB` gzip; `boss-vfx` **`104.83 kB` / `22.00 kB` gzip** deferred) | **`-96.68 kB` raw (`-18.36 kB` gzip)**, `0` eager `boss-vfx` imports |
+| **Canvas Per-Frame Array Allocations** (`BattleCanvasFx.tsx`) | `14` `const next*` arrays/frame + `.shift()` trail/particle churn + uncached gradients + hidden RAF spin | **`0`** per-frame array allocations, `Float32Array(14)` ring buffers, `64×64` LRU glow stamp cache (`<= 32`), **`0% CPU`** hidden/paused RAF sleep | **-100%** per-frame GC arrays |
+| **Service Worker & Large-List DOM** | Single unbounded cache, stale `teacher_homeroom_lina.webp`, full 278/337-card mount, per-hit `setFarmSession` | `lumia-academy-v15.1-static` + **`260`-cap** `lumia-academy-v15.1-media`, `teacher_homeroom.webp` fix, `500ms` batched `farmSession`, **`39/39`** `loading="lazy" decoding="async"` imgs, `36`-item `IntersectionObserver` + `content-visibility: auto` | Bounded iOS storage & `<16ms` tab mount |
+
+### 2. Per-Folder Lossless-Alpha WebP Diet Breakdown (100% Bit-Exact `alpha_quality=100`, Zero Double-Encode)
+- `artbook` (`337`): `26,123,578 → 20,507,480` B (`-5.62 MB`, `-21.50%`)
+- `backgrounds` (`90`): `21,678,180 → 16,216,342` B (`-5.46 MB`, `-25.20%`)
+- `characters` (`16`): `900,392 → 725,594` B (`-0.17 MB`, `-19.41%`)
+- `hero` (`33`): `7,848,634 → 6,541,106` B (`-1.31 MB`, `-16.66%`; all 16 cast sheets / `384` cells `border_alpha == 0`, `y_max` & `drift` identical)
+- `icons` (`119`): `977,602 → 601,784` B (`-0.38 MB`, `-38.44%`)
+- `monsters` (`556`): `102,808,814 → 86,782,426` B (`-16.03 MB`, `-15.59%`; 24f sheets single-pass `quality=72` from `HEAD`)
+- `pets` (`64`): `8,503,376 → 7,596,636` B (`-0.91 MB`, `-10.66%`)
+- `teachers` (`11`): `613,872 → 477,954` B (`-0.14 MB`, `-22.14%`)
+- `vfx` (`48`): `18,147,314 → 16,420,208` B (`-1.73 MB`, `-9.52%`; 24f sheets single-pass `quality=72` from `HEAD`)
+- **Note**: Static portraits, artbooks, backgrounds, hero sheets, pets, icons, teachers, and characters kept `quality=78`; rapid `monsters/*_24f_sheet.webp` & `vfx/*_24f_sheet.webp` (`284/311` updated) re-encoded directly from `git HEAD` at `quality=72, alpha_quality=100, method=4` (`0` double-lossy encoding, `0` alpha-bit diffs).
+
+### 3. Key Architecture Additions
+- **New `src/engine/vfxTexturePool.ts`**: Shared singleton LRU cache (`MAX_CACHED_VFX_SHEETS = 18`) for `1440×960` VFX sheets + shared `256×256` projectile cutout pool; wired into `BattleStage.tsx`, `BattleCanvasFx.tsx`, and `SpellShowcaseModal.tsx`.
+- **New `src/engine/bossSignatureSpecs.ts` & `src/engine/bossVfxLoader.ts`**: Extracted lightweight `BOSS_SPECS` / `getBossSignatureVisualSpec` (imported by `combat.ts` & `progression.ts`; re-exported by `bossVfxChoreography.ts`) and lowered `boss-vfx` chunk priority (`24 → 19`) in `vite.config.ts` so `boss-vfx-BpeMRjL6.js` splits cleanly off `dist/index.html` while remaining precached in `dist/sw.js` and idle-prefetched after `1,500ms`.
+- **`src/components/BattleCanvasFx.tsx`**: All 14 `frame` loops compacted in-place, `Float32Array(14)` ring-buffer trails, bounded overwrite cursors (`0` `.shift()`), `BOLT_SCRATCH_X/Y`, `64×64` LRU glow stamp cache (`<= 32`), and true `0% CPU` `visibilitychange`/paused RAF sleep.
+- **`src/App.tsx`, Tabs & `src/index.css`**: Memoized `unlockedZoneIds`/`activeDeckSpells`/`claimableQuests`/`nextReadyStory`/`nextMainCtaLabel` isolated from 1s lesson progress ticks, stable `useCallback` handlers, `React.memo(BattleStage)`, `500ms` batched `farmSession` telemetry, `39/39` `loading="lazy" decoding="async"` non-stage `<img>` tags, `content-visibility: auto`, and filter-keyed `36`-item `IntersectionObserver` windowing in `CodexTab` & `MonsterCardVaultSection`.
+- **`public/sw.js` & `vite.config.ts`**: Two-tier bounded caches (`lumia-academy-v15.1-static` + `260`-cap `lumia-academy-v15.1-media`) and fixed `./assets/teachers/teacher_homeroom.webp` boot precache path.
+
+### 4. Verification Gates (`v15.1`)
+- **Gate 1 (`fuzz_lumia_v9.mjs`)**: PASS (`3,000` save/clock ops, `11,426` combat ticks [`5,500` pure-auto], `0` auto-Origin casts, `0` violations).
+- **Gate 2 (`sim_playthrough.mjs`)**: PASS (`fire` 770.6m [`Lv.100+M233`], `ice` 854.1m [`Lv.100+M335`], `earth` 757.4m [`Lv.100+M204`], `lightning` 766.7m [`Lv.100+M275`] — 4/4 cleared `ep_9_6`, `retries=0`, exact match to `v15.0`).
+- **Gate 3 (`audit_lumia_v3.mjs` × 5 consecutive runs)**: `5/5` PASS (`1270` unique WebPs, `337` artbooks, Sections 1–27 incl. `LRU Cap=18`, `Zero-GC Canvas`, `Deferred boss-vfx`, `Two-Tier SW 260 Cap`, `148.65 MiB` asset diet, `ALL LUMIA v15.1 AUDIT CHECKS PASSED (0 ERRORS)!`).
+- **Gate 4 (`npm run lint` + legacy tier grep)**: `0 warnings and 0 errors` (59 files, 116 rules), `0` occurrences of `5차`/`6차` in `src/`.
+- **Gate 5 (`npm run build`)**: `tsc -b && vite build` succeeded in `3.53s` (`0` warnings/errors), `dist/index.html` has `0` `boss-vfx-` references, `dist/sw.js` stamped `lumia-academy-v15.1-static` & `lumia-academy-v15.1-media` with `teacher_homeroom.webp` and `boss-vfx-BpeMRjL6.js`.

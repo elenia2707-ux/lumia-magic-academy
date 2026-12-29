@@ -162,7 +162,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   className={`teacher-chip ${active ? 'active' : ''}`}
                   onClick={() => handleSelectTeacher(id)}
                 >
-                  <img src={t.sprite} alt={t.name} />
+                  <img src={t.sprite} alt={t.name} loading="lazy" decoding="async" />
                   <span>
                     {t.element
                       ? ELEMENTS[t.element].emoji
@@ -230,7 +230,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
             })`,
           }}
         >
-          <img src={teacher.sprite} alt={teacher.name} className="teacher-portrait-lg" />
+          <img src={teacher.sprite} alt={teacher.name} className="teacher-portrait-lg" loading="lazy" decoding="async" />
           <div className="teacher-speech-box">
             <div className="teacher-speech-name" style={{ color: teacher.accentColor }}>
               {teacher.name} ·{' '}
@@ -368,7 +368,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     className={`item-row ${decoded ? 'equipped' : ''}`}
                     style={{ opacity: save.grade >= reqGrade ? 1 : 0.56 }}
                   >
-                    <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
+                    <img src={sp.icon} alt={sp.name} className="rpg-icon sm" loading="lazy" decoding="async" />
                     <div className="item-info">
                       <div className="item-name-line">
                         <span>{sp.name}</span>
@@ -647,6 +647,8 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                       src={sp.icon}
                       alt={sp.name}
                       className="rpg-icon sm"
+                      loading="lazy"
+                      decoding="async"
                       style={{ opacity: unlocked ? 1 : 0.4 }}
                     />
                     <div className="item-info">
@@ -956,7 +958,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         setClassmateLineIdx((prev) => prev + 1);
                       }}
                     >
-                      <img src={getClassmateSprite(cid, useGradRegalia)} alt={friend.name} />
+                      <img src={getClassmateSprite(cid, useGradRegalia)} alt={friend.name} loading="lazy" decoding="async" />
                       <span>
                         {isActiveStriker ? '⚔️ ' : ''}
                         {fElem.emoji} {friend.name}
@@ -980,7 +982,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   marginBottom: 8,
                 }}
               >
-                <img src={activeCmSprite} alt={cm.name} className="teacher-portrait-lg" />
+                <img src={activeCmSprite} alt={cm.name} className="teacher-portrait-lg" loading="lazy" decoding="async" />
                 <div className="teacher-speech-box">
                   <div className="teacher-speech-name" style={{ color: cm.accentColor }}>
                     {cmElem.emoji} {cm.name} ·{' '}

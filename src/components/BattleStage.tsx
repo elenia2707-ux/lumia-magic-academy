@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BOSS_RUSH_MAX_WAVE } from '../data/bossRush';
-import { ALL_CLASSMATE_IDS, CLASSMATES, getClassmateSprite } from '../data/classmates';
+import { CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { ELEMENTS, STATUS_META } from '../data/elements';
 import { ZONE_MAP, ZONES } from '../data/monsters';
 import {
@@ -14,10 +14,12 @@ import {
 } from '../engine/assets';
 import { formatCombatNumber } from '../engine/combat';
 import { soundEngine } from '../engine/sound';
+import { acquireVfxSheet, warmupActiveCombatSheets } from '../engine/vfxTexturePool';
 import type {
   BattleState,
   BattleVfx,
   BossSkillRank,
+  ClassmateId,
   ElementType,
   EnemyChargingVisualState,
   FloatingText,
@@ -31,6 +33,7 @@ interface BattleStageProps {
   soundOn: boolean;
   paused?: boolean;
   unlockedZoneIds: string[];
+  activeDeckSpells?: Array<{ element: ElementType; tier: number }>;
   originUnlocked?: boolean;
   originSpell?: SpellData | null;
   originSpellLv?: number;
@@ -329,6 +332,7 @@ const HeroSprite24f: React.FC<{
   useEffect(() => {
     if (paused || castTriggerId === 0 || castTriggerId === lastTriggerRef.current) return;
     lastTriggerRef.current = castTriggerId;
+    if (document.hidden) return;
 
     const speedDiv = battleSpeed === 2 ? 1.55 : battleSpeed === 1.5 ? 1.25 : 1;
     const startTime = performance.now();
@@ -345,12 +349,20 @@ const HeroSprite24f: React.FC<{
     };
 
     const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        resetTransform();
+        drawFrame(0);
+        setIsCasting(false);
+        return;
+      }
       if (!startedFlag) {
         startedFlag = true;
         setIsCasting(true);
       }
       const elapsed = (now - startTime) * speedDiv;
       if (elapsed >= TOTAL_CAST_MS) {
+        rafId = 0;
         resetTransform();
         drawFrame(0);
         setIsCasting(false);
@@ -398,9 +410,22 @@ const HeroSprite24f: React.FC<{
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        resetTransform();
+        drawFrame(0);
+        setIsCasting(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     rafId = window.requestAnimationFrame(tick);
     return () => {
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+      if (rafId) window.cancelAnimationFrame(rafId);
       resetTransform();
     };
   }, [castTriggerId, battleSpeed, paused, drawFrame]);
@@ -411,6 +436,7 @@ const HeroSprite24f: React.FC<{
       return;
     }
     lastShieldBlockRef.current = shieldBlockTriggerId;
+    if (document.hidden) return;
     const start = performance.now();
     let rafId = 0;
     const durationMs = 260;
@@ -425,10 +451,16 @@ const HeroSprite24f: React.FC<{
     };
 
     const stepBlock = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        resetStyle();
+        return;
+      }
       const el = canvasRef.current;
       if (!el) return;
       const ms = now - start;
       if (ms >= durationMs) {
+        rafId = 0;
         resetStyle();
         return;
       }
@@ -443,9 +475,20 @@ const HeroSprite24f: React.FC<{
       rafId = window.requestAnimationFrame(stepBlock);
     };
 
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        resetStyle();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     rafId = window.requestAnimationFrame(stepBlock);
     return () => {
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+      if (rafId) window.cancelAnimationFrame(rafId);
       resetStyle();
     };
   }, [shieldBlockTriggerId, paused]);
@@ -456,6 +499,7 @@ const HeroSprite24f: React.FC<{
       return;
     }
     lastHeavyHitRef.current = heavyHitTriggerId;
+    if (document.hidden) return;
     const start = performance.now();
     let rafId = 0;
     const durationMs = 280;
@@ -470,10 +514,16 @@ const HeroSprite24f: React.FC<{
     };
 
     const stepHeavy = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        resetStyle();
+        return;
+      }
       const el = canvasRef.current;
       if (!el) return;
       const ms = now - start;
       if (ms >= durationMs) {
+        rafId = 0;
         resetStyle();
         return;
       }
@@ -490,9 +540,20 @@ const HeroSprite24f: React.FC<{
       rafId = window.requestAnimationFrame(stepHeavy);
     };
 
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        resetStyle();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     rafId = window.requestAnimationFrame(stepHeavy);
     return () => {
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+      if (rafId) window.cancelAnimationFrame(rafId);
       resetStyle();
     };
   }, [heavyHitTriggerId, paused]);
@@ -620,6 +681,7 @@ const ActorSprite24f: React.FC<{
   useEffect(() => {
     if (paused || castTriggerId === 0 || castTriggerId === lastTriggerRef.current) return;
     lastTriggerRef.current = castTriggerId;
+    if (document.hidden) return;
 
     const speedDiv = battleSpeed === 2 ? 1.55 : battleSpeed === 1.5 ? 1.25 : 1;
     const startTime = performance.now();
@@ -660,12 +722,20 @@ const ActorSprite24f: React.FC<{
     };
 
     const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        clearActionStyle();
+        drawFrame(0);
+        setIsActing(false);
+        return;
+      }
       if (!startedFlag) {
         startedFlag = true;
         setIsActing(true);
       }
       const elapsed = (now - startTime) * speedDiv;
       if (elapsed >= TOTAL_ACTOR_MS) {
+        rafId = 0;
         clearActionStyle();
         drawFrame(0);
         setIsActing(false);
@@ -734,9 +804,22 @@ const ActorSprite24f: React.FC<{
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        clearActionStyle();
+        drawFrame(0);
+        setIsActing(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     rafId = window.requestAnimationFrame(tick);
     return () => {
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+      if (rafId) window.cancelAnimationFrame(rafId);
       clearActionStyle();
     };
   }, [castTriggerId, battleSpeed, paused, drawFrame, actorRole, isBoss, attackRank, element]);
@@ -745,6 +828,7 @@ const ActorSprite24f: React.FC<{
   useEffect(() => {
     if (paused || hitTriggerId === 0 || hitTriggerId === lastHitRef.current) return;
     lastHitRef.current = hitTriggerId;
+    if (document.hidden) return;
     const start = performance.now();
     let rafId = 0;
 
@@ -758,10 +842,16 @@ const ActorSprite24f: React.FC<{
     };
 
     const stepHit = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        resetHitStyle();
+        return;
+      }
       const el = canvasRef.current;
       if (!el) return;
       const ms = now - start;
       if (ms >= 210) {
+        rafId = 0;
         resetHitStyle();
         return;
       }
@@ -769,6 +859,7 @@ const ActorSprite24f: React.FC<{
         // Hit-Priority Lock: preserve active attack lunge transform; apply brief brightness flash only
         el.style.filter = ms < 45 ? 'brightness(1.24)' : el.style.filter;
         if (ms >= 45) {
+          rafId = 0;
           return;
         }
         rafId = window.requestAnimationFrame(stepHit);
@@ -788,9 +879,20 @@ const ActorSprite24f: React.FC<{
       rafId = window.requestAnimationFrame(stepHit);
     };
 
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        resetHitStyle();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     rafId = window.requestAnimationFrame(stepHit);
     return () => {
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+      if (rafId) window.cancelAnimationFrame(rafId);
       resetHitStyle();
     };
   }, [hitTriggerId, paused]);
@@ -806,6 +908,29 @@ const ActorSprite24f: React.FC<{
     />
   );
 };
+
+function resolveVfxSheetSrc(key: string): string {
+  if (key === 'hero_aegis') {
+    return getHeroAegisVfxSheetSrc();
+  }
+  if (key.startsWith('boss_')) {
+    const parts = key.split('_');
+    const el = parts[1] as ElementType;
+    const rank = parts[2] as Exclude<BossSkillRank, 'normal'>;
+    return getBossVfxSheetSrc(el, rank);
+  }
+  if (key.startsWith('striker_')) {
+    const cid = key.slice('striker_'.length) as ClassmateId;
+    return getStrikerVfxSheetSrc(cid);
+  }
+  const tierIdx = key.lastIndexOf('_t');
+  if (tierIdx > 0) {
+    const el = key.slice(0, tierIdx) as ElementType;
+    const tier = Number(key.slice(tierIdx + 2)) || 1;
+    return getSpellVfxSheetSrc(el, tier);
+  }
+  return getSpellVfxSheetSrc('fire', 1);
+}
 
 // High-DPI 480x480 60fps optical sub-frame cross-dissolve watercolor spell core renderer
 const SpellVfx24f: React.FC<{
@@ -824,33 +949,7 @@ const SpellVfx24f: React.FC<{
   paused = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sheetsRef = useRef<Record<string, HTMLImageElement>>({});
   const lastVfxIdRef = useRef<number>(0);
-
-  useEffect(() => {
-    VFX_ELEMENTS.forEach((el) => {
-      [1, 2, 3, 4, 5].forEach((tier) => {
-        const key = `${el}_t${tier}`;
-        const img = new Image();
-        img.src = getSpellVfxSheetSrc(el, tier);
-        sheetsRef.current[key] = img;
-      });
-      (['signature', 'ultimate'] as const).forEach((rank) => {
-        const bossKey = `boss_${el}_${rank}`;
-        const img = new Image();
-        img.src = getBossVfxSheetSrc(el, rank);
-        sheetsRef.current[bossKey] = img;
-      });
-    });
-    ALL_CLASSMATE_IDS.forEach((cid) => {
-      const strikerImg = new Image();
-      strikerImg.src = getStrikerVfxSheetSrc(cid);
-      sheetsRef.current[`striker_${cid}`] = strikerImg;
-    });
-    const aegisImg = new Image();
-    aegisImg.src = getHeroAegisVfxSheetSrc();
-    sheetsRef.current.hero_aegis = aegisImg;
-  }, []);
 
   const placementClass =
     channel === 'striker'
@@ -913,6 +1012,15 @@ const SpellVfx24f: React.FC<{
     if (paused || !canvas || !vfx || vfx.id === lastVfxIdRef.current) return;
     lastVfxIdRef.current = vfx.id;
 
+    const clearCanvas = () => {
+      const ctx = canvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
+    if (document.hidden) {
+      clearCanvas();
+      return;
+    }
+
     const sheetEl: ElementType =
       vfx.style === 'heal_aura'
         ? 'earth'
@@ -940,6 +1048,33 @@ const SpellVfx24f: React.FC<{
           ? `${sheetEl}_t2`
           : `${sheetEl}_t1`;
     const secondaryFallbackKey = `${sheetEl}_t1`;
+
+    // Pre-acquire once per VFX trigger so sheets stay warm without LRU churn every 16ms frame.
+    const primarySheet = acquireVfxSheet(sheetKey, resolveVfxSheetSrc(sheetKey));
+    const fallbackSheet =
+      fallbackKey === sheetKey
+        ? primarySheet
+        : acquireVfxSheet(fallbackKey, resolveVfxSheetSrc(fallbackKey));
+    const secondaryFallbackSheet =
+      secondaryFallbackKey === sheetKey
+        ? primarySheet
+        : secondaryFallbackKey === fallbackKey
+          ? fallbackSheet
+          : acquireVfxSheet(secondaryFallbackKey, resolveVfxSheetSrc(secondaryFallbackKey));
+    const aegisSheet =
+      channel === 'enemy' && vfx.target === 'hero' && vfx.shieldBlocked
+        ? acquireVfxSheet('hero_aegis', resolveVfxSheetSrc('hero_aegis'))
+        : null;
+    const effectiveHeroGrade = vfx.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
+    const blendKey =
+      vfx.caster === 'hero' && effectiveHeroGrade >= 2 && resolvedTier === 1
+        ? effectiveHeroGrade >= 3
+          ? `${sheetEl}_t3`
+          : `${sheetEl}_t2`
+        : null;
+    const blendSheet = blendKey
+      ? acquireVfxSheet(blendKey, resolveVfxSheetSrc(blendKey))
+      : null;
 
     const isOriginMultiHit = spellTier >= 5 && Boolean(vfx.originHitIndex);
     const speedDiv = isOriginMultiHit
@@ -983,13 +1118,14 @@ const SpellVfx24f: React.FC<{
     let rafId = 0;
     let sfxPlayed = false;
 
-    const clearCanvas = () => {
-      const ctx = canvas.getContext('2d');
-      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-    };
     clearCanvas();
 
     const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        clearCanvas();
+        return;
+      }
       const sinceStart = now - startTime;
       if (sinceStart < onsetDelayMs) {
         rafId = window.requestAnimationFrame(tick);
@@ -1023,18 +1159,17 @@ const SpellVfx24f: React.FC<{
 
       const elapsed = sinceStart - onsetDelayMs;
       if (elapsed >= totalAnimMs) {
+        rafId = 0;
         clearCanvas();
         return;
       }
 
-      const primary = sheetsRef.current[sheetKey];
-      const fallback = sheetsRef.current[fallbackKey];
       const img =
-        primary && primary.complete && primary.naturalWidth > 0
-          ? primary
-          : fallback && fallback.complete && fallback.naturalWidth > 0
-            ? fallback
-            : sheetsRef.current[secondaryFallbackKey];
+        primarySheet && primarySheet.complete && primarySheet.naturalWidth > 0
+          ? primarySheet
+          : fallbackSheet && fallbackSheet.complete && fallbackSheet.naturalWidth > 0
+            ? fallbackSheet
+            : secondaryFallbackSheet;
       const ctx = canvas.getContext('2d');
       if (ctx && img && img.complete && img.naturalWidth > 0) {
         const prog = Math.max(0, Math.min(0.9999, elapsed / totalAnimMs));
@@ -1108,47 +1243,36 @@ const SpellVfx24f: React.FC<{
         }
 
         // Additive Hero Aegis Magic Barrier Ward flare when incoming damage is absorbed by shield
-        if (channel === 'enemy' && vfx.target === 'hero' && vfx.shieldBlocked) {
-          const aegisImg = sheetsRef.current.hero_aegis;
-          if (aegisImg && aegisImg.complete && aegisImg.naturalWidth > 0) {
-            const aegisAlpha = Math.min(0.92, Math.sin(prog * Math.PI) * 1.15) * fadeOut;
-            if (aegisAlpha > 0.02) {
-              ctx.globalCompositeOperation = 'lighter';
-              ctx.globalAlpha = aegisAlpha;
-              ctx.drawImage(
-                aegisImg,
-                c0 * VFX_CELL_S,
-                r0 * VFX_CELL_S,
-                VFX_CELL_S,
-                VFX_CELL_S,
-                dx,
-                dy,
-                dw,
-                dh
-              );
-            }
+        if (aegisSheet && aegisSheet.complete && aegisSheet.naturalWidth > 0) {
+          const aegisAlpha = Math.min(0.92, Math.sin(prog * Math.PI) * 1.15) * fadeOut;
+          if (aegisAlpha > 0.02) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = aegisAlpha;
+            ctx.drawImage(
+              aegisSheet,
+              c0 * VFX_CELL_S,
+              r0 * VFX_CELL_S,
+              VFX_CELL_S,
+              VFX_CELL_S,
+              dx,
+              dy,
+              dw,
+              dh
+            );
           }
         }
 
         // Grade 2..4 hero spell visual escalation: additive cross-blend with higher-tier watercolor sheet
-        const effectiveHeroGrade = vfx.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;
-        if (vfx.caster === 'hero' && effectiveHeroGrade >= 2 && resolvedTier === 1) {
-          const blendKey = effectiveHeroGrade >= 3 ? `${sheetEl}_t3` : `${sheetEl}_t2`;
-          const blendImg = sheetsRef.current[blendKey];
+        if (blendSheet && blendSheet.complete && blendSheet.naturalWidth > 0) {
           const blendAlpha =
             (effectiveHeroGrade === 4 ? 0.42 : effectiveHeroGrade === 3 ? 0.32 : 0.22) *
             Math.sin(prog * Math.PI) *
             fadeOut;
-          if (
-            blendAlpha > 0.02 &&
-            blendImg &&
-            blendImg.complete &&
-            blendImg.naturalWidth > 0
-          ) {
+          if (blendAlpha > 0.02) {
             ctx.globalCompositeOperation = 'lighter';
             ctx.globalAlpha = blendAlpha;
             ctx.drawImage(
-              blendImg,
+              blendSheet,
               c0 * VFX_CELL_S,
               r0 * VFX_CELL_S,
               VFX_CELL_S,
@@ -1166,9 +1290,20 @@ const SpellVfx24f: React.FC<{
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        clearCanvas();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
     rafId = window.requestAnimationFrame(tick);
     return () => {
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVis);
+      if (rafId) window.cancelAnimationFrame(rafId);
       clearCanvas();
     };
   }, [vfx, battleSpeed, spellTier, paused, channel]);
@@ -1221,12 +1356,13 @@ const SpellVfx24f: React.FC<{
   );
 };
 
-export const BattleStage: React.FC<BattleStageProps> = ({
+export const BattleStage: React.FC<BattleStageProps> = React.memo(({
   battle,
   battleSpeed,
   soundOn,
   paused = false,
   unlockedZoneIds,
+  activeDeckSpells,
   originUnlocked = false,
   originSpell = null,
   originSpellLv = 1,
@@ -1241,6 +1377,46 @@ export const BattleStage: React.FC<BattleStageProps> = ({
   const [zoneMenuOpen, setZoneMenuOpen] = useState(false);
   const zonePickerRef = useRef<HTMLDivElement | null>(null);
   const [dismissedCutinKey, setDismissedCutinKey] = useState<string>('');
+
+  const deckSignature = useMemo(() => {
+    if (!activeDeckSpells || activeDeckSpells.length === 0) return '';
+    return activeDeckSpells.map((s) => `${s.element}:${s.tier}`).join(',');
+  }, [activeDeckSpells]);
+
+  const deckElements = useMemo<ElementType[]>(() => {
+    if (!deckSignature) return [battle.hero.element ?? 'ice'];
+    return Array.from(
+      new Set(deckSignature.split(',').map((item) => item.split(':')[0] as ElementType))
+    );
+  }, [deckSignature, battle.hero.element]);
+
+  const deckTiers = useMemo<Array<{ element: ElementType; tier: number }> | undefined>(() => {
+    if (!deckSignature) return undefined;
+    return deckSignature.split(',').map((item) => {
+      const [element, tierStr] = item.split(':');
+      return { element: element as ElementType, tier: Number(tierStr) || 1 };
+    });
+  }, [deckSignature]);
+
+  useEffect(() => {
+    warmupActiveCombatSheets({
+      deckElements,
+      deckTiers,
+      heroElement: battle.hero.element ?? 'ice',
+      heroGrade: battle.skinGrade,
+      activeStrikerId: battle.activeStrikerId,
+      isBossEncounter: Boolean(battle.enemy.isBoss),
+      bossElement: battle.enemy.element,
+    });
+  }, [
+    deckElements,
+    deckTiers,
+    battle.hero.element,
+    battle.skinGrade,
+    battle.activeStrikerId,
+    battle.enemy.isBoss,
+    battle.enemy.element,
+  ]);
 
   // Preload 4 full-screen 2005-watercolor Origin Domain illustrations once Origin unlocks
   useEffect(() => {
@@ -2503,4 +2679,4 @@ export const BattleStage: React.FC<BattleStageProps> = ({
       )}
     </section>
   );
-};
+});

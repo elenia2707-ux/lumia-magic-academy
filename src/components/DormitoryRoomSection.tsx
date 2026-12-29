@@ -1164,6 +1164,8 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
                       src={mainPet.sprite}
                       alt={mainPet.name}
                       className="dorm-actor-img is-pet"
+                      loading="lazy"
+                      decoding="async"
                     />
                   </div>
                   <span className="dorm-actor-tag">🐾 {mainPet.name}</span>
@@ -1188,6 +1190,8 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
                     src={heroPortraitSrc}
                     alt={save.playerName || '주인공'}
                     className="dorm-actor-img is-hero"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </div>
                 <span className="dorm-actor-tag">
@@ -1209,6 +1213,8 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
                       src={strikerSpriteSrc}
                       alt={strikerClassmate.name}
                       className="dorm-actor-img is-classmate"
+                      loading="lazy"
+                      decoding="async"
                     />
                   </div>
                   <span className="dorm-actor-tag">🤝 {strikerClassmate.name}</span>
@@ -1292,6 +1298,8 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
                             src={trophy.iconSrc || trophy.icon}
                             alt={trophy.name}
                             className="dorm-slot-icon"
+                            loading="lazy"
+                            decoding="async"
                           />
                           {!isDisplayed && !isClaimable && (
                             <span className="dorm-slot-lock" aria-hidden="true">
@@ -1325,6 +1333,8 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
               <img
                 src={resolvedSelectedTrophy.iconSrc || resolvedSelectedTrophy.icon}
                 alt={resolvedSelectedTrophy.name}
+                loading="lazy"
+                decoding="async"
               />
             </div>
 

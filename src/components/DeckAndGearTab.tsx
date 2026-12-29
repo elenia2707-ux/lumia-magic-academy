@@ -603,6 +603,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         src={osp.icon}
                         alt={osp.name}
                         className="rpg-icon sm"
+                        loading="lazy"
+                        decoding="async"
                         style={{ opacity: 0.55 }}
                       />
                     ))}
@@ -634,7 +636,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           className={`deck-slot ${active ? 'selected' : ''}`}
                           onClick={() => onEquipOriginSpell?.(osp.id)}
                         >
-                          <img src={osp.icon} alt={osp.name} className="rpg-icon sm" />
+                          <img src={osp.icon} alt={osp.name} className="rpg-icon sm" loading="lazy" decoding="async" />
                           <span className="deck-slot-lv">Lv.{olv}</span>
                           <span className="deck-slot-name">
                             {meta.emoji} {osp.name.replace('오리진 : ', '')}
@@ -667,6 +669,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           src={activeOriginSpell.icon}
                           alt={activeOriginSpell.name}
                           className="rpg-icon"
+                          loading="lazy"
+                          decoding="async"
                         />
                         <div className="item-info">
                           <div className="item-name-line">
@@ -758,7 +762,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     >
                       {sp ? (
                         <>
-                          <img src={sp.icon} alt={sp.name} className="rpg-icon" />
+                          <img src={sp.icon} alt={sp.name} className="rpg-icon" loading="lazy" decoding="async" />
                           <span className="deck-slot-lv">
                             {sp.tier === 4
                               ? `T4·${lv}`
@@ -934,7 +938,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       className={`item-row ${equippedIdx >= 0 ? 'equipped' : ''}`}
                       style={{ opacity: unlocked ? 1 : 0.6 }}
                     >
-                      <img src={sp.icon} alt={sp.name} className="rpg-icon sm" />
+                      <img src={sp.icon} alt={sp.name} className="rpg-icon sm" loading="lazy" decoding="async" />
                       <div className="item-info">
                         <div className="item-name-line">
                           <span>{sp.name}</span>
@@ -1103,7 +1107,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     className={`item-row ${lv > 0 ? 'equipped' : ''}`}
                     style={{ opacity: unlocked ? 1 : 0.62 }}
                   >
-                    <img src={ps.icon} alt={ps.name} className="rpg-icon" />
+                    <img src={ps.icon} alt={ps.name} className="rpg-icon" loading="lazy" decoding="async" />
                     <div className="item-info">
                       <div className="item-name-line">
                         <span>{ps.name}</span>
@@ -1368,6 +1372,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     <img
                       src={pet.sprite}
                       alt={pet.name}
+                      loading="lazy"
+                      decoding="async"
                       style={{
                         width: 64,
                         height: 64,
@@ -1612,6 +1618,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   <img
                     src={m.icon}
                     alt={m.name}
+                    loading="lazy"
+                    decoding="async"
                     style={{ width: 16, height: 16, borderRadius: 3 }}
                   />
                   <span>
@@ -1676,6 +1684,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                           <img
                             src={mat.icon}
                             alt={mat.name}
+                            loading="lazy"
+                            decoding="async"
                             style={{ width: 20, height: 20, borderRadius: 4, flexShrink: 0 }}
                           />
                           <span>
@@ -1768,6 +1778,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                               <img
                                 src={mat.icon}
                                 alt={mat.name}
+                                loading="lazy"
+                                decoding="async"
                                 style={{ width: 20, height: 20, borderRadius: 4 }}
                               />
                               <span>
@@ -2055,7 +2067,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     className={`item-row ${equipped ? 'equipped' : ''}`}
                     style={{ opacity: (gradeLocked || storyLocked) && !owned ? 0.54 : 1 }}
                   >
-                    <img src={item.icon} alt={item.name} className="rpg-icon" />
+                    <img src={item.icon} alt={item.name} className="rpg-icon" loading="lazy" decoding="async" />
                     <div className="item-info">
                       <div className="item-name-line">
                         <span>
@@ -2345,7 +2357,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                     if (!mat) return null;
                     return (
                       <div key={mid} className="alchemy-mat-chip" title={mat.description}>
-                        <img src={mat.icon} alt={mat.name} className="rpg-icon xs" />
+                        <img src={mat.icon} alt={mat.name} className="rpg-icon xs" loading="lazy" decoding="async" />
                         <span>{mat.name.split(' ')[0]}</span>
                         <strong>{save.materials[mid] ?? 0}</strong>
                       </div>
@@ -2372,6 +2384,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                             alt={outMat.name}
                             className="rpg-icon md"
                             loading="lazy"
+                            decoding="async"
                           />
                         )}
                         <div className="item-info">
@@ -2554,6 +2567,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                                 className="rpg-icon md"
                                 style={{ opacity: lv > 0 ? 1 : 0.62 }}
                                 loading="lazy"
+                                decoding="async"
                               />
                               <div className="item-info">
                                 <div className="item-name-line">

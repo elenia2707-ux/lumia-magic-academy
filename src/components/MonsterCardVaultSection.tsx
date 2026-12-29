@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import {
   CARD_STAR_THRESHOLDS,
@@ -154,6 +154,41 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
       });
     }, [save, slotFilter, elementFilter, regionFilter, ownedOnly]);
 
+    const cardFilterKey = `${slotFilter}:${elementFilter}:${regionFilter}:${ownedOnly ? 1 : 0}`;
+    const [pageState, setPageState] = useState<{ key: string; limit: number }>({
+      key: cardFilterKey,
+      limit: 36,
+    });
+    const visibleLimit = pageState.key === cardFilterKey ? pageState.limit : 36;
+    const visibleCards = useMemo(
+      () => filteredCards.slice(0, visibleLimit),
+      [filteredCards, visibleLimit]
+    );
+    const loadMoreCards = useCallback(() => {
+      setPageState((prev) => ({
+        key: cardFilterKey,
+        limit: (prev.key === cardFilterKey ? prev.limit : 36) + 36,
+      }));
+    }, [cardFilterKey]);
+    const sentinelRef = useRef<HTMLDivElement | null>(null);
+    const hasMoreCards = visibleLimit < filteredCards.length;
+
+    useEffect(() => {
+      if (!hasMoreCards) return;
+      const el = sentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            loadMoreCards();
+          }
+        },
+        { rootMargin: '280px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [hasMoreCards, visibleLimit, loadMoreCards]);
+
     return (
       <section className="section-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div
@@ -241,6 +276,8 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                     <img
                       src={equippedMon.artbook ?? equippedMon.sprite}
                       alt={equippedCard.title}
+                      loading="lazy"
+                      decoding="async"
                       style={{
                         width: 44,
                         height: 44,
@@ -469,7 +506,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
               gap: 8,
             }}
           >
-            {filteredCards.map((card) => {
+            {visibleCards.map((card) => {
               const mon = MONSTER_MAP[card.monsterId];
               if (!mon) return null;
 
@@ -498,7 +535,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
               return (
                 <article
                   key={card.monsterId}
-                  className={`card-rarity-${card.rarity}`}
+                  className={`monster-card-vault-item card-rarity-${card.rarity}`}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
@@ -532,6 +569,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                       src={mon.artbook ?? mon.sprite}
                       alt={card.title}
                       loading="lazy"
+                      decoding="async"
                       style={{
                         width: '100%',
                         height: '100%',
@@ -726,6 +764,21 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                 </article>
               );
             })}
+          </div>
+        )}
+        {hasMoreCards && (
+          <div
+            ref={sentinelRef}
+            style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}
+          >
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ fontSize: 11.5, padding: '7px 14px' }}
+              onClick={loadMoreCards}
+            >
+              더 보기 ({visibleLimit}/{filteredCards.length})
+            </button>
           </div>
         )}
       </section>

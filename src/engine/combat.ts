@@ -29,7 +29,7 @@ import type {
   TowerTrialInfo,
 } from '../types/game';
 import { getHeroPortraitSrc } from './assets';
-import { getBossSignatureVisualSpec } from './bossVfxChoreography';
+import { getBossSignatureVisualSpec } from './bossSignatureSpecs';
 import {
   computeConstellationBonuses,
   computeHeroStats,

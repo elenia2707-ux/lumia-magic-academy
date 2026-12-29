@@ -127,7 +127,7 @@ import {
   getEffectiveZoneKills,
   MAX_HERO_LEVEL,
 } from './pacing';
-export { getBossSignatureVisualSpec } from './bossVfxChoreography';
+export { getBossSignatureVisualSpec } from './bossSignatureSpecs';
 export {
   ALCHEMY_RECIPE_MAP,
   ALCHEMY_RECIPES,

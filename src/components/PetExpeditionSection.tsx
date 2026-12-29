@@ -348,6 +348,8 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
                           <img
                             src={pet.sprite}
                             alt={pet.name}
+                            loading="lazy"
+                            decoding="async"
                             style={{ width: 22, height: 22, objectFit: 'contain' }}
                           />
                           <span style={{ fontWeight: 700 }}>{pet.name}</span>
@@ -703,6 +705,8 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
                             <img
                               src={pet.sprite}
                               alt={pet.name}
+                              loading="lazy"
+                              decoding="async"
                               style={{ width: 18, height: 18, objectFit: 'contain' }}
                             />
                             <span>{pet.name}</span>

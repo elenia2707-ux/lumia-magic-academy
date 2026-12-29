@@ -253,7 +253,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       return (
         <div
           key={story.id}
-          className={`item-row ${!completed && unlocked ? 'equipped' : ''}`}
+          className={`item-row story-ep-card ${!completed && unlocked ? 'equipped' : ''}`}
           style={{ opacity: unlocked ? 1 : 0.56 }}
         >
           <div className="item-info">
@@ -814,12 +814,14 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 return (
                   <div
                     key={zone.id}
-                    className={`item-row ${active ? 'equipped' : ''}`}
+                    className={`item-row zone-card-item ${active ? 'equipped' : ''}`}
                     style={{ opacity: unlocked ? 1 : 0.62 }}
                   >
                     <img
                       src={zone.background}
                       alt={zone.name}
+                      loading="lazy"
+                      decoding="async"
                       style={{
                         width: 62,
                         height: 48,

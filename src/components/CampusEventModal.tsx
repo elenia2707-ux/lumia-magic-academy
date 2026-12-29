@@ -189,6 +189,8 @@ export const CampusEventModal: React.FC<CampusEventModalProps> = ({
               src={portraitSrc}
               alt={event.speakerName}
               className="campus-event-portrait"
+              loading="lazy"
+              decoding="async"
               style={{
                 width: '96%',
                 height: '96%',

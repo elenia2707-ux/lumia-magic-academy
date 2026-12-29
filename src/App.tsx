@@ -256,22 +256,79 @@ export function App() {
       dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 } as CombatDamageBreakdown,
     };
   });
-  const accumulateDamageBreakdown = useCallback((bd?: CombatDamageBreakdown) => {
-    if (!bd) return;
-    const total = bd.heroSpell + bd.reaction + bd.pet + bd.striker;
-    if (!Number.isFinite(total) || total <= 0) return;
+  const farmSessionPendingRef = useRef({
+    dirty: false,
+    kills: 0,
+    gold: 0,
+    exp: 0,
+    heroSpell: 0,
+    reaction: 0,
+    pet: 0,
+    striker: 0,
+  });
+  const lastFarmFlushAtRef = useRef<number>(0);
+  const flushFarmSession = useCallback((force = false) => {
+    const p = farmSessionPendingRef.current;
+    if (!p.dirty) return;
     const now = Date.now();
+    if (!force && now - lastFarmFlushAtRef.current < 500) return;
+    const kills = p.kills;
+    const gold = p.gold;
+    const exp = p.exp;
+    const heroSpell = p.heroSpell;
+    const reaction = p.reaction;
+    const pet = p.pet;
+    const striker = p.striker;
+    p.dirty = false;
+    p.kills = 0;
+    p.gold = 0;
+    p.exp = 0;
+    p.heroSpell = 0;
+    p.reaction = 0;
+    p.pet = 0;
+    p.striker = 0;
+    lastFarmFlushAtRef.current = now;
     setFarmSession((fs) => ({
       ...fs,
       updatedAt: now,
+      kills: fs.kills + kills,
+      gold: fs.gold + gold,
+      exp: fs.exp + exp,
       dmg: {
-        heroSpell: fs.dmg.heroSpell + (Number.isFinite(bd.heroSpell) && bd.heroSpell > 0 ? bd.heroSpell : 0),
-        reaction: fs.dmg.reaction + (Number.isFinite(bd.reaction) && bd.reaction > 0 ? bd.reaction : 0),
-        pet: fs.dmg.pet + (Number.isFinite(bd.pet) && bd.pet > 0 ? bd.pet : 0),
-        striker: fs.dmg.striker + (Number.isFinite(bd.striker) && bd.striker > 0 ? bd.striker : 0),
+        heroSpell: fs.dmg.heroSpell + heroSpell,
+        reaction: fs.dmg.reaction + reaction,
+        pet: fs.dmg.pet + pet,
+        striker: fs.dmg.striker + striker,
       },
     }));
   }, []);
+  const resetFarmSessionPending = useCallback(() => {
+    const p = farmSessionPendingRef.current;
+    p.dirty = false;
+    p.kills = 0;
+    p.gold = 0;
+    p.exp = 0;
+    p.heroSpell = 0;
+    p.reaction = 0;
+    p.pet = 0;
+    p.striker = 0;
+    lastFarmFlushAtRef.current = Date.now();
+  }, []);
+  const accumulateDamageBreakdown = useCallback(
+    (bd?: CombatDamageBreakdown) => {
+      if (!bd) return;
+      const total = bd.heroSpell + bd.reaction + bd.pet + bd.striker;
+      if (!Number.isFinite(total) || total <= 0) return;
+      const p = farmSessionPendingRef.current;
+      if (Number.isFinite(bd.heroSpell) && bd.heroSpell > 0) p.heroSpell += bd.heroSpell;
+      if (Number.isFinite(bd.reaction) && bd.reaction > 0) p.reaction += bd.reaction;
+      if (Number.isFinite(bd.pet) && bd.pet > 0) p.pet += bd.pet;
+      if (Number.isFinite(bd.striker) && bd.striker > 0) p.striker += bd.striker;
+      p.dirty = true;
+      flushFarmSession(false);
+    },
+    [flushFarmSession]
+  );
   const [docHidden, setDocHidden] = useState(
     () => typeof document !== 'undefined' && document.hidden
   );
@@ -307,6 +364,15 @@ export function App() {
     unlockedConstellationNodes: heroConstellationNodes,
     activeCampusBuffs: heroCampusBuffs,
     unlockedTrophyIds: heroTrophyIds,
+    dailyDateKey: saveDailyDateKey,
+    dailyStats: saveDailyStats,
+    dailyClaimedIds: saveDailyClaimedIds,
+    claimedAchievementIds: saveClaimedAchievementIds,
+    ownedGearIds: saveOwnedGearIds,
+    decodedScrollIds: saveDecodedScrollIds,
+    infiniteTowerBestFloor: saveTowerBestFloor,
+    zoneKills: saveZoneKills,
+    equippedSpells: saveEquippedSpells,
   } = save;
 
   const activeCampusBuffIdsKey = getActiveCampusBuffModifiers(
@@ -384,10 +450,61 @@ export function App() {
     activeCampusBuffsSnapshot,
     heroTrophyIds,
   ]);
-  const claimableQuests = useMemo(() => countClaimableQuests(save), [save]);
-  const unlockedZoneIds = useMemo(
-    () => ZONES.filter((z) => isZoneUnlocked(save, z.id)).map((z) => z.id),
-    [save]
+  const claimableQuests = useMemo(() => {
+    const questInput = {
+      dailyDateKey: saveDailyDateKey,
+      dailyStats: saveDailyStats,
+      dailyClaimedIds: saveDailyClaimedIds,
+      claimedAchievementIds: saveClaimedAchievementIds,
+      monsterKills: heroMonsterKills,
+      grade: heroGrade,
+      gearEnhancements: heroGearEnhancements,
+      ownedPets: heroOwnedPets,
+      ownedGearIds: saveOwnedGearIds,
+      gearEngravings: heroGearEngravings,
+      lessonLevels: heroLessonLevels,
+      decodedScrollIds: saveDecodedScrollIds,
+      completedStories: heroCompletedStories,
+      level: heroLevel,
+      teacherAffinity: heroTeacherAffinity,
+      infiniteTowerBestFloor: saveTowerBestFloor,
+    } as PlayerSaveState;
+    return countClaimableQuests(questInput);
+  }, [
+    saveDailyDateKey,
+    saveDailyStats,
+    saveDailyClaimedIds,
+    saveClaimedAchievementIds,
+    heroMonsterKills,
+    heroGrade,
+    heroGearEnhancements,
+    heroOwnedPets,
+    saveOwnedGearIds,
+    heroGearEngravings,
+    heroLessonLevels,
+    saveDecodedScrollIds,
+    heroCompletedStories,
+    heroLevel,
+    heroTeacherAffinity,
+    saveTowerBestFloor,
+  ]);
+  const unlockedZoneIds = useMemo(() => {
+    const zoneInput = {
+      grade: heroGrade,
+      level: heroLevel,
+      completedStories: heroCompletedStories,
+    } as PlayerSaveState;
+    return ZONES.filter((z) => isZoneUnlocked(zoneInput, z.id)).map((z) => z.id);
+  }, [heroGrade, heroLevel, heroCompletedStories]);
+  const activeDeckSpells = useMemo(
+    () =>
+      saveEquippedSpells
+        .map((id) => {
+          const sp = SPELL_MAP[id];
+          return sp ? { element: sp.element, tier: sp.tier ?? 1 } : null;
+        })
+        .filter((x): x is { element: ElementType; tier: 1 | 2 | 3 | 4 | 5 } => x !== null),
+    [saveEquippedSpells]
   );
 
   const saveRef = useRef(save);
@@ -765,13 +882,12 @@ export function App() {
       let levelUpNotice: string | null = null;
 
       if (prevBattle.mode === 'farm') {
-        setFarmSession((fs) => ({
-          ...fs,
-          updatedAt: nowMs,
-          kills: fs.kills + 1,
-          gold: fs.gold + monGoldGain,
-          exp: fs.exp + monExpGain,
-        }));
+        const p = farmSessionPendingRef.current;
+        p.kills += 1;
+        p.gold += monGoldGain;
+        p.exp += monExpGain;
+        p.dirty = true;
+        flushFarmSession(false);
         campusKillCounterRef.current += 1;
         if (campusKillCounterRef.current >= 35) {
           campusKillCounterRef.current = 0;
@@ -951,7 +1067,7 @@ export function App() {
         notify(`🃏 [${card.title}] 획득!`);
       }
     },
-    [notify, queueCampusEvent]
+    [notify, queueCampusEvent, flushFarmSession]
   );
 
   // Boot check: IndexedDB fallback recovery -> prologue auto-start or offline rewards modal
@@ -1026,6 +1142,7 @@ export function App() {
         setHudNowMs(now);
         const elapsedMs = now - lastSavedAtRef.current;
         if (elapsedMs >= 60_000) {
+          resetFarmSessionPending();
           setFarmSession({
             startedAt: now,
             updatedAt: now,
@@ -1057,7 +1174,7 @@ export function App() {
       window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [resetFarmSessionPending]);
 
   const paused = Boolean(
     activeDialogue ||
@@ -1073,6 +1190,14 @@ export function App() {
     powerScoreRef,
     paused
   );
+
+  useEffect(() => {
+    if (paused) return;
+    const flushTimer = window.setInterval(() => {
+      flushFarmSession(false);
+    }, 500);
+    return () => window.clearInterval(flushTimer);
+  }, [paused, flushFarmSession]);
 
   // Main real-time 100ms idle loop
   useEffect(() => {
@@ -1346,48 +1471,68 @@ export function App() {
 
   // Derived next available story/exam CTA (v6.6: main stories strictly prioritized over side/bond stories)
   const nextReadyStory = useMemo(() => {
+    const storyInput = {
+      completedStories: heroCompletedStories,
+      grade: heroGrade,
+      zoneKills: saveZoneKills,
+      level: heroLevel,
+      lessonLevels: heroLessonLevels,
+      teacherAffinity: heroTeacherAffinity,
+      infiniteTowerBestFloor: saveTowerBestFloor,
+    } as PlayerSaveState;
     for (const story of STORIES) {
       if (story.isSideStory) continue;
-      const avail = getStoryAvailability(save, story);
+      const avail = getStoryAvailability(storyInput, story);
       if (avail.unlocked && !avail.completed) return story;
     }
     for (const story of STORIES) {
       if (!story.isSideStory) continue;
-      const avail = getStoryAvailability(save, story);
+      const avail = getStoryAvailability(storyInput, story);
       if (avail.unlocked && !avail.completed) return story;
     }
     return null;
-  }, [save]);
+  }, [
+    heroCompletedStories,
+    heroGrade,
+    saveZoneKills,
+    heroLevel,
+    heroLessonLevels,
+    heroTeacherAffinity,
+    saveTowerBestFloor,
+  ]);
 
   const nextMainCtaLabel = useMemo(() => {
     const nextMain = STORIES.find(
-      (s) => !s.isSideStory && !save.completedStories.includes(s.id)
+      (s) => !s.isSideStory && !heroCompletedStories.includes(s.id)
     );
     if (!nextMain) {
-      return `🗺️ ${save.grade >= 3 ? '3학년 탐험' : save.grade >= 2 ? '2학년 탐험' : '1학년 탐험'}`;
+      return `🗺️ ${heroGrade >= 3 ? '3학년 탐험' : heroGrade >= 2 ? '2학년 탐험' : '1학년 탐험'}`;
     }
     if (nextMain.requiresZoneKills) {
-      const have = getEffectiveZoneKills(save, nextMain.requiresZoneKills.zoneId);
+      const have = getEffectiveZoneKills(
+        { zoneKills: saveZoneKills },
+        nextMain.requiresZoneKills.zoneId
+      );
       if (have < nextMain.requiresZoneKills.count) {
         return `📌 ${nextMain.code} · ${have}/${nextMain.requiresZoneKills.count}`;
       }
     }
-    if (nextMain.requiresHeroLv && save.level < nextMain.requiresHeroLv) {
-      return `📌 ${nextMain.code} · Lv.${save.level}/${nextMain.requiresHeroLv}`;
+    if (nextMain.requiresHeroLv && heroLevel < nextMain.requiresHeroLv) {
+      return `📌 ${nextMain.code} · Lv.${heroLevel}/${nextMain.requiresHeroLv}`;
     }
     if (nextMain.requiresMaxLessonLv) {
       const bestLesson = Math.max(
-        save.lessonLevels.fire ?? 0,
-        save.lessonLevels.ice ?? 0,
-        save.lessonLevels.earth ?? 0,
-        save.lessonLevels.lightning ?? 0
+        heroLessonLevels.fire ?? 0,
+        heroLessonLevels.ice ?? 0,
+        heroLessonLevels.earth ?? 0,
+        heroLessonLevels.lightning ?? 0
       );
       if (bestLesson < nextMain.requiresMaxLessonLv) {
         return `📌 ${nextMain.code} · 수업 ${bestLesson}/${nextMain.requiresMaxLessonLv}`;
       }
     }
     return `📌 ${nextMain.code}`;
-  }, [save]);
+  }, [heroCompletedStories, heroGrade, saveZoneKills, heroLevel, heroLessonLevels]);
 
   const gradeLevelCap = getGradeLevelCap(save.grade);
   const isWaitingForPromotion = save.grade < 4 && save.level >= gradeLevelCap;
@@ -1538,6 +1683,7 @@ export function App() {
         setSave(nextSave);
         switchedZoneName = ZONE_MAP[targetZoneId]?.name ?? '탐험 필드';
         const now = Date.now();
+        resetFarmSessionPending();
         setFarmSession({
           startedAt: now,
           updatedAt: now,
@@ -1571,7 +1717,7 @@ export function App() {
         notify(`🗺️ ${switchedZoneName}로 이동했습니다!`);
       }
     },
-    [notify, setManualOriginQueue]
+    [notify, setManualOriginQueue, resetFarmSessionPending]
   );
 
   const handleSelectZone = useCallback(
@@ -1596,6 +1742,7 @@ export function App() {
       battleRef.current = fresh;
       setBattle(fresh);
       const now = Date.now();
+      resetFarmSessionPending();
       setFarmSession({
         startedAt: now,
         updatedAt: now,
@@ -1606,7 +1753,7 @@ export function App() {
       });
       notify(`🗺️ ${ZONE_MAP[zoneId]?.name ?? '탐험 필드'}로 이동했습니다!`);
     },
-    [handleRetreatSpecialBattle, notify, setManualOriginQueue]
+    [handleRetreatSpecialBattle, notify, setManualOriginQueue, resetFarmSessionPending]
   );
 
   const handleJumpToZoneFromVault = useCallback(
@@ -2854,6 +3001,7 @@ export function App() {
 
   const handleResetFarmSession = useCallback(() => {
     const now = Date.now();
+    resetFarmSessionPending();
     setFarmSession({
       startedAt: now,
       updatedAt: now,
@@ -2863,7 +3011,7 @@ export function App() {
       dmg: { heroSpell: 0, reaction: 0, pet: 0, striker: 0 },
     });
     notify('📊 파밍 효율 측정기를 초기화했습니다.');
-  }, [notify]);
+  }, [notify, resetFarmSessionPending]);
 
   const handleBuyBiscuit = useCallback(() => {
     if (saveRef.current.gold < 60) return;
@@ -3547,6 +3695,44 @@ export function App() {
     [notify]
   );
 
+  const handleToggleSound = useCallback(() => {
+    soundEngine.toggleAll();
+  }, []);
+
+  const handleRetreatBattleCb = useCallback(() => {
+    handleRetreatSpecialBattle();
+  }, [handleRetreatSpecialBattle]);
+
+  const handleLaunchClassroomStory = useCallback((story: StoryEpisodeData) => {
+    setActiveDialogue({
+      story,
+      lines: story.lines,
+    });
+  }, []);
+
+  const handleLaunchStoryEpisode = useCallback((story: StoryEpisodeData) => {
+    setActiveDialogue({
+      story,
+      lines: story.lines,
+      showStarterPicker:
+        story.chooseStarter && !saveRef.current.completedStories.includes(story.id),
+    });
+  }, []);
+
+  const handleAutoRecommendBossRushDeck = useCallback(
+    (wave: number) => {
+      handleAutoRecommendDeck(getBossRushWaveConfig(wave).monsterId);
+    },
+    [handleAutoRecommendDeck]
+  );
+
+  const handleAutoRecommendTowerDeck = useCallback(
+    (floor: number) => {
+      handleAutoRecommendDeck(undefined, floor);
+    },
+    [handleAutoRecommendDeck]
+  );
+
   const originUnlocked = isOriginSystemUnlocked(save);
   const activeOriginId =
     save.equippedOriginSpell ??
@@ -3744,16 +3930,17 @@ export function App() {
         soundOn={soundPrefs.bgmEnabled || soundPrefs.sfxEnabled}
         paused={paused}
         unlockedZoneIds={unlockedZoneIds}
+        activeDeckSpells={activeDeckSpells}
         originUnlocked={originUnlocked}
         originSpell={activeOriginSpell}
         originSpellLv={activeOriginLv}
         originQueued={originQueued}
         alreadyDefeatedBoss={(save.monsterKills[battle.enemy.monsterId] ?? 0) > 0}
         onTriggerOrigin={handleTriggerOrigin}
-        onToggleSound={() => soundEngine.toggleAll()}
+        onToggleSound={handleToggleSound}
         onCycleSpeed={handleCycleSpeed}
         onSelectZone={handleSelectZone}
-        onRetreatExam={() => handleRetreatSpecialBattle()}
+        onRetreatExam={handleRetreatBattleCb}
       />
 
       {/* Simultaneous Classroom Lesson + Next Story/Exam CTA Strip */}
@@ -4152,12 +4339,7 @@ export function App() {
                 onAttendSeminar={handleAttendTeacherSeminar}
                 onStudyWithClassmate={handleStudyWithClassmate}
                 onToggleStriker={handleToggleStriker}
-                onLaunchStory={(story) =>
-                  setActiveDialogue({
-                    story,
-                    lines: story.lines,
-                  })
-                }
+                onLaunchStory={handleLaunchClassroomStory}
               />
             )}
 
@@ -4211,25 +4393,14 @@ export function App() {
                 currentBossRushWave={battle.bossRushWave}
                 currentExamEpisodeId={battle.examEpisodeId}
                 focusGoalNonce={storyFocusGoalNonce}
-                onRetreatSpecialBattle={() => handleRetreatSpecialBattle()}
-                onAutoRecommendBossRushDeck={(wave) =>
-                  handleAutoRecommendDeck(getBossRushWaveConfig(wave).monsterId)
-                }
+                onRetreatSpecialBattle={handleRetreatBattleCb}
+                onAutoRecommendBossRushDeck={handleAutoRecommendBossRushDeck}
                 onSelectZone={handleSelectZone}
-                onLaunchStory={(story) =>
-                  setActiveDialogue({
-                    story,
-                    lines: story.lines,
-                    showStarterPicker:
-                      story.chooseStarter && !save.completedStories.includes(story.id),
-                  })
-                }
+                onLaunchStory={handleLaunchStoryEpisode}
                 onMockBoss={handleMockBoss}
                 onStartTower={handleStartTower}
                 onStartBossRush={handleStartBossRush}
-                onAutoRecommendTowerDeck={(floor) =>
-                  handleAutoRecommendDeck(undefined, floor)
-                }
+                onAutoRecommendTowerDeck={handleAutoRecommendTowerDeck}
                 onToggleAutoAdvanceZone={handleToggleAutoAdvanceZone}
               />
             )}
@@ -4326,6 +4497,7 @@ export function App() {
               setSave(claimed);
               persistSave(claimed, now);
               setPendingOffline(null);
+              resetFarmSessionPending();
               setFarmSession({
                 startedAt: now,
                 updatedAt: now,

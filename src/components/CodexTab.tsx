@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ELEMENTS } from '../data/elements';
 import { BOSS_CODEX_TIERS, CODEX_TIERS, MONSTERS, ZONE_MAP } from '../data/monsters';
 import { PETS } from '../data/pets';
@@ -474,6 +474,78 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       ? unlockedArtbooks.findIndex((i) => i.key === activeArtbook.key)
       : -1;
 
+    const monsterFilterKey = monsterRegion;
+    const [monsterPageState, setMonsterPageState] = useState<{ key: string; limit: number }>({
+      key: monsterFilterKey,
+      limit: 36,
+    });
+    const visibleMonsterLimit =
+      monsterPageState.key === monsterFilterKey ? monsterPageState.limit : 36;
+    const visibleMonsters = useMemo(
+      () => filteredMonsters.slice(0, visibleMonsterLimit),
+      [filteredMonsters, visibleMonsterLimit]
+    );
+    const loadMoreMonsters = useCallback(() => {
+      setMonsterPageState((prev) => ({
+        key: monsterFilterKey,
+        limit: (prev.key === monsterFilterKey ? prev.limit : 36) + 36,
+      }));
+    }, [monsterFilterKey]);
+    const monsterSentinelRef = useRef<HTMLDivElement | null>(null);
+    const hasMoreMonsters = visibleMonsterLimit < filteredMonsters.length;
+
+    useEffect(() => {
+      if (sub !== 'monsters' || !hasMoreMonsters) return;
+      const el = monsterSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            loadMoreMonsters();
+          }
+        },
+        { rootMargin: '280px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [sub, hasMoreMonsters, visibleMonsterLimit, loadMoreMonsters]);
+
+    const galleryFilterKey = galleryFilter;
+    const [galleryPageState, setGalleryPageState] = useState<{ key: string; limit: number }>({
+      key: galleryFilterKey,
+      limit: 36,
+    });
+    const visibleGalleryLimit =
+      galleryPageState.key === galleryFilterKey ? galleryPageState.limit : 36;
+    const visibleGalleryItems = useMemo(
+      () => filteredGalleryItems.slice(0, visibleGalleryLimit),
+      [filteredGalleryItems, visibleGalleryLimit]
+    );
+    const loadMoreGallery = useCallback(() => {
+      setGalleryPageState((prev) => ({
+        key: galleryFilterKey,
+        limit: (prev.key === galleryFilterKey ? prev.limit : 36) + 36,
+      }));
+    }, [galleryFilterKey]);
+    const gallerySentinelRef = useRef<HTMLDivElement | null>(null);
+    const hasMoreGallery = visibleGalleryLimit < filteredGalleryItems.length;
+
+    useEffect(() => {
+      if (sub !== 'gallery' || !hasMoreGallery) return;
+      const el = gallerySentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            loadMoreGallery();
+          }
+        },
+        { rootMargin: '280px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [sub, hasMoreGallery, visibleGalleryLimit, loadMoreGallery]);
+
     const stepArtbook = (delta: -1 | 1) => {
       if (unlockedArtbooks.length <= 1 || activeUnlockedIdx < 0) return;
       const nextIdx =
@@ -559,7 +631,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
               ))}
             </div>
             <div className="codex-grid">
-              {filteredMonsters.map((mon) => {
+              {visibleMonsters.map((mon) => {
                 const kills = save.monsterKills[mon.id] ?? 0;
                 const discovered = kills > 0;
                 const tiers = mon.isBoss ? BOSS_CODEX_TIERS : CODEX_TIERS;
@@ -571,7 +643,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 return (
                   <div
                     key={mon.id}
-                    className={`codex-card ${discovered ? '' : 'undiscovered'} ${
+                    className={`codex-card codex-card-item ${discovered ? '' : 'undiscovered'} ${
                       hasArtbook ? 'has-artbook' : ''
                     }`}
                     onClick={() => {
@@ -590,7 +662,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         🎨 원화 화보
                       </button>
                     )}
-                    <img src={mon.sprite} alt={mon.name} loading="lazy" />
+                    <img src={mon.sprite} alt={mon.name} loading="lazy" decoding="async" />
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
                       {discovered ? mon.name : '???'}
                     </div>
@@ -641,6 +713,21 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 );
               })}
             </div>
+            {hasMoreMonsters && (
+              <div
+                ref={monsterSentinelRef}
+                style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}
+              >
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: 11.5, padding: '7px 14px' }}
+                  onClick={loadMoreMonsters}
+                >
+                  더 보기 ({visibleMonsterLimit}/{filteredMonsters.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -667,7 +754,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     className="deck-slot"
                     style={{ opacity: unlocked ? 1 : 0.38, cursor: 'default' }}
                   >
-                    <img src={sp.icon} alt={sp.name} className="rpg-icon sm" loading="lazy" />
+                    <img src={sp.icon} alt={sp.name} className="rpg-icon sm" loading="lazy" decoding="async" />
                     {unlocked && (
                       <span className="deck-slot-lv">
                         {sp.tier === 5
@@ -726,7 +813,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 return (
                   <div
                     key={pet.id}
-                    className={`codex-card ${owned ? '' : 'undiscovered'} ${
+                    className={`codex-card codex-card-item ${owned ? '' : 'undiscovered'} ${
                       hasArtbook ? 'has-artbook' : ''
                     }`}
                     onClick={() => {
@@ -745,7 +832,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         🎨 원화 화보
                       </button>
                     )}
-                    <img src={pet.sprite} alt={pet.name} loading="lazy" />
+                    <img src={pet.sprite} alt={pet.name} loading="lazy" decoding="async" />
                     <div style={{ fontSize: 12, fontWeight: 800 }}>
                       {pet.name} ({pet.species})
                     </div>
@@ -812,11 +899,11 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             </div>
 
             <div className="artbook-gallery-grid">
-              {filteredGalleryItems.map((item) => (
+              {visibleGalleryItems.map((item) => (
                 <button
                   key={item.key}
                   type="button"
-                  className={`artbook-frame-card ${item.unlocked ? 'unlocked' : 'locked'}`}
+                  className={`artbook-frame-card codex-card-item ${item.unlocked ? 'unlocked' : 'locked'}`}
                   disabled={!item.unlocked}
                   onClick={() => {
                     if (item.unlocked) setSelectedArtbookKey(item.key);
@@ -829,6 +916,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                         alt={`${item.title} 수채화 화보`}
                         className="artbook-frame-thumb"
                         loading="lazy"
+                        decoding="async"
                       />
                     ) : (
                       <div className="artbook-frame-locked">
@@ -849,6 +937,21 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 </button>
               ))}
             </div>
+            {hasMoreGallery && (
+              <div
+                ref={gallerySentinelRef}
+                style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}
+              >
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: 11.5, padding: '7px 14px' }}
+                  onClick={loadMoreGallery}
+                >
+                  더 보기 ({visibleGalleryLimit}/{filteredGalleryItems.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -884,6 +987,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                     <img
                       src={getHeroPortraitSrc(save.skinGrade, save.starterElement)}
                       alt="주인공"
+                      loading="lazy"
+                      decoding="async"
                       style={{ width: 66, height: 100, objectFit: 'contain' }}
                     />
                     <button
@@ -1174,6 +1279,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                           <img
                             src={t.sprite}
                             alt={t.name}
+                            loading="lazy"
+                            decoding="async"
                             style={{
                               width: 38,
                               height: 46,
@@ -1264,6 +1371,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                           <img
                             src={shownSprite}
                             alt={cm.name}
+                            loading="lazy"
+                            decoding="async"
                             style={{
                               width: 42,
                               height: 50,
@@ -1363,6 +1472,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   src={activeArtbook.artbookSrc}
                   alt={`${activeArtbook.title} 수채화 원화`}
                   className="artbook-plate-img"
+                  loading="lazy"
+                  decoding="async"
                 />
               </div>
               <p className="artbook-modal-lore">{activeArtbook.lore}</p>

@@ -5314,11 +5314,108 @@ print(json.dumps({"checked": len(names), "errors": errors}))
     '   -> v15.0 Combat Motion & Mobile UI Polish (16 Hero 5-Keyframe Sheets / 384 Cells Zero Border, 82ms+68ms Cast-Impact Sync, Grounded Puppets, 2-Row Header & Left-Lane Callouts) 100% verified!'
   );
 
+  // ---------------------------------------------------------
+  // 27. v15.1 MEMORY POOL, ZERO-GC CANVAS, DEFERRED BOSS-VFX, TWO-TIER SW & WEBP DIET AUDIT
+  // ---------------------------------------------------------
+  console.log(
+    '27) Auditing v15.1 LRU VFX Texture Pool, Zero-GC Canvas, Deferred boss-vfx Split, Two-Tier SW & WebP Diet...'
+  );
+
+  // 27A. Shared singleton LRU VFX texture pool & zero duplicate new Image() loops
+  const poolSrcV151 = fs.readFileSync(path.join(ROOT, 'src/engine/vfxTexturePool.ts'), 'utf8');
+  const maxPoolMatch = poolSrcV151.match(/MAX_CACHED_VFX_SHEETS\s*=\s*(\d+)/);
+  const maxPoolCap = maxPoolMatch ? Number(maxPoolMatch[1]) : 999;
+  assert(
+    maxPoolCap > 0 && maxPoolCap <= 20,
+    `vfxTexturePool.ts MAX_CACHED_VFX_SHEETS must be <= 20, got ${maxPoolCap}`
+  );
+
+  const spellVfxStart = stageV15.indexOf('const SpellVfx24f');
+  const spellVfxEnd = stageV15.indexOf('export const BattleStage', spellVfxStart + 10);
+  const spellVfxSlice = stageV15.slice(spellVfxStart, spellVfxEnd > spellVfxStart ? spellVfxEnd : spellVfxStart + 4000);
+  assert(
+    spellVfxStart >= 0 &&
+      spellVfxSlice.includes('acquireVfxSheet') &&
+      !spellVfxSlice.includes('new Image('),
+    'v15.1 SpellVfx24f must use acquireVfxSheet and contain zero new Image() allocations'
+  );
+  assert(
+    showcaseV15.includes('acquireVfxSheet') &&
+      !showcaseV15.includes('bossSheetsRef') &&
+      !showcaseV15.includes('strikerSheetsRef') &&
+      !fxV15.includes('new Image('),
+    'v15.1 SpellShowcaseModal & BattleCanvasFx must use shared texture pools with zero duplicate VFX new Image() loops'
+  );
+
+  // 27B. Zero-GC canvas loop, glow stamp cache, RAF sleep & deferred boss-vfx chunk split
+  const frameStart = fxV15.indexOf('const frame = (now: number) => {');
+  const frameEnd = fxV15.indexOf('return <canvas', frameStart + 10);
+  const frameSlice = fxV15.slice(frameStart, frameEnd > frameStart ? frameEnd : frameStart + 30000);
+  assert(
+    frameStart >= 0 &&
+      !frameSlice.includes('const next') &&
+      !fxV15.includes('.shift(') &&
+      fxV15.includes('getGlowStamp') &&
+      fxV15.includes('visibilitychange'),
+    'v15.1 BattleCanvasFx must have zero const next allocations in frame, zero .shift(), getGlowStamp cache, and visibilitychange RAF sleep'
+  );
+  const valueBossImportRe = /import\s+\{(?!\s*type\b)[^}]*\}\s+from\s+['"]\.\.\/engine\/bossVfxChoreography['"]/;
+  assert(
+    !valueBossImportRe.test(fxV15) &&
+      !valueBossImportRe.test(showcaseV15) &&
+      fxV15.includes('bossVfxLoader'),
+    'v15.1 BattleCanvasFx & SpellShowcaseModal must not statically value-import bossVfxChoreography'
+  );
+
+  const distIndexPath = path.join(ROOT, 'dist/index.html');
+  const distSwPath = path.join(ROOT, 'dist/sw.js');
+  if (fs.existsSync(distIndexPath) && fs.existsSync(distSwPath)) {
+    const distIndexHtml = fs.readFileSync(distIndexPath, 'utf8');
+    const distSwJs = fs.readFileSync(distSwPath, 'utf8');
+    assert(
+      !distIndexHtml.includes('boss-vfx-') &&
+        distSwJs.includes('boss-vfx-') &&
+        distSwJs.includes('./assets/teachers/teacher_homeroom.webp'),
+      'v15.1 dist/index.html must exclude boss-vfx- modulepreload while dist/sw.js precaches boss-vfx- and teacher_homeroom.webp'
+    );
+  }
+
+  // 27C. Two-tier bounded SW, vite precache fix & >= 25 MiB WebP diet savings
+  const swSrcV151 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  const viteSrcV151 = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  assert(
+    swSrcV151.includes("'lumia-academy-v15.1-static'") &&
+      swSrcV151.includes("'lumia-academy-v15.1-media'") &&
+      swSrcV151.includes('260') &&
+      viteSrcV151.includes('./assets/teachers/teacher_homeroom.webp') &&
+      !viteSrcV151.includes('teacher_homeroom_lina.webp'),
+    'v15.1 two-tier SW cache keys / 260 cap / vite teacher_homeroom.webp check failed'
+  );
+
+  let totalAssetsBytes = 0;
+  const walkBytes = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkBytes(full);
+      else if (ent.isFile()) totalAssetsBytes += fs.statSync(full).size;
+    }
+  };
+  walkBytes(path.join(PUBLIC_DIR, 'assets'));
+  const maxAllowedBytes = 187601762 - 25 * 1024 * 1024;
+  assert(
+    totalAssetsBytes <= maxAllowedBytes,
+    `v15.1 public/assets diet target missed: ${totalAssetsBytes} bytes > max allowed ${maxAllowedBytes} (need >= 25 MiB saved vs 187,601,762 baseline)`
+  );
+
+  console.log(
+    `   -> v15.1 Performance Optimization (LRU Cap=${maxPoolCap}, Zero-GC Canvas, Deferred boss-vfx, Two-Tier SW 260 Cap & Asset Diet ${(totalAssetsBytes / (1024 * 1024)).toFixed(2)} MiB) 100% verified!`
+  );
+
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v15.0 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v15.1 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

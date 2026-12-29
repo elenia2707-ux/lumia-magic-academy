@@ -3,16 +3,14 @@ import {
   BOSS_PROJECTILE_SPRITES,
   PET_PROJECTILE_SPRITES,
   STRIKER_PROJECTILE_SPRITES,
-  getBossProjectileSpriteSrc,
-  getPetProjectileSpriteSrc,
-  getStrikerProjectileSpriteSrc,
 } from '../engine/assets';
+import type { BossOverlayEffect, BossVfxSpawnContext } from '../engine/bossVfxChoreography';
 import {
-  drawBossChargingVortex,
-  spawnBossAttackChoreography,
-  stepAndDrawBossOverlayEffects,
-  type BossOverlayEffect,
-} from '../engine/bossVfxChoreography';
+  getLoadedBossVfxSync,
+  loadBossVfxChoreography,
+  scheduleIdleBossVfxPrefetch,
+} from '../engine/bossVfxLoader';
+import { acquireProjectileSprite } from '../engine/vfxTexturePool';
 import type {
   BattleVfx,
   BossProjectileSpriteId,
@@ -197,7 +195,10 @@ interface RibbonProjectile {
   element: ElementType;
   radius: number;
   style: 'orb' | 'lance' | 'wing' | 'boulder' | 'wisp';
-  trail: Array<{ x: number; y: number }>;
+  trailX: Float32Array;
+  trailY: Float32Array;
+  trailHead: number;
+  trailLen: number;
   burstCount: number;
   burstDone: boolean;
   projectileSprite?: BossProjectileSpriteId;
@@ -363,8 +364,85 @@ interface StarFlash {
 }
 
 const MAX_PARTICLES = 340;
+const MAX_BOSS_OVERLAYS = 24;
+const TRAIL_CAPACITY = 14;
+const MAX_GLOW_STAMPS = 32;
 const HERO_RELEASE_DELAY_SEC = 0.068;
 const PET_RELEASE_DELAY_SEC = 0.055;
+
+const BOLT_SCRATCH_X = new Float32Array(8);
+const BOLT_SCRATCH_Y = new Float32Array(8);
+const glowStampCache = new Map<string, HTMLCanvasElement>();
+
+function createTrailFields(): Pick<
+  RibbonProjectile,
+  'trailX' | 'trailY' | 'trailHead' | 'trailLen'
+> {
+  return {
+    trailX: new Float32Array(TRAIL_CAPACITY),
+    trailY: new Float32Array(TRAIL_CAPACITY),
+    trailHead: 0,
+    trailLen: 0,
+  };
+}
+
+function pushParticleBounded(
+  arr: BurstParticle[],
+  cursorRef: { current: number },
+  pt: BurstParticle
+): void {
+  if (arr.length >= MAX_PARTICLES) {
+    const idx = cursorRef.current % MAX_PARTICLES;
+    arr[idx] = pt;
+    cursorRef.current = (idx + 1) % MAX_PARTICLES;
+  } else {
+    arr.push(pt);
+  }
+}
+
+function pushBossOverlayBounded(
+  arr: BossOverlayEffect[],
+  cursorRef: { current: number },
+  effect: BossOverlayEffect
+): void {
+  if (arr.length >= MAX_BOSS_OVERLAYS) {
+    const idx = cursorRef.current % MAX_BOSS_OVERLAYS;
+    arr[idx] = effect;
+    cursorRef.current = (idx + 1) % MAX_BOSS_OVERLAYS;
+  } else {
+    arr.push(effect);
+  }
+}
+
+function getGlowStamp(colorHex: string, coreHex = '#ffffff'): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const key = `${coreHex}|${colorHex}`;
+  const existing = glowStampCache.get(key);
+  if (existing) {
+    // Refresh Map insertion order so the first key is always least-recently-used.
+    glowStampCache.delete(key);
+    glowStampCache.set(key, existing);
+    return existing;
+  }
+  while (glowStampCache.size >= MAX_GLOW_STAMPS) {
+    const oldestKey = glowStampCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    glowStampCache.delete(oldestKey);
+  }
+  const stamp = document.createElement('canvas');
+  stamp.width = 64;
+  stamp.height = 64;
+  const sctx = stamp.getContext('2d');
+  if (!sctx) return null;
+  const grad = sctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  grad.addColorStop(0, coreHex);
+  grad.addColorStop(0.45, colorHex);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, 64, 64);
+  glowStampCache.set(key, stamp);
+  return stamp;
+}
 
 const ELEMENT_PALETTE: Record<
   ElementType,
@@ -876,24 +954,35 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   const lastAllyVfxIdRef = useRef<number>(0);
   const lastStrikerVfxIdRef = useRef<number>(0);
   const lastEnemyVfxIdRef = useRef<number>(0);
+  const particleOverwriteIdxRef = useRef<number>(0);
+  const bossOverlayOverwriteIdxRef = useRef<number>(0);
 
   useEffect(() => {
     (Object.keys(BOSS_PROJECTILE_SPRITES) as BossProjectileSpriteId[]).forEach((id) => {
-      const img = new Image();
-      img.src = getBossProjectileSpriteSrc(id);
-      bossProjImgsRef.current[id] = img;
+      const img = acquireProjectileSprite(`boss:${id}`, BOSS_PROJECTILE_SPRITES[id]);
+      if (img) bossProjImgsRef.current[id] = img;
     });
     (Object.keys(STRIKER_PROJECTILE_SPRITES) as ClassmateId[]).forEach((id) => {
-      const img = new Image();
-      img.src = getStrikerProjectileSpriteSrc(id);
-      strikerProjImgsRef.current[id] = img;
+      const img = acquireProjectileSprite(`striker:${id}`, STRIKER_PROJECTILE_SPRITES[id]);
+      if (img) strikerProjImgsRef.current[id] = img;
     });
     (Object.keys(PET_PROJECTILE_SPRITES) as ElementType[]).forEach((el) => {
-      const img = new Image();
-      img.src = getPetProjectileSpriteSrc(el);
-      petProjImgsRef.current[el] = img;
+      const img = acquireProjectileSprite(`pet:${el}`, PET_PROJECTILE_SPRITES[el]);
+      if (img) petProjImgsRef.current[el] = img;
     });
   }, []);
+
+  useEffect(() => scheduleIdleBossVfxPrefetch(1500), []);
+
+  useEffect(() => {
+    if (
+      enemyCharging?.active ||
+      Boolean(activeVfx?.bossMonsterId) ||
+      Boolean(enemyActiveVfx?.bossMonsterId)
+    ) {
+      void loadBossVfxChoreography().catch(() => undefined);
+    }
+  }, [enemyCharging?.active, activeVfx?.bossMonsterId, enemyActiveVfx?.bossMonsterId]);
 
   useEffect(() => {
     originSeqRef.current = originSequence;
@@ -992,10 +1081,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     }
 
     const pushParticle = (pt: BurstParticle) => {
-      if (particlesRef.current.length >= MAX_PARTICLES) {
-        particlesRef.current.shift();
-      }
-      particlesRef.current.push(pt);
+      pushParticleBounded(particlesRef.current, particleOverwriteIdxRef, pt);
     };
 
     const spawnBurst = (
@@ -1131,7 +1217,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           element: vfx.element,
           radius: Math.max(8, baseRadius * 0.68 * projScale),
           style,
-          trail: [],
+          ...createTrailFields(),
           burstCount: Math.max(10, Math.round(11 * projScale)),
           burstDone: false,
         });
@@ -1281,7 +1367,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           element: strikerElem,
           radius: sRadius,
           style: 'orb',
-          trail: [],
+          ...createTrailFields(),
           burstCount: 24,
           burstDone: false,
           allyProjectileKind: 'striker',
@@ -1643,7 +1729,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         element: vfx.element,
         radius: vfx.caster === 'subPet' ? 11 : 13,
         style: 'orb',
-        trail: [],
+        ...createTrailFields(),
         burstCount: 18,
         burstDone: false,
         allyProjectileKind: vfx.caster === 'pet' || vfx.caster === 'subPet' ? 'pet' : undefined,
@@ -1653,7 +1739,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
     if (vfx.style === 'enemy_bolt') {
       if (vfx.caster === 'enemy' && vfx.bossMonsterId) {
-        spawnBossAttackChoreography(vfx, {
+        const bossCtx: BossVfxSpawnContext = {
           w,
           h,
           enemyX,
@@ -1680,7 +1766,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
               element: opts.element,
               radius: opts.radius,
               style: opts.style,
-              trail: [],
+              ...createTrailFields(),
               burstCount: opts.burstCount,
               burstDone: false,
               projectileSprite: opts.projectileSprite,
@@ -1771,12 +1857,17 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             spawnBurst(cx, cy, count, speed, shape);
           },
           pushOverlay: (effect) => {
-            if (bossOverlaysRef.current.length >= 24) {
-              bossOverlaysRef.current.shift();
-            }
-            bossOverlaysRef.current.push(effect);
+            pushBossOverlayBounded(bossOverlaysRef.current, bossOverlayOverwriteIdxRef, effect);
           },
-        });
+        };
+        const mod = getLoadedBossVfxSync();
+        if (mod) {
+          mod.spawnBossAttackChoreography(vfx, bossCtx);
+        } else {
+          void loadBossVfxChoreography()
+            .then((loaded) => loaded.spawnBossAttackChoreography(vfx, bossCtx))
+            .catch(() => undefined);
+        }
         return;
       }
 
@@ -1796,7 +1887,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         element: vfx.element,
         radius: tier >= 3 ? 24 : tier >= 2 ? 19 : 13,
         style: tier >= 2 ? 'lance' : 'orb',
-        trail: [],
+        ...createTrailFields(),
         burstCount: tier >= 3 ? 34 : 18,
         burstDone: false,
       });
@@ -1871,7 +1962,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           element: 'earth',
           radius: 9 * (1 + (heroGrade - 1) * 0.08),
           style: 'wisp',
-          trail: [],
+          ...createTrailFields(),
           burstCount: 8,
           burstDone: false,
         });
@@ -1897,7 +1988,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           element: 'fire',
           radius: 18 * projScale,
           style: 'lance',
-          trail: [],
+          ...createTrailFields(),
           burstCount: Math.round(20 * lvMult),
           burstDone: false,
         });
@@ -1925,7 +2016,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             element: 'fire',
             radius: 22 * projScale,
             style: 'wing',
-            trail: [],
+            ...createTrailFields(),
             burstCount: Math.round(18 * lvMult),
             burstDone: false,
           });
@@ -2084,7 +2175,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           element: 'ice',
           radius: 17 * projScale,
           style: 'lance',
-          trail: [],
+          ...createTrailFields(),
           burstCount: Math.round(18 * lvMult),
           burstDone: false,
         });
@@ -2149,7 +2240,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             element: 'ice',
             radius: 16 * Math.min(1.3, projScale * 0.94),
             style: 'lance',
-            trail: [],
+            ...createTrailFields(),
             burstCount: 12,
             burstDone: false,
           });
@@ -2266,7 +2357,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             element: 'ice',
             radius: 16 * Math.min(1.25, projScale * 0.9),
             style: 'lance',
-            trail: [],
+            ...createTrailFields(),
             burstCount: 12,
             burstDone: false,
           });
@@ -2313,7 +2404,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           element: 'earth',
           radius: 19 * projScale,
           style: 'boulder',
-          trail: [],
+          ...createTrailFields(),
           burstCount: Math.round(20 * lvMult),
           burstDone: false,
         });
@@ -2683,7 +2774,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
             element: vfx.element,
             radius: (tier >= 3 ? 26 : tier >= 2 ? 21 : lv >= 2 ? 17 : 14) * projScale,
             style: vfx.element === 'ice' ? 'lance' : 'orb',
-            trail: [],
+            ...createTrailFields(),
             burstCount: Math.round(18 * lvMult),
             burstDone: false,
           });
@@ -3214,8 +3305,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
     const frame = (now: number) => {
       if (document.hidden) {
-        lastTime = now;
-        rafId = requestAnimationFrame(frame);
+        rafId = 0;
         return;
       }
 
@@ -3251,12 +3341,19 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         ctx.globalAlpha = m.alpha * twinkle;
 
         if (kind === 'firefly') {
-          // Warm firefly outer halo + crisp bright core
-          ctx.fillStyle = m.color;
+          // Warm firefly outer halo (cached 64x64 radial stamp) + crisp bright core
+          const haloR = m.r * 2.8;
+          const fireflyStamp = getGlowStamp(m.color, m.color);
           ctx.globalAlpha = m.alpha * twinkle * 0.28;
-          ctx.beginPath();
-          ctx.arc(m.x, m.y, m.r * 2.8, 0, Math.PI * 2);
-          ctx.fill();
+          if (fireflyStamp) {
+            ctx.drawImage(fireflyStamp, m.x - haloR, m.y - haloR, haloR * 2, haloR * 2);
+          } else {
+            ctx.fillStyle = m.color;
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, haloR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = m.color;
           ctx.globalAlpha = m.alpha * (0.75 + 0.25 * Math.sin(m.phase));
           ctx.beginPath();
           ctx.arc(m.x, m.y, m.r * 0.95, 0, Math.PI * 2);
@@ -3337,34 +3434,45 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
       // 1.1. Boss Charging Vortex & Astral Eclipse Barrier Telegraph (behind projectiles/overlays)
       if (enemyChargingRef.current?.active) {
-        drawBossChargingVortex(ctx, enemyChargingRef.current, now * 0.001, {
-          enemyX: w * 0.77,
-          enemyY: h * 0.66,
-          enemyFootY: h * 0.79,
-          w,
-          h,
-        });
+        const bossMod = getLoadedBossVfxSync();
+        if (bossMod) {
+          bossMod.drawBossChargingVortex(ctx, enemyChargingRef.current, now * 0.001, {
+            enemyX: w * 0.77,
+            enemyY: h * 0.66,
+            enemyFootY: h * 0.79,
+            w,
+            h,
+          });
+        } else {
+          void loadBossVfxChoreography().catch(() => undefined);
+        }
       }
 
       // 1.2. Inner-canvas elemental rim-light vignette pulse (G3/G4, 0px layout shift)
-      const nextRimGlows: RimGlowPulse[] = [];
-      for (const rg of rimGlowsRef.current) {
+      const rimGlows = rimGlowsRef.current;
+      let rimW = 0;
+      for (let i = 0; i < rimGlows.length; i += 1) {
+        const rg = rimGlows[i];
         rg.life += dt;
         if (rg.life >= rg.maxLife) continue;
         drawStageRimGlow(rg, w, h);
-        nextRimGlows.push(rg);
+        rimGlows[rimW] = rg;
+        rimW += 1;
       }
-      rimGlowsRef.current = nextRimGlows;
+      rimGlows.length = rimW;
 
       // 1.3. G4 Archmage Astral Light-Wing Silhouette behind hero (NO face cut-in!)
-      const nextWings: ArchmageWingEffect[] = [];
-      for (const wg of wingsRef.current) {
+      const wings = wingsRef.current;
+      let wingW = 0;
+      for (let i = 0; i < wings.length; i += 1) {
+        const wg = wings[i];
         wg.life += dt;
         if (wg.life >= wg.maxLife) continue;
         drawArchmageAstralWings(wg);
-        nextWings.push(wg);
+        wings[wingW] = wg;
+        wingW += 1;
       }
-      wingsRef.current = nextWings;
+      wings.length = wingW;
 
       ctx.globalCompositeOperation = 'lighter';
 
@@ -3379,26 +3487,33 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       }
 
       // 1.8. G4 Elemental Ground Crater Decals (lava fissure / frost ice-flower / blossom / thunder seal)
-      const nextCraters: GroundCraterDecal[] = [];
-      for (const cr of cratersRef.current) {
+      const craters = cratersRef.current;
+      let craterW = 0;
+      for (let i = 0; i < craters.length; i += 1) {
+        const cr = craters[i];
         if (cr.delay > 0) {
           cr.delay -= dt;
-          nextCraters.push(cr);
+          craters[craterW] = cr;
+          craterW += 1;
           continue;
         }
         cr.life += dt;
         if (cr.life >= cr.maxLife) continue;
         drawGroundCraterDecal(cr);
-        nextCraters.push(cr);
+        craters[craterW] = cr;
+        craterW += 1;
       }
-      cratersRef.current = nextCraters;
+      craters.length = craterW;
 
       // 2. Rotating Caster, Staff-Tip & Target Magic Sigils
-      const nextSigils: MagicSigil[] = [];
-      for (const sg of sigilsRef.current) {
+      const sigils = sigilsRef.current;
+      let sigilW = 0;
+      for (let i = 0; i < sigils.length; i += 1) {
+        const sg = sigils[i];
         if (sg.delay && sg.delay > 0) {
           sg.delay -= dt;
-          nextSigils.push(sg);
+          sigils[sigilW] = sg;
+          sigilW += 1;
           continue;
         }
         sg.life += dt;
@@ -3419,51 +3534,66 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           sg.gradeRings,
           Boolean(sg.isZodiac)
         );
-        nextSigils.push(sg);
+        sigils[sigilW] = sg;
+        sigilW += 1;
       }
-      sigilsRef.current = nextSigils;
+      sigils.length = sigilW;
 
       // 2.5. G4 Orbiting Astral Mana Orbs at hero feet
-      const nextOrbitOrbs: OrbitingOrbEffect[] = [];
-      for (const oo of orbitingOrbsRef.current) {
+      const orbitOrbs = orbitingOrbsRef.current;
+      let orbitW = 0;
+      for (let i = 0; i < orbitOrbs.length; i += 1) {
+        const oo = orbitOrbs[i];
         oo.life += dt;
         if (oo.life >= oo.maxLife) continue;
         const p = oo.life / oo.maxLife;
         const env = p < 0.18 ? p / 0.18 : 1 - (p - 0.18) / 0.82;
+        const orbStamp = getGlowStamp(oo.color, oo.coreColor);
+        ctx.globalAlpha = env * 0.92;
         for (let k = 0; k < oo.count; k += 1) {
           const a = oo.life * 4.4 + (k * Math.PI * 2) / oo.count;
           const ox = oo.cx + Math.cos(a) * oo.orbitRx;
           const oy = oo.cy + Math.sin(a) * oo.orbitRy - Math.abs(Math.sin(a * 1.5)) * 6;
-          const og = ctx.createRadialGradient(ox, oy, 1, ox, oy, 9);
-          og.addColorStop(0, oo.coreColor);
-          og.addColorStop(0.5, oo.color);
-          og.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.globalAlpha = env * 0.92;
-          ctx.fillStyle = og;
-          ctx.beginPath();
-          ctx.arc(ox, oy, 9, 0, Math.PI * 2);
-          ctx.fill();
+          if (orbStamp) {
+            ctx.drawImage(orbStamp, ox - 9, oy - 9, 18, 18);
+          } else {
+            const og = ctx.createRadialGradient(ox, oy, 1, ox, oy, 9);
+            og.addColorStop(0, oo.coreColor);
+            og.addColorStop(0.5, oo.color);
+            og.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = og;
+            ctx.beginPath();
+            ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
-        nextOrbitOrbs.push(oo);
+        orbitOrbs[orbitW] = oo;
+        orbitW += 1;
       }
-      orbitingOrbsRef.current = nextOrbitOrbs;
+      orbitOrbs.length = orbitW;
 
       // 2.8. Ally-to-Enemy Striker Signature Choreography
-      const nextStrikers: StrikerFxEffect[] = [];
-      for (const st of strikersRef.current) {
+      const strikers = strikersRef.current;
+      let strikerW = 0;
+      for (let i = 0; i < strikers.length; i += 1) {
+        const st = strikers[i];
         st.life += dt;
         if (st.life >= st.maxLife) continue;
         drawStrikerFx(st);
-        nextStrikers.push(st);
+        strikers[strikerW] = st;
+        strikerW += 1;
       }
-      strikersRef.current = nextStrikers;
+      strikers.length = strikerW;
 
       // 3. Ground Eruption Spires (Glacier Fangs, Rune Monoliths, Thorn Briars, World-Tree Canopy)
-      const nextSpires: GroundSpire[] = [];
-      for (const sp of spiresRef.current) {
+      const spires = spiresRef.current;
+      let spireW = 0;
+      for (let i = 0; i < spires.length; i += 1) {
+        const sp = spires[i];
         if (sp.delay > 0) {
           sp.delay -= dt;
-          nextSpires.push(sp);
+          spires[spireW] = sp;
+          spireW += 1;
           continue;
         }
         sp.life += dt;
@@ -3538,13 +3668,16 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           ctx.fill();
         }
         ctx.restore();
-        nextSpires.push(sp);
+        spires[spireW] = sp;
+        spireW += 1;
       }
-      spiresRef.current = nextSpires;
+      spires.length = spireW;
 
       // 4. Hero Defensive Wards, Sanctuary Heal & Haste Streaks (scaled by heroGrade!)
-      const nextWards: HeroWardEffect[] = [];
-      for (const wd of wardsRef.current) {
+      const wards = wardsRef.current;
+      let wardW = 0;
+      for (let i = 0; i < wards.length; i += 1) {
+        const wd = wards[i];
         wd.life += dt;
         if (wd.life >= wd.maxLife) continue;
         const p = wd.life / wd.maxLife;
@@ -3614,16 +3747,20 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           }
         }
         ctx.restore();
-        nextWards.push(wd);
+        wards[wardW] = wd;
+        wardW += 1;
       }
-      wardsRef.current = nextWards;
+      wards.length = wardW;
 
       // 5. Sky Pillars, Blazing Meteors, Spiraling Fire Vortexes & Crimson Supernova
-      const nextBeams: OriginStrikeBeam[] = [];
-      for (const bm of beamsRef.current) {
+      const beams = beamsRef.current;
+      let beamW = 0;
+      for (let i = 0; i < beams.length; i += 1) {
+        const bm = beams[i];
         if (bm.delay > 0) {
           bm.delay -= dt;
-          nextBeams.push(bm);
+          beams[beamW] = bm;
+          beamW += 1;
           continue;
         }
         bm.life += dt;
@@ -3749,16 +3886,20 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           ctx.fill();
         }
         ctx.restore();
-        nextBeams.push(bm);
+        beams[beamW] = bm;
+        beamW += 1;
       }
-      beamsRef.current = nextBeams;
+      beams.length = beamW;
 
       // 6. Real-Time Multi-Branched Jagged Lightning Bolts, Chains & Thunder-God Slashes
-      const nextBolts: LightningBolt[] = [];
-      for (const bt of boltsRef.current) {
+      const bolts = boltsRef.current;
+      let boltW = 0;
+      for (let i = 0; i < bolts.length; i += 1) {
+        const bt = bolts[i];
         if (bt.delay > 0) {
           bt.delay -= dt;
-          nextBolts.push(bt);
+          bolts[boltW] = bt;
+          boltW += 1;
           continue;
         }
         bt.life += dt;
@@ -3780,19 +3921,22 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           const len = Math.max(1, Math.hypot(dx, dy));
           const px = -dy / len;
           const py = dx / len;
-          const pts: Array<{ x: number; y: number }> = [{ x: x0, y: y0 }];
+          BOLT_SCRATCH_X[0] = x0;
+          BOLT_SCRATCH_Y[0] = y0;
           for (let s = 1; s < segs; s += 1) {
             const f = s / segs;
             const jitter = Math.sin(bt.seed * 7.3 + seedOffset + s * 3.7 + p * 26) * 11;
-            pts.push({ x: x0 + dx * f + px * jitter, y: y0 + dy * f + py * jitter });
+            BOLT_SCRATCH_X[s] = x0 + dx * f + px * jitter;
+            BOLT_SCRATCH_Y[s] = y0 + dy * f + py * jitter;
           }
-          pts.push({ x: x1, y: y1 });
+          BOLT_SCRATCH_X[segs] = x1;
+          BOLT_SCRATCH_Y[segs] = y1;
 
           ctx.beginPath();
-          pts.forEach((pt, idx) => {
-            if (idx === 0) ctx.moveTo(pt.x, pt.y);
-            else ctx.lineTo(pt.x, pt.y);
-          });
+          for (let idx = 0; idx <= segs; idx += 1) {
+            if (idx === 0) ctx.moveTo(BOLT_SCRATCH_X[idx], BOLT_SCRATCH_Y[idx]);
+            else ctx.lineTo(BOLT_SCRATCH_X[idx], BOLT_SCRATCH_Y[idx]);
+          }
           ctx.globalAlpha = env * 0.92;
           ctx.strokeStyle = bt.color;
           ctx.lineWidth = wLine;
@@ -3805,12 +3949,14 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
 
           // Fork branches
           for (let b = 0; b < bt.branches; b += 1) {
-            const anchor = pts[Math.min(pts.length - 2, 2 + b * 2)];
+            const anchorIdx = Math.min(segs - 1, 2 + b * 2);
+            const ax = BOLT_SCRATCH_X[anchorIdx];
+            const ay = BOLT_SCRATCH_Y[anchorIdx];
             const bAng = Math.atan2(dy, dx) + (b % 2 === 0 ? 0.55 : -0.55);
             const bLen = 18 + b * 6;
             ctx.beginPath();
-            ctx.moveTo(anchor.x, anchor.y);
-            ctx.lineTo(anchor.x + Math.cos(bAng) * bLen, anchor.y + Math.sin(bAng) * bLen);
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax + Math.cos(bAng) * bLen, ay + Math.sin(bAng) * bLen);
             ctx.globalAlpha = env * 0.65;
             ctx.strokeStyle = bt.color;
             ctx.lineWidth = Math.max(1.2, wLine * 0.35);
@@ -3826,28 +3972,38 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           drawJaggedSegment(bt.sx, bt.sy, bt.tx, bt.ty, bt.width, 0);
         }
 
-        // Endpoint electric flash
-        const fg = ctx.createRadialGradient(bt.tx, bt.ty, 1, bt.tx, bt.ty, bt.width * 5.2);
-        fg.addColorStop(0, '#ffffff');
-        fg.addColorStop(0.45, bt.color);
-        fg.addColorStop(1, 'rgba(0,0,0,0)');
+        // Endpoint electric flash (cached 64x64 radial stamp)
+        const flashR = bt.width * 5.2;
+        const flashStamp = getGlowStamp(bt.color, '#ffffff');
         ctx.globalAlpha = env * 0.88;
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.arc(bt.tx, bt.ty, bt.width * 5.2, 0, Math.PI * 2);
-        ctx.fill();
+        if (flashStamp) {
+          ctx.drawImage(flashStamp, bt.tx - flashR, bt.ty - flashR, flashR * 2, flashR * 2);
+        } else {
+          const fg = ctx.createRadialGradient(bt.tx, bt.ty, 1, bt.tx, bt.ty, flashR);
+          fg.addColorStop(0, '#ffffff');
+          fg.addColorStop(0.45, bt.color);
+          fg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(bt.tx, bt.ty, flashR, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
 
-        nextBolts.push(bt);
+        bolts[boltW] = bt;
+        boltW += 1;
       }
-      boltsRef.current = nextBolts;
+      bolts.length = boltW;
 
       // 7. Tapered Ribbon-Trail Projectiles, Watercolor Boss Weapon Cutouts, Spears, Boulders & Wisps
-      const nextOrbs: RibbonProjectile[] = [];
-      for (const orb of orbsRef.current) {
+      const orbs = orbsRef.current;
+      let orbW = 0;
+      for (let i = 0; i < orbs.length; i += 1) {
+        const orb = orbs[i];
         if (orb.delay > 0) {
           orb.delay -= dt;
-          nextOrbs.push(orb);
+          orbs[orbW] = orb;
+          orbW += 1;
           continue;
         }
         orb.t += dt;
@@ -3860,11 +4016,16 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         orb.y = orb.sy + (orb.ty - orb.sy) * ease + arcY;
 
         const isSpriteProj = Boolean(orb.projectileSprite || orb.allyProjectileKind);
-        orb.trail.push({ x: orb.x, y: orb.y });
-        if (orb.trail.length > (isSpriteProj ? 14 : 10)) orb.trail.shift();
+        const maxTrail = isSpriteProj ? TRAIL_CAPACITY : 10;
+        orb.trailX[orb.trailHead] = orb.x;
+        orb.trailY[orb.trailHead] = orb.y;
+        orb.trailHead = (orb.trailHead + 1) % maxTrail;
+        if (orb.trailLen < maxTrail) {
+          orb.trailLen += 1;
+        }
 
-        // Draw smooth tapered glowing mana ribbon wake
-        if (orb.trail.length >= 2) {
+        // Draw smooth tapered glowing mana ribbon wake (oldest -> newest)
+        if (orb.trailLen >= 2) {
           const baseTrailW =
             orb.allyProjectileKind === 'striker'
               ? Math.max(14, orb.radius * 0.56)
@@ -3873,16 +4034,24 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                 : orb.projectileSprite
                   ? Math.max(12, orb.radius * 1.15)
                   : orb.radius * 0.78;
-          for (let k = 1; k < orb.trail.length; k += 1) {
-            const tf = k / orb.trail.length;
+          const startIdx = (orb.trailHead - orb.trailLen + maxTrail) % maxTrail;
+          let prevTx = orb.trailX[startIdx];
+          let prevTy = orb.trailY[startIdx];
+          for (let k = 1; k < orb.trailLen; k += 1) {
+            const idx = (startIdx + k) % maxTrail;
+            const curTx = orb.trailX[idx];
+            const curTy = orb.trailY[idx];
+            const tf = k / orb.trailLen;
             ctx.beginPath();
-            ctx.moveTo(orb.trail[k - 1].x, orb.trail[k - 1].y);
-            ctx.lineTo(orb.trail[k].x, orb.trail[k].y);
+            ctx.moveTo(prevTx, prevTy);
+            ctx.lineTo(curTx, curTy);
             ctx.strokeStyle = tf > 0.72 ? orb.coreColor : orb.color;
             ctx.lineWidth = baseTrailW * tf;
             ctx.lineCap = 'round';
             ctx.globalAlpha = tf * (isSpriteProj ? 0.56 : 0.62);
             ctx.stroke();
+            prevTx = curTx;
+            prevTy = curTy;
           }
         }
 
@@ -3934,16 +4103,22 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                   : orb.isBossRank === 'signature'
                     ? 50
                     : 38;
-          // Soft multi-layered radial aura halo behind watercolor projectile
-          const outerHalo = ctx.createRadialGradient(0, 0, drawSize * 0.08, 0, 0, drawSize * 0.85);
-          outerHalo.addColorStop(0, orb.coreColor);
-          outerHalo.addColorStop(0.45, orb.color);
-          outerHalo.addColorStop(1, 'rgba(0,0,0,0)');
+          // Soft multi-layered radial aura halo behind watercolor projectile (cached 64x64 stamp)
+          const haloR = drawSize * 0.85;
+          const haloStamp = getGlowStamp(orb.color, orb.coreColor);
           ctx.globalAlpha = orb.allyProjectileKind === 'striker' ? 0.68 : 0.62;
-          ctx.fillStyle = outerHalo;
-          ctx.beginPath();
-          ctx.arc(0, 0, drawSize * 0.85, 0, Math.PI * 2);
-          ctx.fill();
+          if (haloStamp) {
+            ctx.drawImage(haloStamp, -haloR, -haloR, haloR * 2, haloR * 2);
+          } else {
+            const outerHalo = ctx.createRadialGradient(0, 0, drawSize * 0.08, 0, 0, haloR);
+            outerHalo.addColorStop(0, orb.coreColor);
+            outerHalo.addColorStop(0.45, orb.color);
+            outerHalo.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = outerHalo;
+            ctx.beginPath();
+            ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+            ctx.fill();
+          }
 
           let vx = orb.x - prevX;
           let vy = orb.y - prevY;
@@ -4004,20 +4179,26 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           ctx.stroke();
         } else {
           const rHead = orb.radius;
-          const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, rHead);
-          grad.addColorStop(0, orb.coreColor);
-          grad.addColorStop(0.45, orb.color);
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          const headStamp = getGlowStamp(orb.color, orb.coreColor);
           ctx.globalAlpha = 0.95;
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(0, 0, rHead, 0, Math.PI * 2);
-          ctx.fill();
+          if (headStamp) {
+            ctx.drawImage(headStamp, -rHead, -rHead, rHead * 2, rHead * 2);
+          } else {
+            const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, rHead);
+            grad.addColorStop(0, orb.coreColor);
+            grad.addColorStop(0.45, orb.color);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, rHead, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         ctx.restore();
 
         if (p < 1) {
-          nextOrbs.push(orb);
+          orbs[orbW] = orb;
+          orbW += 1;
         } else if (!orb.burstDone) {
           orb.burstDone = true;
           const cnt = Math.min(36, orb.burstCount);
@@ -4056,11 +4237,10 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
               });
             }
             const deflectColors = ['#38bdf8', '#fde047', '#e0f2fe', '#93c5fd'];
-            for (let i = 0; i < Math.max(12, cnt); i += 1) {
-              if (particlesRef.current.length >= MAX_PARTICLES) particlesRef.current.shift();
+            for (let k = 0; k < Math.max(12, cnt); k += 1) {
               const a = (Math.random() - 0.5) * Math.PI * 0.84; // guaranteed cos(a) > 0 => vx > 0!
               const spd = 72 + Math.random() * 116;
-              particlesRef.current.push({
+              pushParticleBounded(particlesRef.current, particleOverwriteIdxRef, {
                 x: orb.tx,
                 y: orb.ty,
                 vx: Math.cos(a) * spd,
@@ -4068,7 +4248,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                 r: 2.0 + Math.random() * 2.5,
                 life: 0,
                 maxLife: 0.34 + Math.random() * 0.26,
-                color: deflectColors[i % deflectColors.length],
+                color: deflectColors[k % deflectColors.length],
                 gravity: 65,
                 shape: 'prism',
                 rot: Math.random() * Math.PI,
@@ -4104,11 +4284,10 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                       : 3.0,
               });
             }
-            for (let i = 0; i < cnt; i += 1) {
-              if (particlesRef.current.length >= MAX_PARTICLES) particlesRef.current.shift();
-              const a = (Math.PI * 2 * i) / cnt + (Math.random() - 0.5) * 0.4;
+            for (let k = 0; k < cnt; k += 1) {
+              const a = (Math.PI * 2 * k) / cnt + (Math.random() - 0.5) * 0.4;
               const spd = 48 + Math.random() * 88;
-              particlesRef.current.push({
+              pushParticleBounded(particlesRef.current, particleOverwriteIdxRef, {
                 x: orb.tx,
                 y: orb.ty,
                 vx: Math.cos(a) * spd,
@@ -4119,7 +4298,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                 color: pal.sparks[Math.floor(Math.random() * pal.sparks.length)],
                 gravity: orb.element === 'fire' ? -40 : 105,
                 shape:
-                  isSpriteProj && i % 2 === 0
+                  isSpriteProj && k % 2 === 0
                     ? 'prism'
                     : orb.element === 'ice' || orb.style === 'boulder'
                       ? 'shard'
@@ -4134,14 +4313,17 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           }
         }
       }
-      orbsRef.current = nextOrbs;
+      orbs.length = orbW;
 
       // 8. Critical Cross-Stars & 4-Element Combo Reaction Starbursts
-      const nextStars: StarFlash[] = [];
-      for (const st of starsRef.current) {
+      const stars = starsRef.current;
+      let starW = 0;
+      for (let i = 0; i < stars.length; i += 1) {
+        const st = stars[i];
         if (st.delay > 0) {
           st.delay -= dt;
-          nextStars.push(st);
+          stars[starW] = st;
+          starW += 1;
           continue;
         }
         st.life += dt;
@@ -4170,16 +4352,20 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           ctx.fill();
         }
         ctx.restore();
-        nextStars.push(st);
+        stars[starW] = st;
+        starW += 1;
       }
-      starsRef.current = nextStars;
+      stars.length = starW;
 
       // 9. Expanding Shockwave & Ground Perspective Rings
-      const nextRings: ShockRing[] = [];
-      for (const rg of ringsRef.current) {
+      const rings = ringsRef.current;
+      let ringW = 0;
+      for (let i = 0; i < rings.length; i += 1) {
+        const rg = rings[i];
         if (rg.delay > 0) {
           rg.delay -= dt;
-          nextRings.push(rg);
+          rings[ringW] = rg;
+          ringW += 1;
           continue;
         }
         rg.life += dt;
@@ -4199,23 +4385,30 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         ctx.arc(0, 0, rad, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-        nextRings.push(rg);
+        rings[ringW] = rg;
+        ringW += 1;
       }
-      ringsRef.current = nextRings;
+      rings.length = ringW;
 
       // 9.5. Boss Signature Bespoke Overlay Choreography (obsidian eclipse / scythe / chains, capped at 24)
       if (bossOverlaysRef.current.length > 0) {
-        ctx.globalCompositeOperation = 'source-over';
-        stepAndDrawBossOverlayEffects(ctx, bossOverlaysRef.current, dt);
-        ctx.globalCompositeOperation = 'lighter';
+        const bossMod = getLoadedBossVfxSync();
+        if (bossMod) {
+          ctx.globalCompositeOperation = 'source-over';
+          bossMod.stepAndDrawBossOverlayEffects(ctx, bossOverlaysRef.current, dt);
+          ctx.globalCompositeOperation = 'lighter';
+        }
       }
 
       // 10. Physics Particles (Embers, Crystal Shards, World-Tree Leaves & Dimensional Prism Shards with Ground Bounce!)
-      const nextParticles: BurstParticle[] = [];
-      for (const pt of particlesRef.current) {
+      const particles = particlesRef.current;
+      let partW = 0;
+      for (let i = 0; i < particles.length; i += 1) {
+        const pt = particles[i];
         if (pt.delay && pt.delay > 0) {
           pt.delay -= dt;
-          nextParticles.push(pt);
+          particles[partW] = pt;
+          partW += 1;
           continue;
         }
         pt.life += dt;
@@ -4263,18 +4456,40 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
           ctx.arc(pt.x, pt.y, size, 0, Math.PI * 2);
           ctx.fill();
         }
-        nextParticles.push(pt);
+        particles[partW] = pt;
+        partW += 1;
       }
-      particlesRef.current = nextParticles;
+      particles.length = partW;
+      if (particleOverwriteIdxRef.current >= partW) {
+        particleOverwriteIdxRef.current = 0;
+      }
       ctx.globalAlpha = 1;
 
-      rafId = requestAnimationFrame(frame);
+      rafId = document.hidden ? 0 : requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== 0) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (rafId === 0) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(frame);
+    }
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+      }
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [zoneId, paused]);
 

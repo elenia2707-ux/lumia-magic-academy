@@ -31,7 +31,7 @@ function lumiaSwPrecachePlugin(): Plugin {
         './assets/icons/items/mat_gold.webp',
         './assets/backgrounds/bg_hill_trail.webp',
         './assets/backgrounds/bg_courtyard.webp',
-        './assets/teachers/teacher_homeroom_lina.webp',
+        './assets/teachers/teacher_homeroom.webp',
       ];
       for (const rel of bootAssets) {
         if (fs.existsSync(path.join(distDir, rel.replace(/^\.\//, '')))) {
@@ -78,6 +78,9 @@ const CORE_ENGINE_MODULES = [
   '/src/engine/storage',
   '/src/engine/saveVault',
   '/src/engine/combat',
+  '/src/engine/bossSignatureSpecs',
+  '/src/engine/vfxTexturePool',
+  '/src/engine/bossVfxLoader',
   '/src/data/quests',
 ];
 
@@ -125,14 +128,14 @@ export default defineConfig({
               test: (id) => id.replace(/\\/g, '/').includes('/src/engine/sound'),
             },
             {
-              name: 'boss-vfx',
-              priority: 24,
-              test: (id) => id.replace(/\\/g, '/').includes('/src/engine/bossVfxChoreography'),
-            },
-            {
               name: 'core-engine',
               priority: 20,
               test: (id) => matchesAnyModule(id.replace(/\\/g, '/'), CORE_ENGINE_MODULES),
+            },
+            {
+              name: 'boss-vfx',
+              priority: 19,
+              test: (id) => id.replace(/\\/g, '/').includes('/src/engine/bossVfxChoreography'),
             },
             {
               name: 'battle-stage-vfx',
