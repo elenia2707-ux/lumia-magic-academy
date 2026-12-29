@@ -11,6 +11,7 @@ import {
 } from '../data/classmates';
 import { ALL_TEACHER_IDS, TEACHERS } from '../data/teachers';
 import { getHeroArtbookSrc, getHeroPortraitSrc } from '../engine/assets';
+import { pinUiAsset } from '../engine/vfxTexturePool';
 import { MAX_HERO_LEVEL } from '../engine/progression';
 import {
   ABYSS_CHAPTER_STORY_IDS,
@@ -39,9 +40,15 @@ import type {
   PlayerSaveState,
 } from '../types/game';
 
-const DormitoryRoomSection = lazy(() =>
-  import('./DormitoryRoomSection').then((m) => ({ default: m.DormitoryRoomSection }))
-);
+import type { DormitoryRoomSection as DormitoryRoomSectionComp } from './DormitoryRoomSection';
+
+let ResolvedDormitoryRoomSection: typeof DormitoryRoomSectionComp | null = null;
+const preloadCodexSubtabs = () =>
+  import('./DormitoryRoomSection').then((m) => {
+    ResolvedDormitoryRoomSection = m.DormitoryRoomSection;
+    return { default: m.DormitoryRoomSection };
+  });
+const DormitoryRoomSection = lazy(preloadCodexSubtabs);
 const SpellShowcaseModal = lazy(() =>
   import('./SpellShowcaseModal').then((m) => ({ default: m.SpellShowcaseModal }))
 );
@@ -52,6 +59,7 @@ interface CodexTabProps {
   onChangeSkinGrade?: (skinGrade: HeroSkinGrade) => void;
   onChangeDormRoomTheme?: (themeId: DormRoomThemeId) => void;
   onClaimTrophies?: (trophyIds?: string[]) => void;
+  onOverlayModalChange?: (open: boolean) => void;
 }
 
 type GalleryFilter =
@@ -132,6 +140,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     onChangeSkinGrade,
     onChangeDormRoomTheme,
     onClaimTrophies,
+    onOverlayModalChange,
   }) => {
     const [sub, setSub] = useState<'monsters' | 'spells' | 'gallery' | 'room' | 'stats'>('monsters');
     const [monsterRegion, setMonsterRegion] = useState<
@@ -143,28 +152,153 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
     const [showcaseBoss, setShowcaseBoss] = useState<MonsterData | null>(null);
     const [showcaseClassmateId, setShowcaseClassmateId] = useState<ClassmateId | null>(null);
-    const stats = computeHeroStats(save);
+
+    useEffect(() => {
+      void preloadCodexSubtabs();
+      MONSTERS.slice(0, 6).forEach((m) => {
+        pinUiAsset(m.sprite);
+      });
+    }, []);
+
+    const stats = useMemo(
+      () =>
+        sub === 'stats'
+          ? computeHeroStats({
+              level: save.level,
+              starlightMasteryLv: save.starlightMasteryLv,
+              lessonLevels: save.lessonLevels,
+              equippedGear: save.equippedGear,
+              gearEnhancements: save.gearEnhancements,
+              gearEngravings: save.gearEngravings,
+              ownedPets: save.ownedPets,
+              petAffinity: save.petAffinity,
+              activePetId: save.activePetId,
+              activePetIds: save.activePetIds,
+              monsterKills: save.monsterKills,
+              grade: save.grade,
+              completedStories: save.completedStories,
+              arcaneResearchLevels: save.arcaneResearchLevels,
+              foundingRelicLevels: save.foundingRelicLevels,
+              goldFurnaceLevels: save.goldFurnaceLevels,
+              relicLevel: save.relicLevel,
+              petFeastLevel: save.petFeastLevel,
+              passiveLevels: save.passiveLevels,
+              equippedTitleId: save.equippedTitleId,
+              teacherAffinity: save.teacherAffinity,
+              teacherSeminarLevels: save.teacherSeminarLevels,
+              classmateBondLevels: save.classmateBondLevels,
+              ownedMonsterCards: save.ownedMonsterCards,
+              equippedMonsterCards: save.equippedMonsterCards,
+              unlockedConstellationNodes: save.unlockedConstellationNodes,
+              activeCampusBuffs: save.activeCampusBuffs,
+              unlockedTrophyIds: save.unlockedTrophyIds,
+            })
+          : null,
+      [
+        sub,
+        save.level,
+        save.starlightMasteryLv,
+        save.lessonLevels,
+        save.equippedGear,
+        save.gearEnhancements,
+        save.gearEngravings,
+        save.ownedPets,
+        save.petAffinity,
+        save.activePetId,
+        save.activePetIds,
+        save.monsterKills,
+        save.grade,
+        save.completedStories,
+        save.arcaneResearchLevels,
+        save.foundingRelicLevels,
+        save.goldFurnaceLevels,
+        save.relicLevel,
+        save.petFeastLevel,
+        save.passiveLevels,
+        save.equippedTitleId,
+        save.teacherAffinity,
+        save.teacherSeminarLevels,
+        save.classmateBondLevels,
+        save.ownedMonsterCards,
+        save.equippedMonsterCards,
+        save.unlockedConstellationNodes,
+        save.activeCampusBuffs,
+        save.unlockedTrophyIds,
+      ]
+    );
 
     const unlockedTrophySet = useMemo(
       () => new Set(normalizeUnlockedTrophyIds(save.unlockedTrophyIds)),
       [save.unlockedTrophyIds]
     );
     const unclaimedTrophyCount = useMemo(
-      () => getEligibleTrophyIds(save).filter((id) => !unlockedTrophySet.has(id)).length,
-      [save, unlockedTrophySet]
+      () =>
+        getEligibleTrophyIds({
+          starterElement: save.starterElement,
+          grade: save.grade,
+          completedStories: save.completedStories,
+          monsterKills: save.monsterKills,
+          infiniteTowerBestFloor: save.infiniteTowerBestFloor,
+          bossRushBestWave: save.bossRushBestWave,
+          ownedMonsterCards: save.ownedMonsterCards,
+          unlockedConstellationNodes: save.unlockedConstellationNodes,
+          foundingRelicLevels: save.foundingRelicLevels,
+          classmateBondLevels: save.classmateBondLevels,
+          ownedPets: save.ownedPets,
+          goldFurnaceLevels: save.goldFurnaceLevels,
+          starlightMasteryLv: save.starlightMasteryLv,
+        } as PlayerSaveState).filter((id) => !unlockedTrophySet.has(id)).length,
+      [
+        unlockedTrophySet,
+        save.starterElement,
+        save.grade,
+        save.completedStories,
+        save.monsterKills,
+        save.infiniteTowerBestFloor,
+        save.bossRushBestWave,
+        save.ownedMonsterCards,
+        save.unlockedConstellationNodes,
+        save.foundingRelicLevels,
+        save.classmateBondLevels,
+        save.ownedPets,
+        save.goldFurnaceLevels,
+        save.starlightMasteryLv,
+      ]
     );
     const constelBonuses = useMemo(
-      () => computeConstellationBonuses(save.unlockedConstellationNodes),
-      [save.unlockedConstellationNodes]
+      () =>
+        showcaseSpellId !== null
+          ? computeConstellationBonuses(save.unlockedConstellationNodes)
+          : null,
+      [showcaseSpellId, save.unlockedConstellationNodes]
     );
     const showcaseSpell = showcaseSpellId ? SPELL_MAP[showcaseSpellId] ?? null : null;
     const showcaseInitialGrade = Math.max(1, Math.min(4, save.grade)) as 1 | 2 | 3 | 4;
 
-    const discoveredMonsters = MONSTERS.filter(
-      (m) => (save.monsterKills[m.id] ?? 0) > 0
-    ).length;
-    const unlockedSpellsCount = SPELLS.filter((s) => isSpellUnlocked(save, s.id)).length;
-    const ownedPetsCount = Object.keys(save.ownedPets).length;
+    const discoveredMonsters = useMemo(
+      () => MONSTERS.filter((m) => (save.monsterKills[m.id] ?? 0) > 0).length,
+      [save.monsterKills]
+    );
+    const unlockedSpellsCount = useMemo(() => {
+      const spellInput = {
+        grade: save.grade,
+        completedStories: save.completedStories,
+        level: save.level,
+        lessonLevels: save.lessonLevels,
+        decodedScrollIds: save.decodedScrollIds,
+      } as PlayerSaveState;
+      return SPELLS.filter((s) => isSpellUnlocked(spellInput, s.id)).length;
+    }, [
+      save.grade,
+      save.completedStories,
+      save.level,
+      save.lessonLevels,
+      save.decodedScrollIds,
+    ]);
+    const ownedPetsCount = useMemo(
+      () => Object.keys(save.ownedPets).length,
+      [save.ownedPets]
+    );
     const totalCodexItems = MONSTERS.length + SPELLS.length + PETS.length;
     const completedCodexItems = discoveredMonsters + unlockedSpellsCount + ownedPetsCount;
     const codexPct = Math.round((completedCodexItems / Math.max(1, totalCodexItems)) * 100);
@@ -180,10 +314,72 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
     const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
-    const relicSummary = computeFoundingRelicsBonuses(save.foundingRelicLevels);
+    const relicSummary = useMemo(
+      () => (sub === 'stats' ? computeFoundingRelicsBonuses(save.foundingRelicLevels) : null),
+      [sub, save.foundingRelicLevels]
+    );
 
-    // Unified 103-plate watercolor artbook collection
+    const needArtbooks = sub === 'gallery' || sub === 'stats' || selectedArtbookKey !== null;
+
+    const artbookCountsSummary = useMemo(() => {
+      let total = 0;
+      let unlocked = 0;
+      for (const mon of MONSTERS) {
+        if (!mon.artbook) continue;
+        total += 1;
+        if ((save.monsterKills[mon.id] ?? 0) > 0) unlocked += 1;
+      }
+      for (const pet of PETS) {
+        if (!pet.artbook) continue;
+        total += 1;
+        if (save.ownedPets[pet.id]) unlocked += 1;
+      }
+      for (const h of HERO_ARTBOOK_META) {
+        total += 1;
+        if (save.grade >= h.grade) unlocked += 1;
+      }
+      const enrolled =
+        save.completedStories.includes('ep_0_1') || save.completedStories.length > 0;
+      for (const tid of ALL_TEACHER_IDS) {
+        const t = TEACHERS[tid];
+        if (!t.artbook) continue;
+        total += 1;
+        const affPts = save.teacherAffinity[tid] ?? 0;
+        const lessonLv = t.element ? save.lessonLevels[t.element] ?? 0 : 0;
+        const isUnlocked =
+          tid === 'tactics'
+            ? save.grade >= 3 || save.completedStories.includes('ep_2_4') || affPts > 5
+            : tid === 'homeroom' || enrolled || affPts > 0 || lessonLv > 0;
+        if (isUnlocked) unlocked += 1;
+      }
+      for (const cid of ALL_CLASSMATE_IDS) {
+        const bondLv = save.classmateBondLevels?.[cid] ?? 0;
+        total += 3;
+        if (enrolled || bondLv > 0) unlocked += 1;
+        if (isGraduated) unlocked += 1;
+        if (
+          isClassmateStrikerUnlocked({ classmateBondLevels: save.classmateBondLevels }, cid) ||
+          bondLv >= 1 ||
+          isGraduated
+        ) {
+          unlocked += 1;
+        }
+      }
+      return { unlocked, total };
+    }, [
+      save.monsterKills,
+      save.ownedPets,
+      save.grade,
+      save.completedStories,
+      save.teacherAffinity,
+      save.lessonLevels,
+      save.classmateBondLevels,
+      isGraduated,
+    ]);
+
+    // Unified 337-plate watercolor artbook collection (lazy-built only when gallery, stats, or lightbox is open)
     const allArtbooks = useMemo<ArtbookGalleryItem[]>(() => {
+      if (!needArtbooks) return [];
       const items: ArtbookGalleryItem[] = [];
 
       const bosses = MONSTERS.filter((m) => m.isBoss);
@@ -360,7 +556,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           subtitle: cm.strikerSkill.summary,
           badge: `⚡ 합동 오의 · ${cmMeta.emoji}${cmMeta.label}`,
           artbookSrc: cm.actionArtbook,
-          unlocked: isClassmateStrikerUnlocked(save, cid) || bondLv >= 1 || isGraduated,
+          unlocked:
+            isClassmateStrikerUnlocked({ classmateBondLevels: save.classmateBondLevels }, cid) ||
+            bondLv >= 1 ||
+            isGraduated,
           unlockHint: '우정 스터디 Lv.1 달성 또는 졸업(Ch.3-5) 완료 시 합동 오의 액션 화보 해금',
           lore: `${cm.strikerSkill.summary} — ${cm.lore}`,
           metaItems: [
@@ -372,7 +571,20 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       }
 
       return items;
-    }, [save, isGraduated]);
+    }, [
+      needArtbooks,
+      save.monsterKills,
+      save.ownedPets,
+      save.petAffinity,
+      save.grade,
+      save.playerName,
+      save.level,
+      save.completedStories,
+      save.teacherAffinity,
+      save.lessonLevels,
+      save.classmateBondLevels,
+      isGraduated,
+    ]);
 
     const artbookMap = useMemo(
       () => Object.fromEntries(allArtbooks.map((item) => [item.key, item])),
@@ -477,10 +689,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const monsterFilterKey = monsterRegion;
     const [monsterPageState, setMonsterPageState] = useState<{ key: string; limit: number }>({
       key: monsterFilterKey,
-      limit: 36,
+      limit: 6,
     });
     const visibleMonsterLimit =
-      monsterPageState.key === monsterFilterKey ? monsterPageState.limit : 36;
+      monsterPageState.key === monsterFilterKey ? monsterPageState.limit : 6;
     const visibleMonsters = useMemo(
       () => filteredMonsters.slice(0, visibleMonsterLimit),
       [filteredMonsters, visibleMonsterLimit]
@@ -488,7 +700,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const loadMoreMonsters = useCallback(() => {
       setMonsterPageState((prev) => ({
         key: monsterFilterKey,
-        limit: (prev.key === monsterFilterKey ? prev.limit : 36) + 36,
+        limit: (prev.key === monsterFilterKey ? prev.limit : 6) + 24,
       }));
     }, [monsterFilterKey]);
     const monsterSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -513,10 +725,10 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const galleryFilterKey = galleryFilter;
     const [galleryPageState, setGalleryPageState] = useState<{ key: string; limit: number }>({
       key: galleryFilterKey,
-      limit: 36,
+      limit: 6,
     });
     const visibleGalleryLimit =
-      galleryPageState.key === galleryFilterKey ? galleryPageState.limit : 36;
+      galleryPageState.key === galleryFilterKey ? galleryPageState.limit : 6;
     const visibleGalleryItems = useMemo(
       () => filteredGalleryItems.slice(0, visibleGalleryLimit),
       [filteredGalleryItems, visibleGalleryLimit]
@@ -524,7 +736,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
     const loadMoreGallery = useCallback(() => {
       setGalleryPageState((prev) => ({
         key: galleryFilterKey,
-        limit: (prev.key === galleryFilterKey ? prev.limit : 36) + 36,
+        limit: (prev.key === galleryFilterKey ? prev.limit : 6) + 24,
       }));
     }, [galleryFilterKey]);
     const gallerySentinelRef = useRef<HTMLDivElement | null>(null);
@@ -546,12 +758,28 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       return () => observer.disconnect();
     }, [sub, hasMoreGallery, visibleGalleryLimit, loadMoreGallery]);
 
+    const hasOverlayModal = Boolean(
+      activeArtbook || showcaseClassmateId || showcaseBoss || showcaseSpell
+    );
+    useEffect(() => {
+      onOverlayModalChange?.(hasOverlayModal);
+    }, [hasOverlayModal, onOverlayModalChange]);
+    useEffect(() => {
+      return () => {
+        onOverlayModalChange?.(false);
+      };
+    }, [onOverlayModalChange]);
+
     const stepArtbook = (delta: -1 | 1) => {
       if (unlockedArtbooks.length <= 1 || activeUnlockedIdx < 0) return;
       const nextIdx =
         (activeUnlockedIdx + delta + unlockedArtbooks.length) % unlockedArtbooks.length;
       setSelectedArtbookKey(unlockedArtbooks[nextIdx].key);
     };
+
+    const selectSub = useCallback((next: 'monsters' | 'spells' | 'gallery' | 'room' | 'stats') => {
+      setSub(next);
+    }, []);
 
     return (
       <>
@@ -560,7 +788,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             type="button"
             className={`subtab-btn ${sub === 'monsters' ? 'active' : ''}`}
             title={`마물 도감 (${discoveredMonsters}/${MONSTERS.length})`}
-            onClick={() => setSub('monsters')}
+            onClick={() => selectSub('monsters')}
           >
             👾 마물
           </button>
@@ -568,15 +796,15 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             type="button"
             className={`subtab-btn ${sub === 'spells' ? 'active' : ''}`}
             title={`마법·펫 도감 (${unlockedSpellsCount}/${SPELLS.length})`}
-            onClick={() => setSub('spells')}
+            onClick={() => selectSub('spells')}
           >
             📚 마법·펫
           </button>
           <button
             type="button"
             className={`subtab-btn ${sub === 'gallery' ? 'active' : ''}`}
-            title={`원화 화보 (${unlockedArtbooks.length}/${allArtbooks.length})`}
-            onClick={() => setSub('gallery')}
+            title={`원화 화보 (${artbookCountsSummary.unlocked}/${artbookCountsSummary.total})`}
+            onClick={() => selectSub('gallery')}
           >
             🎨 화보
           </button>
@@ -588,7 +816,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 ? `마이룸 · 수령 가능한 트로피 ${unclaimedTrophyCount}개`
                 : '기숙사 마이룸 · 트로피 진열장'
             }
-            onClick={() => setSub('room')}
+            onClick={() => selectSub('room')}
           >
             🏠 마이룸
             {unclaimedTrophyCount > 0 && <span className="subtab-ready-dot pulse" />}
@@ -597,7 +825,7 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
             type="button"
             className={`subtab-btn ${sub === 'stats' ? 'active' : ''}`}
             title={isGraduated ? '졸업 기록부' : '내 기록부'}
-            onClick={() => setSub('stats')}
+            onClick={() => selectSub('stats')}
           >
             {isGraduated ? '🎓 졸업록' : '📊 기록'}
           </button>
@@ -955,17 +1183,24 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
           </div>
         )}
 
-        {sub === 'room' && (
-          <Suspense fallback={<div className="subtab-lazy-fallback">도감 화보 펼치는 중...</div>}>
-            <DormitoryRoomSection
+        {sub === 'room' &&
+          (ResolvedDormitoryRoomSection ? (
+            <ResolvedDormitoryRoomSection
               save={save}
               onClaimTrophies={onClaimTrophies ?? (() => {})}
               onChangeDormRoomTheme={onChangeDormRoomTheme}
             />
-          </Suspense>
-        )}
+          ) : (
+            <Suspense fallback={<div className="subtab-lazy-fallback">도감 화보 펼치는 중...</div>}>
+              <DormitoryRoomSection
+                save={save}
+                onClaimTrophies={onClaimTrophies ?? (() => {})}
+                onChangeDormRoomTheme={onChangeDormRoomTheme}
+              />
+            </Suspense>
+          ))}
 
-        {sub === 'stats' && (
+        {sub === 'stats' && stats && (
           <>
             <div className="section-card">
               <div className="section-heading">
@@ -1215,23 +1450,25 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                   </div>
                 )}
 
-                <div className="item-row">
-                  <div className="item-info">
-                    <div className="item-name-line">
-                      <span>🏛️ 창립 12성유물 복원 기록</span>
-                      <span className="grade-pill">
-                        {relicSummary.restoredCount}/{FOUNDING_RELICS.length}종 · Lv.{relicSummary.totalLevels}/
-                        {FOUNDING_RELICS.length * MAX_FOUNDING_RELIC_LEVEL}
-                      </span>
-                    </div>
-                    <div className="item-desc">
-                      학파 세트 공명 {relicSummary.completedSchools.length}/4학파 활성
-                      {relicSummary.all12Restored
-                        ? ' · 🌟 12성유물 대공명 발동 중!'
-                        : ' · 마법/펫 탭 [⚗️ 연금·유물]에서 복원 및 강화 가능'}
+                {relicSummary && (
+                  <div className="item-row">
+                    <div className="item-info">
+                      <div className="item-name-line">
+                        <span>🏛️ 창립 12성유물 복원 기록</span>
+                        <span className="grade-pill">
+                          {relicSummary.restoredCount}/{FOUNDING_RELICS.length}종 · Lv.{relicSummary.totalLevels}/
+                          {FOUNDING_RELICS.length * MAX_FOUNDING_RELIC_LEVEL}
+                        </span>
+                      </div>
+                      <div className="item-desc">
+                        학파 세트 공명 {relicSummary.completedSchools.length}/4학파 활성
+                        {relicSummary.all12Restored
+                          ? ' · 🌟 12성유물 대공명 발동 중!'
+                          : ' · 마법/펫 탭 [⚗️ 연금·유물]에서 복원 및 강화 가능'}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 <div className="item-row">
                   <div className="item-info">
@@ -1532,8 +1769,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
                 spellId={showcaseSpell.id}
                 initialGrade={showcaseInitialGrade}
                 spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
-                bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
-                hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
+                bonusProjectiles={constelBonuses?.bonusProjectiles[showcaseSpell.element] ?? 0}
+                hasMeteorKeystone={Boolean(constelBonuses?.hasAstralMeteorKeystone)}
                 onClose={() => setShowcaseSpellId(null)}
               />
             </Suspense>

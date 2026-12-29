@@ -1,5 +1,5 @@
-const CACHE_NAME = 'lumia-academy-v15.5-static';
-const MEDIA_CACHE_NAME = 'lumia-academy-v15.5-media';
+const CACHE_NAME = 'lumia-academy-v15.6-static';
+const MEDIA_CACHE_NAME = 'lumia-academy-v15.6-media';
 const MAX_MEDIA_CACHE_ENTRIES = 260;
 const CORE_URLS = ['./', './index.html', './manifest.webmanifest'/*__LUMIA_PRECACHE_URLS__*/];
 

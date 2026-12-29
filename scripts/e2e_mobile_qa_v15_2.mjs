@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Lumia Magic Academy v15.2 / v15.3 / v15.4 / v15.5
+ * Lumia Magic Academy v15.2 / v15.3 / v15.4 / v15.5 / v15.6
  * Mobile E2E QA Verification Harness (Zero New npm Packages)
  *
  * Serves dist/ via vite preview on an ephemeral 127.0.0.1 port and drives headless
@@ -26,6 +26,11 @@
  *   J) v15.5 Non-Blocking Bottom Toast Lane (fixed, pointer-events: none, zero HUD/stage overlap, 0.00px CLS)
  *   K) v15.5 Pet + Hero Follow-Up Dynamic Corpse Hold (--corpse-hold-ms in [240, 360]ms at 2x, maxQ <= 2, 5/5 >= 100ms)
  *   L) v15.5 Speed-Scaled --floater-dur-ms in (0, 560]ms & data-target-instance >= 1 Enemy Floater Tagging
+ *   M) v15.6 3-Loop Rapid Tab/Subtab Switch Latency (< 80ms), Progressive Story/Zone Windowing (<= 24),
+ *      Zero Battle Layout Drift (< 0.05px), & Off-Modal GPU/Canvas Sleep
+ *   N) v15.6 Deep [🎓 진급 대기] Jump (ep_3_5 at index >= 24) Auto-Expands & Scrolls Into View
+ *   O) v15.6 Per-Cast Deck Pulse Keying (data-cast-vfx-id monotonic >= 2 on same slot, .deck-slot-cast-ring >= 1)
+ *      & Alternating Corpse Tilt Classes (.corpse-tilt-even / .corpse-tilt-odd)
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -341,13 +346,65 @@ function buildSeededPayloads(tmpDir) {
       createdAt: now - 3600 * 1000,
     });
 
+    // 5) Context 5 save for v15.6 Gate N (deep [🎓 진급 대기] jump to ep_3_5 at index >= 24)
+    //    CRITICAL: getGradeLevelCap(3) is 62 (isWaitingForPromotion requires level >= cap),
+    //    and completedStories MUST exclude ep_3_5 and all grade >= 4 stories so migrateSave keeps grade === 3.
+    const mainStoriesOrder = eng.STORIES.filter((s) => !s.isSideStory);
+    const ep35MainIndex = mainStoriesOrder.findIndex((s) => s.id === 'ep_3_5');
+    if (ep35MainIndex < 24) {
+      throw new Error(
+        `Gate N precondition failed: ep_3_5 index in MAIN_STORIES is ${ep35MainIndex} (< 24)`
+      );
+    }
+    const grade3Cap = eng.getGradeLevelCap(3);
+    const promoDeepCompleted = mainStoriesOrder
+      .filter((s) => s.grade <= 3 && s.id !== 'ep_3_5')
+      .map((s) => s.id);
+    const promoDeepZoneKills = Object.fromEntries(eng.ZONES.map((z) => [z.id, 600]));
+    const promoDeepSave = eng.migrateSave({
+      ...base,
+      playerName: '루미아 3학년수석',
+      starterElement: 'fire',
+      grade: 3,
+      skinGrade: 3,
+      level: grade3Cap,
+      exp: 500,
+      gold: 45_000,
+      credits: 2_500,
+      battleSpeed: 2,
+      currentZoneId: 'hill_trail',
+      lessonLevels: { fire: 29, ice: 29, earth: 29, lightning: 29 },
+      completedStories: promoDeepCompleted,
+      zoneKills: promoDeepZoneKills,
+      classmateBondLevels: { leon: 5, yuna: 4, toby: 3, fina: 3 },
+      activeStrikerClassmateId: 'leon',
+      ownedPets: Object.fromEntries(petIds.slice(0, 4).map((id) => [id, { level: 30, exp: 0 }])),
+      activePetId: petIds[0] ?? null,
+      activePetIds: [petIds[0] ?? null, petIds[1] ?? null],
+      claimedAchievementIds: allAchievements,
+      equippedTitleId: longTitle?.id ?? null,
+      lastSavedAt: now,
+      createdAt: now - 3600 * 1000,
+    });
+    if (
+      promoDeepSave.grade !== 3 ||
+      promoDeepSave.level < grade3Cap ||
+      promoDeepSave.completedStories.includes('ep_3_5')
+    ) {
+      throw new Error(
+        `promoDeepSave invariant violated (grade=${promoDeepSave.grade}, level=${promoDeepSave.level}, cap=${grade3Cap}, hasEp35=${promoDeepSave.completedStories.includes('ep_3_5')})`
+      );
+    }
+
     return {
       saveKey: SAVE_KEY,
       soundPrefKey: SOUND_PREF_KEY,
       titleBadge: longTitle?.badge ?? '',
       titleId: longTitle?.id ?? '',
+      ep35MainIndex,
       mainSave,
       promoSave,
+      promoDeepSave,
       examDefeatSave,
       v154Save,
     };
@@ -474,6 +531,12 @@ INIT_SCRIPT = r"""
       minFloaterDurMs: Infinity,
       maxFloaterDurMs: -Infinity,
       enemyFloaterBadSamples: [],
+      slotCastIds: {},
+      slotLastCastId: {},
+      slotCastInvalid: 0,
+      castRingCount: 0,
+      seenCorpseEven: false,
+      seenCorpseOdd: false,
     };
     let scratchCanvas = null;
     let scratchCtx = null;
@@ -531,13 +594,28 @@ INIT_SCRIPT = r"""
           });
         }
       }
+      let maxSlotDistinctCasts = 0;
+      let maxSlotIdx = null;
+      const slotCastSummary = {};
+      for (const k of Object.keys(state.slotCastIds)) {
+        const arr = state.slotCastIds[k];
+        slotCastSummary[k] = arr.length;
+        if (arr.length > maxSlotDistinctCasts) {
+          maxSlotDistinctCasts = arr.length;
+          maxSlotIdx = Number(k);
+        }
+      }
       const ready =
         state.seenShieldOff &&
         state.seenShieldOn &&
         completed.length >= 5 &&
         state.spellGapSamples >= 1 &&
         state.floaterSamples >= 1 &&
-        state.enemyFloaterSamples >= 1;
+        state.enemyFloaterSamples >= 1 &&
+        maxSlotDistinctCasts >= 2 &&
+        state.castRingCount >= 1 &&
+        state.seenCorpseEven &&
+        state.seenCorpseOdd;
       return {
         ready,
         seenShieldOff: state.seenShieldOff,
@@ -577,6 +655,13 @@ INIT_SCRIPT = r"""
         minFloaterDurMs: Number.isFinite(state.minFloaterDurMs) ? state.minFloaterDurMs : null,
         maxFloaterDurMs: Number.isFinite(state.maxFloaterDurMs) ? state.maxFloaterDurMs : null,
         enemyFloaterBadSamples: state.enemyFloaterBadSamples,
+        maxSlotDistinctCasts,
+        maxSlotIdx,
+        slotCastSummary,
+        slotCastInvalid: state.slotCastInvalid,
+        castRingCount: state.castRingCount,
+        seenCorpseEven: state.seenCorpseEven,
+        seenCorpseOdd: state.seenCorpseOdd,
       };
     };
 
@@ -683,6 +768,10 @@ INIT_SCRIPT = r"""
       );
       for (let i = 0; i < allGhostEls.length; i += 1) {
         const gEl = allGhostEls[i];
+        if (gEl.classList) {
+          if (gEl.classList.contains('corpse-tilt-even')) state.seenCorpseEven = true;
+          if (gEl.classList.contains('corpse-tilt-odd')) state.seenCorpseOdd = true;
+        }
         const gid = gEl.getAttribute('data-dead-instance') || '?';
         const rawHold = gEl.style ? gEl.style.getPropertyValue('--corpse-hold-ms').trim() : '';
         state.corpseHoldSamples += 1;
@@ -702,6 +791,34 @@ INIT_SCRIPT = r"""
             }
           }
         }
+      }
+
+      // Gate O: Track monotonic data-cast-vfx-id on .deck-slot.is-casting & .deck-slot-cast-ring
+      const deckSlots = document.querySelectorAll('.current-deck-card .deck-slot');
+      for (let i = 0; i < deckSlots.length; i += 1) {
+        const slotEl = deckSlots[i];
+        if (slotEl.classList && slotEl.classList.contains('is-casting')) {
+          const key = String(i);
+          const rawId = slotEl.getAttribute('data-cast-vfx-id');
+          const numId = rawId !== null && rawId.trim() !== '' ? Number(rawId) : NaN;
+          if (!rawId || !Number.isFinite(numId) || numId <= 0) {
+            state.slotCastInvalid += 1;
+          } else {
+            const last = state.slotLastCastId[key];
+            if (last === undefined) {
+              state.slotLastCastId[key] = numId;
+              state.slotCastIds[key] = [numId];
+            } else if (numId > last) {
+              state.slotLastCastId[key] = numId;
+              state.slotCastIds[key].push(numId);
+            } else if (numId < last) {
+              state.slotCastInvalid += 1;
+            }
+          }
+        }
+      }
+      if (document.querySelector('.deck-slot-cast-ring')) {
+        state.castRingCount += 1;
       }
 
       // Gate I: z-index ordering, paintOrder stroke, and zero .enemy-hud-card overlap
@@ -1258,7 +1375,8 @@ with sync_playwright() as p:
 
             # Tab: 마법/펫 (Deck & Gear) + all 7 subtabs (incl. 환수 + 원정)
             page.locator('nav.bottom-nav button:has-text("마법/펫")').click()
-            page.wait_for_timeout(250)
+            page.wait_for_selector('.subtab-row .subtab-btn', timeout=5000)
+            page.wait_for_timeout(150)
             for label_txt in ["마법덱", "패시브", "성좌도", "환수", "장비", "카드", "연금·유물"]:
                 btn = page.locator(f'.subtab-row .subtab-btn:has-text("{label_txt}")').first
                 if btn.count() == 0:
@@ -1273,17 +1391,25 @@ with sync_playwright() as p:
 
             # Tab: 스토리 (Story & Exams)
             page.locator('nav.bottom-nav button:has-text("스토리")').click()
-            page.wait_for_timeout(250)
+            page.wait_for_selector('.zone-card-item', timeout=5000)
+            page.wait_for_timeout(150)
             check_view_health(page, vp_w, f"{vp_tag}:story", broken_imgs, overflows)
 
             # Tab: 도감 (Codex) + all 5 subtabs + SpellShowcaseModal (boss, hero spell, striker)
             page.locator('nav.bottom-nav button:has-text("도감")').click()
-            page.wait_for_timeout(250)
+            page.wait_for_selector('.subtab-row .subtab-btn', timeout=5000)
+            page.wait_for_timeout(150)
 
             # Subtab: 마물 + Boss showcase
             page.locator('.subtab-row .subtab-btn:has-text("마물")').first.click()
             page.wait_for_timeout(250)
             check_view_health(page, vp_w, f"{vp_tag}:codex:마물", broken_imgs, overflows)
+            if page.locator('.boss-showcase-btn').count() == 0:
+                more_mon_btn = page.locator('button:has-text("더 보기")').first
+                if more_mon_btn.count() > 0:
+                    more_mon_btn.scroll_into_view_if_needed()
+                    more_mon_btn.click()
+                    page.wait_for_timeout(120)
             boss_btn = page.locator('.boss-showcase-btn').first
             if boss_btn.count() > 0:
                 boss_btn.scroll_into_view_if_needed()
@@ -1327,6 +1453,224 @@ with sync_playwright() as p:
             else:
                 vp_failures.append("Gate A: no '합동 연출' striker showcase button found in 도감/졸업록")
 
+            # ---- Gate M (v15.6 3-Loop Rapid Tab/Subtab Latency, Progressive Windowing, Drift & Off-Modal GPU Sleep) ----
+            # Gate A already visited every tab and subtab so all lazy chunks are warmed; settle modal GC & JIT before timed loops.
+            page.locator('nav.bottom-nav button:has-text("마법/펫")').click()
+            page.wait_for_timeout(50)
+            for warm_sub in ("환수", "카드", "성좌도", "마법덱"):
+                page.locator(f'.subtab-row .subtab-btn:has-text("{warm_sub}")').first.click()
+                page.wait_for_timeout(50)
+            page.locator('nav.bottom-nav button:has-text("도감")').click()
+            page.wait_for_timeout(50)
+            for warm_sub in ("마이룸", "화보", "마물"):
+                page.locator(f'.subtab-row .subtab-btn:has-text("{warm_sub}")').first.click()
+                page.wait_for_timeout(50)
+            for warm_tab in ("수업", "스토리", "전투"):
+                page.locator(f'nav.bottom-nav button:has-text("{warm_tab}")').click()
+                page.wait_for_timeout(50)
+            page.wait_for_selector('.battle-stage', timeout=5000)
+            page.mouse.move(2, 2)
+            page.wait_for_timeout(500)
+            m_base = page.evaluate(r"""() => {
+              const bs = document.querySelector('.battle-stage');
+              const hh = document.querySelector('.hero-hud-card');
+              const dc = document.querySelector('.current-deck-card');
+              const bsr = bs ? bs.getBoundingClientRect() : null;
+              const hhr = hh ? hh.getBoundingClientRect() : null;
+              const dcr = dc ? dc.getBoundingClientRect() : null;
+              return {
+                battleStageTop: bsr ? bsr.top : null,
+                battleStageHeight: bsr ? bsr.height : null,
+                heroHudTop: hhr ? hhr.top : null,
+                heroHudHeight: hhr ? hhr.height : null,
+                deckCardTop: dcr ? dcr.top : null,
+              };
+            }""")
+            TOUR_STEPS = [
+                {"kind": "nav", "text": "수업", "label": "수업"},
+                {"kind": "nav", "text": "도감", "label": "도감"},
+                {"kind": "subtab", "text": "마이룸", "label": "도감:마이룸"},
+                {"kind": "nav", "text": "마법/펫", "label": "마법/펫"},
+                {"kind": "subtab", "text": "마법덱", "label": "마법/펫:마법덱"},
+                {"kind": "subtab", "text": "장비", "label": "마법/펫:장비"},
+                {"kind": "subtab", "text": "환수", "label": "마법/펫:환수"},
+                {"kind": "subtab", "text": "카드", "label": "마법/펫:카드"},
+                {"kind": "subtab", "text": "성좌도", "label": "마법/펫:성좌도"},
+                {"kind": "nav", "text": "스토리", "label": "스토리"},
+                {"kind": "nav", "text": "도감", "label": "도감(2)"},
+                {"kind": "subtab", "text": "마물", "label": "도감:마물"},
+                {"kind": "subtab", "text": "화보", "label": "도감:화보"},
+                {"kind": "nav", "text": "전투", "label": "전투"},
+            ]
+            gate_m = page.evaluate(r"""async (steps) => {
+              const findBtn = (spec) => {
+                const sel = spec.kind === 'nav' ? 'nav.bottom-nav button' : '.subtab-row .subtab-btn';
+                const list = document.querySelectorAll(sel);
+                for (let i = 0; i < list.length; i += 1) {
+                  if ((list[i].textContent || '').includes(spec.text)) return list[i];
+                }
+                return null;
+              };
+              const results = [];
+              const domCounts = {};
+              const loop1Overflows = [];
+              let storyZoneCount = null;
+              let storyMainEpCount = null;
+              let storyMainSectionFound = false;
+
+              for (let loop = 0; loop < 3; loop += 1) {
+                for (let s = 0; s < steps.length; s += 1) {
+                  const spec = steps[s];
+                  const btn = findBtn(spec);
+                  if (!btn) {
+                    results.push({ loop: loop + 1, label: spec.label, missing: true, ms: 0 });
+                    continue;
+                  }
+                  const t0 = performance.now();
+                  btn.click();
+                  let guard = 0;
+                  await new Promise((resolve) => {
+                    const tick = () => {
+                      guard += 1;
+                      const cur = findBtn(spec);
+                      const isAct = Boolean(cur && cur.classList.contains('active'));
+                      const extraReady =
+                        spec.text === '전투'
+                          ? Boolean(document.querySelector('.battle-stage'))
+                          : spec.text === '스토리'
+                            ? document.querySelectorAll('.zone-card-item').length > 0
+                            : true;
+                      if ((isAct && extraReady) || guard >= 50) {
+                        resolve();
+                        return;
+                      }
+                      requestAnimationFrame(tick);
+                    };
+                    requestAnimationFrame(tick);
+                  });
+                  const ms = performance.now() - t0;
+                  domCounts[spec.label] = document.querySelectorAll('*').length;
+                  results.push({ loop: loop + 1, label: spec.label, missing: false, ms });
+
+                  if (loop === 0) {
+                    loop1Overflows.push({
+                      label: spec.label,
+                      scrollWidth: document.documentElement.scrollWidth,
+                    });
+                    if (spec.text === '스토리') {
+                      storyZoneCount = document.querySelectorAll('.zone-card-item').length;
+                      const cards = document.querySelectorAll('.section-card');
+                      for (let c = 0; c < cards.length; c += 1) {
+                        const titleEl = cards[c].querySelector('.section-title');
+                        if (titleEl && (titleEl.textContent || '').includes('메인 스토리')) {
+                          storyMainSectionFound = true;
+                          storyMainEpCount = cards[c].querySelectorAll('.story-ep-card').length;
+                          break;
+                        }
+                      }
+                    }
+                  }
+                  await new Promise((r) => setTimeout(r, 48));
+                }
+              }
+
+              const bs = document.querySelector('.battle-stage');
+              const hh = document.querySelector('.hero-hud-card');
+              const dc = document.querySelector('.current-deck-card');
+              const bsr = bs ? bs.getBoundingClientRect() : null;
+              const hhr = hh ? hh.getBoundingClientRect() : null;
+              const dcr = dc ? dc.getBoundingClientRect() : null;
+              return {
+                results,
+                domCounts,
+                loop1Overflows,
+                storyZoneCount,
+                storyMainEpCount,
+                storyMainSectionFound,
+                after: {
+                  battleStageTop: bsr ? bsr.top : null,
+                  battleStageHeight: bsr ? bsr.height : null,
+                  heroHudTop: hhr ? hhr.top : null,
+                  heroHudHeight: hhr ? hhr.height : null,
+                  deckCardTop: dcr ? dcr.top : null,
+                },
+              };
+            }""", TOUR_STEPS)
+
+            m_missing = [r["label"] for r in gate_m["results"] if r["missing"]]
+            if m_missing:
+                vp_failures.append(f"Gate M FAIL: missing tab/subtab buttons: {sorted(set(m_missing))}")
+            m_times = [r["ms"] for r in gate_m["results"] if not r["missing"]]
+            m_max_ms = max(m_times) if m_times else -1.0
+            m_avg_ms = (sum(m_times) / len(m_times)) if m_times else -1.0
+            m_slow = [f"{r['label']}#L{r['loop']}={r['ms']:.1f}ms" for r in gate_m["results"] if not r["missing"] and r["ms"] >= 80.0]
+            if not m_times or m_max_ms >= 80.0:
+                vp_failures.append(f"Gate M FAIL: switch latency >= 80ms (max={m_max_ms:.1f}ms, slow={m_slow[:6]})")
+            for ov in gate_m["loop1Overflows"]:
+                if ov["scrollWidth"] > vp_w + 0.5:
+                    overflows.append(f"{vp_tag}:GateM:{ov['label']}: scrollWidth={ov['scrollWidth']} > {vp_w + 0.5}")
+
+            m_zone_cnt = gate_m["storyZoneCount"]
+            m_story_cnt = gate_m["storyMainEpCount"]
+            if m_zone_cnt is None or m_zone_cnt <= 0 or m_zone_cnt > 24:
+                vp_failures.append(f"Gate M FAIL: initial .zone-card-item count={m_zone_cnt} (expected 1..24)")
+            if not gate_m["storyMainSectionFound"] or m_story_cnt is None or m_story_cnt <= 0 or m_story_cnt > 24:
+                vp_failures.append(
+                    f"Gate M FAIL: initial main-story .story-ep-card count={m_story_cnt} "
+                    f"(sectionFound={gate_m['storyMainSectionFound']}, expected 1..24)"
+                )
+
+            m_drift_max = -1.0
+            m_after = gate_m["after"]
+            drift_pairs = [
+                ("battleStageTop", m_base["battleStageTop"], m_after["battleStageTop"]),
+                ("battleStageHeight", m_base["battleStageHeight"], m_after["battleStageHeight"]),
+                ("heroHudTop", m_base["heroHudTop"], m_after["heroHudTop"]),
+                ("heroHudHeight", m_base["heroHudHeight"], m_after["heroHudHeight"]),
+                ("deckCardTop", m_base["deckCardTop"], m_after["deckCardTop"]),
+            ]
+            if any(a is None or b is None for _, a, b in drift_pairs):
+                vp_failures.append(f"Gate M FAIL: missing battle bounds for drift check (base={m_base}, after={m_after})")
+            else:
+                deltas = {k: abs(b - a) for k, a, b in drift_pairs}
+                m_drift_max = max(deltas.values())
+                if m_drift_max >= 0.05:
+                    vp_failures.append(f"Gate M FAIL: battle layout drift={m_drift_max:.3f}px >= 0.05px ({deltas})")
+
+            # Off-modal GPU & canvas sleep check (QuestsModal keeps ATB running while pausing canvas GPU)
+            page.locator('header button[aria-label="일일 과제 및 업적"]').click()
+            page.wait_for_timeout(120)
+            m_sleep_on = page.evaluate(r"""() => {
+              const bs = document.querySelector('.battle-stage');
+              const fx = document.querySelector('.battle-fx-canvas');
+              return {
+                canvasSleep: bs ? bs.getAttribute('data-canvas-sleep') : null,
+                gpuSleep: fx ? fx.getAttribute('data-gpu-sleep') : null,
+              };
+            }""")
+            close_q_btn = page.locator('.modal-backdrop[role="dialog"] button:has-text("닫기")').first
+            if close_q_btn.count() > 0:
+                close_q_btn.click()
+            else:
+                vp_failures.append("Gate M FAIL: QuestsModal close button missing during GPU sleep test")
+            page.wait_for_timeout(120)
+            m_sleep_off = page.evaluate(r"""() => {
+              const bs = document.querySelector('.battle-stage');
+              const fx = document.querySelector('.battle-fx-canvas');
+              return {
+                canvasSleep: bs ? bs.getAttribute('data-canvas-sleep') : null,
+                gpuSleep: fx ? fx.getAttribute('data-gpu-sleep') : null,
+              };
+            }""")
+            m_sleep_ok = (
+                m_sleep_on["canvasSleep"] == "true"
+                and m_sleep_on["gpuSleep"] == "true"
+                and m_sleep_off["canvasSleep"] == "false"
+                and m_sleep_off["gpuSleep"] == "false"
+            )
+            if not m_sleep_ok:
+                vp_failures.append(f"Gate M GPU sleep FAIL: open={m_sleep_on}, closed={m_sleep_off}")
+
             check_errors(errors, f"{vp_tag}:main", vp_failures)
             ctx.close()
 
@@ -1361,6 +1705,62 @@ with sync_playwright() as p:
             ctx_e.close()
 
             # ================================================================
+            # Context 5: Grade 3 Deep Promo Jump (ep_3_5 @ index >= 24) -> Gate N
+            # ================================================================
+            n_ok = False
+            n_settle_ms = -1.0
+            n_ov_px = 0.0
+            ctx_n = make_context(browser, vp_w, vp_h, SEED["promoDeepSave"], MUTED_PREFS)
+            try:
+                page_n = ctx_n.new_page()
+                err_n = attach_collectors(page_n)
+                page_n.goto(base_url, wait_until="domcontentloaded", timeout=20000)
+                page_n.wait_for_selector('.promo-wait-pill', timeout=10000)
+                page_n.locator('.promo-wait-pill').click()
+                page_n.wait_for_selector('[data-story-id="ep_3_5"][data-goal-target="true"]', timeout=5000)
+                t_n0 = time.monotonic()
+                page_n.wait_for_timeout(200)
+                gate_n = None
+                while True:
+                    gate_n = page_n.evaluate(r"""() => {
+                      const target = document.querySelector('[data-story-id="ep_3_5"][data-goal-target="true"]');
+                      const container = document.querySelector('.tab-content');
+                      if (!target || !container) {
+                        return { found: Boolean(target), hasContainer: Boolean(container), overlaps: false, ovPx: 0 };
+                      }
+                      const tr = target.getBoundingClientRect();
+                      const cr = container.getBoundingClientRect();
+                      const overlaps = tr.bottom > cr.top && tr.top < cr.bottom;
+                      const ovPx = Math.max(0, Math.min(tr.bottom, cr.bottom) - Math.max(tr.top, cr.top));
+                      return {
+                        found: true,
+                        hasContainer: true,
+                        overlaps,
+                        ovPx,
+                        targetTop: tr.top,
+                        targetBottom: tr.bottom,
+                        contTop: cr.top,
+                        contBottom: cr.bottom,
+                      };
+                    }""")
+                    if gate_n["overlaps"] or (time.monotonic() - t_n0) >= 1.2:
+                        break
+                    page_n.wait_for_timeout(80)
+                n_settle_ms = (time.monotonic() - t_n0) * 1000.0
+                n_ov_px = gate_n.get("ovPx", 0.0)
+                n_ok = bool(gate_n.get("found") and gate_n.get("overlaps"))
+                if not gate_n.get("found"):
+                    vp_failures.append("Gate N FAIL: [data-story-id='ep_3_5'][data-goal-target='true'] not found after jump")
+                elif not gate_n.get("overlaps"):
+                    vp_failures.append(f"Gate N FAIL: ep_3_5 target not visible inside .tab-content ({gate_n})")
+                check_view_health(page_n, vp_w, f"{vp_tag}:promoDeep", broken_imgs, overflows)
+                check_errors(err_n, f"{vp_tag}:promoDeep", vp_failures)
+            except Exception as ex:
+                vp_failures.append(f"Gate N FAIL: deep promo jump threw: {ex}")
+            finally:
+                ctx_n.close()
+
+            # ================================================================
             # Context 3: Weak Lv.1 Exam Defeat -> ExamTipModal (Gate A completion)
             # ================================================================
             if vp_w == 375:
@@ -1370,13 +1770,18 @@ with sync_playwright() as p:
                 page_ex.goto(base_url, wait_until="domcontentloaded", timeout=20000)
                 page_ex.wait_for_selector('.story-cta-btn.ready', timeout=10000)
                 page_ex.locator('.story-cta-btn.ready').click()
-                # If DialogueModal appears, tap skip until it closes
-                for _ in range(4):
-                    page_ex.wait_for_timeout(200)
-                    skip_btn = page_ex.locator('button:has-text("건너뛰기"), button:has-text("한 번 더 탭")')
-                    if skip_btn.count() == 0:
+                # Wait for lazy DialogueModal chunk, then tap skip until .vn-modal detaches
+                try:
+                    page_ex.wait_for_selector('.vn-modal button:has-text("건너뛰기")', timeout=8000)
+                except Exception:
+                    pass
+                for _ in range(8):
+                    if page_ex.locator('.vn-modal').count() == 0:
                         break
-                    skip_btn.first.click()
+                    skip_btn = page_ex.locator('.vn-modal button:has-text("건너뛰기"), .vn-modal button:has-text("한 번 더 탭")')
+                    if skip_btn.count() > 0:
+                        skip_btn.first.click()
+                    page_ex.wait_for_timeout(150)
                 try:
                     page_ex.wait_for_selector('.modal-backdrop[role="dialog"]:has-text("시험 공략 노트")', timeout=25000)
                     check_view_health(page_ex, vp_w, f"{vp_tag}:ExamTipModal", broken_imgs, overflows)
@@ -1387,7 +1792,7 @@ with sync_playwright() as p:
                 ctx_ex.close()
 
             # ================================================================
-            # Context 4: v15.4 Sync & Shield Probe -> Gates G, H & I
+            # Context 4: v15.4 / v15.5 / v15.6 Sync, Shield, Cast-Key & Tilt Probe -> Gates G, H, I, K, L & O
             # ================================================================
             ctx_v154 = make_context(browser, vp_w, vp_h, SEED["v154Save"], MUTED_PREFS, probe_v154=True)
             v154 = None
@@ -1398,7 +1803,7 @@ with sync_playwright() as p:
                 page_v154.wait_for_selector('.battle-stage', timeout=15000)
                 page_v154.wait_for_selector('.hero-hud-card', timeout=10000)
 
-                probe_deadline = time.monotonic() + 8.0
+                probe_deadline = time.monotonic() + 10.0
                 while time.monotonic() < probe_deadline:
                     v154 = page_v154.evaluate("() => window.__lumiaV154Probe ? window.__lumiaV154Probe.snapshot() : null")
                     if v154 and v154.get("ready"):
@@ -1424,9 +1829,11 @@ with sync_playwright() as p:
             corpse_hold_str = "n/a"
             floater_dur_str = "n/a"
             inst_tagged = False
+            o_cast_str = "n/a"
+            o_tilt_str = "n/a"
 
             if not v154:
-                vp_failures.append("Gate G/H/I/K/L: window.__lumiaV154Probe snapshot missing")
+                vp_failures.append("Gate G/H/I/K/L/O: window.__lumiaV154Probe snapshot missing")
             else:
                 # ---- Gate G: .hero-hud-card 0.00px Shield Height/Bottom Lock & >= 5px Callout Clearance ----
                 if not v154["seenShieldOff"] or not v154["seenShieldOn"]:
@@ -1508,7 +1915,7 @@ with sync_playwright() as p:
                     )
 
                 # ---- Gate K: Pet + Hero Follow-Up Dynamic Corpse Hold & --corpse-hold-ms Bound ----
-                max_hold_bound = 360.0  # <= Math.ceil(520 / 1.55) + 5 (= 341) within [240, 360]ms band
+                max_hold_bound = 360.0  # <= Math.round(540 / 1.55) (= 348ms) within [240, 360]ms band
                 if (
                     v154["corpseHoldSamples"] < 1
                     or v154["minCorpseHoldMs"] is None
@@ -1560,6 +1967,28 @@ with sync_playwright() as p:
                             f"Gate L FAIL: enemy .floating-text overlapped .enemy-hud-card: {v154['floaterOverlaps'][:5]}"
                         )
 
+                # ---- Gate O: Per-Cast Deck Pulse Keying & Alternating Corpse Tilt ----
+                o_cast_str = (
+                    f"slot{v154['maxSlotIdx']}={v154['maxSlotDistinctCasts']}"
+                    f"(bad={v154['slotCastInvalid']},ring={v154['castRingCount']})"
+                )
+                o_tilt_str = f"even={v154['seenCorpseEven']}/odd={v154['seenCorpseOdd']}"
+                if v154["maxSlotDistinctCasts"] < 2:
+                    vp_failures.append(
+                        f"Gate O FAIL: maxSlotDistinctCasts={v154['maxSlotDistinctCasts']} < 2 "
+                        f"(summary={v154['slotCastSummary']})"
+                    )
+                if v154["slotCastInvalid"] > 0:
+                    vp_failures.append(
+                        f"Gate O FAIL: {v154['slotCastInvalid']} invalid/non-monotonic data-cast-vfx-id observation(s)"
+                    )
+                if v154["castRingCount"] < 1:
+                    vp_failures.append("Gate O FAIL: .deck-slot-cast-ring was never observed during casts")
+                if not v154["seenCorpseEven"] or not v154["seenCorpseOdd"]:
+                    vp_failures.append(
+                        f"Gate O FAIL: alternating corpse tilt incomplete ({o_tilt_str})"
+                    )
+
             if broken_imgs:
                 vp_failures.append(f"Gate A broken images ({len(broken_imgs)}): {broken_imgs[:5]}")
             if overflows:
@@ -1569,6 +1998,7 @@ with sync_playwright() as p:
             shield_h_str = f"{shield_h_delta:.2f}px" if shield_h_delta >= 0 else "n/a"
             toast_gap_str = f"{toast_top_gap:.1f}px" if toast_top_gap is not None else "n/a"
             toast_cls_str = f"{toast_cls_max:.2f}px" if toast_cls_max >= 0 else "n/a"
+            m_drift_str = f"{m_drift_max:.2f}px" if m_drift_max >= 0 else "n/a"
             print(
                 f"[{vp_tag}] {status} | CLS={cls_max:.2f}px | StageH={'locked@286' if not [f for f in vp_failures if f.startswith('Gate B')] else 'FAIL'} "
                 f"(originTapped={origin_tapped}) | HonorW={gate_e['honorW']:.1f}px | AudioCtxs={gate_f['states']} "
@@ -1577,7 +2007,14 @@ with sync_playwright() as p:
                 f"| FloaterZ={stage_z}>{fx_z} stroke={stroke_ok} "
                 f"| ToastTopGap={toast_gap_str} ToastCLS={toast_cls_str} "
                 f"| CorpseHold={corpse_hold_str} | FloaterDur={floater_dur_str} instTagged={inst_tagged} "
+                f"| GateM maxSwitchMs={m_max_ms:.1f} avgSwitchMs={m_avg_ms:.1f} drift={m_drift_str} "
+                f"zones={m_zone_cnt} mainEp={m_story_cnt} gpuSleep={m_sleep_ok} "
+                f"| GateN ok={n_ok} idx={SEED['ep35MainIndex']} settle={n_settle_ms:.0f}ms ov={n_ov_px:.1f}px "
+                f"| GateO {o_cast_str} {o_tilt_str} "
                 f"| HUDseen={json.dumps(seen_counts, ensure_ascii=False)}"
+            )
+            print(
+                f"[{vp_tag}] GateM domCounts={json.dumps(gate_m['domCounts'], ensure_ascii=False)}"
             )
             if vp_failures:
                 for f in vp_failures:
@@ -1587,10 +2024,10 @@ with sync_playwright() as p:
         browser.close()
 
 if all_failures:
-    print(f"\nE2E MOBILE QA v15.5 FAILED with {len(all_failures)} violation(s).")
+    print(f"\nE2E MOBILE QA v15.6 FAILED with {len(all_failures)} violation(s).")
     sys.exit(1)
 else:
-    print("\nE2E MOBILE QA v15.5 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-L all green!")
+    print("\nE2E MOBILE QA v15.6 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-O all green!")
 `;
 
 async function main() {

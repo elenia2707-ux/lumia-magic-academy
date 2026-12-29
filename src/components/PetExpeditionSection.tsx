@@ -75,11 +75,51 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
       1: [],
       2: [],
     });
+    const [expandedPickerSlot, setExpandedPickerSlot] = useState<0 | 1 | 2>(0);
+    const [showAllIdlePets, setShowAllIdlePets] = useState(false);
 
     const slots = useMemo(() => normalizePetExpeditions(save.petExpeditions), [save.petExpeditions]);
-    const idlePets = useMemo(() => getIdleExpeditionPets(save), [save]);
+    const idlePets = useMemo(
+      () =>
+        getIdleExpeditionPets({
+          ownedPets: save.ownedPets,
+          activePetId: save.activePetId,
+          activePetIds: save.activePetIds,
+          petExpeditions: save.petExpeditions,
+        }),
+      [save.ownedPets, save.activePetId, save.activePetIds, save.petExpeditions]
+    );
     const idlePetSet = useMemo(() => new Set(idlePets), [idlePets]);
-    const autoPlan = useMemo(() => buildAutoExpeditionPlan(save), [save]);
+    const autoPlan = useMemo(
+      () =>
+        buildAutoExpeditionPlan({
+          grade: save.grade,
+          ownedPets: save.ownedPets,
+          petAffinity: save.petAffinity,
+          activePetId: save.activePetId,
+          activePetIds: save.activePetIds,
+          petExpeditions: save.petExpeditions,
+        }),
+      [
+        save.grade,
+        save.ownedPets,
+        save.petAffinity,
+        save.activePetId,
+        save.activePetIds,
+        save.petExpeditions,
+      ]
+    );
+    const activeSlotPreviews = useMemo(() => {
+      const out: Partial<Record<0 | 1 | 2, ReturnType<typeof computeExpeditionPreview>>> = {};
+      const previewSlice = { ownedPets: save.ownedPets, petAffinity: save.petAffinity };
+      for (const idx of SLOT_INDICES) {
+        const slot = slots[idx];
+        if (slot) {
+          out[idx] = computeExpeditionPreview(previewSlice, slot.routeId, slot.petIds);
+        }
+      }
+      return out;
+    }, [slots, save.ownedPets, save.petAffinity]);
 
     const occupiedRoutes = useMemo(() => {
       const set = new Set<string>();
@@ -230,7 +270,13 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
             if (slot) {
               const route = EXPEDITION_ROUTE_MAP[slot.routeId] ?? EXPEDITION_ROUTES[0];
               const elemMeta = ELEMENTS[route.recommendedElement];
-              const preview = computeExpeditionPreview(save, slot.routeId, slot.petIds);
+              const preview =
+                activeSlotPreviews[slotIndex] ??
+                computeExpeditionPreview(
+                  { ownedPets: save.ownedPets, petAffinity: save.petAffinity },
+                  slot.routeId,
+                  slot.petIds
+                );
               const elapsedMs = Math.max(0, nowMs - slot.startedAt);
               const remainingMs = Math.max(0, slot.startedAt + slot.durationMs - nowMs);
               const progressPct = Math.max(0, Math.min(100, (elapsedMs / slot.durationMs) * 100));
@@ -508,6 +554,50 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
               selectedPetIds
             );
 
+            if (slotIndex > 0 && expandedPickerSlot !== slotIndex && selectedPetIds.length === 0) {
+              return (
+                <article
+                  key={slotIndex}
+                  className="expedition-slot-card expedition-slot-empty"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '8px 10px',
+                    borderRadius: 11,
+                    border: '1px dashed var(--parchment-border)',
+                    background: 'var(--parchment-card)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: 'var(--ink-secondary)',
+                    }}
+                  >
+                    <span className="grade-pill">원정 {slotIndex + 1}</span>
+                    <span>
+                      {selectedRoute.icon} {selectedRoute.name} ({elemMeta.emoji}
+                      {elemMeta.label})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ fontSize: 10.5, padding: '4px 8px', whiteSpace: 'nowrap' }}
+                    onClick={() => setExpandedPickerSlot(slotIndex)}
+                  >
+                    수동 편성 ▾
+                  </button>
+                </article>
+              );
+            }
+
             return (
               <article
                 key={slotIndex}
@@ -640,7 +730,29 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
                   >
                     파견 가능한 대기 환수가 없습니다. (전투 동행 중인 환수는 제외됩니다)
                   </div>
-                ) : (
+                ) : expandedPickerSlot !== slotIndex && selectedPetIds.length === 0 ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%', fontSize: 11, padding: '6px 10px' }}
+                    onClick={() => setExpandedPickerSlot(slotIndex)}
+                  >
+                    🐾 수동 환수 편성 열기 (대기 {idlePets.length}마리)
+                  </button>
+                ) : (() => {
+                  const sortedIdlePets = [...idlePets].sort((a, b) => {
+                    const aSel = selectedPetIds.includes(a) ? 1 : 0;
+                    const bSel = selectedPetIds.includes(b) ? 1 : 0;
+                    if (aSel !== bSel) return bSel - aSel;
+                    const aMatch = PET_MAP[a]?.element === selectedRoute.recommendedElement ? 1 : 0;
+                    const bMatch = PET_MAP[b]?.element === selectedRoute.recommendedElement ? 1 : 0;
+                    if (aMatch !== bMatch) return bMatch - aMatch;
+                    return (save.ownedPets?.[b]?.level ?? 1) - (save.ownedPets?.[a]?.level ?? 1);
+                  });
+                  const visibleIdlePets = showAllIdlePets
+                    ? sortedIdlePets
+                    : sortedIdlePets.slice(0, 8);
+                  return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <div
                       style={{
@@ -659,7 +771,7 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
                         gap: 5,
                       }}
                     >
-                      {idlePets.map((petId) => {
+                      {visibleIdlePets.map((petId) => {
                         const pet = PET_MAP[petId];
                         if (!pet) return null;
                         const petElem = ELEMENTS[pet.element];
@@ -727,8 +839,19 @@ export const PetExpeditionSection: React.FC<PetExpeditionSectionProps> = React.m
                         );
                       })}
                     </div>
+                    {sortedIdlePets.length > 8 && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ alignSelf: 'flex-start', fontSize: 10, padding: '3px 8px' }}
+                        onClick={() => setShowAllIdlePets((prev) => !prev)}
+                      >
+                        {showAllIdlePets ? '접기' : `+${sortedIdlePets.length - 8}마리 더 보기`}
+                      </button>
+                    )}
                   </div>
-                )}
+                  );
+                })()}
 
                 <div
                   style={{

@@ -18,6 +18,8 @@ import {
  * strictly bounded at MAX_CACHED_VFX_SHEETS = 18 active 1440×960 sheets).
  */
 export const MAX_CACHED_VFX_SHEETS = 18;
+export const MAX_CACHED_STAGE_ASSETS = 24;
+export const MAX_PINNED_UI_ASSETS = 24;
 
 interface CachedSheetEntry {
   img: HTMLImageElement;
@@ -25,12 +27,89 @@ interface CachedSheetEntry {
   lastUsedTick: number;
 }
 
+interface CachedStageAssetEntry {
+  img: HTMLImageElement;
+  src: string;
+  decoded: boolean;
+  lastUsedTick: number;
+}
+
+type StageAssetDecodedListener = (src: string, img: HTMLImageElement) => void;
+
 const vfxSheetPool = new Map<string, CachedSheetEntry>();
 const projectileSpritePool = new Map<string, HTMLImageElement>();
+const stageAssetDecodePool = new Map<string, CachedStageAssetEntry>();
+const stageAssetWaiters = new Map<string, Set<StageAssetDecodedListener>>();
+const pinnedUiAssetPool = new Map<string, HTMLImageElement>();
 let accessTick = 0;
 
 function hasImageConstructor(): boolean {
   return typeof Image !== 'undefined';
+}
+
+function primeAsyncDecode(img: HTMLImageElement, onDecoded?: () => void): void {
+  img.decoding = 'async';
+  let notified = false;
+  const notify = () => {
+    if (notified) return;
+    notified = true;
+    onDecoded?.();
+  };
+  const runDecode = () => {
+    if (typeof img.decode === 'function') {
+      img
+        .decode()
+        .then(() => {
+          notify();
+        })
+        .catch(() => {
+          if (img.complete && img.naturalWidth > 0) {
+            notify();
+          }
+        });
+    } else if (img.complete && img.naturalWidth > 0) {
+      notify();
+    }
+  };
+
+  if (img.complete && img.naturalWidth > 0) {
+    runDecode();
+    return;
+  }
+
+  const prevOnload = img.onload;
+  img.onload = (ev) => {
+    if (typeof prevOnload === 'function') {
+      prevOnload.call(img, ev);
+    }
+    if (typeof img.decode === 'function') {
+      img
+        .decode()
+        .then(() => {
+          notify();
+        })
+        .catch(() => {
+          if (img.complete && img.naturalWidth > 0) {
+            notify();
+          }
+        });
+    } else {
+      notify();
+    }
+  };
+
+  if (typeof img.decode === 'function') {
+    img
+      .decode()
+      .then(() => {
+        notify();
+      })
+      .catch(() => {
+        if (img.complete && img.naturalWidth > 0) {
+          notify();
+        }
+      });
+  }
 }
 
 function touchSheetEntry(key: string, entry: CachedSheetEntry): HTMLImageElement {
@@ -40,6 +119,26 @@ function touchSheetEntry(key: string, entry: CachedSheetEntry): HTMLImageElement
   vfxSheetPool.delete(key);
   vfxSheetPool.set(key, entry);
   return entry.img;
+}
+
+function touchStageAssetEntry(key: string, entry: CachedStageAssetEntry): HTMLImageElement {
+  accessTick += 1;
+  entry.lastUsedTick = accessTick;
+  stageAssetDecodePool.delete(key);
+  stageAssetDecodePool.set(key, entry);
+  return entry.img;
+}
+
+function resolveStageAssetWaiters(key: string, entry: CachedStageAssetEntry): void {
+  // Ignore completions from evicted or replaced entries.
+  if (stageAssetDecodePool.get(key) !== entry) return;
+  entry.decoded = true;
+  const waiters = stageAssetWaiters.get(key);
+  if (!waiters) return;
+  stageAssetWaiters.delete(key);
+  waiters.forEach((cb) => {
+    cb(entry.src, entry.img);
+  });
 }
 
 export function acquireVfxSheet(key: string, src: string): HTMLImageElement | null {
@@ -69,6 +168,7 @@ export function acquireVfxSheet(key: string, src: string): HTMLImageElement | nu
   const img = new Image();
   img.decoding = 'async';
   img.src = src;
+  primeAsyncDecode(img);
   accessTick += 1;
   vfxSheetPool.set(key, { img, src, lastUsedTick: accessTick });
   return img;
@@ -86,8 +186,129 @@ export function acquireProjectileSprite(key: string, src: string): HTMLImageElem
   img.decoding = 'async';
   img.setAttribute('data-lumia-src', src);
   img.src = src;
+  primeAsyncDecode(img);
   projectileSpritePool.set(key, img);
   return img;
+}
+
+export function prewarmStageAsset(
+  key: string,
+  src: string,
+  onDecoded?: StageAssetDecodedListener
+): HTMLImageElement | null {
+  if (!hasImageConstructor() || !key || !src) return null;
+
+  const existing = stageAssetDecodePool.get(key);
+  if (existing && existing.src === src) {
+    touchStageAssetEntry(key, existing);
+    if (existing.decoded) {
+      onDecoded?.(src, existing.img);
+    } else if (onDecoded) {
+      let waiters = stageAssetWaiters.get(key);
+      if (!waiters) {
+        waiters = new Set();
+        stageAssetWaiters.set(key, waiters);
+      }
+      waiters.add(onDecoded);
+      if (existing.img.complete && existing.img.naturalWidth > 0) {
+        if (typeof existing.img.decode === 'function') {
+          existing.img
+            .decode()
+            .then(() => resolveStageAssetWaiters(key, existing))
+            .catch(() => resolveStageAssetWaiters(key, existing));
+        } else {
+          resolveStageAssetWaiters(key, existing);
+        }
+      }
+    }
+    return existing.img;
+  }
+
+  if (existing) {
+    existing.img.onload = null;
+    existing.img.onerror = null;
+    stageAssetDecodePool.delete(key);
+    stageAssetWaiters.delete(key);
+  }
+
+  while (stageAssetDecodePool.size >= MAX_CACHED_STAGE_ASSETS) {
+    const oldestKey = stageAssetDecodePool.keys().next().value;
+    if (oldestKey === undefined) break;
+    const evicted = stageAssetDecodePool.get(oldestKey);
+    if (evicted) {
+      evicted.img.onload = null;
+      evicted.img.onerror = null;
+    }
+    stageAssetDecodePool.delete(oldestKey);
+    stageAssetWaiters.delete(oldestKey);
+  }
+
+  const img = new Image();
+  img.decoding = 'async';
+  accessTick += 1;
+  const entry: CachedStageAssetEntry = {
+    img,
+    src,
+    decoded: false,
+    lastUsedTick: accessTick,
+  };
+  stageAssetDecodePool.set(key, entry);
+  if (onDecoded) {
+    stageAssetWaiters.set(key, new Set([onDecoded]));
+  }
+  img.src = src;
+  primeAsyncDecode(img, () => resolveStageAssetWaiters(key, entry));
+  return img;
+}
+
+export interface WarmupZoneStageAssetsOptions {
+  zoneBackgroundSrc: string;
+  monsterSheetSrcs: string[];
+  heroSheetSrc?: string;
+  petSheetSrcs?: string[];
+  strikerSpriteSrc?: string | null;
+  originDomainSrcs?: string[];
+}
+
+export function warmupZoneStageAssets(opts: WarmupZoneStageAssetsOptions): void {
+  if (!hasImageConstructor()) return;
+  const warmed = new Set<string>();
+  const warm = (key: string, src?: string | null) => {
+    if (!src || warmed.has(src) || warmed.size >= MAX_CACHED_STAGE_ASSETS) return;
+    warmed.add(src);
+    prewarmStageAsset(key, src);
+  };
+
+  warm(`bg:${opts.zoneBackgroundSrc}`, opts.zoneBackgroundSrc);
+  warm(opts.heroSheetSrc ?? '', opts.heroSheetSrc);
+  warm(opts.strikerSpriteSrc ?? '', opts.strikerSpriteSrc);
+  if (opts.petSheetSrcs) {
+    for (const src of opts.petSheetSrcs) {
+      warm(src, src);
+    }
+  }
+  for (const src of opts.monsterSheetSrcs) {
+    warm(src, src);
+  }
+  if (opts.originDomainSrcs) {
+    for (const src of opts.originDomainSrcs) {
+      warm(src, src);
+    }
+  }
+}
+
+export function isStageAssetDecoded(src: string): boolean {
+  if (!src) return false;
+  for (const entry of stageAssetDecodePool.values()) {
+    if (entry.src === src && entry.decoded) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getStageAssetPoolSize(): number {
+  return stageAssetDecodePool.size;
 }
 
 export function warmupProjectileSprites(): void {
@@ -172,6 +393,34 @@ export function warmupActiveCombatSheets(opts: WarmupCombatSheetsOptions): void 
     acquireVfxSheet(`boss_${bossElement}_ultimate`, getBossVfxSheetSrc(bossElement, 'ultimate'));
     acquireVfxSheet(`${bossElement}_t2`, getSpellVfxSheetSrc(bossElement, 2));
   }
+}
+
+export function pinUiAsset(src: string): void {
+  if (!hasImageConstructor() || !src) return;
+
+  const existing = pinnedUiAssetPool.get(src);
+  if (existing) {
+    pinnedUiAssetPool.delete(src);
+    pinnedUiAssetPool.set(src, existing);
+    return;
+  }
+
+  while (pinnedUiAssetPool.size >= MAX_PINNED_UI_ASSETS) {
+    const oldestKey = pinnedUiAssetPool.keys().next().value;
+    if (oldestKey === undefined) break;
+    const evicted = pinnedUiAssetPool.get(oldestKey);
+    if (evicted) {
+      evicted.onload = null;
+      evicted.onerror = null;
+    }
+    pinnedUiAssetPool.delete(oldestKey);
+  }
+
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = src;
+  primeAsyncDecode(img);
+  pinnedUiAssetPool.set(src, img);
 }
 
 export function getVfxTexturePoolSize(): number {

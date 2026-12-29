@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CLASSMATES, getClassmateSprite } from '../data/classmates';
 import { PET_MAP } from '../data/pets';
 import {
@@ -14,6 +14,7 @@ import {
   type TrophyRarity,
 } from '../data/trophies';
 import { getHeroPortraitSrc } from '../engine/assets';
+import { pinUiAsset, prewarmStageAsset } from '../engine/vfxTexturePool';
 import type { DormRoomThemeId, PlayerSaveState } from '../types/game';
 
 interface DormitoryRoomSectionProps {
@@ -100,264 +101,7 @@ function chunkShelves(items: TrophyData[], perShelf: number): TrophyData[][] {
   return shelves;
 }
 
-export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.memo(
-  ({ save, onClaimTrophies, onChangeDormRoomTheme }) => {
-    const [localRoom, setLocalRoom] = useState<DormRoomThemeId>(() => save.dormRoomTheme ?? 'hearth');
-    const [activeSpeaker, setActiveSpeaker] = useState<DormSpeaker>('hero');
-    const [lineIndices, setLineIndices] = useState<Record<DormSpeaker, number>>({
-      hero: 0,
-      pet: 0,
-      classmate: 0,
-    });
-    const [selectedTrophyId, setSelectedTrophyId] = useState<string | null>(null);
-
-    const requestedRoom: DormRoomThemeId = onChangeDormRoomTheme
-      ? save.dormRoomTheme ?? localRoom
-      : localRoom;
-    const room: DormRoomThemeId =
-      DORM_ROOM_THEME_MAP[requestedRoom] && isDormRoomThemeUnlocked(save, requestedRoom)
-        ? requestedRoom
-        : 'hearth';
-    const roomMeta = DORM_ROOM_THEME_MAP[room] ?? DORM_ROOM_THEME_MAP.hearth;
-
-    const handleSelectRoom = (themeId: DormRoomThemeId) => {
-      if (!isDormRoomThemeUnlocked(save, themeId)) return;
-      setLocalRoom(themeId);
-      onChangeDormRoomTheme?.(themeId);
-    };
-
-    const gradeKey = getGradeKey(save.grade ?? 1);
-    const heroPortraitSrc = useMemo(
-      () => getHeroPortraitSrc(save.skinGrade, save.starterElement ?? 'fire'),
-      [save.skinGrade, save.starterElement]
-    );
-
-    const mainPetId = save.activePetIds?.[0] ?? save.activePetId ?? null;
-    const mainPet = mainPetId ? PET_MAP[mainPetId] ?? null : null;
-
-    const strikerClassmate =
-      save.activeStrikerClassmateId && CLASSMATES[save.activeStrikerClassmateId]
-        ? CLASSMATES[save.activeStrikerClassmateId]
-        : null;
-    const strikerSpriteSrc = strikerClassmate
-      ? getClassmateSprite(strikerClassmate.id, (save.grade ?? 1) >= 4)
-      : null;
-
-    const displayedIds = useMemo(
-      () => normalizeUnlockedTrophyIds(save.unlockedTrophyIds),
-      [save.unlockedTrophyIds]
-    );
-    const displayedSet = useMemo(() => new Set(displayedIds), [displayedIds]);
-
-    const eligibleIds = useMemo(() => getEligibleTrophyIds(save), [save]);
-    const eligibleSet = useMemo(() => new Set(eligibleIds), [eligibleIds]);
-
-    const claimableIds = useMemo(
-      () => eligibleIds.filter((id) => !displayedSet.has(id)),
-      [eligibleIds, displayedSet]
-    );
-
-    const bonuses = useMemo(() => computeTrophyBonuses(save), [save]);
-    const shelves = useMemo(() => chunkShelves(TROPHIES, 6), []);
-
-    const doneAetheriaStart = save.completedStories.includes('ep_7_1');
-    const doneAetheriaEnd = save.completedStories.includes('ep_7_7');
-    const doneTirnanogStart = save.completedStories.includes('ep_9_1');
-    const doneTirnanogEnd = save.completedStories.includes('ep_9_6');
-
-    const heroLines = useMemo(() => {
-      const base = [...HERO_LINES_BY_GRADE[gradeKey]];
-      if (bonuses.displayedCount >= TROPHIES.length) {
-        base.push(`진열장 ${TROPHIES.length}칸을 전부 채웠어! 루미아 최고의 전설 기숙사 완성이다!`);
-      } else if (claimableIds.length > 0) {
-        base.push(`새로 얻은 트로피가 ${claimableIds.length}개나 있어! 얼른 진열장에 올려두자.`);
-      }
-      if (room === 'study') {
-        base.push('조용한 방과후 서재에서 책장을 넘기니 마음이 차분하게 가라앉아.');
-      } else if (room === 'greenhouse') {
-        base.push('유리온실 다과방에 가득한 허브티 향기! 비 오는 날에도 햇살처럼 포근해.');
-      } else if (room === 'aetheria') {
-        base.push('에테리아 천공 발코니 바람이 시원해. 구름 바다를 내려다보며 쉬기 딱 좋네.');
-      } else if (room === 'starsea') {
-        base.push('별바다 천문 라운지의 유리 돔 너머로 오로라와 은하 고래가 지나가는 게 보여!');
-      }
-      if (doneTirnanogEnd) {
-        base.push(
-          '티르 나 노그 사계절의 화관 왕좌까지 완주했어! 봄·여름·가을·겨울이 모두 우리 기숙사에 깃든 기분이야.'
-        );
-      } else if (doneTirnanogStart) {
-        base.push(
-          '안개 호수의 은빛 나루터를 건너 티르 나 노그에 다녀왔어! 반딧불이 버섯 숲이 정말 신비로웠지.'
-        );
-      } else if (doneAetheriaEnd) {
-        base.push(
-          '에테리아 천공 황궁까지 다녀오다니, 꿈처럼 찬란한 여정이었어. 그래도 돌아올 곳은 언제나 여기야.'
-        );
-        base.push(
-          '구름 바다 위에서 본 오로라 빛깔을 수채화 일기에 가득 그려두었어. 다음에 또 같이 날아오르자!'
-        );
-      } else if (doneAetheriaStart) {
-        base.push(
-          '무지개 구름 선착장 너머 바람이 얼마나 포근하던지! 내일은 천공 제도의 더 높은 하늘로 떠나볼까?'
-        );
-      }
-      return base;
-    }, [
-      gradeKey,
-      bonuses.displayedCount,
-      claimableIds.length,
-      room,
-      doneAetheriaStart,
-      doneAetheriaEnd,
-      doneTirnanogStart,
-      doneTirnanogEnd,
-    ]);
-
-    const petLines = useMemo(() => {
-      if (!mainPet) return [];
-      const roomLine =
-        room === 'hearth'
-          ? '벽난로 옆 양탄자가 제일 따뜻해~ 잠깐만 여기서 웅크릴래!'
-          : room === 'study'
-            ? '서재 창가 햇살 냄새 좋다! 다음 모험 지도 같이 보자!'
-            : room === 'greenhouse'
-              ? '다과방 쿠키 냄새 솔솔 나~ 초록 잎사귀 사이에서 낮잠 자야지!'
-              : room === 'aetheria'
-                ? '천공 발코니 구름이 손에 닿을 것 같아! 바람도 달콤하고 시원해!'
-                : '유리 수조 속 별 물고기가 반짝반짝 헤엄쳐! 나도 같이 둥실둥실~';
-      const gradeLine =
-        gradeKey >= 4
-          ? '대마도사가 되어도 간식 시간은 절대 빼먹지 말기! 약속!'
-          : '네가 트로피를 하나씩 모을 때마다 나도 꼬리가 저절로 흔들려!';
-      const lines = [mainPet.speech, roomLine, gradeLine];
-      if (doneTirnanogEnd) {
-        lines.push('티르 나 노그 여왕님 화관도 멋졌지만, 네 옆에서 먹는 요정 마카롱이 최고야!');
-      } else if (doneTirnanogStart) {
-        lines.push('거대 버섯 숲 반딧불이들이 내 꼬리를 따라다니더라! 다음에도 꼭 같이 가자~');
-      } else if (doneAetheriaEnd) {
-        lines.push('천공 성좌의 바람도 시원했지만, 네 옆에서 먹는 간식이 세상에서 제일 달콤해!');
-      } else if (doneAetheriaStart) {
-        lines.push('에테리아 구름은 솜사탕 같았어! 얼른 다음 하늘 섬에도 놀러 가자~');
-      }
-      return lines;
-    }, [mainPet, room, gradeKey, doneAetheriaStart, doneAetheriaEnd, doneTirnanogStart, doneTirnanogEnd]);
-
-    const classmateLines = useMemo(() => {
-      if (!strikerClassmate) return [];
-      const lines = [...(strikerClassmate.gradeLines[gradeKey] ?? [])];
-      if (doneTirnanogEnd) {
-        const faeEndBanter: Record<string, string> = {
-          leon: '티타니아 여왕의 사계절 왕좌까지 돌파했어! 이제 루미아 전설 연대기 맨 첫 장은 우리 이름이야!',
-          yuna: '티르 나 노그 단풍 서고에서 얻은 고대 요정 문헌 정리 끝났어. 유리온실 다과방에서 같이 읽자.',
-          toby: '요정여왕님 유리 다과회 마카롱 레시피 받아 왔어! 별바다 천문 라운지에서 파티하자!',
-          fina: '사계절이 영원히 피어나는 화관처럼, 우리의 인연도 영원히 변치 않을 거야. 고마워!',
-        };
-        if (faeEndBanter[strikerClassmate.id]) lines.push(faeEndBanter[strikerClassmate.id]);
-      } else if (doneTirnanogStart) {
-        const faeStartBanter: Record<string, string> = {
-          leon: '안개 호수 은빛 나루터 분위기 엄청나더라! 다음은 거대 버섯 숲이니까 든든하게 챙기자!',
-          yuna: '요정계 티르 나 노그는 시간 흐름이 달라. 출발 전에 나침반이랑 장비 세팅을 한 번 더 확인해.',
-          toby: '은빛 백조 배 타고 건널 때 물안개가 무지개빛으로 빛났어! 진짜 동화 속 같았지?',
-          fina: '요정들의 하프 소리가 마음까지 포근하게 감싸줬어. 끝까지 함께 걸어가자, 파트너!',
-        };
-        if (faeStartBanter[strikerClassmate.id]) lines.push(faeStartBanter[strikerClassmate.id]);
-      } else if (doneAetheriaEnd) {
-        const endBanter: Record<string, string> = {
-          leon: '천공 황궁에서 마주 본 오로라는 평생 못 잊을 거야. 우리 동기들, 정말 최고의 원정대지!',
-          yuna: '에테리아에서 가져온 비취 서고 기록 정리 끝났어. 벽난로 앞에서 차 마시면서 같이 읽어볼래?',
-          toby: '하늘고래 성운을 지날 때 들린 노랫소리가 아직 귓가에 맴돌아! 다음엔 다 같이 하늘 피크닉 가자!',
-          fina: '영원히 지지 않을 것 같던 빛의 서약까지 완수했어. 이제는 모교에서 느긋하게 별을 세어보자.',
-        };
-        if (endBanter[strikerClassmate.id]) lines.push(endBanter[strikerClassmate.id]);
-      } else if (doneAetheriaStart) {
-        const startBanter: Record<string, string> = {
-          leon: '에테리아 구름 선착장 바람이 상쾌했지? 다음 구역도 내가 선봉에 서서 길 열어줄게!',
-          yuna: '부유석 항로의 기류 계산을 마쳐뒀어. 천공 원정 출발하기 전에 잠깐 확인해 줘.',
-          toby: '구름 위의 솜사탕 바람이 엄청 간지러웠어! 내일도 간식 잔뜩 챙겨서 하늘로 출발하자!',
-          fina: '거꾸로 솟아오르는 별비를 가까이서 보니 정말 아름다웠어. 더 높은 성소에도 꼭 함께 가자.',
-        };
-        if (startBanter[strikerClassmate.id]) lines.push(startBanter[strikerClassmate.id]);
-      }
-      return lines;
-    }, [strikerClassmate, gradeKey, doneAetheriaStart, doneAetheriaEnd, doneTirnanogStart, doneTirnanogEnd]);
-
-    const resolvedSpeaker: DormSpeaker =
-      activeSpeaker === 'pet' && !mainPet
-        ? 'hero'
-        : activeSpeaker === 'classmate' && !strikerClassmate
-          ? 'hero'
-          : activeSpeaker;
-
-    const currentDialogue = useMemo(() => {
-      if (resolvedSpeaker === 'pet' && mainPet && petLines.length > 0) {
-        return {
-          name: mainPet.name,
-          role: mainPet.species,
-          text: petLines[lineIndices.pet % petLines.length],
-        };
-      }
-      if (resolvedSpeaker === 'classmate' && strikerClassmate && classmateLines.length > 0) {
-        return {
-          name: strikerClassmate.name,
-          role: gradeKey >= 4 ? strikerClassmate.gradPersonalityTag : strikerClassmate.personalityTag,
-          text: classmateLines[lineIndices.classmate % classmateLines.length],
-        };
-      }
-      return {
-        name: save.playerName || '루미아 수련생',
-        role: gradeKey >= 4 ? '졸업 대마도사' : `${gradeKey}학년 마법학생`,
-        text: heroLines[lineIndices.hero % heroLines.length],
-      };
-    }, [
-      resolvedSpeaker,
-      mainPet,
-      petLines,
-      strikerClassmate,
-      classmateLines,
-      gradeKey,
-      heroLines,
-      lineIndices,
-      save.playerName,
-    ]);
-
-    const handleCharacterTap = (speaker: DormSpeaker) => {
-      if (resolvedSpeaker === speaker) {
-        setLineIndices((curr) => ({ ...curr, [speaker]: curr[speaker] + 1 }));
-      } else {
-        setActiveSpeaker(speaker);
-      }
-    };
-
-    const resolvedSelectedTrophy: TrophyData = useMemo(() => {
-      if (selectedTrophyId && TROPHY_MAP[selectedTrophyId]) {
-        return TROPHY_MAP[selectedTrophyId];
-      }
-      if (claimableIds.length > 0 && TROPHY_MAP[claimableIds[0]]) {
-        return TROPHY_MAP[claimableIds[0]];
-      }
-      if (displayedIds.length > 0) {
-        const lastDisplayed = displayedIds[displayedIds.length - 1];
-        if (TROPHY_MAP[lastDisplayed]) return TROPHY_MAP[lastDisplayed];
-      }
-      return TROPHIES[0];
-    }, [selectedTrophyId, claimableIds, displayedIds]);
-
-    const handleSlotClick = (trophy: TrophyData) => {
-      setSelectedTrophyId(trophy.id);
-      if (eligibleSet.has(trophy.id) && !displayedSet.has(trophy.id)) {
-        onClaimTrophies([trophy.id]);
-      }
-    };
-
-    const selectedIsDisplayed = displayedSet.has(resolvedSelectedTrophy.id);
-    const selectedIsClaimable =
-      eligibleSet.has(resolvedSelectedTrophy.id) && !selectedIsDisplayed;
-    const selectedRarity = RARITY_META[resolvedSelectedTrophy.rarity];
-
-    return (
-      <section className="dorm-root" aria-label="기숙사 방 및 트로피 진열장">
-        <style>{`
-          .dorm-root {
+const DORM_STYLES = `          .dorm-root {
             display: flex;
             flex-direction: column;
             gap: 10px;
@@ -380,7 +124,6 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
             background-size: cover;
             background-position: center;
             overflow: hidden;
-            transition: background-image 0.3s ease;
           }
 
           .dorm-diorama-atmosphere {
@@ -438,14 +181,13 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
             gap: 4px;
             padding: 3px 8px;
             border-radius: 999px;
-            background: rgba(31, 21, 14, 0.78);
+            background: rgba(31, 21, 14, 0.9);
             border: 1px solid rgba(226, 197, 136, 0.55);
             color: #fae8bf;
             font-family: var(--font-serif);
             font-size: 11px;
             font-weight: 700;
             letter-spacing: -0.02em;
-            backdrop-filter: blur(4px);
           }
 
           .dorm-room-toggle {
@@ -455,9 +197,8 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
             gap: 2px;
             padding: 2px;
             border-radius: 12px;
-            background: rgba(29, 20, 14, 0.82);
+            background: rgba(29, 20, 14, 0.92);
             border: 1px solid rgba(201, 161, 85, 0.6);
-            backdrop-filter: blur(4px);
           }
 
           .dorm-room-toggle-btn {
@@ -619,13 +360,9 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
             position: relative;
             z-index: 1;
             object-fit: contain;
-            filter: drop-shadow(0 4px 8px rgba(18, 10, 5, 0.45));
           }
 
           .dorm-actor-btn.is-speaking .dorm-actor-img {
-            filter:
-              drop-shadow(0 0 8px rgba(246, 211, 118, 0.65))
-              drop-shadow(0 4px 8px rgba(18, 10, 5, 0.45));
           }
 
           .dorm-actor-img.is-hero {
@@ -894,13 +631,13 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
             border-radius: 5px;
           }
 
-          .dorm-slot.is-displayed .dorm-slot-icon {
-            filter: drop-shadow(0 0 5px rgba(255, 224, 130, 0.55));
+          .dorm-slot.is-displayed .dorm-slot-icon-box {
+            box-shadow: 0 0 6px rgba(255, 224, 130, 0.4);
+            border-radius: 6px;
           }
 
           .dorm-slot.is-locked .dorm-slot-icon {
-            opacity: 0.26;
-            filter: grayscale(0.95) brightness(0.7);
+            opacity: 0.24;
           }
 
           .dorm-slot-lock {
@@ -990,7 +727,7 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
 
           .dorm-detail-icon-frame.is-locked img {
             opacity: 0.38;
-            filter: grayscale(0.9);
+            opacity: 0.35;
           }
 
           .dorm-detail-info {
@@ -1094,15 +831,362 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
             50% {
               box-shadow: 0 3px 16px rgba(235, 180, 56, 0.62);
             }
+          }`;
+
+let dormStylesInjected = false;
+function ensureDormStylesInjected(): void {
+  if (dormStylesInjected || typeof document === 'undefined') return;
+  dormStylesInjected = true;
+  if (document.getElementById('lumia-dorm-styles')) return;
+  const styleEl = document.createElement('style');
+  styleEl.id = 'lumia-dorm-styles';
+  styleEl.textContent = DORM_STYLES;
+  document.head.appendChild(styleEl);
+}
+
+export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.memo(
+  ({ save, onClaimTrophies, onChangeDormRoomTheme }) => {
+    const [localRoom, setLocalRoom] = useState<DormRoomThemeId>(() => save.dormRoomTheme ?? 'hearth');
+    const [activeSpeaker, setActiveSpeaker] = useState<DormSpeaker>('hero');
+    const [lineIndices, setLineIndices] = useState<Record<DormSpeaker, number>>({
+      hero: 0,
+      pet: 0,
+      classmate: 0,
+    });
+    const [selectedTrophyId, setSelectedTrophyId] = useState<string | null>(null);
+
+    const requestedRoom: DormRoomThemeId = onChangeDormRoomTheme
+      ? save.dormRoomTheme ?? localRoom
+      : localRoom;
+    const room: DormRoomThemeId =
+      DORM_ROOM_THEME_MAP[requestedRoom] && isDormRoomThemeUnlocked(save, requestedRoom)
+        ? requestedRoom
+        : 'hearth';
+    const roomMeta = DORM_ROOM_THEME_MAP[room] ?? DORM_ROOM_THEME_MAP.hearth;
+
+    useEffect(() => {
+      prewarmStageAsset(`dorm_bg:${roomMeta.bg}`, roomMeta.bg);
+      pinUiAsset(roomMeta.bg);
+    }, [roomMeta.bg]);
+
+    const handleSelectRoom = (themeId: DormRoomThemeId) => {
+      if (!isDormRoomThemeUnlocked(save, themeId)) return;
+      setLocalRoom(themeId);
+      onChangeDormRoomTheme?.(themeId);
+    };
+
+    const gradeKey = getGradeKey(save.grade ?? 1);
+    const heroPortraitSrc = useMemo(
+      () => getHeroPortraitSrc(save.skinGrade, save.starterElement ?? 'fire'),
+      [save.skinGrade, save.starterElement]
+    );
+
+    const mainPetId = save.activePetIds?.[0] ?? save.activePetId ?? null;
+    const mainPet = mainPetId ? PET_MAP[mainPetId] ?? null : null;
+
+    const strikerClassmate =
+      save.activeStrikerClassmateId && CLASSMATES[save.activeStrikerClassmateId]
+        ? CLASSMATES[save.activeStrikerClassmateId]
+        : null;
+    const strikerSpriteSrc = strikerClassmate
+      ? getClassmateSprite(strikerClassmate.id, (save.grade ?? 1) >= 4)
+      : null;
+
+    const displayedIds = useMemo(
+      () => normalizeUnlockedTrophyIds(save.unlockedTrophyIds),
+      [save.unlockedTrophyIds]
+    );
+    const displayedSet = useMemo(() => new Set(displayedIds), [displayedIds]);
+
+    const eligibleIds = useMemo(
+      () =>
+        getEligibleTrophyIds({
+          starterElement: save.starterElement,
+          grade: save.grade,
+          completedStories: save.completedStories,
+          monsterKills: save.monsterKills,
+          infiniteTowerBestFloor: save.infiniteTowerBestFloor,
+          bossRushBestWave: save.bossRushBestWave,
+          ownedMonsterCards: save.ownedMonsterCards,
+          unlockedConstellationNodes: save.unlockedConstellationNodes,
+          foundingRelicLevels: save.foundingRelicLevels,
+          classmateBondLevels: save.classmateBondLevels,
+          ownedPets: save.ownedPets,
+          goldFurnaceLevels: save.goldFurnaceLevels,
+          starlightMasteryLv: save.starlightMasteryLv,
+        } as PlayerSaveState),
+      [
+        save.starterElement,
+        save.grade,
+        save.completedStories,
+        save.monsterKills,
+        save.infiniteTowerBestFloor,
+        save.bossRushBestWave,
+        save.ownedMonsterCards,
+        save.unlockedConstellationNodes,
+        save.foundingRelicLevels,
+        save.classmateBondLevels,
+        save.ownedPets,
+        save.goldFurnaceLevels,
+        save.starlightMasteryLv,
+      ]
+    );
+    const eligibleSet = useMemo(() => new Set(eligibleIds), [eligibleIds]);
+
+    const claimableIds = useMemo(
+      () => eligibleIds.filter((id) => !displayedSet.has(id)),
+      [eligibleIds, displayedSet]
+    );
+
+    const bonuses = useMemo(
+      () => computeTrophyBonuses({ unlockedTrophyIds: save.unlockedTrophyIds }),
+      [save.unlockedTrophyIds]
+    );
+    const shelves = useMemo(() => chunkShelves(TROPHIES, 6), []);
+    const [visibleShelfCount, setVisibleShelfCount] = useState(2);
+    const visibleShelves = useMemo(
+      () => shelves.slice(0, visibleShelfCount),
+      [shelves, visibleShelfCount]
+    );
+    const hasMoreShelves = visibleShelfCount < shelves.length;
+    const shelfSentinelRef = useRef<HTMLDivElement | null>(null);
+    const expandAllShelves = useCallback(() => {
+      setVisibleShelfCount(shelves.length);
+    }, [shelves.length]);
+
+    useEffect(() => {
+      if (!hasMoreShelves) return;
+      const el = shelfSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            setVisibleShelfCount((prev) => Math.min(shelves.length, prev + 3));
           }
-        `}</style>
+        },
+        { rootMargin: '220px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [hasMoreShelves, shelves.length]);
+
+    const doneAetheriaStart = save.completedStories.includes('ep_7_1');
+    const doneAetheriaEnd = save.completedStories.includes('ep_7_7');
+    const doneTirnanogStart = save.completedStories.includes('ep_9_1');
+    const doneTirnanogEnd = save.completedStories.includes('ep_9_6');
+
+    const heroLines = useMemo(() => {
+      const base = [...HERO_LINES_BY_GRADE[gradeKey]];
+      if (bonuses.displayedCount >= TROPHIES.length) {
+        base.push(`진열장 ${TROPHIES.length}칸을 전부 채웠어! 루미아 최고의 전설 기숙사 완성이다!`);
+      } else if (claimableIds.length > 0) {
+        base.push(`새로 얻은 트로피가 ${claimableIds.length}개나 있어! 얼른 진열장에 올려두자.`);
+      }
+      if (room === 'study') {
+        base.push('조용한 방과후 서재에서 책장을 넘기니 마음이 차분하게 가라앉아.');
+      } else if (room === 'greenhouse') {
+        base.push('유리온실 다과방에 가득한 허브티 향기! 비 오는 날에도 햇살처럼 포근해.');
+      } else if (room === 'aetheria') {
+        base.push('에테리아 천공 발코니 바람이 시원해. 구름 바다를 내려다보며 쉬기 딱 좋네.');
+      } else if (room === 'starsea') {
+        base.push('별바다 천문 라운지의 유리 돔 너머로 오로라와 은하 고래가 지나가는 게 보여!');
+      }
+      if (doneTirnanogEnd) {
+        base.push(
+          '티르 나 노그 사계절의 화관 왕좌까지 완주했어! 봄·여름·가을·겨울이 모두 우리 기숙사에 깃든 기분이야.'
+        );
+      } else if (doneTirnanogStart) {
+        base.push(
+          '안개 호수의 은빛 나루터를 건너 티르 나 노그에 다녀왔어! 반딧불이 버섯 숲이 정말 신비로웠지.'
+        );
+      } else if (doneAetheriaEnd) {
+        base.push(
+          '에테리아 천공 황궁까지 다녀오다니, 꿈처럼 찬란한 여정이었어. 그래도 돌아올 곳은 언제나 여기야.'
+        );
+        base.push(
+          '구름 바다 위에서 본 오로라 빛깔을 수채화 일기에 가득 그려두었어. 다음에 또 같이 날아오르자!'
+        );
+      } else if (doneAetheriaStart) {
+        base.push(
+          '무지개 구름 선착장 너머 바람이 얼마나 포근하던지! 내일은 천공 제도의 더 높은 하늘로 떠나볼까?'
+        );
+      }
+      return base;
+    }, [
+      gradeKey,
+      bonuses.displayedCount,
+      claimableIds.length,
+      room,
+      doneAetheriaStart,
+      doneAetheriaEnd,
+      doneTirnanogStart,
+      doneTirnanogEnd,
+    ]);
+
+    const petLines = useMemo(() => {
+      if (!mainPet) return [];
+      const roomLine =
+        room === 'hearth'
+          ? '벽난로 옆 양탄자가 제일 따뜻해~ 잠깐만 여기서 웅크릴래!'
+          : room === 'study'
+            ? '서재 창가 햇살 냄새 좋다! 다음 모험 지도 같이 보자!'
+            : room === 'greenhouse'
+              ? '다과방 쿠키 냄새 솔솔 나~ 초록 잎사귀 사이에서 낮잠 자야지!'
+              : room === 'aetheria'
+                ? '천공 발코니 구름이 손에 닿을 것 같아! 바람도 달콤하고 시원해!'
+                : '유리 수조 속 별 물고기가 반짝반짝 헤엄쳐! 나도 같이 둥실둥실~';
+      const gradeLine =
+        gradeKey >= 4
+          ? '대마도사가 되어도 간식 시간은 절대 빼먹지 말기! 약속!'
+          : '네가 트로피를 하나씩 모을 때마다 나도 꼬리가 저절로 흔들려!';
+      const lines = [mainPet.speech, roomLine, gradeLine];
+      if (doneTirnanogEnd) {
+        lines.push('티르 나 노그 여왕님 화관도 멋졌지만, 네 옆에서 먹는 요정 마카롱이 최고야!');
+      } else if (doneTirnanogStart) {
+        lines.push('거대 버섯 숲 반딧불이들이 내 꼬리를 따라다니더라! 다음에도 꼭 같이 가자~');
+      } else if (doneAetheriaEnd) {
+        lines.push('천공 성좌의 바람도 시원했지만, 네 옆에서 먹는 간식이 세상에서 제일 달콤해!');
+      } else if (doneAetheriaStart) {
+        lines.push('에테리아 구름은 솜사탕 같았어! 얼른 다음 하늘 섬에도 놀러 가자~');
+      }
+      return lines;
+    }, [mainPet, room, gradeKey, doneAetheriaStart, doneAetheriaEnd, doneTirnanogStart, doneTirnanogEnd]);
+
+    const classmateLines = useMemo(() => {
+      if (!strikerClassmate) return [];
+      const lines = [...(strikerClassmate.gradeLines[gradeKey] ?? [])];
+      if (doneTirnanogEnd) {
+        const faeEndBanter: Record<string, string> = {
+          leon: '티타니아 여왕의 사계절 왕좌까지 돌파했어! 이제 루미아 전설 연대기 맨 첫 장은 우리 이름이야!',
+          yuna: '티르 나 노그 단풍 서고에서 얻은 고대 요정 문헌 정리 끝났어. 유리온실 다과방에서 같이 읽자.',
+          toby: '요정여왕님 유리 다과회 마카롱 레시피 받아 왔어! 별바다 천문 라운지에서 파티하자!',
+          fina: '사계절이 영원히 피어나는 화관처럼, 우리의 인연도 영원히 변치 않을 거야. 고마워!',
+        };
+        if (faeEndBanter[strikerClassmate.id]) lines.push(faeEndBanter[strikerClassmate.id]);
+      } else if (doneTirnanogStart) {
+        const faeStartBanter: Record<string, string> = {
+          leon: '안개 호수 은빛 나루터 분위기 엄청나더라! 다음은 거대 버섯 숲이니까 든든하게 챙기자!',
+          yuna: '요정계 티르 나 노그는 시간 흐름이 달라. 출발 전에 나침반이랑 장비 세팅을 한 번 더 확인해.',
+          toby: '은빛 백조 배 타고 건널 때 물안개가 무지개빛으로 빛났어! 진짜 동화 속 같았지?',
+          fina: '요정들의 하프 소리가 마음까지 포근하게 감싸줬어. 끝까지 함께 걸어가자, 파트너!',
+        };
+        if (faeStartBanter[strikerClassmate.id]) lines.push(faeStartBanter[strikerClassmate.id]);
+      } else if (doneAetheriaEnd) {
+        const endBanter: Record<string, string> = {
+          leon: '천공 황궁에서 마주 본 오로라는 평생 못 잊을 거야. 우리 동기들, 정말 최고의 원정대지!',
+          yuna: '에테리아에서 가져온 비취 서고 기록 정리 끝났어. 벽난로 앞에서 차 마시면서 같이 읽어볼래?',
+          toby: '하늘고래 성운을 지날 때 들린 노랫소리가 아직 귓가에 맴돌아! 다음엔 다 같이 하늘 피크닉 가자!',
+          fina: '영원히 지지 않을 것 같던 빛의 서약까지 완수했어. 이제는 모교에서 느긋하게 별을 세어보자.',
+        };
+        if (endBanter[strikerClassmate.id]) lines.push(endBanter[strikerClassmate.id]);
+      } else if (doneAetheriaStart) {
+        const startBanter: Record<string, string> = {
+          leon: '에테리아 구름 선착장 바람이 상쾌했지? 다음 구역도 내가 선봉에 서서 길 열어줄게!',
+          yuna: '부유석 항로의 기류 계산을 마쳐뒀어. 천공 원정 출발하기 전에 잠깐 확인해 줘.',
+          toby: '구름 위의 솜사탕 바람이 엄청 간지러웠어! 내일도 간식 잔뜩 챙겨서 하늘로 출발하자!',
+          fina: '거꾸로 솟아오르는 별비를 가까이서 보니 정말 아름다웠어. 더 높은 성소에도 꼭 함께 가자.',
+        };
+        if (startBanter[strikerClassmate.id]) lines.push(startBanter[strikerClassmate.id]);
+      }
+      return lines;
+    }, [strikerClassmate, gradeKey, doneAetheriaStart, doneAetheriaEnd, doneTirnanogStart, doneTirnanogEnd]);
+
+    const resolvedSpeaker: DormSpeaker =
+      activeSpeaker === 'pet' && !mainPet
+        ? 'hero'
+        : activeSpeaker === 'classmate' && !strikerClassmate
+          ? 'hero'
+          : activeSpeaker;
+
+    const currentDialogue = useMemo(() => {
+      if (resolvedSpeaker === 'pet' && mainPet && petLines.length > 0) {
+        return {
+          name: mainPet.name,
+          role: mainPet.species,
+          text: petLines[lineIndices.pet % petLines.length],
+        };
+      }
+      if (resolvedSpeaker === 'classmate' && strikerClassmate && classmateLines.length > 0) {
+        return {
+          name: strikerClassmate.name,
+          role: gradeKey >= 4 ? strikerClassmate.gradPersonalityTag : strikerClassmate.personalityTag,
+          text: classmateLines[lineIndices.classmate % classmateLines.length],
+        };
+      }
+      return {
+        name: save.playerName || '루미아 수련생',
+        role: gradeKey >= 4 ? '졸업 대마도사' : `${gradeKey}학년 마법학생`,
+        text: heroLines[lineIndices.hero % heroLines.length],
+      };
+    }, [
+      resolvedSpeaker,
+      mainPet,
+      petLines,
+      strikerClassmate,
+      classmateLines,
+      gradeKey,
+      heroLines,
+      lineIndices,
+      save.playerName,
+    ]);
+
+    const handleCharacterTap = (speaker: DormSpeaker) => {
+      if (resolvedSpeaker === speaker) {
+        setLineIndices((curr) => ({ ...curr, [speaker]: curr[speaker] + 1 }));
+      } else {
+        setActiveSpeaker(speaker);
+      }
+    };
+
+    const resolvedSelectedTrophy: TrophyData = useMemo(() => {
+      if (selectedTrophyId && TROPHY_MAP[selectedTrophyId]) {
+        return TROPHY_MAP[selectedTrophyId];
+      }
+      if (claimableIds.length > 0 && TROPHY_MAP[claimableIds[0]]) {
+        return TROPHY_MAP[claimableIds[0]];
+      }
+      if (displayedIds.length > 0) {
+        const lastDisplayed = displayedIds[displayedIds.length - 1];
+        if (TROPHY_MAP[lastDisplayed]) return TROPHY_MAP[lastDisplayed];
+      }
+      return TROPHIES[0];
+    }, [selectedTrophyId, claimableIds, displayedIds]);
+
+    const handleSlotClick = (trophy: TrophyData) => {
+      setSelectedTrophyId(trophy.id);
+      if (eligibleSet.has(trophy.id) && !displayedSet.has(trophy.id)) {
+        onClaimTrophies([trophy.id]);
+      }
+    };
+
+    const selectedIsDisplayed = displayedSet.has(resolvedSelectedTrophy.id);
+    const selectedIsClaimable =
+      eligibleSet.has(resolvedSelectedTrophy.id) && !selectedIsDisplayed;
+    const selectedRarity = RARITY_META[resolvedSelectedTrophy.rarity];
+
+    ensureDormStylesInjected();
+
+    return (
+      <section className="dorm-root" aria-label="기숙사 방 및 트로피 진열장">
 
         {/* Top Watercolor Dormitory Diorama */}
         <div className="dorm-diorama-card">
-          <div
-            className="dorm-diorama-stage"
-            style={{ backgroundImage: `url(${roomMeta.bg})` }}
-          >
+          <div className="dorm-diorama-stage">
+            <img
+              src={roomMeta.bg}
+              alt=""
+              decoding="async"
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: 'center',
+                pointerEvents: 'none',
+              }}
+            />
             <div className={`dorm-diorama-atmosphere is-${room}`} />
 
             <div className="dorm-room-topbar">
@@ -1260,7 +1344,7 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
           </div>
 
           <div className="dorm-shelves">
-            {shelves.map((shelfItems, shelfIndex) => (
+            {visibleShelves.map((shelfItems, shelfIndex) => (
               <div key={shelfIndex} className="dorm-shelf-row">
                 <div className="dorm-shelf-grid">
                   {shelfItems.map((trophy) => {
@@ -1317,6 +1401,21 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
               </div>
             ))}
           </div>
+          {hasMoreShelves && (
+            <div
+              ref={shelfSentinelRef}
+              style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+            >
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: 11, padding: '5px 12px' }}
+                onClick={expandAllShelves}
+              >
+                🏆 진열장 전체 선반 펼치기 ({visibleShelves.length * 6}/{TROPHIES.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Selected Trophy Details */}

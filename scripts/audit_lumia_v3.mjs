@@ -5706,19 +5706,139 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   );
 
   assert(
-    swSrcV155.includes("'lumia-academy-v15.5-static'") &&
-      swSrcV155.includes("'lumia-academy-v15.5-media'"),
-    "v15.5 public/sw.js must bump caches to 'lumia-academy-v15.5-static' and 'lumia-academy-v15.5-media'"
+    /lumia-academy-v15\.[5-9]\d*-static/.test(swSrcV155) &&
+      /lumia-academy-v15\.[5-9]\d*-media/.test(swSrcV155),
+    'v15.5+ public/sw.js must use lumia-academy-v15.[5-9]+-static and lumia-academy-v15.[5-9]+-media cache names'
   );
   console.log(
-    `   -> v15.5 Sync & Toast Lane (activeAllyImpactUntilRef, --corpse-hold-ms, --floater-dur-ms, floaterRetireSwift, bottom toast ${toastBottom} & SW v15.5) 100% verified!`
+    `   -> v15.5 Sync & Toast Lane (activeAllyImpactUntilRef, --corpse-hold-ms, --floater-dur-ms, floaterRetireSwift, bottom toast ${toastBottom} & SW v15.5+) 100% verified!`
+  );
+
+  // =========================================================================
+  // 32. v15.6 Explosion Tail-Frame Sync, Per-Cast Deck Pulse Keying, Progressive Story/Zone Windowing, Async img.decode() Stage Pool & Off-Modal GPU Sleep Audit
+  // =========================================================================
+  console.log(
+    '\n[32] Verifying v15.6 Explosion Tail-Frame Sync, Per-Cast Deck Pulse Keying, Progressive Story/Zone Windowing, Async img.decode() Stage Pool & Off-Modal GPU Sleep...'
+  );
+  const vfxPoolSrcV156 = fs.readFileSync(path.join(ROOT, 'src/engine/vfxTexturePool.ts'), 'utf8');
+  const stageSrcV156 = stageSrcV155;
+  const fxCanvasSrcV156 = fs.readFileSync(
+    path.join(ROOT, 'src/components/BattleCanvasFx.tsx'),
+    'utf8'
+  );
+  const appSrcV156 = appSrcV155;
+  const cssSrcV156 = cssSrcV155;
+  const dormSrcV156 = fs.readFileSync(
+    path.join(ROOT, 'src/components/DormitoryRoomSection.tsx'),
+    'utf8'
+  );
+  const storySrcV156 = fs.readFileSync(
+    path.join(ROOT, 'src/components/StoryAndExamsTab.tsx'),
+    'utf8'
+  );
+  const e2eSrcV156 = e2eSrcV155;
+  const swSrcV156 = swSrcV155;
+
+  const maxStageAssetsMatch = vfxPoolSrcV156.match(/MAX_CACHED_STAGE_ASSETS\s*=\s*(\d+)/);
+  const maxStageAssets = maxStageAssetsMatch ? Number(maxStageAssetsMatch[1]) : 0;
+  assert(
+    maxStageAssets > 0 &&
+      maxStageAssets <= 24 &&
+      vfxPoolSrcV156.includes('.decode(') &&
+      vfxPoolSrcV156.includes('prewarmStageAsset') &&
+      vfxPoolSrcV156.includes('warmupZoneStageAssets') &&
+      vfxPoolSrcV156.includes('isStageAssetDecoded'),
+    `v15.6 vfxTexturePool.ts must cap MAX_CACHED_STAGE_ASSETS in (0, 24] (got ${maxStageAssets}) and expose .decode(), prewarmStageAsset, warmupZoneStageAssets, and isStageAssetDecoded`
+  );
+
+  assert(
+    stageSrcV156.includes('computeSpellVfxTimingMs') &&
+      stageSrcV156.includes('f16PeakEndMs') &&
+      stageSrcV156.includes('corpse-tilt-even') &&
+      stageSrcV156.includes('corpse-tilt-odd') &&
+      stageSrcV156.includes('lowPowerOverlay') &&
+      stageSrcV156.includes('data-canvas-sleep') &&
+      stageSrcV156.includes('warmupZoneStageAssets') &&
+      !stageSrcV156.includes('new Image('),
+    'v15.6 BattleStage.tsx must include computeSpellVfxTimingMs, f16PeakEndMs, corpse-tilt-even, corpse-tilt-odd, lowPowerOverlay, data-canvas-sleep, warmupZoneStageAssets, and must not call new Image('
+  );
+
+  assert(
+    fxCanvasSrcV156.includes('lowPowerOverlay') &&
+      fxCanvasSrcV156.includes('data-gpu-sleep') &&
+      fxCanvasSrcV156.includes('MAX_PARTICLES = 340') &&
+      fxCanvasSrcV156.includes('adaptiveParticleScaleRef'),
+    'v15.6 BattleCanvasFx.tsx must include lowPowerOverlay, data-gpu-sleep, MAX_PARTICLES = 340, and adaptiveParticleScaleRef'
+  );
+
+  assert(
+    appSrcV156.includes('data-cast-vfx-id') &&
+      appSrcV156.includes('deck-slot-cast-ring') &&
+      appSrcV156.includes('lowPowerOverlay') &&
+      appSrcV156.includes('onOverlayModalChange'),
+    'v15.6 src/App.tsx must include data-cast-vfx-id, deck-slot-cast-ring, lowPowerOverlay, and onOverlayModalChange'
+  );
+
+  const noBackdropSelectors = [
+    ['.unit-hud', '\\.unit-hud'],
+    ['.artbook-frame-badge', '\\.artbook-frame-badge'],
+    ['.stage-trial-strip', '\\.stage-trial-strip'],
+    ['.striker-hud-badge', '\\.striker-hud-badge'],
+  ];
+  const badBackdropSelectors = noBackdropSelectors
+    .filter(([, re]) => {
+      const bodies = getRuleBodies(cssSrcV156, re);
+      return bodies.length === 0 || bodies.some((body) => /backdrop-filter/i.test(body));
+    })
+    .map(([name]) => name);
+
+  assert(
+    cssSrcV156.includes('enemyOverkillImpactDissolveOdd') &&
+      cssSrcV156.includes('corpse-tilt-odd') &&
+      cssSrcV156.includes('deck-slot-cast-ring') &&
+      cssSrcV156.includes('deckSlotCastPulseA') &&
+      cssSrcV156.includes('deckSlotCastPulseB') &&
+      badBackdropSelectors.length === 0,
+    `v15.6 src/index.css check failed (badBackdropSelectors=${JSON.stringify(badBackdropSelectors)})`
+  );
+
+  assert(
+    !dormSrcV156.includes('backdrop-filter') && !dormSrcV156.includes('backdropFilter'),
+    'v15.6 DormitoryRoomSection.tsx must not contain backdrop-filter'
+  );
+
+  assert(
+    storySrcV156.includes('IntersectionObserver') &&
+      storySrcV156.includes('24') &&
+      storySrcV156.includes('data-story-id') &&
+      storySrcV156.includes('data-goal-target') &&
+      !storySrcV156.includes('[zoneGradeFilter, unlockedZonesOnly, save]'),
+    'v15.6 StoryAndExamsTab.tsx must include IntersectionObserver, 24 window cap, data-story-id, data-goal-target, and drop [zoneGradeFilter, unlockedZonesOnly, save]'
+  );
+
+  assert(
+    e2eSrcV156.includes('data-cast-vfx-id') &&
+      e2eSrcV156.includes('corpse-tilt-odd') &&
+      e2eSrcV156.includes('data-canvas-sleep') &&
+      e2eSrcV156.includes('ep_3_5') &&
+      e2eSrcV156.includes('80'),
+    'v15.6 scripts/e2e_mobile_qa_v15_2.mjs must check data-cast-vfx-id, corpse-tilt-odd, data-canvas-sleep, ep_3_5, and 80ms switch budget'
+  );
+
+  assert(
+    swSrcV156.includes("'lumia-academy-v15.6-static'") &&
+      swSrcV156.includes("'lumia-academy-v15.6-media'"),
+    "v15.6 public/sw.js must bump caches to 'lumia-academy-v15.6-static' and 'lumia-academy-v15.6-media'"
+  );
+  console.log(
+    `   -> v15.6 Full Optimization (stagePool<=${maxStageAssets}, f16PeakEndMs, deckSlotCastPulseA/B, progressive 24-row windowing, GPU sleep, zero hot backdrop-filter & SW v15.6) 100% verified!`
   );
 
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v15.5 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v15.6 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

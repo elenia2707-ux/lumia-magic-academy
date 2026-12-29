@@ -940,3 +940,53 @@ git push origin main --tags
 - **Gate 5 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs)**: **`5/5` PASS** (Sections 1–31, `ALL LUMIA v15.5 AUDIT CHECKS PASSED (0 ERRORS)!`).
 - **Gate 6 (`npm run lint` + `rg -n "5차|6차" src/`)**: PASS (`61` files, `0 warnings and 0 errors`, `ZERO 5차/6차 MATCHES`).
 - **Gate 7 (`npm run build` + `dist/` check)**: PASS (`1.83s`, `0` errors/warnings, `dist/sw.js` stamped `lumia-academy-v15.5-static` & `lumia-academy-v15.5-media`, `dist/index.html` excludes `boss-vfx-`).
+
+
+---
+
+## v15.6 — Full-App 5-Tab Render/Memory Optimization, Off-Tab/Off-Modal GPU Sleep, Async Decode Pool & 2x Explosion Tail-Sync (2026-12-29)
+
+- **Release Tag**: `v15.6-full-app-optimization-and-tail-sync`
+- **Service Worker Caches (`public/sw.js`)**: `CACHE_NAME = 'lumia-academy-v15.6-static'`, `MEDIA_CACHE_NAME = 'lumia-academy-v15.6-media'` (`MAX_MEDIA_CACHE_ENTRIES = 260`).
+- **Scope**: Strict zero-feature optimization & polish release (`package.json`, `package-lock.json`, `src/engine/combat.ts`, and `public/assets/` completely untouched; `1,270` unique WebPs, `337` artbooks, `148.65 MiB`, `70` zones, `278` monsters [`62` bosses], `32` pets, `51` gear items, `36` trophies, `120` stories, `16` BGMs).
+
+### 1. Track 1 — 2x-Speed Explosion Tail-Frame Sync & Per-Cast Deck Pulse (`BattleStage.tsx`, `App.tsx`, `index.css`)
+- **Frame-Progress Coupling**: Added `computeSpellVfxTimingMs` coupling `activeAllyImpactUntilRef` through `SpellVfx24f` peak frame **`f16`** (`f16PeakEndMs`, capped `<= 540ms / speedDiv`, measured `265..348ms` @ 2x) and holding `HeroSprite24f` `K4` release follow-through until **`f14`** (`f14EndMs`).
+- **Back-to-Back Kill Separation**: Split `enemyOverkillImpactDissolve` (`0%..52%` hit-flash, `52%..100%` shatter) into alternating **`corpse-tilt-even`** (`translate3d(13px, -6px, 0) rotate(4deg)`) and **`corpse-tilt-odd`** (`translate3d(16px, -2px, 0) rotate(-3deg)`) plus a `110ms` `enemySpawnSettle` incoming micro-slide.
+- **Per-Cast Slot Pulse**: Keyed `.current-deck-card` slot pulses monotonically on `activeVfx.id` (`data-cast-vfx-id`, alternating `cast-pulse-a`/`cast-pulse-b` + `.deck-slot-cast-ring` burst) so consecutive casts of the same slot pulse distinctly.
+
+### 2. Track 2 — 5-Tab Progressive Windowing, Zero-Suspense Fast Path & Single-Commit Bulk Upgrades
+- **Direct Resolved Chunk Path (`App.tsx`, `DeckAndGearTab.tsx`, `CodexTab.tsx`)**: Kept 100% lazy code-splitting (`boss-vfx-` excluded from `dist/index.html`) while rendering preloaded `ResolvedClassroomsTab` / `ResolvedCodexTab` / `ResolvedDeckAndGearTab` / `ResolvedStoryAndExamsTab` and subtab modules directly outside `<Suspense>` to eliminate React 19 transition overhead on repeat switches.
+- **Progressive `IntersectionObserver` Windowing**:
+  - `StoryAndExamsTab.tsx`: Initial slices `4` zones / `4` main stories / `2` bonds / `2` side stories (`SLICE_STEP = 24`) with visible-only `storyAvailabilityMap`, `width={62} height={48}` thumbnails, and 2-pass RAF + 80ms settle `.tab-content` centering for `[🎓 진급 대기]` (`focusGoalNonce` -> `ep_3_5`, index `40`).
+  - `DeckAndGearTab.tsx`: Initial slices `4` spells / `4` pets / `5` gear + subtab-gated memos (`EMPTY_*_BONUSES`, O(1) `bulkConstelCount`).
+  - `PetExpeditionSection.tsx`: Collapsed empty slots 2–3 into 1-row cards + top-8 pet picker slice.
+  - `MonsterCardVaultSection.tsx`: Precomputed `CARD_ZONE_ORDER`, `440×440` `mon.sprite || mon.artbook` thumbnails instead of `720×960` artbooks, initial slice `6` (`+24` step).
+  - `CodexTab.tsx`: Subtab/modal-gated `stats`/`constelBonuses`/`relicSummary`/`allArtbooks` memos, initial slices `6` monsters / `6` gallery (`+24` step).
+  - `DormitoryRoomSection.tsx`: Hoisted 737-line stylesheet once to `document.head`, initial `visibleShelfCount = 2` + `IntersectionObserver`.
+  - `ConstellationTreeSection.tsx`: Hoisted `CONSTELLATION_STYLES` once to `document.head`, compound `SKY_STARS_PATH` single `<path>`, conditional focus ring, CSS `.constellation-svg * { pointer-events: none; }` (`673` → `541` nodes).
+- **Single-Commit Bulk Handlers & Deferred Save (`App.tsx`)**: Consolidated 10 bulk upgrade handlers into single synchronous functional `setSave` commits, throttled off-tab `setBattle` commits to 5Hz, deferred idle ticks during `110ms` `lastUiNavAtRef` nav window, and converted auto-save flush to re-entrant `450ms` quiet-time `scheduleDeferredSave`.
+
+### 3. Track 3 — Async Decode Pool, Pinned UI Asset Cache, GPU Sleep & Hot Filter Removal
+- **`src/engine/vfxTexturePool.ts`**:
+  - Added non-blocking `img.decode().catch(() => {})` pre-warm pipeline and bounded active-zone stage cache (`MAX_CACHED_STAGE_ASSETS = 24`: `prewarmStageAsset`, `warmupZoneStageAssets`, `isStageAssetDecoded`; zero raw `new Image()` in `BattleStage.tsx`).
+  - Added bounded UI thumbnail/banner pin cache (`MAX_PINNED_UI_ASSETS = 24`: `pinUiAsset`) keeping Blink `ImageResourceContent` refcount `>= 1` across tab unmounts so `ClassroomsTab` (11 teacher sprites + `bg_classroom.webp` + `bg_courtyard.webp`), `CodexTab` (top 6 monster sprites), and `DormitoryRoomSection` (active `roomMeta.bg`) never re-decode on worker threads during rapid `수업 -> 도감` switches.
+- **`ClassroomsTab.tsx`**: Converted both `.teacher-hero-banner` CSS `backgroundImage` layers to `<img decoding="async">`, added explicit `width={44} height={52}` on teacher/classmate chips (dropping `loading="lazy"` on pinned above-the-fold teacher chips), memoized `bondReadyByTeacher`, and added `loading="lazy"` on the below-the-fold classmate banner plus `contentVisibility: 'auto'` on the 3 below-the-fold cards (seminar, affinity, classmates).
+- **`BattleCanvasFx.tsx` & `BattleStage.tsx`**: Added adaptive runtime particle cap (`MAX_PARTICLES = 340`, `adaptiveParticleScaleRef`, `lastCanvasSizeRef`) and off-tab / off-modal `lowPowerOverlay` GPU canvas sleep (`data-canvas-sleep`, `data-gpu-sleep`, `0%` Canvas2D/GPU cost while ATB farming ticks continue at `50ms` `20Hz`).
+- **Hot Filter Cleanup (`index.css`, `DormitoryRoomSection.tsx`, `ConstellationTreeSection.tsx`)**: Removed hot `backdrop-filter`, SVG `feGaussianBlur`, and software `drop-shadow` blur passes across cards/portraits/icons.
+
+### 4. Track 4 — Measured Tab DOM Counts & Switch Latency (`Gate M`, 3-Loop Tour)
+- **`375×812`**: `maxSwitchMs = 60.5ms`, `avgSwitchMs = 14.6ms` (`drift = 0.00px`, `gpuSleep = True`)
+- **`390×844`**: `maxSwitchMs = 47.2ms`, `avgSwitchMs = 15.2ms` (`drift = 0.00px`, `gpuSleep = True`)
+- **`402×874`**: `maxSwitchMs = 72.3ms`, `avgSwitchMs = 18.7ms` (`drift = 0.00px`, `gpuSleep = True`)
+- **DOM Node Counts (`375×812` / `390×844` & `402×874`)**: `도감:화보` `272 / 279`, `도감`/`도감:마물` `276 / 283`, `도감:마이룸` `351 / 358`, `마법/펫:카드` `356 / 363`, `전투` `360 / 367`, `마법/펫`/`마법덱` `376 / 383`, `마법/펫:환수` `401 / 408`, `수업` `472 / 479`, `마법/펫:장비` `476 / 483`, `스토리` `501 / 508`, `마법/펫:성좌도` `535 / 542`.
+- *(Baseline prior to `ClassroomsTab` pinning & `content-visibility: auto`: `avgSwitchMs = 24.0–35.1ms` with `수업 -> 도감` worker-thread re-decode spikes of `81.3–156.0ms`.)*
+
+### 5. All 7 Release Verification Gates (`v15.6`)
+1. **`npm run lint` + `rg -n "5차|6차" src/`**: PASS (`61` files, `0 warnings and 0 errors`, `ZERO 5차/6차`).
+2. **`npm run build` + `dist/` check**: PASS (`1.45s`, `ZERO boss-vfx-` in `dist/index.html`, `dist/sw.js` stamped `lumia-academy-v15.6-static` & `lumia-academy-v15.6-media`).
+3. **`node scripts/e2e_mobile_qa_v15_2.mjs` (Gates A–O)**: **PASS 3/3 iPhone viewports (`375×812`, `390×844`, `402×874`)** — `CLS=0.00px`, `StageH=locked@286`, `ShieldH=0.00px`, `CalloutGap=8.0px`, `Corpse5/5`, `CorpseHold=[265..348]ms`, `FloaterZ=9>5 stroke=True FloaterDur=439ms`, `ToastTopGap=337.2/369.2/399.2px ToastCLS=0.00px`, `GateM max=60.5/47.2/72.3ms avg=14.6/15.2/18.7ms drift=0.00px zones=4 mainEp=4 gpuSleep=True`, `GateN ok=True idx=40 settle=208–229ms`, `GateO slot0=2(bad=0) even=True/odd=True`.
+4. **`node --expose-gc scripts/soak_test_v15_2.mjs`**: PASS (`72,000` ticks, `0` auto-Origin, `0` NaN/Infinity, `heapDelta=0.72 MiB`, `maxFloatingTexts=24/40`, `maxStatuses=9/16`).
+5. **`node scripts/fuzz_lumia_v9.mjs`**: PASS (`3,000` save/clock ops, `11,434` combat ticks [`5,500` pure-auto], `0` auto-Origin, `TOTAL VIOLATIONS = 0`).
+6. **`node scripts/sim_playthrough.mjs`**: PASS (`fire` 770.6m, `ice` 854.1m, `earth` 757.4m, `lightning` 766.7m — `4/4` cleared `ep_9_6`, `retries=0`).
+7. **`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs**: **`5/5` PASS** (Sections 1–32, `ALL LUMIA v15.6 AUDIT CHECKS PASSED (0 ERRORS)!`).

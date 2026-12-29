@@ -62,6 +62,13 @@ function renderStars(starTier: 0 | 1 | 2 | 3): string {
   return `${'★'.repeat(starTier)}${'☆'.repeat(3 - starTier)}`;
 }
 
+const CARD_ZONE_ORDER: Record<string, number> = Object.fromEntries(
+  MONSTER_CARDS.map((card) => [
+    card.monsterId,
+    ZONE_MAP[MONSTER_MAP[card.monsterId]?.zoneId ?? '']?.order ?? 99,
+  ])
+);
+
 export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = React.memo(
   ({ save, onEquipCard, onAutoEquipCards, onSelectZone }) => {
     const [slotFilter, setSlotFilter] = useState<'all' | MonsterCardSlot>('all');
@@ -71,7 +78,16 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
     >('all');
     const [ownedOnly, setOwnedOnly] = useState(false);
 
-    const bonuses = useMemo(() => computeMonsterCardBonuses(save), [save]);
+    const cardStateSlice = useMemo(
+      () => ({
+        ownedMonsterCards: save.ownedMonsterCards,
+        equippedMonsterCards: save.equippedMonsterCards,
+        monsterKills: save.monsterKills,
+      }),
+      [save.ownedMonsterCards, save.equippedMonsterCards, save.monsterKills]
+    );
+
+    const bonuses = useMemo(() => computeMonsterCardBonuses(cardStateSlice), [cardStateSlice]);
 
     const bonusChips = useMemo(() => {
       const chips: string[] = [];
@@ -93,10 +109,21 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
       return chips;
     }, [bonuses]);
 
+    const starTierMap = useMemo(() => {
+      const map: Record<string, 0 | 1 | 2 | 3> = {};
+      for (const card of MONSTER_CARDS) {
+        map[card.monsterId] = getMonsterCardStarTier(cardStateSlice, card.monsterId);
+      }
+      return map;
+    }, [cardStateSlice]);
+
     const unlockedCount = useMemo(
       () =>
-        MONSTER_CARDS.filter((card) => getMonsterCardStarTier(save, card.monsterId) > 0).length,
-      [save]
+        MONSTER_CARDS.reduce(
+          (acc, card) => acc + ((starTierMap[card.monsterId] ?? 0) > 0 ? 1 : 0),
+          0
+        ),
+      [starTierMap]
     );
 
     const filteredCards = useMemo(() => {
@@ -131,15 +158,15 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
         ) {
           return false;
         }
-        if (ownedOnly && getMonsterCardStarTier(save, card.monsterId) === 0) return false;
+        if (ownedOnly && (starTierMap[card.monsterId] ?? 0) === 0) return false;
         return true;
       }).sort((a, b) => {
-        const aEquipped = save.equippedMonsterCards?.[a.slot] === a.monsterId ? 1 : 0;
-        const bEquipped = save.equippedMonsterCards?.[b.slot] === b.monsterId ? 1 : 0;
+        const aEquipped = cardStateSlice.equippedMonsterCards?.[a.slot] === a.monsterId ? 1 : 0;
+        const bEquipped = cardStateSlice.equippedMonsterCards?.[b.slot] === b.monsterId ? 1 : 0;
         if (aEquipped !== bEquipped) return bEquipped - aEquipped;
 
-        const aTier = getMonsterCardStarTier(save, a.monsterId);
-        const bTier = getMonsterCardStarTier(save, b.monsterId);
+        const aTier = starTierMap[a.monsterId] ?? 0;
+        const bTier = starTierMap[b.monsterId] ?? 0;
         const aOwned = aTier > 0 ? 1 : 0;
         const bOwned = bTier > 0 ? 1 : 0;
         if (aOwned !== bOwned) return bOwned - aOwned;
@@ -148,18 +175,18 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
         if (rarityRank[a.rarity] !== rarityRank[b.rarity]) {
           return rarityRank[b.rarity] - rarityRank[a.rarity];
         }
-        const aOrder = ZONE_MAP[MONSTER_MAP[a.monsterId]?.zoneId ?? '']?.order ?? 99;
-        const bOrder = ZONE_MAP[MONSTER_MAP[b.monsterId]?.zoneId ?? '']?.order ?? 99;
+        const aOrder = CARD_ZONE_ORDER[a.monsterId] ?? 99;
+        const bOrder = CARD_ZONE_ORDER[b.monsterId] ?? 99;
         return aOrder - bOrder;
       });
-    }, [save, slotFilter, elementFilter, regionFilter, ownedOnly]);
+    }, [cardStateSlice.equippedMonsterCards, starTierMap, slotFilter, elementFilter, regionFilter, ownedOnly]);
 
     const cardFilterKey = `${slotFilter}:${elementFilter}:${regionFilter}:${ownedOnly ? 1 : 0}`;
     const [pageState, setPageState] = useState<{ key: string; limit: number }>({
       key: cardFilterKey,
-      limit: 36,
+      limit: 6,
     });
-    const visibleLimit = pageState.key === cardFilterKey ? pageState.limit : 36;
+    const visibleLimit = pageState.key === cardFilterKey ? pageState.limit : 6;
     const visibleCards = useMemo(
       () => filteredCards.slice(0, visibleLimit),
       [filteredCards, visibleLimit]
@@ -167,7 +194,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
     const loadMoreCards = useCallback(() => {
       setPageState((prev) => ({
         key: cardFilterKey,
-        limit: (prev.key === cardFilterKey ? prev.limit : 36) + 36,
+        limit: (prev.key === cardFilterKey ? prev.limit : 6) + 24,
       }));
     }, [cardFilterKey]);
     const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -514,7 +541,7 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
               const zoneName = ZONE_MAP[mon.zoneId]?.name ?? '미지의 구역';
               const copies = save.ownedMonsterCards?.[card.monsterId] ?? 0;
               const kills = save.monsterKills?.[card.monsterId] ?? 0;
-              const starTier = getMonsterCardStarTier(save, card.monsterId);
+              const starTier = starTierMap[card.monsterId] ?? 0;
               const isUnlocked = starTier > 0;
               const isPityGuaranteed = copies < 1 && starTier === 1;
               const isEquipped = save.equippedMonsterCards?.[card.slot] === card.monsterId;
@@ -566,15 +593,16 @@ export const MonsterCardVaultSection: React.FC<MonsterCardVaultSectionProps> = R
                     }}
                   >
                     <img
-                      src={mon.artbook ?? mon.sprite}
+                      src={mon.sprite || mon.artbook}
                       alt={card.title}
                       loading="lazy"
                       decoding="async"
                       style={{
                         width: '100%',
                         height: '100%',
-                        objectFit: 'cover',
-                        filter: isUnlocked ? 'none' : 'grayscale(0.75) brightness(0.92)',
+                        objectFit: 'contain',
+                        padding: 4,
+                        opacity: isUnlocked ? 1 : 0.48,
                       }}
                     />
                     <span

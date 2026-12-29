@@ -67,9 +67,32 @@ const SKY_STARS = Array.from({ length: 38 }, (_, i) => {
   };
 });
 
+const SKY_STARS_PATH = SKY_STARS.map(
+  (s) =>
+    `M${(s.x - s.r).toFixed(1)},${s.y.toFixed(1)}a${s.r},${s.r} 0 1,0 ${(s.r * 2).toFixed(1)},0a${s.r},${s.r} 0 1,0 -${(s.r * 2).toFixed(1)},0`
+).join('');
+
 const NODE_COORDS: Record<string, { x: number; y: number }> = Object.fromEntries(
   CONSTELLATION_NODES.map((node) => [node.id, polarToCartesian(node.angleDeg, node.radius)])
 );
+
+const KEYSTONE_STAR_PATHS: Record<string, string> = Object.fromEntries(
+  CONSTELLATION_NODES.filter((node) => node.isKeystone).map((node) => {
+    const pos = NODE_COORDS[node.id];
+    return [node.id, buildStarPath(pos.x, pos.y, 11.2, 4.4)];
+  })
+);
+
+let constellationStylesInjected = false;
+function ensureConstellationStylesInjected(): void {
+  if (constellationStylesInjected || typeof document === 'undefined') return;
+  constellationStylesInjected = true;
+  if (document.getElementById('lumia-constellation-styles')) return;
+  const styleEl = document.createElement('style');
+  styleEl.id = 'lumia-constellation-styles';
+  styleEl.textContent = CONSTELLATION_STYLES;
+  document.head.appendChild(styleEl);
+}
 
 const CONSTELLATION_STYLES = `
 .constellation-root {
@@ -158,6 +181,13 @@ const CONSTELLATION_STYLES = `
   height: auto;
   touch-action: manipulation;
   user-select: none;
+}
+.constellation-svg * {
+  pointer-events: none;
+}
+.constellation-svg .constellation-node-group,
+.constellation-svg .constellation-hit-circle {
+  pointer-events: all;
 }
 .constellation-node-group {
   cursor: pointer;
@@ -403,6 +433,17 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
     const [schoolFilter, setSchoolFilter] = useState<'all' | ElementType>('all');
     const [selectedNodeId, setSelectedNodeId] = useState<string>('fire_01');
 
+    const constelSlice = useMemo(
+      () =>
+        ({
+          grade: save.grade,
+          credits: save.credits,
+          gold: save.gold,
+          unlockedConstellationNodes: save.unlockedConstellationNodes,
+        }) as PlayerSaveState,
+      [save.grade, save.credits, save.gold, save.unlockedConstellationNodes]
+    );
+
     const unlockedList = useMemo(
       () => normalizeConstellationNodes(save.unlockedConstellationNodes),
       [save.unlockedConstellationNodes]
@@ -420,13 +461,21 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
       return counts;
     }, [unlockedList]);
 
+    const nodeCheckMap = useMemo(() => {
+      const map: Record<string, { ok: boolean; reason?: string }> = {};
+      for (const node of CONSTELLATION_NODES) {
+        map[node.id] = canUnlockConstellationNode(constelSlice, node.id);
+      }
+      return map;
+    }, [constelSlice]);
+
     const bulkPlan = useMemo(
       () =>
         computeSchoolBulkConstellationUnlock(
-          save,
+          constelSlice,
           schoolFilter === 'all' ? undefined : schoolFilter
         ),
-      [save, schoolFilter]
+      [constelSlice, schoolFilter]
     );
 
     const selectedNode = useMemo(() => {
@@ -439,15 +488,15 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
           ? CONSTELLATION_NODES
           : CONSTELLATION_NODES.filter((node) => node.school === schoolFilter);
       return (
-        pool.find((node) => canUnlockConstellationNode(save, node.id).ok) ??
+        pool.find((node) => nodeCheckMap[node.id]?.ok) ??
         pool.find((node) => !unlockedSet.has(node.id)) ??
         pool[0]
       );
-    }, [save, schoolFilter, selectedNodeId, unlockedSet]);
+    }, [nodeCheckMap, schoolFilter, selectedNodeId, unlockedSet]);
 
     const selectedCheck = useMemo(
-      () => canUnlockConstellationNode(save, selectedNode.id),
-      [save, selectedNode.id]
+      () => nodeCheckMap[selectedNode.id] ?? canUnlockConstellationNode(constelSlice, selectedNode.id),
+      [nodeCheckMap, constelSlice, selectedNode.id]
     );
 
     const bonusChips = useMemo(() => {
@@ -512,7 +561,7 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
         if (!current || current.school !== next) {
           const schoolNodes = CONSTELLATION_NODES.filter((node) => node.school === next);
           const pick =
-            schoolNodes.find((node) => canUnlockConstellationNode(save, node.id).ok) ??
+            schoolNodes.find((node) => nodeCheckMap[node.id]?.ok) ??
             schoolNodes.find((node) => !unlockedSet.has(node.id)) ??
             schoolNodes[0];
           if (pick) {
@@ -537,9 +586,10 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
         ? '전체 일괄 각성'
         : `${CONSTELLATION_SCHOOL_META[schoolFilter].shortLabel} 일괄 각성`;
 
+    ensureConstellationStylesInjected();
+
     return (
       <section className="section-card constellation-root">
-        <style>{CONSTELLATION_STYLES}</style>
 
         <div className="constellation-header-row">
           <div>
@@ -604,29 +654,14 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
                 <stop offset="55%" stopColor="#1b2040" stopOpacity="0.4" />
                 <stop offset="100%" stopColor="#0e1123" stopOpacity="0" />
               </radialGradient>
-              <filter id="constellationGoldGlow" x="-45%" y="-45%" width="190%" height="190%">
-                <feGaussianBlur stdDeviation="2.4" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
+
             </defs>
 
             {/* Ambient nebula core */}
             <circle cx={CHART_CENTER} cy={CHART_CENTER} r={168} fill="url(#constellationSkyCore)" />
 
-            {/* Deterministic twinkling stars */}
-            {SKY_STARS.map((star) => (
-              <circle
-                key={star.id}
-                cx={star.x}
-                cy={star.y}
-                r={star.r}
-                fill="#f8eed4"
-                opacity={star.opacity}
-              />
-            ))}
+            {/* Deterministic twinkling stars (single compound path) */}
+            <path d={SKY_STARS_PATH} fill="#f8eed4" opacity={0.42} />
 
             {/* Cardinal divider axes */}
             <line x1={CHART_CENTER} y1={14} x2={CHART_CENTER} y2={346} stroke="#8f784a" strokeWidth={0.7} strokeOpacity={0.28} strokeDasharray="3 5" />
@@ -713,7 +748,6 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
                   strokeOpacity={strokeOpacity}
                   strokeDasharray={!bothUnlocked && parentUnlocked ? '4 3' : undefined}
                   strokeLinecap="round"
-                  filter={bothUnlocked ? 'url(#constellationGoldGlow)' : undefined}
                 />
               );
             })}
@@ -766,7 +800,7 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
               const isUnlocked = unlockedSet.has(node.id);
               const isSelected = selectedNode.id === node.id;
               const dimmed = schoolFilter !== 'all' && schoolFilter !== node.school;
-              const check = canUnlockConstellationNode(save, node.id);
+              const check = nodeCheckMap[node.id];
               const prereqReady = !node.prereqNodeId || unlockedSet.has(node.prereqNodeId);
               const gradeReady = save.grade >= node.minGrade;
 
@@ -804,7 +838,7 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
                   }}
                 >
                   {/* Accessible large hit target */}
-                  <circle cx={pos.x} cy={pos.y} r={16} fill="transparent" />
+                  <circle className="constellation-hit-circle" cx={pos.x} cy={pos.y} r={16} fill="transparent" />
 
                   {/* Pulsing Keystone Halo */}
                   {node.isKeystone && (
@@ -833,26 +867,38 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
                     />
                   )}
 
-                  {/* Selection Reticle */}
-                  <circle
-                    className="constellation-focus-ring"
-                    cx={pos.x}
-                    cy={pos.y}
-                    r={node.isKeystone ? 15.5 : 11.5}
-                    fill="none"
-                    stroke="#ffffff"
-                    strokeWidth={1.7}
-                    opacity={isSelected ? 0.95 : 0}
-                  />
+                  {/* Selection Reticle (rendered only for active node) */}
+                  {isSelected && (
+                    <circle
+                      className="constellation-focus-ring"
+                      cx={pos.x}
+                      cy={pos.y}
+                      r={node.isKeystone ? 15.5 : 11.5}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth={1.7}
+                      opacity={0.95}
+                    />
+                  )}
+
+                  {/* Lightweight vector glow halo for unlocked nodes */}
+                  {isUnlocked && (
+                    <circle
+                      cx={pos.x}
+                      cy={pos.y}
+                      r={outerStarR + 3}
+                      fill={meta.glowColor}
+                      opacity={0.22}
+                    />
+                  )}
 
                   {/* Star Shape: 4-point compass star for Keystones, crisp circle gem for normal */}
                   {node.isKeystone ? (
                     <path
-                      d={buildStarPath(pos.x, pos.y, outerStarR, innerStarR)}
+                      d={KEYSTONE_STAR_PATHS[node.id] ?? buildStarPath(pos.x, pos.y, outerStarR, innerStarR)}
                       fill={nodeFill}
                       stroke={nodeStroke}
                       strokeWidth={1.5}
-                      filter={isUnlocked || check.ok ? 'url(#constellationGoldGlow)' : undefined}
                     />
                   ) : (
                     <circle
@@ -862,7 +908,6 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
                       fill={nodeFill}
                       stroke={nodeStroke}
                       strokeWidth={isUnlocked ? 1.8 : 1.2}
-                      filter={isUnlocked ? 'url(#constellationGoldGlow)' : undefined}
                     />
                   )}
 

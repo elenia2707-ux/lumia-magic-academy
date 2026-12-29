@@ -31,6 +31,7 @@ export interface BattleCanvasFxProps {
   enemyBound?: boolean;
   enemyCharging?: EnemyChargingVisualState;
   paused?: boolean;
+  lowPowerOverlay?: boolean;
   hasOriginDock?: boolean;
   hasSubPet?: boolean;
 }
@@ -389,12 +390,17 @@ function createTrailFields(): Pick<
 function pushParticleBounded(
   arr: BurstParticle[],
   cursorRef: { current: number },
-  pt: BurstParticle
+  pt: BurstParticle,
+  cap = MAX_PARTICLES
 ): void {
-  if (arr.length >= MAX_PARTICLES) {
-    const idx = cursorRef.current % MAX_PARTICLES;
+  const safeCap = Math.max(1, Math.min(MAX_PARTICLES, Math.floor(cap)));
+  if (arr.length > safeCap) {
+    arr.length = safeCap;
+  }
+  if (arr.length >= safeCap) {
+    const idx = cursorRef.current % safeCap;
     arr[idx] = pt;
-    cursorRef.current = (idx + 1) % MAX_PARTICLES;
+    cursorRef.current = (idx + 1) % safeCap;
   } else {
     arr.push(pt);
   }
@@ -925,10 +931,13 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   enemyBound = false,
   enemyCharging,
   paused = false,
+  lowPowerOverlay = false,
   hasOriginDock = false,
   hasSubPet = false,
 }) => {
+  const canvasSleeping = Boolean(paused || lowPowerOverlay);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastCanvasSizeRef = useRef<{ w: number; h: number; dpr: number }>({ w: 0, h: 0, dpr: 0 });
   const particlesRef = useRef<BurstParticle[]>([]);
   const orbsRef = useRef<RibbonProjectile[]>([]);
   const ringsRef = useRef<ShockRing[]>([]);
@@ -956,6 +965,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   const lastEnemyVfxIdRef = useRef<number>(0);
   const particleOverwriteIdxRef = useRef<number>(0);
   const bossOverlayOverwriteIdxRef = useRef<number>(0);
+  const adaptiveParticleScaleRef = useRef<number>(1);
+  const emaFrameMsRef = useRef<number>(16.6);
+  const battleSpeedRef = useRef<1 | 1.5 | 2>(battleSpeed);
 
   useEffect(() => {
     (Object.keys(BOSS_PROJECTILE_SPRITES) as BossProjectileSpriteId[]).forEach((id) => {
@@ -992,6 +1004,10 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   useEffect(() => {
     enemyChargingRef.current = enemyCharging;
   }, [enemyCharging]);
+
+  useEffect(() => {
+    battleSpeedRef.current = battleSpeed;
+  }, [battleSpeed]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1080,8 +1096,12 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       enemyFootY = h * 0.82;
     }
 
+    const spawnRuntimeCap = Math.max(
+      60,
+      Math.round((battleSpeed === 2 ? 220 : 300) * adaptiveParticleScaleRef.current)
+    );
     const pushParticle = (pt: BurstParticle) => {
-      pushParticleBounded(particlesRef.current, particleOverwriteIdxRef, pt);
+      pushParticleBounded(particlesRef.current, particleOverwriteIdxRef, pt, spawnRuntimeCap);
     };
 
     const spawnBurst = (
@@ -2811,40 +2831,79 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   // Independent ally, striker & enemy VFX channels so simultaneous/2x-speed casts never drop projectiles!
   useEffect(() => {
     if (
-      paused ||
       !activeVfx ||
       activeVfx.caster === 'enemy' ||
       activeVfx.caster === 'striker'
     ) {
       return;
     }
+    if (canvasSleeping) {
+      lastAllyVfxIdRef.current = activeVfx.id;
+      return;
+    }
     if (activeVfx.id === lastAllyVfxIdRef.current) return;
     lastAllyVfxIdRef.current = activeVfx.id;
     spawnVfxEffect(activeVfx);
-  }, [activeVfx, paused, spawnVfxEffect]);
+  }, [activeVfx, canvasSleeping, spawnVfxEffect]);
 
   useEffect(() => {
     const strikerVfxCandidate =
       strikerActiveVfx ?? (activeVfx?.caster === 'striker' ? activeVfx : null);
-    if (paused || !strikerVfxCandidate) return;
+    if (!strikerVfxCandidate) return;
+    if (canvasSleeping) {
+      lastStrikerVfxIdRef.current = strikerVfxCandidate.id;
+      return;
+    }
     if (strikerVfxCandidate.id === lastStrikerVfxIdRef.current) return;
     lastStrikerVfxIdRef.current = strikerVfxCandidate.id;
     spawnVfxEffect(strikerVfxCandidate);
-  }, [strikerActiveVfx, activeVfx, paused, spawnVfxEffect]);
+  }, [strikerActiveVfx, activeVfx, canvasSleeping, spawnVfxEffect]);
 
   useEffect(() => {
     const enemyVfxCandidate =
       enemyActiveVfx ?? (activeVfx?.caster === 'enemy' ? activeVfx : null);
-    if (paused || !enemyVfxCandidate) return;
+    if (!enemyVfxCandidate) return;
+    if (canvasSleeping) {
+      lastEnemyVfxIdRef.current = enemyVfxCandidate.id;
+      return;
+    }
     if (enemyVfxCandidate.id === lastEnemyVfxIdRef.current) return;
     lastEnemyVfxIdRef.current = enemyVfxCandidate.id;
     spawnVfxEffect(enemyVfxCandidate);
-  }, [enemyActiveVfx, activeVfx, paused, spawnVfxEffect]);
+  }, [enemyActiveVfx, activeVfx, canvasSleeping, spawnVfxEffect]);
 
   // Retina High-DPI 60fps Master Render Loop
   useEffect(() => {
-    if (paused) return;
     const canvas = canvasRef.current;
+    if (canvasSleeping) {
+      particlesRef.current.length = 0;
+      orbsRef.current.length = 0;
+      ringsRef.current.length = 0;
+      sigilsRef.current.length = 0;
+      boltsRef.current.length = 0;
+      beamsRef.current.length = 0;
+      spiresRef.current.length = 0;
+      wardsRef.current.length = 0;
+      starsRef.current.length = 0;
+      rimGlowsRef.current.length = 0;
+      wingsRef.current.length = 0;
+      cratersRef.current.length = 0;
+      orbitingOrbsRef.current.length = 0;
+      strikersRef.current.length = 0;
+      bossOverlaysRef.current.length = 0;
+      particleOverwriteIdxRef.current = 0;
+      bossOverlayOverwriteIdxRef.current = 0;
+      if (canvas) {
+        const sleepCtx = canvas.getContext('2d');
+        if (sleepCtx) {
+          sleepCtx.save();
+          sleepCtx.setTransform(1, 0, 0, 1, 0, 0);
+          sleepCtx.clearRect(0, 0, canvas.width, canvas.height);
+          sleepCtx.restore();
+        }
+      }
+      return;
+    }
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -2852,20 +2911,34 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
 
-    const resize = () => {
+    const resize = (forceMeasure = false) => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = canvas.clientWidth || 390;
-      const h = canvas.clientHeight || 286;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      let w = lastCanvasSizeRef.current.w;
+      let h = lastCanvasSizeRef.current.h;
+      if (forceMeasure || w <= 0 || h <= 0) {
+        w = canvas.clientWidth || 390;
+        h = canvas.clientHeight || 286;
+      }
+      const nextPxW = Math.round(w * dpr);
+      const nextPxH = Math.round(h * dpr);
+      const sizeChanged =
+        canvas.width !== nextPxW ||
+        canvas.height !== nextPxH ||
+        lastCanvasSizeRef.current.dpr !== dpr;
+      lastCanvasSizeRef.current = { w, h, dpr };
+      if (sizeChanged) {
+        canvas.width = nextPxW;
+        canvas.height = nextPxH;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (ambientRef.current.length === 0) {
         ambientRef.current = createAmbientMotes(zoneId, w, h);
       }
     };
 
-    resize();
-    window.addEventListener('resize', resize);
+    const handleResize = () => resize(true);
+    resize(false);
+    window.addEventListener('resize', handleResize);
 
     const drawMagicSigil = (
       cx: number,
@@ -3309,7 +3382,18 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         return;
       }
 
-      const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
+      const rawDtMs = now - lastTime;
+      if (rawDtMs > 0 && rawDtMs < 120) {
+        emaFrameMsRef.current = emaFrameMsRef.current * 0.9 + rawDtMs * 0.1;
+        adaptiveParticleScaleRef.current =
+          emaFrameMsRef.current <= 20 ? 1 : emaFrameMsRef.current <= 28 ? 0.72 : 0.5;
+      }
+      const runtimeCap = Math.max(
+        60,
+        Math.round((battleSpeedRef.current === 2 ? 220 : 300) * adaptiveParticleScaleRef.current)
+      );
+
+      const dt = Math.max(0, Math.min(0.05, rawDtMs / 1000));
       lastTime = Math.max(lastTime, now);
 
       const w = canvas.clientWidth || 390;
@@ -4056,7 +4140,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         }
 
         const pal = ELEMENT_PALETTE[orb.element];
-        if (particlesRef.current.length < MAX_PARTICLES && Math.random() < 0.75) {
+        if (particlesRef.current.length < runtimeCap && Math.random() < 0.75) {
           particlesRef.current.push({
             x: orb.x + (Math.random() - 0.5) * 6,
             y: orb.y + (Math.random() - 0.5) * 6,
@@ -4253,7 +4337,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                 shape: 'prism',
                 rot: Math.random() * Math.PI,
                 vrot: (Math.random() - 0.5) * 11,
-              });
+              }, runtimeCap);
             }
           } else {
             if (isSpriteProj && ringsRef.current.length < 18) {
@@ -4308,7 +4392,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
                 rot: Math.random() * Math.PI,
                 vrot: (Math.random() - 0.5) * 8,
                 groundY: orb.style === 'boulder' ? h * 0.80 : undefined,
-              });
+              }, runtimeCap);
             }
           }
         }
@@ -4459,8 +4543,9 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
         particles[partW] = pt;
         partW += 1;
       }
-      particles.length = partW;
-      if (particleOverwriteIdxRef.current >= partW) {
+      const finalPartLen = partW > runtimeCap ? runtimeCap : partW;
+      particles.length = finalPartLen;
+      if (particleOverwriteIdxRef.current >= finalPartLen) {
         particleOverwriteIdxRef.current = 0;
       }
       ctx.globalAlpha = 1;
@@ -4488,10 +4573,17 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
       if (rafId !== 0) {
         cancelAnimationFrame(rafId);
       }
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', handleResize);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [zoneId, paused]);
+  }, [zoneId, canvasSleeping]);
 
-  return <canvas ref={canvasRef} className="battle-fx-canvas" aria-hidden="true" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="battle-fx-canvas"
+      data-gpu-sleep={canvasSleeping ? 'true' : 'false'}
+      aria-hidden="true"
+    />
+  );
 };

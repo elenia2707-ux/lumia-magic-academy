@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BOSS_RUSH_MAX_WAVE,
   BOSS_RUSH_MILESTONES,
@@ -17,6 +17,39 @@ import {
   isZoneUnlocked,
 } from '../engine/progression';
 import type { BattleState, PlayerSaveState, StoryEpisodeData } from '../types/game';
+
+const MAIN_STORIES = STORIES.filter((s) => !s.isSideStory);
+const CHRONICLE_STORIES = STORIES.filter((s) => s.isSideStory && s.isChronicleStory);
+const BOND_STORIES = STORIES.filter((s) => s.isSideStory && s.isBondStory);
+const SIDE_STORIES = STORIES.filter(
+  (s) => s.isSideStory && !s.isBondStory && !s.isChronicleStory
+);
+const ZONE_COUNTS = {
+  g1: ZONES.filter((z) => z.grade === 1).length,
+  g2: ZONES.filter((z) => z.grade === 2).length,
+  g3: ZONES.filter((z) => z.grade === 3).length,
+  g4: ZONES.filter(
+    (z) =>
+      z.grade >= 4 &&
+      !z.id.startsWith('aetheria_') &&
+      !z.id.startsWith('starsea_') &&
+      !z.id.startsWith('tirnanog_')
+  ).length,
+  aetheria: ZONES.filter((z) => z.id.startsWith('aetheria_')).length,
+  starsea: ZONES.filter((z) => z.id.startsWith('starsea_')).length,
+  tirnanog: ZONES.filter((z) => z.id.startsWith('tirnanog_')).length,
+};
+const ZONE_DOMINANT_ELEM_TEXT: Record<string, string> = Object.fromEntries(
+  ZONES.map((z) => [
+    z.id,
+    z.dominantElements.map((e) => `${ELEMENTS[e].emoji}${ELEMENTS[e].label}`).join(' '),
+  ])
+);
+const INITIAL_ZONE_SLICE = 4;
+const INITIAL_STORY_SLICE = 4;
+const INITIAL_BOND_SLICE = 2;
+const INITIAL_SIDE_SLICE = 2;
+const SLICE_STEP = 24;
 
 interface StoryAndExamsTabProps {
   save: PlayerSaveState;
@@ -66,57 +99,29 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       'active' | 'all' | 'academy' | 'abyss' | 'aetheria' | 'starsea' | 'tirnanog'
     >('all');
     const goalCardRef = useRef<HTMLDivElement | null>(null);
+    const targetStoryCardRef = useRef<HTMLDivElement | null>(null);
     const [lastHandledGoalNonce, setLastHandledGoalNonce] = useState(0);
     const [activeHighlightNonce, setActiveHighlightNonce] = useState(0);
 
-    if (focusGoalNonce > 0 && focusGoalNonce !== lastHandledGoalNonce) {
-      setLastHandledGoalNonce(focusGoalNonce);
-      setStoryChapterFilter('all');
-      setActiveHighlightNonce(focusGoalNonce);
-    }
+    const completedStorySet = useMemo(
+      () => new Set(save.completedStories),
+      [save.completedStories]
+    );
 
-    const goalHighlightActive = activeHighlightNonce > 0;
-
-    useEffect(() => {
-      if (activeHighlightNonce <= 0) return;
-      const rafId = window.requestAnimationFrame(() => {
-        goalCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-      const timer = window.setTimeout(() => {
-        setActiveHighlightNonce(0);
-      }, 1600);
-      return () => {
-        window.cancelAnimationFrame(rafId);
-        window.clearTimeout(timer);
-      };
-    }, [activeHighlightNonce]);
-
-    const g1Count = useMemo(() => ZONES.filter((z) => z.grade === 1).length, []);
-    const g2Count = useMemo(() => ZONES.filter((z) => z.grade === 2).length, []);
-    const g3Count = useMemo(() => ZONES.filter((z) => z.grade === 3).length, []);
-    const g4Count = useMemo(
-      () =>
-        ZONES.filter(
-          (z) =>
-            z.grade >= 4 &&
-            !z.id.startsWith('aetheria_') &&
-            !z.id.startsWith('starsea_') &&
-            !z.id.startsWith('tirnanog_')
-        ).length,
-      []
-    );
-    const aetheriaCount = useMemo(
-      () => ZONES.filter((z) => z.id.startsWith('aetheria_')).length,
-      []
-    );
-    const starseaCount = useMemo(
-      () => ZONES.filter((z) => z.id.startsWith('starsea_')).length,
-      []
-    );
-    const tirnanogCount = useMemo(
-      () => ZONES.filter((z) => z.id.startsWith('tirnanog_')).length,
-      []
-    );
+    const unlockedZoneSet = useMemo(() => {
+      const slice = {
+        grade: save.grade,
+        level: save.level,
+        completedStories: save.completedStories,
+      } as PlayerSaveState;
+      const set = new Set<string>();
+      for (const z of ZONES) {
+        if (isZoneUnlocked(slice, z.id)) {
+          set.add(z.id);
+        }
+      }
+      return set;
+    }, [save.grade, save.level, save.completedStories]);
 
     const filteredZones = useMemo(
       () =>
@@ -139,19 +144,18 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           } else if (zoneGradeFilter !== 'all' && z.grade !== zoneGradeFilter) {
             return false;
           }
-          if (unlockedZonesOnly && !isZoneUnlocked(save, z.id)) {
+          if (unlockedZonesOnly && !unlockedZoneSet.has(z.id)) {
             return false;
           }
           return true;
         }),
-      [zoneGradeFilter, unlockedZonesOnly, save]
+      [zoneGradeFilter, unlockedZonesOnly, unlockedZoneSet]
     );
 
-    const mainStories = useMemo(() => STORIES.filter((s) => !s.isSideStory), []);
     const filteredMainStories = useMemo(
       () =>
-        mainStories.filter((s) => {
-          if (storyChapterFilter === 'active') return !save.completedStories.includes(s.id);
+        MAIN_STORIES.filter((s) => {
+          if (storyChapterFilter === 'active') return !completedStorySet.has(s.id);
           if (storyChapterFilter === 'academy') return s.grade <= 3;
           if (storyChapterFilter === 'tirnanog') {
             return s.id.startsWith('ep_9_') || s.code.startsWith('Ch.9');
@@ -175,22 +179,272 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           }
           return true;
         }),
-      [mainStories, storyChapterFilter, save.completedStories]
-    );
-    const chronicleStories = STORIES.filter((s) => s.isSideStory && s.isChronicleStory);
-    const bondStories = STORIES.filter((s) => s.isSideStory && s.isBondStory);
-    const sideStories = STORIES.filter(
-      (s) => s.isSideStory && !s.isBondStory && !s.isChronicleStory
+      [storyChapterFilter, completedStorySet]
     );
 
-    const mainDone = mainStories.filter((s) => save.completedStories.includes(s.id)).length;
-    const chronicleDone = chronicleStories.filter((s) =>
-      save.completedStories.includes(s.id)
-    ).length;
-    const bondDone = bondStories.filter((s) => save.completedStories.includes(s.id)).length;
-    const sideDone = sideStories.filter((s) => save.completedStories.includes(s.id)).length;
+    const mainDone = useMemo(
+      () => MAIN_STORIES.reduce((acc, s) => acc + (completedStorySet.has(s.id) ? 1 : 0), 0),
+      [completedStorySet]
+    );
+    const chronicleDone = useMemo(
+      () => CHRONICLE_STORIES.reduce((acc, s) => acc + (completedStorySet.has(s.id) ? 1 : 0), 0),
+      [completedStorySet]
+    );
+    const bondDone = useMemo(
+      () => BOND_STORIES.reduce((acc, s) => acc + (completedStorySet.has(s.id) ? 1 : 0), 0),
+      [completedStorySet]
+    );
+    const sideDone = useMemo(
+      () => SIDE_STORIES.reduce((acc, s) => acc + (completedStorySet.has(s.id) ? 1 : 0), 0),
+      [completedStorySet]
+    );
 
-    const towerUnlocked = save.grade >= 4 || save.completedStories.includes('ep_3_5');
+    const nextMainStory = useMemo(
+      () => MAIN_STORIES.find((s) => !completedStorySet.has(s.id)) ?? null,
+      [completedStorySet]
+    );
+    const targetGoalStory =
+      (currentExamEpisodeId ? STORY_MAP[currentExamEpisodeId] : null) ?? nextMainStory;
+
+    const zoneFilterKey = `${zoneGradeFilter}:${unlockedZonesOnly ? 1 : 0}`;
+    const [zoneSliceState, setZoneSliceState] = useState<{ key: string; limit: number }>({
+      key: zoneFilterKey,
+      limit: INITIAL_ZONE_SLICE,
+    });
+    const visibleZoneLimit =
+      zoneSliceState.key === zoneFilterKey ? zoneSliceState.limit : INITIAL_ZONE_SLICE;
+    const visibleZones = useMemo(
+      () => filteredZones.slice(0, visibleZoneLimit),
+      [filteredZones, visibleZoneLimit]
+    );
+    const hasMoreZones = visibleZones.length < filteredZones.length;
+    const loadMoreZones = useCallback(() => {
+      setZoneSliceState((prev) => ({
+        key: zoneFilterKey,
+        limit: (prev.key === zoneFilterKey ? prev.limit : INITIAL_ZONE_SLICE) + SLICE_STEP,
+      }));
+    }, [zoneFilterKey]);
+    const zoneSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    const [storySliceState, setStorySliceState] = useState<{ key: string; limit: number }>({
+      key: storyChapterFilter,
+      limit: INITIAL_STORY_SLICE,
+    });
+    const visibleStoryLimit =
+      storySliceState.key === storyChapterFilter ? storySliceState.limit : INITIAL_STORY_SLICE;
+    const visibleMainStories = useMemo(
+      () => filteredMainStories.slice(0, visibleStoryLimit),
+      [filteredMainStories, visibleStoryLimit]
+    );
+    const hasMoreStories = visibleMainStories.length < filteredMainStories.length;
+    const loadMoreStories = useCallback(() => {
+      setStorySliceState((prev) => ({
+        key: storyChapterFilter,
+        limit: (prev.key === storyChapterFilter ? prev.limit : INITIAL_STORY_SLICE) + SLICE_STEP,
+      }));
+    }, [storyChapterFilter]);
+    const storySentinelRef = useRef<HTMLDivElement | null>(null);
+
+    const [bondStoryLimit, setBondStoryLimit] = useState(INITIAL_BOND_SLICE);
+    const visibleBondStories = useMemo(
+      () =>
+        BOND_STORIES.length > INITIAL_BOND_SLICE
+          ? BOND_STORIES.slice(0, bondStoryLimit)
+          : BOND_STORIES,
+      [bondStoryLimit]
+    );
+    const hasMoreBondStories =
+      BOND_STORIES.length > INITIAL_BOND_SLICE && visibleBondStories.length < BOND_STORIES.length;
+    const loadMoreBondStories = useCallback(() => {
+      setBondStoryLimit((prev) => prev + SLICE_STEP);
+    }, []);
+    const bondSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    const [sideStoryLimit, setSideStoryLimit] = useState(INITIAL_SIDE_SLICE);
+    const visibleSideStories = useMemo(
+      () =>
+        SIDE_STORIES.length > INITIAL_SIDE_SLICE
+          ? SIDE_STORIES.slice(0, sideStoryLimit)
+          : SIDE_STORIES,
+      [sideStoryLimit]
+    );
+    const hasMoreSideStories =
+      SIDE_STORIES.length > INITIAL_SIDE_SLICE && visibleSideStories.length < SIDE_STORIES.length;
+    const loadMoreSideStories = useCallback(() => {
+      setSideStoryLimit((prev) => prev + SLICE_STEP);
+    }, []);
+    const sideSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    const storyAvailabilityMap = useMemo(() => {
+      const slice = {
+        grade: save.grade,
+        level: save.level,
+        completedStories: save.completedStories,
+        zoneKills: save.zoneKills,
+        lessonLevels: save.lessonLevels,
+        teacherAffinity: save.teacherAffinity,
+        infiniteTowerBestFloor: save.infiniteTowerBestFloor,
+      } as PlayerSaveState;
+      const map: Record<string, ReturnType<typeof getStoryAvailability>> = {};
+      if (targetGoalStory) {
+        map[targetGoalStory.id] = getStoryAvailability(slice, targetGoalStory);
+      }
+      if (nextMainStory && !map[nextMainStory.id]) {
+        map[nextMainStory.id] = getStoryAvailability(slice, nextMainStory);
+      }
+      for (const s of CHRONICLE_STORIES) {
+        if (!map[s.id]) map[s.id] = getStoryAvailability(slice, s);
+      }
+      for (const s of visibleMainStories) {
+        if (!map[s.id]) map[s.id] = getStoryAvailability(slice, s);
+      }
+      for (const s of visibleBondStories) {
+        if (!map[s.id]) map[s.id] = getStoryAvailability(slice, s);
+      }
+      for (const s of visibleSideStories) {
+        if (!map[s.id]) map[s.id] = getStoryAvailability(slice, s);
+      }
+      return map;
+    }, [
+      save.grade,
+      save.level,
+      save.completedStories,
+      save.zoneKills,
+      save.lessonLevels,
+      save.teacherAffinity,
+      save.infiniteTowerBestFloor,
+      targetGoalStory,
+      nextMainStory,
+      visibleMainStories,
+      visibleBondStories,
+      visibleSideStories,
+    ]);
+
+    if (focusGoalNonce > 0 && focusGoalNonce !== lastHandledGoalNonce) {
+      setLastHandledGoalNonce(focusGoalNonce);
+      setStoryChapterFilter('all');
+      const targetIdx = MAIN_STORIES.findIndex((s) => s.id === targetGoalStory?.id);
+      setStorySliceState({
+        key: 'all',
+        limit: Math.max(INITIAL_STORY_SLICE, targetIdx >= 0 ? targetIdx + 6 : INITIAL_STORY_SLICE),
+      });
+      setActiveHighlightNonce(focusGoalNonce);
+    }
+
+    const goalHighlightActive = activeHighlightNonce > 0;
+
+    useEffect(() => {
+      if (activeHighlightNonce <= 0) return;
+      const centerTarget = () => {
+        const targetEl = targetStoryCardRef.current ?? goalCardRef.current;
+        if (!targetEl) return;
+        const container = targetEl.closest('.tab-content');
+        if (container instanceof HTMLElement) {
+          const cr = container.getBoundingClientRect();
+          const tr = targetEl.getBoundingClientRect();
+          const delta = tr.top + tr.height / 2 - (cr.top + cr.height / 2);
+          if (Math.abs(delta) > 2) {
+            container.scrollTop = Math.max(0, container.scrollTop + delta);
+          }
+        } else {
+          targetEl.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        }
+      };
+      let raf2Id = 0;
+      const raf1Id = window.requestAnimationFrame(() => {
+        centerTarget();
+        raf2Id = window.requestAnimationFrame(() => {
+          centerTarget();
+        });
+      });
+      const settleTimer = window.setTimeout(centerTarget, 80);
+      const timer = window.setTimeout(() => {
+        setActiveHighlightNonce(0);
+      }, 1600);
+      return () => {
+        window.cancelAnimationFrame(raf1Id);
+        if (raf2Id !== 0) window.cancelAnimationFrame(raf2Id);
+        window.clearTimeout(settleTimer);
+        window.clearTimeout(timer);
+      };
+    }, [activeHighlightNonce]);
+
+    useEffect(() => {
+      if (!hasMoreZones) return;
+      const el = zoneSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            loadMoreZones();
+          }
+        },
+        { rootMargin: '320px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [hasMoreZones, visibleZoneLimit, loadMoreZones]);
+
+    useEffect(() => {
+      if (!hasMoreStories) return;
+      const el = storySentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            loadMoreStories();
+          }
+        },
+        { rootMargin: '320px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [hasMoreStories, visibleStoryLimit, loadMoreStories]);
+
+    useEffect(() => {
+      if (!hasMoreBondStories) return;
+      const el = bondSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            loadMoreBondStories();
+          }
+        },
+        { rootMargin: '320px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [hasMoreBondStories, bondStoryLimit, loadMoreBondStories]);
+
+    useEffect(() => {
+      if (!hasMoreSideStories) return;
+      const el = sideSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            loadMoreSideStories();
+          }
+        },
+        { rootMargin: '320px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [hasMoreSideStories, sideStoryLimit, loadMoreSideStories]);
+
+    const towerUnlocked = useMemo(
+      () => save.grade >= 4 || completedStorySet.has('ep_3_5'),
+      [save.grade, completedStorySet]
+    );
+    const bossRushUnlocked = useMemo(
+      () =>
+        isBossRushUnlocked({
+          grade: save.grade,
+          completedStories: save.completedStories,
+        }),
+      [save.grade, save.completedStories]
+    );
     const nextFloor = Math.max(1, save.infiniteTowerBestFloor + 1);
     const [pickedCheckpoint, setPickedCheckpoint] = useState<{
       forBestFloor: number;
@@ -227,19 +481,29 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         : peakRushWave;
 
     const clampedSelectedFloor = Math.max(1, Math.min(nextFloor, selectedFloor));
-    const selectedTowerCfg = getTowerFloorConfig(clampedSelectedFloor);
+    const selectedTowerCfg = useMemo(
+      () => getTowerFloorConfig(clampedSelectedFloor),
+      [clampedSelectedFloor]
+    );
     const selectedWeakElem = ELEMENTS[ELEMENTS[selectedTowerCfg.element].weakTo];
     const selectedTrial = selectedTowerCfg.towerTrial;
     const isUnclaimed10FMilestone =
       clampedSelectedFloor > save.infiniteTowerBestFloor && clampedSelectedFloor % 10 === 0;
 
+    const selectedWaveCfg = useMemo(
+      () => getBossRushWaveConfig(selectedRushWave),
+      [selectedRushWave]
+    );
+
     const renderStoryCard = (story: StoryEpisodeData) => {
-      const { unlocked, completed, reason } = getStoryAvailability(save, story);
+      const { unlocked, completed, reason } =
+        storyAvailabilityMap[story.id] ?? getStoryAvailability(save, story);
       const boss = story.examBossId ? MONSTER_MAP[story.examBossId] : null;
       const weakElem = boss ? ELEMENTS[ELEMENTS[boss.element].weakTo] : null;
       const isThisStoryRunning =
         (effectiveBattleMode === 'exam' || effectiveBattleMode === 'mock') &&
         currentExamEpisodeId === story.id;
+      const isGoalTarget = targetGoalStory?.id === story.id;
 
       const rewardParts: string[] = [];
       if (story.storyRewardGold) rewardParts.push(`${story.storyRewardGold.toLocaleString()}G`);
@@ -253,7 +517,12 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       return (
         <div
           key={story.id}
-          className={`item-row story-ep-card ${!completed && unlocked ? 'equipped' : ''}`}
+          data-story-id={story.id}
+          data-goal-target={isGoalTarget ? 'true' : undefined}
+          ref={isGoalTarget ? targetStoryCardRef : undefined}
+          className={`item-row story-ep-card ${!completed && unlocked ? 'equipped' : ''}${
+            goalHighlightActive && isGoalTarget ? ' goal-highlight-pulse' : ''
+          }`}
           style={{ opacity: unlocked ? 1 : 0.56 }}
         >
           <div className="item-info">
@@ -334,8 +603,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
       );
     };
 
-    const nextMainStory = mainStories.find((s) => !save.completedStories.includes(s.id)) ?? null;
-    const nextMainAvail = nextMainStory ? getStoryAvailability(save, nextMainStory) : null;
+    const nextMainAvail = nextMainStory ? storyAvailabilityMap[nextMainStory.id] ?? null : null;
     const nextMainUnlockZones = nextMainStory
       ? ZONES.filter(
           (z) =>
@@ -354,7 +622,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         !nextMainAvail.unlocked &&
         nextMainReqZoneId &&
         nextMainKillsHave < nextMainKillsNeed &&
-        isZoneUnlocked(save, nextMainReqZoneId) &&
+        unlockedZoneSet.has(nextMainReqZoneId) &&
         save.currentZoneId !== nextMainReqZoneId
     );
     const reqZoneObj = nextMainReqZoneId ? ZONE_MAP[nextMainReqZoneId] : null;
@@ -574,9 +842,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
 
         {/* v12.0 Dimensional Eclipse Boss Rush (Checkpoints & Deck Setup, unlocked at Grade 2) */}
         {(() => {
-          const bossRushUnlocked = isBossRushUnlocked(save);
           const claimedMilestones = save.bossRushClaimedMilestones ?? [];
-          const selectedWaveCfg = getBossRushWaveConfig(selectedRushWave);
           const rushWeakElem = ELEMENTS[ELEMENTS[selectedWaveCfg.element].weakTo];
 
           return (
@@ -720,19 +986,19 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
         })()}
 
         {/* Ch.4 Post-Graduation & Infinite Clocktower Chronicles (v3.8) */}
-        {chronicleStories.length > 0 && (
+        {CHRONICLE_STORIES.length > 0 && (
           <div className="section-card">
             <div className="section-heading">
               <h2 className="section-title">⏳ Ch.4 졸업 후 외전 · 무한 시계탑 연대기</h2>
               <span className="section-sub">
-                {chronicleDone} / {chronicleStories.length} 완료 · 시계탑 축복
+                {chronicleDone} / {CHRONICLE_STORIES.length} 완료 · 시계탑 축복
               </span>
             </div>
             <p className="item-desc" style={{ margin: '0 0 8px' }}>
               3학년 졸업 후 특별 조교로 모교에 남은 주인공과 동료들이 무한 시계탑{' '}
               <strong>5층·10층·15층·20층</strong>의 비밀을 밝히는 후일담 연대기입니다.
             </p>
-            <div className="item-list">{chronicleStories.map(renderStoryCard)}</div>
+            <div className="item-list">{CHRONICLE_STORIES.map(renderStoryCard)}</div>
           </div>
         )}
 
@@ -749,13 +1015,13 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
               {(
                 [
                   ['all', `전체(${ZONES.length})`],
-                  [1, `1학년(${g1Count})`],
-                  [2, `2학년(${g2Count})`],
-                  [3, `3학년(${g3Count})`],
-                  [4, `심연·마계(${g4Count})`],
-                  ['aetheria', `☁️ 에테리아(${aetheriaCount})`],
-                  ['starsea', `🌌 별바다(${starseaCount})`],
-                  ['tirnanog', `🧚 요정계(${tirnanogCount})`],
+                  [1, `1학년(${ZONE_COUNTS.g1})`],
+                  [2, `2학년(${ZONE_COUNTS.g2})`],
+                  [3, `3학년(${ZONE_COUNTS.g3})`],
+                  [4, `심연·마계(${ZONE_COUNTS.g4})`],
+                  ['aetheria', `☁️ 에테리아(${ZONE_COUNTS.aetheria})`],
+                  ['starsea', `🌌 별바다(${ZONE_COUNTS.starsea})`],
+                  ['tirnanog', `🧚 요정계(${ZONE_COUNTS.tirnanog})`],
                 ] as const
               ).map(([gradeKey, label]) => (
                 <button
@@ -806,8 +1072,8 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                 선택한 조건에 해당하는 사냥터가 없습니다.
               </div>
             ) : (
-              filteredZones.map((zone) => {
-                const unlocked = isZoneUnlocked(save, zone.id);
+              visibleZones.map((zone) => {
+                const unlocked = unlockedZoneSet.has(zone.id);
                 const active = save.currentZoneId === zone.id;
                 const kills = save.zoneKills[zone.id] ?? 0;
                 const unlockStory = zone.unlockStoryId ? STORY_MAP[zone.unlockStoryId] : undefined;
@@ -820,6 +1086,8 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                     <img
                       src={zone.background}
                       alt={zone.name}
+                      width={62}
+                      height={48}
                       loading="lazy"
                       decoding="async"
                       style={{
@@ -836,10 +1104,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                         <span className="section-sub">권장 Lv.{zone.recommendedLv}</span>
                       </div>
                       <div className="item-desc">
-                        출현 속성:{' '}
-                        {zone.dominantElements
-                          .map((e) => `${ELEMENTS[e].emoji}${ELEMENTS[e].label}`)
-                          .join(' ')}
+                        출현 속성: {ZONE_DOMINANT_ELEM_TEXT[zone.id]}
                         {' · '}누적 처치 {kills}회
                       </div>
                       {!unlocked && unlockStory && (
@@ -868,6 +1133,21 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
               })
             )}
           </div>
+          {hasMoreZones && (
+            <div
+              ref={zoneSentinelRef}
+              style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+            >
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: 11.5, padding: '7px 14px' }}
+                onClick={loadMoreZones}
+              >
+                🗺️ 사냥터 더 보기 ({visibleZones.length}/{filteredZones.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Main Story & Exam Timeline */}
@@ -875,7 +1155,7 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
           <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
             <h2 className="section-title">📖 메인 스토리 &amp; 진급·졸업·심연·에테리아·별바다·요정계</h2>
             <span className="section-sub">
-              {mainDone} / {mainStories.length} 완료
+              {mainDone} / {MAIN_STORIES.length} 완료
             </span>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
@@ -918,37 +1198,82 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
                   : '선택한 챕터에 해당하는 스토리가 없습니다.'}
               </div>
             ) : (
-              filteredMainStories.map(renderStoryCard)
+              visibleMainStories.map(renderStoryCard)
             )}
           </div>
+          {hasMoreStories && (
+            <div
+              ref={storySentinelRef}
+              style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+            >
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: 11.5, padding: '7px 14px' }}
+                onClick={loadMoreStories}
+              >
+                📖 스토리 더 보기 ({visibleMainStories.length}/{filteredMainStories.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 7-Teacher Affinity Bond Stories (v3.7) */}
-        {bondStories.length > 0 && (
+        {BOND_STORIES.length > 0 && (
           <div className="section-card">
             <div className="section-heading">
               <h2 className="section-title">💌 7인 선생님 호감도 인연 스토리</h2>
               <span className="section-sub">
-                {bondDone} / {bondStories.length} 완료 · 영구 축복
+                {bondDone} / {BOND_STORIES.length} 완료 · 영구 축복
               </span>
             </div>
             <p className="item-desc" style={{ margin: '0 0 8px' }}>
               교실에서 수업과 선물로 선생님 호감도를 올리면 각 선생님의 숨겨진 비화와{' '}
               <strong>영구 능력치 인연 축복</strong>이 해금됩니다.
             </p>
-            <div className="item-list">{bondStories.map(renderStoryCard)}</div>
+            <div className="item-list">{visibleBondStories.map(renderStoryCard)}</div>
+            {hasMoreBondStories && (
+              <div
+                ref={bondSentinelRef}
+                style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+              >
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: 11.5, padding: '7px 14px' }}
+                  onClick={loadMoreBondStories}
+                >
+                  💌 인연 스토리 더 보기 ({visibleBondStories.length}/{BOND_STORIES.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {sideStories.length > 0 && (
+        {SIDE_STORIES.length > 0 && (
           <div className="section-card">
             <div className="section-heading">
               <h2 className="section-title">☕ 캠퍼스 일상 · 중간보스 &amp; EX 사이드 스토리</h2>
               <span className="section-sub">
-                {sideDone} / {sideStories.length} 완료
+                {sideDone} / {SIDE_STORIES.length} 완료
               </span>
             </div>
-            <div className="item-list">{sideStories.map(renderStoryCard)}</div>
+            <div className="item-list">{visibleSideStories.map(renderStoryCard)}</div>
+            {hasMoreSideStories && (
+              <div
+                ref={sideSentinelRef}
+                style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+              >
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: 11.5, padding: '7px 14px' }}
+                  onClick={loadMoreSideStories}
+                >
+                  ☕ 사이드 스토리 더 보기 ({visibleSideStories.length}/{SIDE_STORIES.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
       </>

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import {
   computeGearSetBonuses,
@@ -13,6 +13,7 @@ import { PET_MAP, PETS } from '../data/pets';
 import { ORIGIN_SPELL_BY_ELEMENT, ORIGIN_SPELLS, SPELL_MAP, SPELLS } from '../data/spells';
 import { STORY_MAP } from '../data/stories';
 import {
+  CONSTELLATION_NODES,
   computeConstellationBonuses,
   computeSchoolBulkConstellationUnlock,
 } from '../data/constellationTree';
@@ -70,15 +71,39 @@ import type {
   SlotCondition,
 } from '../types/game';
 
-const MonsterCardVaultSection = lazy(() =>
-  import('./MonsterCardVaultSection').then((m) => ({ default: m.MonsterCardVaultSection }))
-);
-const ConstellationTreeSection = lazy(() =>
-  import('./ConstellationTreeSection').then((m) => ({ default: m.ConstellationTreeSection }))
-);
-const PetExpeditionSection = lazy(() =>
-  import('./PetExpeditionSection').then((m) => ({ default: m.PetExpeditionSection }))
-);
+import type { MonsterCardVaultSection as MonsterCardVaultSectionComp } from './MonsterCardVaultSection';
+import type { ConstellationTreeSection as ConstellationTreeSectionComp } from './ConstellationTreeSection';
+import type { PetExpeditionSection as PetExpeditionSectionComp } from './PetExpeditionSection';
+
+let ResolvedMonsterCardVaultSection: typeof MonsterCardVaultSectionComp | null = null;
+let ResolvedConstellationTreeSection: typeof ConstellationTreeSectionComp | null = null;
+let ResolvedPetExpeditionSection: typeof PetExpeditionSectionComp | null = null;
+
+const loadMonsterCardVault = () =>
+  import('./MonsterCardVaultSection').then((m) => {
+    ResolvedMonsterCardVaultSection = m.MonsterCardVaultSection;
+    return { default: m.MonsterCardVaultSection };
+  });
+const loadConstellationTree = () =>
+  import('./ConstellationTreeSection').then((m) => {
+    ResolvedConstellationTreeSection = m.ConstellationTreeSection;
+    return { default: m.ConstellationTreeSection };
+  });
+const loadPetExpedition = () =>
+  import('./PetExpeditionSection').then((m) => {
+    ResolvedPetExpeditionSection = m.PetExpeditionSection;
+    return { default: m.PetExpeditionSection };
+  });
+
+const preloadDeckSubtabs = () => {
+  void loadMonsterCardVault();
+  void loadConstellationTree();
+  void loadPetExpedition();
+};
+
+const MonsterCardVaultSection = lazy(loadMonsterCardVault);
+const ConstellationTreeSection = lazy(loadConstellationTree);
+const PetExpeditionSection = lazy(loadPetExpedition);
 const SpellShowcaseModal = lazy(() =>
   import('./SpellShowcaseModal').then((m) => ({ default: m.SpellShowcaseModal }))
 );
@@ -122,6 +147,7 @@ interface DeckAndGearTabProps {
   onAutoDispatchExpeditions?: () => void;
   onClaimExpeditions?: (slotIndex?: 0 | 1 | 2) => void;
   nowMs?: number;
+  onOverlayModalChange?: (open: boolean) => void;
 }
 
 const CONDITION_LABEL: Record<SlotCondition, string> = {
@@ -131,6 +157,10 @@ const CONDITION_LABEL: Record<SlotCondition, string> = {
   weakness_only: '약점만',
   low_hp_60: 'HP≤60%',
 };
+
+const EMPTY_GEAR_SET_BONUSES = computeGearSetBonuses({} as PlayerSaveState['equippedGear']);
+const EMPTY_FURNACE_BONUSES = computeGoldFurnaceBonuses({});
+const EMPTY_RELIC_BONUSES = computeFoundingRelicsBonuses({});
 
 export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
   ({
@@ -170,18 +200,22 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     onAutoDispatchExpeditions,
     onClaimExpeditions,
     nowMs,
+    onOverlayModalChange,
   }) => {
-    const equippedSetCounts = useMemo(() => {
-      const status = computeGearSetBonuses(save.equippedGear);
-      const map: Record<string, number> = {};
-      for (const s of status.activeSets) {
-        map[s.set.id] = s.equippedCount;
-      }
-      return map;
-    }, [save.equippedGear]);
     const [subTab, setSubTab] = useState<
       'deck' | 'passives' | 'constellation' | 'pets' | 'gear' | 'cards' | 'alchemy'
     >('deck');
+    const gearSetBonuses = useMemo(
+      () => (subTab === 'gear' ? computeGearSetBonuses(save.equippedGear) : EMPTY_GEAR_SET_BONUSES),
+      [subTab, save.equippedGear]
+    );
+    const equippedSetCounts = useMemo(() => {
+      const map: Record<string, number> = {};
+      for (const s of gearSetBonuses.activeSets) {
+        map[s.set.id] = s.equippedCount;
+      }
+      return map;
+    }, [gearSetBonuses]);
     const [relicSchoolFilter, setRelicSchoolFilter] = useState<ElementType | 'all'>('all');
     const [selectedSlot, setSelectedSlot] = useState<number>(0);
     const [elemFilter, setElemFilter] = useState<ElementType | 'all'>('all');
@@ -194,6 +228,17 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     const [showcaseSpellId, setShowcaseSpellId] = useState<string | null>(null);
     const [fallbackNow] = useState(() => Date.now());
     const effectiveNowMs = nowMs ?? fallbackNow;
+
+    useEffect(() => {
+      onOverlayModalChange?.(Boolean(showcaseSpellId));
+      return () => {
+        onOverlayModalChange?.(false);
+      };
+    }, [showcaseSpellId, onOverlayModalChange]);
+
+    useEffect(() => {
+      preloadDeckSubtabs();
+    }, []);
 
     const toggleEngravingLock = (gearId: string, lineIdx: number) => {
       setEngravingLocks((prev) => {
@@ -209,48 +254,478 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     };
 
     const treatsHave = save.materials.item_pet_treat ?? 0;
+    const scrollQty = save.materials.item_scroll ?? 0;
     const maxPetLv = getMaxPetLevel(save.grade);
     const mainPetId = save.activePetIds[0] ?? save.activePetId;
     const subPetId = save.grade >= 2 ? save.activePetIds[1] : null;
-    const resonance = getDualPetResonance(save);
+    const resonance = useMemo(
+      () =>
+        subTab === 'pets'
+          ? getDualPetResonance({
+              grade: save.grade,
+              activePetId: save.activePetId,
+              activePetIds: save.activePetIds,
+              ownedPets: save.ownedPets,
+            })
+          : null,
+      [subTab, save.grade, save.activePetId, save.activePetIds, save.ownedPets]
+    );
 
     const maxSpellLv = getMaxSpellLevel(save.grade);
-    const totalPassiveLv = PASSIVE_SKILLS.reduce(
-      (acc, p) => acc + (save.passiveLevels?.[p.id] ?? 0),
-      0
+    const totalPassiveLv = useMemo(
+      () => PASSIVE_SKILLS.reduce((acc, p) => acc + (save.passiveLevels?.[p.id] ?? 0), 0),
+      [save.passiveLevels]
     );
-    const constelBonuses = computeConstellationBonuses(save.unlockedConstellationNodes);
-    const bulkConstelCount = computeSchoolBulkConstellationUnlock(save).nodeIds.length;
-    const readyExpeditionCount = (save.petExpeditions ?? []).filter((slot) =>
-      isExpeditionComplete(slot, effectiveNowMs)
-    ).length;
-    const hasEmptyCardSocketWithOwned = useMemo(
+    const constelBonuses = useMemo(
       () =>
-        CARD_SLOTS.some(
-          (slot) =>
-            !save.equippedMonsterCards?.[slot] &&
-            MONSTER_CARDS.some(
-              (card) =>
-                card.slot === slot &&
-                getMonsterCardStarTier(
-                  { ownedMonsterCards: save.ownedMonsterCards, monsterKills: save.monsterKills },
-                  card.monsterId
-                ) >= 1
-            )
-        ),
-      [save.equippedMonsterCards, save.ownedMonsterCards, save.monsterKills]
+        showcaseSpellId !== null
+          ? computeConstellationBonuses(save.unlockedConstellationNodes)
+          : null,
+      [showcaseSpellId, save.unlockedConstellationNodes]
     );
+    const bulkConstelCount = useMemo(() => {
+      if ((save.unlockedConstellationNodes?.length ?? 0) >= CONSTELLATION_NODES.length) {
+        return 0;
+      }
+      return computeSchoolBulkConstellationUnlock({
+        grade: save.grade,
+        credits: save.credits,
+        gold: save.gold,
+        unlockedConstellationNodes: save.unlockedConstellationNodes,
+      }).nodeIds.length;
+    }, [save.grade, save.credits, save.gold, save.unlockedConstellationNodes]);
+    const readyExpeditionCount = useMemo(
+      () =>
+        (save.petExpeditions ?? []).filter((slot) => isExpeditionComplete(slot, effectiveNowMs))
+          .length,
+      [save.petExpeditions, effectiveNowMs]
+    );
+    const hasEmptyCardSocketWithOwned = useMemo(() => {
+      if (CARD_SLOTS.every((slot) => Boolean(save.equippedMonsterCards?.[slot]))) {
+        return false;
+      }
+      return CARD_SLOTS.some(
+        (slot) =>
+          !save.equippedMonsterCards?.[slot] &&
+          MONSTER_CARDS.some(
+            (card) =>
+              card.slot === slot &&
+              getMonsterCardStarTier(
+                { ownedMonsterCards: save.ownedMonsterCards, monsterKills: save.monsterKills },
+                card.monsterId
+              ) >= 1
+          )
+      );
+    }, [save.equippedMonsterCards, save.ownedMonsterCards, save.monsterKills]);
     const showcaseSpell = showcaseSpellId ? SPELL_MAP[showcaseSpellId] ?? null : null;
     const showcaseInitialGrade = Math.max(1, Math.min(4, save.grade)) as 1 | 2 | 3 | 4;
 
-    const originUnlocked = save.grade >= 4 || save.completedStories.includes('ep_3_5');
+    const originUnlocked = useMemo(
+      () => save.grade >= 4 || save.completedStories.includes('ep_3_5'),
+      [save.grade, save.completedStories]
+    );
     const activeOriginId =
       save.equippedOriginSpell ??
       (originUnlocked ? ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'] : null);
     const activeOriginSpell = activeOriginId ? SPELL_MAP[activeOriginId] : null;
 
-    const furnaceUnlocked = isGoldFurnaceUnlocked(save);
-    const furnaceBonuses = computeGoldFurnaceBonuses(save.goldFurnaceLevels);
+    const furnaceUnlocked = useMemo(
+      () => isGoldFurnaceUnlocked({ grade: save.grade, completedStories: save.completedStories }),
+      [save.grade, save.completedStories]
+    );
+    const furnaceBonuses = useMemo(
+      () =>
+        subTab === 'gear' || subTab === 'alchemy'
+          ? computeGoldFurnaceBonuses(save.goldFurnaceLevels)
+          : EMPTY_FURNACE_BONUSES,
+      [subTab, save.goldFurnaceLevels]
+    );
+    const relicBonuses = useMemo(
+      () =>
+        subTab === 'alchemy'
+          ? computeFoundingRelicsBonuses(save.foundingRelicLevels)
+          : EMPTY_RELIC_BONUSES,
+      [subTab, save.foundingRelicLevels]
+    );
+
+    const filteredSpells = useMemo(
+      () =>
+        SPELLS.filter(
+          (s) => !s.isOrigin && (elemFilter === 'all' || s.element === elemFilter)
+        ),
+      [elemFilter]
+    );
+    const spellSliceKey = `${subTab}:${elemFilter}`;
+    const [spellSliceState, setSpellSliceState] = useState<{ key: string; limit: number }>({
+      key: spellSliceKey,
+      limit: 4,
+    });
+    const visibleSpellLimit =
+      spellSliceState.key === spellSliceKey ? spellSliceState.limit : 4;
+    const visibleSpells = useMemo(
+      () => filteredSpells.slice(0, visibleSpellLimit),
+      [filteredSpells, visibleSpellLimit]
+    );
+    const hasMoreSpells = visibleSpells.length < filteredSpells.length;
+    const loadMoreSpells = useCallback(() => {
+      setSpellSliceState((prev) => ({
+        key: spellSliceKey,
+        limit: (prev.key === spellSliceKey ? prev.limit : 4) + 18,
+      }));
+    }, [spellSliceKey]);
+    const spellSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    const [petSliceState, setPetSliceState] = useState<{ key: string; limit: number }>({
+      key: subTab,
+      limit: 4,
+    });
+    const visiblePetLimit = petSliceState.key === subTab ? petSliceState.limit : 4;
+    const visiblePets = useMemo(() => PETS.slice(0, visiblePetLimit), [visiblePetLimit]);
+    const hasMorePets = visiblePets.length < PETS.length;
+    const loadMorePets = useCallback(() => {
+      setPetSliceState((prev) => ({
+        key: subTab,
+        limit: (prev.key === subTab ? prev.limit : 4) + 14,
+      }));
+    }, [subTab]);
+    const petSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    const filteredGearItems = useMemo(
+      () =>
+        subTab === 'gear'
+          ? GEAR_ITEMS.filter((item) => {
+              if (gearFilter === 'equipped') return save.equippedGear[item.slot] === item.id;
+              if (gearFilter === 'g1') return (item.grade ?? 1) === 1;
+              if (gearFilter === 'g2') return (item.grade ?? 1) === 2;
+              if (gearFilter === 'g3') return (item.grade ?? 1) === 3;
+              if (gearFilter === 'g4') return (item.grade ?? 1) === 4;
+              return true;
+            })
+          : [],
+      [subTab, gearFilter, save.equippedGear]
+    );
+    const gearSliceKey = `${subTab}:${gearFilter}`;
+    const [gearSliceState, setGearSliceState] = useState<{ key: string; limit: number }>({
+      key: gearSliceKey,
+      limit: 5,
+    });
+    const visibleGearLimit = gearSliceState.key === gearSliceKey ? gearSliceState.limit : 5;
+    const visibleGearItems = useMemo(
+      () => filteredGearItems.slice(0, visibleGearLimit),
+      [filteredGearItems, visibleGearLimit]
+    );
+    const hasMoreGear = visibleGearItems.length < filteredGearItems.length;
+    const loadMoreGear = useCallback(() => {
+      setGearSliceState((prev) => ({
+        key: gearSliceKey,
+        limit: (prev.key === gearSliceKey ? prev.limit : 5) + 20,
+      }));
+    }, [gearSliceKey]);
+    const gearSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+      if (subTab !== 'deck' || !hasMoreSpells) return;
+      const el = spellSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) loadMoreSpells();
+        },
+        { rootMargin: '320px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [subTab, hasMoreSpells, visibleSpellLimit, loadMoreSpells]);
+
+    useEffect(() => {
+      if (subTab !== 'pets' || !hasMorePets) return;
+      const el = petSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) loadMorePets();
+        },
+        { rootMargin: '320px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [subTab, hasMorePets, visiblePetLimit, loadMorePets]);
+
+    useEffect(() => {
+      if (subTab !== 'gear' || !hasMoreGear) return;
+      const el = gearSentinelRef.current;
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) loadMoreGear();
+        },
+        { rootMargin: '320px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [subTab, hasMoreGear, visibleGearLimit, loadMoreGear]);
+
+    const spellBulk5Map = useMemo(() => {
+      const map: Record<string, ReturnType<typeof computeBulkSpellUpgrade>> = {};
+      if (subTab !== 'deck') return map;
+      const slice = {
+        grade: save.grade,
+        level: save.level,
+        lessonLevels: save.lessonLevels,
+        decodedScrollIds: save.decodedScrollIds,
+        completedStories: save.completedStories,
+        spellLevels: save.spellLevels,
+        credits: save.credits,
+        gold: save.gold,
+        materials: { item_scroll: scrollQty },
+      } as unknown as PlayerSaveState;
+      const targetOriginId =
+        save.equippedOriginSpell ??
+        (originUnlocked ? ORIGIN_SPELL_BY_ELEMENT[save.starterElement ?? 'fire'] : null);
+      if (targetOriginId && originUnlocked) {
+        map[targetOriginId] = computeBulkSpellUpgrade(slice, targetOriginId, 5);
+      }
+      for (const sp of visibleSpells) {
+        const lv = save.spellLevels[sp.id] ?? 1;
+        if (lv < maxSpellLv && isSpellUnlocked(slice, sp.id)) {
+          map[sp.id] = computeBulkSpellUpgrade(slice, sp.id, 5);
+        }
+      }
+      return map;
+    }, [
+      subTab,
+      visibleSpells,
+      maxSpellLv,
+      originUnlocked,
+      save.grade,
+      save.level,
+      save.lessonLevels,
+      save.decodedScrollIds,
+      save.completedStories,
+      save.spellLevels,
+      save.credits,
+      save.gold,
+      scrollQty,
+      save.equippedOriginSpell,
+      save.starterElement,
+    ]);
+
+    const hasPassiveHandler = Boolean(onUpgradePassive);
+    const passiveBulk5Map = useMemo(() => {
+      const map: Record<string, ReturnType<typeof computeBulkPassiveUpgrade>> = {};
+      if (subTab !== 'passives' || !hasPassiveHandler) return map;
+      const slice = {
+        grade: save.grade,
+        credits: save.credits,
+        gold: save.gold,
+        materials: { item_scroll: scrollQty },
+        passiveLevels: save.passiveLevels,
+      };
+      for (const ps of PASSIVE_SKILLS) {
+        if (save.grade >= ps.unlockGrade) {
+          map[ps.id] = computeBulkPassiveUpgrade(slice, ps.id, 5);
+        }
+      }
+      return map;
+    }, [subTab, hasPassiveHandler, save.grade, save.credits, save.gold, scrollQty, save.passiveLevels]);
+
+    const petFeedPlanMap = useMemo(() => {
+      const map: Record<
+        string,
+        {
+          feed10: ReturnType<typeof computeBulkPetFeed>;
+          feedMax: ReturnType<typeof computeBulkPetFeed>;
+        }
+      > = {};
+      if (subTab !== 'pets' || treatsHave <= 0) return map;
+      const slice = {
+        grade: save.grade,
+        ownedPets: save.ownedPets,
+        petAffinity: save.petAffinity,
+        materials: { item_pet_treat: treatsHave },
+      };
+      for (const pet of visiblePets) {
+        const owned = save.ownedPets[pet.id];
+        const petAff = save.petAffinity?.[pet.id] ?? 0;
+        if (!owned || (owned.level >= maxPetLv && petAff >= 100)) continue;
+        map[pet.id] = {
+          feed10: computeBulkPetFeed(slice, pet.id, 10),
+          feedMax: computeBulkPetFeed(slice, pet.id, treatsHave),
+        };
+      }
+      return map;
+    }, [subTab, visiblePets, treatsHave, maxPetLv, save.grade, save.ownedPets, save.petAffinity]);
+
+    const petFeastPlan = useMemo(() => {
+      if (subTab !== 'pets') return null;
+      const feastLv = save.petFeastLevel ?? 0;
+      const fCost = getPetFeastCost(feastLv);
+      const canFeast = treatsHave >= fCost.treats && save.gold >= fCost.gold;
+      let remTreats = treatsHave;
+      let remGold = save.gold;
+      let simLv = feastLv;
+      let maxSteps = 0;
+      let plan5Steps = 0;
+      let plan5Treats = 0;
+      let plan5Gold = 0;
+      let maxTreats = 0;
+      let maxGold = 0;
+      while (maxSteps < 500) {
+        const c = getPetFeastCost(simLv);
+        if (remTreats < c.treats || remGold < c.gold) break;
+        remTreats -= c.treats;
+        remGold -= c.gold;
+        simLv += 1;
+        maxSteps += 1;
+        maxTreats += c.treats;
+        maxGold += c.gold;
+        if (maxSteps <= 5) {
+          plan5Steps = maxSteps;
+          plan5Treats = maxTreats;
+          plan5Gold = maxGold;
+        }
+      }
+      return { feastLv, fCost, canFeast, maxSteps, plan5Steps, plan5Treats, plan5Gold, maxTreats, maxGold };
+    }, [subTab, save.petFeastLevel, treatsHave, save.gold]);
+
+    const starCrystalsHave = save.materials.mat_star_crystal ?? 0;
+    const clockGearsHave = save.materials.mat_clock_gear ?? 0;
+    const starlightRelicPlan = useMemo(() => {
+      if (subTab !== 'gear') return null;
+      const rLv = save.relicLevel ?? 0;
+      const rCost = getRelicUpgradeCost(rLv);
+      const canRelic =
+        save.gold >= rCost.gold &&
+        starCrystalsHave >= rCost.starCrystals &&
+        clockGearsHave >= rCost.clockGears;
+      let remGold = save.gold;
+      let remStars = starCrystalsHave;
+      let remGears = clockGearsHave;
+      let simLv = rLv;
+      let maxSteps = 0;
+      let plan5Steps = 0;
+      let plan5Gold = 0;
+      let plan5Stars = 0;
+      let plan5Gears = 0;
+      let maxGold = 0;
+      let maxStars = 0;
+      let maxGears = 0;
+      while (maxSteps < 500) {
+        const c = getRelicUpgradeCost(simLv);
+        if (
+          remGold < c.gold ||
+          remStars < c.starCrystals ||
+          remGears < c.clockGears
+        ) {
+          break;
+        }
+        remGold -= c.gold;
+        remStars -= c.starCrystals;
+        remGears -= c.clockGears;
+        simLv += 1;
+        maxSteps += 1;
+        maxGold += c.gold;
+        maxStars += c.starCrystals;
+        maxGears += c.clockGears;
+        if (maxSteps <= 5) {
+          plan5Steps = maxSteps;
+          plan5Gold = maxGold;
+          plan5Stars = maxStars;
+          plan5Gears = maxGears;
+        }
+      }
+      return {
+        rLv,
+        rCost,
+        canRelic,
+        maxSteps,
+        plan5Steps,
+        plan5Gold,
+        plan5Stars,
+        plan5Gears,
+        maxGold,
+        maxStars,
+        maxGears,
+      };
+    }, [subTab, save.relicLevel, save.gold, starCrystalsHave, clockGearsHave]);
+
+    const hasEnhanceBulkHandler = Boolean(onEnhanceGearBulk);
+    const workshopAffinity = save.teacherAffinity?.workshop;
+    const workshopSeminarLv = save.teacherSeminarLevels?.workshop;
+    const gearBulkEnhMap = useMemo(() => {
+      const map: Record<string, ReturnType<typeof computeBulkGearEnhance>> = {};
+      if (subTab !== 'gear' || !hasEnhanceBulkHandler) return map;
+      const maxEnhLv = getMaxGearEnhanceLevel(save.grade);
+      const slice = {
+        grade: save.grade,
+        gold: save.gold,
+        ownedGearIds: save.ownedGearIds,
+        gearEnhancements: save.gearEnhancements,
+        materials: save.materials,
+        teacherAffinity:
+          workshopAffinity !== undefined ? { workshop: workshopAffinity } : undefined,
+        teacherSeminarLevels:
+          workshopSeminarLv !== undefined ? { workshop: workshopSeminarLv } : undefined,
+      } as PlayerSaveState;
+      for (const item of visibleGearItems) {
+        if (!save.ownedGearIds.includes(item.id)) continue;
+        const enhLv = save.gearEnhancements[item.id] ?? 0;
+        if (enhLv < maxEnhLv) {
+          map[item.id] = computeBulkGearEnhance(slice, item.id, maxEnhLv - enhLv);
+        }
+      }
+      return map;
+    }, [
+      subTab,
+      visibleGearItems,
+      hasEnhanceBulkHandler,
+      save.grade,
+      save.gold,
+      save.ownedGearIds,
+      save.gearEnhancements,
+      save.materials,
+      workshopAffinity,
+      workshopSeminarLv,
+    ]);
+
+    const hasFurnaceHandler = Boolean(onUpgradeGoldFurnace);
+    const furnacePlansMap = useMemo(() => {
+      const map: Partial<
+        Record<
+          GoldFurnaceTrackId,
+          {
+            plan1: ReturnType<typeof computeBulkGoldFurnaceUpgrade>;
+            plan5: ReturnType<typeof computeBulkGoldFurnaceUpgrade>;
+            planMax: ReturnType<typeof computeBulkGoldFurnaceUpgrade>;
+          }
+        >
+      > = {};
+      if ((subTab !== 'alchemy' && subTab !== 'gear') || !furnaceUnlocked || !hasFurnaceHandler) {
+        return map;
+      }
+      const slice = {
+        grade: save.grade,
+        completedStories: save.completedStories,
+        gold: save.gold,
+        goldFurnaceLevels: save.goldFurnaceLevels,
+      };
+      for (const trk of GOLD_FURNACE_TRACKS) {
+        map[trk.id] = {
+          plan1: computeBulkGoldFurnaceUpgrade(slice, trk.id, 1),
+          plan5: computeBulkGoldFurnaceUpgrade(slice, trk.id, 5),
+          planMax: computeBulkGoldFurnaceUpgrade(slice, trk.id, MAX_GOLD_FURNACE_LEVEL),
+        };
+      }
+      return map;
+    }, [
+      subTab,
+      furnaceUnlocked,
+      hasFurnaceHandler,
+      save.grade,
+      save.completedStories,
+      save.gold,
+      save.goldFurnaceLevels,
+    ]);
 
     const renderGoldFurnaceCard = () => {
       if (!furnaceUnlocked || !onUpgradeGoldFurnace) return null;
@@ -276,9 +751,11 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               const lv = save.goldFurnaceLevels?.[trk.id] ?? 0;
               const isMax = lv >= MAX_GOLD_FURNACE_LEVEL;
               const nextCost = getGoldFurnaceUpgradeCost(lv);
-              const plan1 = computeBulkGoldFurnaceUpgrade(save, trk.id, 1);
-              const plan5 = computeBulkGoldFurnaceUpgrade(save, trk.id, 5);
-              const planMax = computeBulkGoldFurnaceUpgrade(save, trk.id, MAX_GOLD_FURNACE_LEVEL);
+              const plans = furnacePlansMap[trk.id];
+              const plan1 = plans?.plan1 ?? computeBulkGoldFurnaceUpgrade(save, trk.id, 1);
+              const plan5 = plans?.plan5 ?? computeBulkGoldFurnaceUpgrade(save, trk.id, 5);
+              const planMax =
+                plans?.planMax ?? computeBulkGoldFurnaceUpgrade(save, trk.id, MAX_GOLD_FURNACE_LEVEL);
 
               return (
                 <div key={trk.id} className="item-row furnace-track-row">
@@ -351,6 +828,22 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       );
     };
 
+    const selectSubTab = useCallback(
+      (
+        next:
+          | 'deck'
+          | 'passives'
+          | 'constellation'
+          | 'pets'
+          | 'gear'
+          | 'cards'
+          | 'alchemy'
+      ) => {
+        setSubTab(next);
+      },
+      []
+    );
+
     return (
       <>
         <div
@@ -364,7 +857,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             role="tab"
             aria-selected={subTab === 'deck'}
             className={`subtab-btn ${subTab === 'deck' ? 'active' : ''}`}
-            onClick={() => setSubTab('deck')}
+            onClick={() => selectSubTab('deck')}
           >
             ✨ 마법덱
           </button>
@@ -373,7 +866,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             role="tab"
             aria-selected={subTab === 'passives'}
             className={`subtab-btn ${subTab === 'passives' ? 'active' : ''}`}
-            onClick={() => setSubTab('passives')}
+            onClick={() => selectSubTab('passives')}
           >
             📖 패시브{totalPassiveLv > 0 ? `(${totalPassiveLv})` : ''}
           </button>
@@ -392,7 +885,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 ? `성좌도 · 즉시 해금 가능한 노드 ${bulkConstelCount}개`
                 : '성좌도 스킬 트리'
             }
-            onClick={() => setSubTab('constellation')}
+            onClick={() => selectSubTab('constellation')}
           >
             🌌 성좌도
             {bulkConstelCount > 0 && (
@@ -424,7 +917,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 ? `환수 · 수령 가능한 탐험 보상 ${readyExpeditionCount}건`
                 : '파트너 환수 및 원정 탐험'
             }
-            onClick={() => setSubTab('pets')}
+            onClick={() => selectSubTab('pets')}
           >
             🐾 환수({Object.keys(save.ownedPets).length})
             {readyExpeditionCount > 0 && (
@@ -444,7 +937,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             role="tab"
             aria-selected={subTab === 'gear'}
             className={`subtab-btn ${subTab === 'gear' ? 'active' : ''}`}
-            onClick={() => setSubTab('gear')}
+            onClick={() => selectSubTab('gear')}
           >
             🎒 장비
           </button>
@@ -463,7 +956,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 ? '카드 · 장착 가능한 빈 카드 슬롯이 있습니다'
                 : '몬스터 카드 보관함'
             }
-            onClick={() => setSubTab('cards')}
+            onClick={() => selectSubTab('cards')}
           >
             🃏 카드
             {hasEmptyCardSocketWithOwned && (
@@ -475,7 +968,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             role="tab"
             aria-selected={subTab === 'alchemy'}
             className={`subtab-btn ${subTab === 'alchemy' ? 'active' : ''}`}
-            onClick={() => setSubTab('alchemy')}
+            onClick={() => selectSubTab('alchemy')}
           >
             ⚗️ 연금·유물
           </button>
@@ -657,7 +1150,15 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                       activeOriginSpell.basePower * oHits * oNextMult * 100
                     );
                     const oCost = getSpellUpgradeCost(activeOriginSpell, olv);
-                    const oBulk5 = computeBulkSpellUpgrade(save, activeOriginSpell.id, 5);
+                    const oBulk5 =
+                      spellBulk5Map[activeOriginSpell.id] ?? {
+                        steps: 0,
+                        nextLv: olv,
+                        totalCredits: 0,
+                        totalGold: 0,
+                        totalScrolls: 0,
+                        breakthroughs: [],
+                      };
                     const oCanUp =
                       olv < maxSpellLv &&
                       save.credits >= oCost.credits &&
@@ -863,15 +1364,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               </div>
 
               <div className="item-list">
-                {SPELLS.filter(
-                  (s) => !s.isOrigin && (elemFilter === 'all' || s.element === elemFilter)
-                ).map((sp) => {
+                {visibleSpells.map((sp) => {
                   const unlocked = isSpellUnlocked(save, sp.id);
                   const equippedIdx = save.equippedSpells.indexOf(sp.id);
                   const lv = save.spellLevels[sp.id] ?? 1;
                   const meta = ELEMENTS[sp.element];
                   const cost = getSpellUpgradeCost(sp, lv);
-                  const bulk5 = unlocked ? computeBulkSpellUpgrade(save, sp.id, 5) : null;
+                  const bulk5 = unlocked ? spellBulk5Map[sp.id] ?? null : null;
                   const canUpgrade =
                     unlocked &&
                     lv < maxSpellLv &&
@@ -1055,6 +1554,21 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   );
                 })}
               </div>
+              {hasMoreSpells && (
+                <div
+                  ref={spellSentinelRef}
+                  style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+                >
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ fontSize: 11.5, padding: '7px 14px' }}
+                    onClick={loadMoreSpells}
+                  >
+                    📖 마법서 더 보기 ({visibleSpells.length}/{filteredSpells.length})
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -1091,7 +1605,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 const cost = getPassiveUpgradeCost(ps, lv);
                 const bulk5 =
                   unlocked && onUpgradePassive
-                    ? computeBulkPassiveUpgrade(save, ps.id, 5)
+                    ? passiveBulk5Map[ps.id] ?? null
                     : null;
                 const canUpgrade =
                   unlocked &&
@@ -1178,15 +1692,22 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
         )}
 
         {/* 1C. CONSTELLATION SKILL TREE */}
-        {subTab === 'constellation' && (
-          <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
-            <ConstellationTreeSection
+        {subTab === 'constellation' &&
+          (ResolvedConstellationTreeSection ? (
+            <ResolvedConstellationTreeSection
               save={save}
               onUnlockNode={(nodeId) => onUnlockConstellationNode?.(nodeId)}
               onBulkUnlockSchool={(el) => onBulkUnlockConstellation?.(el)}
             />
-          </Suspense>
-        )}
+          ) : (
+            <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
+              <ConstellationTreeSection
+                save={save}
+                onUnlockNode={(nodeId) => onUnlockConstellationNode?.(nodeId)}
+                onBulkUnlockSchool={(el) => onBulkUnlockConstellation?.(el)}
+              />
+            </Suspense>
+          ))}
 
         {/* 2. PARTNER PETS & EXPEDITIONS */}
         {subTab === 'pets' && (
@@ -1220,8 +1741,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 </div>
               )}
 
-              <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
-                <PetExpeditionSection
+              {ResolvedPetExpeditionSection ? (
+                <ResolvedPetExpeditionSection
                   save={save}
                   nowMs={effectiveNowMs}
                   onDispatchExpedition={(slotIdx, routeId, petIds) =>
@@ -1230,38 +1751,24 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   onAutoDispatchAll={() => onAutoDispatchExpeditions?.()}
                   onClaimCompletedExpeditions={(slotIdx) => onClaimExpeditions?.(slotIdx)}
                 />
-              </Suspense>
+              ) : (
+                <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
+                  <PetExpeditionSection
+                    save={save}
+                    nowMs={effectiveNowMs}
+                    onDispatchExpedition={(slotIdx, routeId, petIds) =>
+                      onDispatchExpedition?.(slotIdx, routeId, petIds)
+                    }
+                    onAutoDispatchAll={() => onAutoDispatchExpeditions?.()}
+                    onClaimCompletedExpeditions={(slotIdx) => onClaimExpeditions?.(slotIdx)}
+                  />
+                </Suspense>
+              )}
 
               <div style={{ height: 10 }} />
 
-            {onUpgradePetFeast && (() => {
-              const feastLv = save.petFeastLevel ?? 0;
-              const fCost = getPetFeastCost(feastLv);
-              const canFeast = treatsHave >= fCost.treats && save.gold >= fCost.gold;
-              let remTreats = treatsHave;
-              let remGold = save.gold;
-              let simLv = feastLv;
-              let maxSteps = 0;
-              let plan5Steps = 0;
-              let plan5Treats = 0;
-              let plan5Gold = 0;
-              let maxTreats = 0;
-              let maxGold = 0;
-              while (maxSteps < 500) {
-                const c = getPetFeastCost(simLv);
-                if (remTreats < c.treats || remGold < c.gold) break;
-                remTreats -= c.treats;
-                remGold -= c.gold;
-                simLv += 1;
-                maxSteps += 1;
-                maxTreats += c.treats;
-                maxGold += c.gold;
-                if (maxSteps <= 5) {
-                  plan5Steps = maxSteps;
-                  plan5Treats = maxTreats;
-                  plan5Gold = maxGold;
-                }
-              }
+            {onUpgradePetFeast && petFeastPlan && (() => {
+              const { feastLv, fCost, canFeast, maxSteps, plan5Steps, plan5Treats, plan5Gold, maxTreats, maxGold } = petFeastPlan;
               return (
                 <div
                   className="item-row"
@@ -1325,7 +1832,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             })()}
 
             <div className="item-list">
-              {PETS.map((pet) => {
+              {visiblePets.map((pet) => {
                 const owned = save.ownedPets[pet.id];
                 const petAff = save.petAffinity?.[pet.id] ?? 0;
                 const isMain = mainPetId === pet.id;
@@ -1355,10 +1862,9 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   : [];
                 const cannotFeed =
                   !owned || treatsHave <= 0 || (owned.level >= maxPetLv && petAff >= 100);
-                const feed10Plan = !cannotFeed ? computeBulkPetFeed(save, pet.id, 10) : null;
-                const feedMaxPlan = !cannotFeed
-                  ? computeBulkPetFeed(save, pet.id, treatsHave)
-                  : null;
+                const feedPlans = !cannotFeed ? petFeedPlanMap[pet.id] : undefined;
+                const feed10Plan = feedPlans?.feed10 ?? null;
+                const feedMaxPlan = feedPlans?.feedMax ?? null;
 
                 return (
                   <div
@@ -1378,9 +1884,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                         width: 64,
                         height: 64,
                         objectFit: 'contain',
-                        filter: owned
-                          ? 'drop-shadow(0 3px 4px rgba(0,0,0,0.22))'
-                          : 'grayscale(0.9) opacity(0.55)',
+                        opacity: owned ? 1 : 0.45,
                       }}
                     />
                     <div className="item-info">
@@ -1576,6 +2080,21 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 );
               })}
               </div>
+              {hasMorePets && (
+                <div
+                  ref={petSentinelRef}
+                  style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+                >
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ fontSize: 11.5, padding: '7px 14px' }}
+                    onClick={loadMorePets}
+                  >
+                    🐾 환수 더 보기 ({visiblePets.length}/{PETS.length})
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -1813,51 +2332,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             )}
 
             {/* Graduate Clocktower Starlight Relic */}
-            {onUpgradeRelic && (save.grade >= 4 || save.completedStories.includes('ep_3_5')) && (() => {
-              const rLv = save.relicLevel ?? 0;
-              const rCost = getRelicUpgradeCost(rLv);
-              const starsHave = save.materials.mat_star_crystal ?? 0;
-              const gearsHave = save.materials.mat_clock_gear ?? 0;
-              const canRelic =
-                save.gold >= rCost.gold &&
-                starsHave >= rCost.starCrystals &&
-                gearsHave >= rCost.clockGears;
-              let remGold = save.gold;
-              let remStars = starsHave;
-              let remGears = gearsHave;
-              let simLv = rLv;
-              let maxSteps = 0;
-              let plan5Steps = 0;
-              let plan5Gold = 0;
-              let plan5Stars = 0;
-              let plan5Gears = 0;
-              let maxGold = 0;
-              let maxStars = 0;
-              let maxGears = 0;
-              while (maxSteps < 500) {
-                const c = getRelicUpgradeCost(simLv);
-                if (
-                  remGold < c.gold ||
-                  remStars < c.starCrystals ||
-                  remGears < c.clockGears
-                ) {
-                  break;
-                }
-                remGold -= c.gold;
-                remStars -= c.starCrystals;
-                remGears -= c.clockGears;
-                simLv += 1;
-                maxSteps += 1;
-                maxGold += c.gold;
-                maxStars += c.starCrystals;
-                maxGears += c.clockGears;
-                if (maxSteps <= 5) {
-                  plan5Steps = maxSteps;
-                  plan5Gold = maxGold;
-                  plan5Stars = maxStars;
-                  plan5Gears = maxGears;
-                }
-              }
+            {onUpgradeRelic && starlightRelicPlan && (save.grade >= 4 || save.completedStories.includes('ep_3_5')) && (() => {
+              const { rLv, rCost, canRelic, maxSteps, plan5Steps, plan5Gold, plan5Stars, plan5Gears, maxGold, maxStars, maxGears } = starlightRelicPlan;
               return (
                 <div
                   className="item-row"
@@ -1923,7 +2399,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
             {/* v7.0 Active Gear Set Resonance Summary */}
             {(() => {
-              const setBonuses = computeGearSetBonuses(save.equippedGear);
+              const setBonuses = gearSetBonuses;
               if (setBonuses.activeSets.length === 0) return null;
               return (
                 <div className="gear-set-banner">
@@ -1987,14 +2463,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
             </div>
 
             <div className="item-list">
-              {GEAR_ITEMS.filter((item) => {
-                if (gearFilter === 'equipped') return save.equippedGear[item.slot] === item.id;
-                if (gearFilter === 'g1') return (item.grade ?? 1) === 1;
-                if (gearFilter === 'g2') return (item.grade ?? 1) === 2;
-                if (gearFilter === 'g3') return (item.grade ?? 1) === 3;
-                if (gearFilter === 'g4') return (item.grade ?? 1) === 4;
-                return true;
-              }).map((item) => {
+              {visibleGearItems.map((item) => {
                 const maxEnhLv = getMaxGearEnhanceLevel(save.grade);
                 const owned = save.ownedGearIds.includes(item.id);
                 const equipped = save.equippedGear[item.slot] === item.id;
@@ -2005,7 +2474,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                   owned && enhLv < maxEnhLv ? getDiscountedGearEnhanceCost(save, item, enhLv) : null;
                 const bulkEnh =
                   owned && enhLv < maxEnhLv && onEnhanceGearBulk
-                    ? computeBulkGearEnhance(save, item.id, maxEnhLv - enhLv)
+                    ? gearBulkEnhMap[item.id] ?? null
                     : null;
                 const canEnhance =
                   Boolean(enhCost) &&
@@ -2308,22 +2777,44 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
                 );
               })}
             </div>
+            {hasMoreGear && (
+              <div
+                ref={gearSentinelRef}
+                style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+              >
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: 11.5, padding: '7px 14px' }}
+                  onClick={loadMoreGear}
+                >
+                  🎒 장비 더 보기 ({visibleGearItems.length}/{filteredGearItems.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {subTab === 'cards' && (
-          <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
-            <MonsterCardVaultSection
+        {subTab === 'cards' &&
+          (ResolvedMonsterCardVaultSection ? (
+            <ResolvedMonsterCardVaultSection
               save={save}
               onEquipCard={(slot, monsterId) => onEquipMonsterCard?.(slot, monsterId)}
               onAutoEquipCards={onAutoEquipMonsterCards}
               onSelectZone={onSelectZone}
             />
-          </Suspense>
-        )}
+          ) : (
+            <Suspense fallback={<div className="subtab-lazy-fallback">마도서 펼치는 중...</div>}>
+              <MonsterCardVaultSection
+                save={save}
+                onEquipCard={(slot, monsterId) => onEquipMonsterCard?.(slot, monsterId)}
+                onAutoEquipCards={onAutoEquipMonsterCards}
+                onSelectZone={onSelectZone}
+              />
+            </Suspense>
+          ))}
 
         {subTab === 'alchemy' && (() => {
-          const relicBonuses = computeFoundingRelicsBonuses(save.foundingRelicLevels);
           const relicDustHave = save.materials.mat_relic_dust ?? 0;
           const visibleSchools =
             relicSchoolFilter === 'all'
@@ -2652,8 +3143,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               spellId={showcaseSpell.id}
               initialGrade={showcaseInitialGrade}
               spellLevel={save.spellLevels[showcaseSpell.id] ?? 1}
-              bonusProjectiles={constelBonuses.bonusProjectiles[showcaseSpell.element] ?? 0}
-              hasMeteorKeystone={constelBonuses.hasAstralMeteorKeystone}
+              bonusProjectiles={constelBonuses?.bonusProjectiles[showcaseSpell.element] ?? 0}
+              hasMeteorKeystone={Boolean(constelBonuses?.hasAstralMeteorKeystone)}
               onClose={() => setShowcaseSpellId(null)}
             />
           </Suspense>

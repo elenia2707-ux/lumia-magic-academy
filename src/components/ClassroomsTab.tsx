@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ELEMENT_ORDER, ELEMENTS } from '../data/elements';
 import { MATERIALS } from '../data/monsters';
 import { SPELLS } from '../data/spells';
@@ -40,11 +40,14 @@ import {
   isSpellUnlocked,
   MAX_TEACHER_SEMINAR_LEVEL,
 } from '../engine/progression';
+import { pinUiAsset } from '../engine/vfxTexturePool';
 import type { ClassmateId, ElementType, PlayerSaveState, StoryEpisodeData, TeacherId } from '../types/game';
 
 const SpellShowcaseModal = lazy(() =>
   import('./SpellShowcaseModal').then((m) => ({ default: m.SpellShowcaseModal }))
 );
+
+const SCROLL_SPELLS = SPELLS.filter((s) => Boolean(s.requiresScrollDecode));
 
 interface ClassroomsTabProps {
   save: PlayerSaveState;
@@ -58,6 +61,7 @@ interface ClassroomsTabProps {
   onAttendSeminar?: (teacherId: TeacherId) => void;
   onStudyWithClassmate?: (classmateId: ClassmateId, maxSteps?: number) => void;
   onToggleStriker?: (classmateId: ClassmateId) => void;
+  onOverlayModalChange?: (open: boolean) => void;
 }
 
 function formatSec(sec: number): string {
@@ -80,6 +84,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     onAttendSeminar,
     onStudyWithClassmate,
     onToggleStriker,
+    onOverlayModalChange,
   }) => {
     const [selectedId, setSelectedId] = useState<TeacherId>(save.activeLesson.element);
     const [greetingIdx, setGreetingIdx] = useState(0);
@@ -89,6 +94,43 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
     const [selectedClassmateId, setSelectedClassmateId] = useState<ClassmateId>('leon');
     const [classmateLineIdx, setClassmateLineIdx] = useState(0);
     const [showcaseClassmateId, setShowcaseClassmateId] = useState<ClassmateId | null>(null);
+
+    useEffect(() => {
+      ALL_TEACHER_IDS.forEach((id) => {
+        pinUiAsset(TEACHERS[id].sprite);
+      });
+      pinUiAsset('./assets/backgrounds/bg_classroom.webp');
+      pinUiAsset('./assets/backgrounds/bg_courtyard.webp');
+    }, []);
+
+    const bondReadyByTeacher = useMemo(() => {
+      const ready: Partial<Record<TeacherId, boolean>> = {};
+      for (const id of ALL_TEACHER_IDS) {
+        const bs = BOND_STORY_BY_TEACHER[id];
+        if (!bs) continue;
+        const st = getStoryAvailability(
+          {
+            completedStories: save.completedStories,
+            grade: save.grade,
+            level: save.level,
+            zoneKills: save.zoneKills,
+            teacherAffinity: save.teacherAffinity,
+          } as PlayerSaveState,
+          bs
+        );
+        if (st.unlocked && !st.completed) {
+          ready[id] = true;
+        }
+      }
+      return ready;
+    }, [save.completedStories, save.grade, save.level, save.zoneKills, save.teacherAffinity]);
+
+    useEffect(() => {
+      onOverlayModalChange?.(Boolean(showcaseClassmateId));
+      return () => {
+        onOverlayModalChange?.(false);
+      };
+    }, [showcaseClassmateId, onOverlayModalChange]);
 
     const isGraduated = save.grade >= 4 || save.completedStories.includes('ep_3_5');
 
@@ -120,8 +162,44 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
       : 0;
     const progressPct = Math.min(100, (savedProgSec / Math.max(1, neededSec)) * 100);
 
-    const teacherSpells = elem ? SPELLS.filter((s) => s.element === elem) : [];
-    const scrollSpells = SPELLS.filter((s) => Boolean(s.requiresScrollDecode));
+    const teacherSpells = useMemo(
+      () => (elem ? SPELLS.filter((s) => s.element === elem) : []),
+      [elem]
+    );
+    const scrollQty = save.materials.item_scroll ?? 0;
+    const teacherSpellBulk5Map = useMemo(() => {
+      const map: Record<string, ReturnType<typeof computeBulkSpellUpgrade>> = {};
+      if (!elem || teacherSpells.length === 0) return map;
+      const slice = {
+        grade: save.grade,
+        level: save.level,
+        lessonLevels: save.lessonLevels,
+        decodedScrollIds: save.decodedScrollIds,
+        completedStories: save.completedStories,
+        spellLevels: save.spellLevels,
+        credits: save.credits,
+        gold: save.gold,
+        materials: { item_scroll: scrollQty },
+      } as unknown as PlayerSaveState;
+      for (const sp of teacherSpells) {
+        if (isSpellUnlocked(slice, sp.id)) {
+          map[sp.id] = computeBulkSpellUpgrade(slice, sp.id, 5);
+        }
+      }
+      return map;
+    }, [
+      elem,
+      teacherSpells,
+      save.grade,
+      save.level,
+      save.lessonLevels,
+      save.decodedScrollIds,
+      save.completedStories,
+      save.spellLevels,
+      save.credits,
+      save.gold,
+      scrollQty,
+    ]);
 
     const handleSelectTeacher = (id: TeacherId) => {
       setSelectedId(id);
@@ -162,7 +240,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                   className={`teacher-chip ${active ? 'active' : ''}`}
                   onClick={() => handleSelectTeacher(id)}
                 >
-                  <img src={t.sprite} alt={t.name} loading="lazy" decoding="async" />
+                  <img src={t.sprite} alt={t.name} width={44} height={52} decoding="async" />
                   <span>
                     {t.element
                       ? ELEMENTS[t.element].emoji
@@ -194,19 +272,11 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                       특강Lv.{save.teacherSeminarLevels?.[id]}
                     </span>
                   )}
-                  {(() => {
-                    const bs = BOND_STORY_BY_TEACHER[id];
-                    if (!bs) return null;
-                    const st = getStoryAvailability(save, bs);
-                    if (st.unlocked && !st.completed) {
-                      return (
-                        <span style={{ fontSize: 9, color: '#b83c28', fontWeight: 800 }}>
-                          💌인연!
-                        </span>
-                      );
-                    }
-                    return null;
-                  })()}
+                  {bondReadyByTeacher[id] && (
+                    <span style={{ fontSize: 9, color: '#b83c28', fontWeight: 800 }}>
+                      💌인연!
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -214,10 +284,9 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
         </div>
 
         {/* Classroom Visual Banner */}
-        <div
-          className="teacher-hero-banner"
-          style={{
-            backgroundImage: `url(${
+        <div className="teacher-hero-banner">
+          <img
+            src={
               selectedId === 'librarian' && save.grade >= 2
                 ? './assets/backgrounds/bg_library_depths.webp'
                 : selectedId === 'bestiary'
@@ -227,9 +296,21 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                     : selectedId === 'headmaster' || selectedId === 'homeroom' || selectedId === 'workshop'
                       ? './assets/backgrounds/bg_courtyard.webp'
                       : './assets/backgrounds/bg_classroom.webp'
-            })`,
-          }}
-        >
+            }
+            alt=""
+            decoding="async"
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: 'center',
+              pointerEvents: 'none',
+              zIndex: 0,
+            }}
+          />
           <img src={teacher.sprite} alt={teacher.name} className="teacher-portrait-lg" loading="lazy" decoding="async" />
           <div className="teacher-speech-box">
             <div className="teacher-speech-name" style={{ color: teacher.accentColor }}>
@@ -354,7 +435,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
               <strong>Tier-4 초월 각성 대마법</strong>을 미리암 사서 선생님과 함께 해독합니다.
             </p>
             <div className="item-list">
-              {scrollSpells.map((sp) => {
+              {SCROLL_SPELLS.map((sp) => {
                 const decoded = save.decodedScrollIds.includes(sp.id);
                 const check = canDecodeScroll(save, sp.id);
                 const req = sp.requiresScrollDecode!;
@@ -629,7 +710,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                 const lv = save.spellLevels[sp.id] ?? 1;
                 const maxSpellLv = getMaxSpellLevel(save.grade);
                 const cost = getSpellUpgradeCost(sp, lv);
-                const bulk5 = unlocked ? computeBulkSpellUpgrade(save, sp.id, 5) : null;
+                const bulk5 = unlocked ? teacherSpellBulk5Map[sp.id] ?? null : null;
                 const canUpgrade =
                   unlocked &&
                   lv < maxSpellLv &&
@@ -729,7 +810,10 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
         )}
 
         {/* v5.5 7-Teacher Post-Graduation Abyss Epilogues & Special Seminar Buffs (Lv.0..5) */}
-        <div className={`section-card seminar-card ${isGraduated ? 'unlocked' : ''}`}>
+        <div
+          className={`section-card seminar-card ${isGraduated ? 'unlocked' : ''}`}
+          style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 220px' }}
+        >
           <div className="section-heading">
             <h3 className="section-title">
               🌟 {teacher.seminarTitle ?? '졸업생 심연 특강'} &amp; 후일담
@@ -816,7 +900,10 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
         </div>
 
         {/* Teacher Affinity Stories & Special Bond Episode */}
-        <div className="section-card">
+        <div
+          className="section-card"
+          style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 300px' }}
+        >
           <div className="section-heading">
             <h3 className="section-title">💌 선생님 호감도 기록 &amp; 인연 스토리</h3>
             <span className="section-sub">Lv.{affinityLv} / 5 해금</span>
@@ -913,7 +1000,10 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
           const activeCmTitle = useGradRegalia ? cm.gradTitle : cm.title;
 
           return (
-            <div className="section-card">
+            <div
+              className="section-card"
+              style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 360px' }}
+            >
               <div className="section-heading" style={{ flexWrap: 'wrap', gap: 6 }}>
                 <h3 className="section-title">
                   {useGradRegalia
@@ -958,7 +1048,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                         setClassmateLineIdx((prev) => prev + 1);
                       }}
                     >
-                      <img src={getClassmateSprite(cid, useGradRegalia)} alt={friend.name} loading="lazy" decoding="async" />
+                      <img src={getClassmateSprite(cid, useGradRegalia)} alt={friend.name} width={44} height={52} loading="lazy" decoding="async" />
                       <span>
                         {isActiveStriker ? '⚔️ ' : ''}
                         {fElem.emoji} {friend.name}
@@ -971,17 +1061,28 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
                 })}
               </div>
 
-              <div
-                className="teacher-hero-banner"
-                style={{
-                  backgroundImage: `url(${
+              <div className="teacher-hero-banner" style={{ marginBottom: 8 }}>
+                <img
+                  src={
                     useGradRegalia
                       ? './assets/backgrounds/bg_demon_obsidian_frontier.webp'
                       : './assets/backgrounds/bg_courtyard.webp'
-                  })`,
-                  marginBottom: 8,
-                }}
-              >
+                  }
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    objectPosition: 'center',
+                    pointerEvents: 'none',
+                    zIndex: 0,
+                  }}
+                />
                 <img src={activeCmSprite} alt={cm.name} className="teacher-portrait-lg" loading="lazy" decoding="async" />
                 <div className="teacher-speech-box">
                   <div className="teacher-speech-name" style={{ color: cm.accentColor }}>
