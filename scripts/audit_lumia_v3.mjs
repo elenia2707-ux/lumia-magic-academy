@@ -5639,19 +5639,86 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   );
 
   assert(
-    swSrcV154.includes("'lumia-academy-v15.4-static'") &&
-      swSrcV154.includes("'lumia-academy-v15.4-media'"),
-    "v15.4 public/sw.js must bump caches to 'lumia-academy-v15.4-static' and 'lumia-academy-v15.4-media'"
+    /lumia-academy-v15\.[4-9]\d*-static/.test(swSrcV154) &&
+      /lumia-academy-v15\.[4-9]\d*-media/.test(swSrcV154),
+    'v15.4+ public/sw.js must use lumia-academy-v15.[4-9]+-static and lumia-academy-v15.[4-9]+-media cache names'
   );
   console.log(
-    `   -> v15.4 Combat Sync & HUD Lock (dyingEnemies queue, K4 hold 56/56/54, shield HUD ${unitHudHeight}, callout top=${spellCalloutTop}px, floater z=${floatingArenaZ} stroke+fill & SW v15.4) 100% verified!`
+    `   -> v15.4 Combat Sync & HUD Lock (dyingEnemies queue, K4 hold 56/56/54, shield HUD ${unitHudHeight}, callout top=${spellCalloutTop}px, floater z=${floatingArenaZ} stroke+fill & SW v15.4+) 100% verified!`
+  );
+
+  // =========================================================================
+  // 31. v15.5 In-Flight VFX Dynamic Corpse Hold, Non-Blocking Toast Lane & Speed-Scaled Floater Retirement Audit
+  // =========================================================================
+  console.log(
+    '\n[31] Verifying v15.5 In-Flight VFX Dynamic Corpse Hold, Non-Blocking Toast Lane & Speed-Scaled Floater Retirement...'
+  );
+  const appSrcV155 = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
+  const stageSrcV155 = stageSrcV154;
+  const cssSrcV155 = cssSrcV154;
+  const e2eSrcV155 = e2eSrcV154;
+  const swSrcV155 = swSrcV154;
+
+  assert(
+    stageSrcV155.includes('activeAllyImpactUntilRef') &&
+      stageSrcV155.includes('--corpse-hold-ms') &&
+      stageSrcV155.includes('--floater-dur-ms') &&
+      stageSrcV155.includes('targetInstanceId') &&
+      stageSrcV155.includes('floater-retiring'),
+    'v15.5 BattleStage.tsx must include activeAllyImpactUntilRef, --corpse-hold-ms, --floater-dur-ms, targetInstanceId, and floater-retiring'
+  );
+
+  assert(
+    /toast-banner[\s\S]{0,240}has-event-banner/.test(appSrcV155) &&
+      /campus-buff-strip[\s\S]{0,280}has-toast/.test(appSrcV155),
+    'v15.5 src/App.tsx must coordinate .toast-banner with has-event-banner and .campus-buff-strip with has-toast'
+  );
+
+  const toastBodies = getRuleBodies(cssSrcV155, '\\.toast-banner');
+  const toastPos = getLastProp(toastBodies, /(?:^|[;\s])position\s*:\s*([^;]+)/i);
+  const toastPointerEvents = getLastProp(
+    toastBodies,
+    /(?:^|[;\s])pointer-events\s*:\s*([^;]+)/i
+  );
+  const toastTop = getLastProp(toastBodies, /(?:^|[;\s])top\s*:\s*([^;]+)/i);
+  const toastBottom = getLastProp(toastBodies, /(?:^|[;\s])bottom\s*:\s*([^;]+)/i);
+
+  assert(
+    toastPos === 'fixed' &&
+      toastPointerEvents === 'none' &&
+      toastTop === 'auto' &&
+      Boolean(toastBottom && toastBottom.startsWith('calc(68px')) &&
+      !cssSrcV155.includes('top: calc(var(--safe-top) + 60px)') &&
+      cssSrcV155.includes('--corpse-hold-ms') &&
+      cssSrcV155.includes('--floater-dur-ms') &&
+      cssSrcV155.includes('.floater-retiring') &&
+      cssSrcV155.includes('floaterRetireSwift'),
+    `v15.5 src/index.css check failed (toastPos=${toastPos}, toastPointerEvents=${toastPointerEvents}, toastTop=${toastTop}, toastBottom=${toastBottom})`
+  );
+
+  assert(
+    e2eSrcV155.includes('.toast-banner') &&
+      e2eSrcV155.includes('.stage-top-bar') &&
+      e2eSrcV155.includes('--corpse-hold-ms') &&
+      e2eSrcV155.includes('--floater-dur-ms') &&
+      e2eSrcV155.includes('data-target-instance'),
+    'v15.5 scripts/e2e_mobile_qa_v15_2.mjs must check .toast-banner, .stage-top-bar, --corpse-hold-ms, --floater-dur-ms, and data-target-instance'
+  );
+
+  assert(
+    swSrcV155.includes("'lumia-academy-v15.5-static'") &&
+      swSrcV155.includes("'lumia-academy-v15.5-media'"),
+    "v15.5 public/sw.js must bump caches to 'lumia-academy-v15.5-static' and 'lumia-academy-v15.5-media'"
+  );
+  console.log(
+    `   -> v15.5 Sync & Toast Lane (activeAllyImpactUntilRef, --corpse-hold-ms, --floater-dur-ms, floaterRetireSwift, bottom toast ${toastBottom} & SW v15.5) 100% verified!`
   );
 
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v15.4 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v15.5 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

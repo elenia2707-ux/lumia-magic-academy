@@ -904,3 +904,39 @@ git push origin main --tags
 - **Gate 5 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs)**: **`5/5` PASS** (Sections 1–30, `ALL LUMIA v15.4 AUDIT CHECKS PASSED (0 ERRORS)!`).
 - **Gate 6 (`npm run lint` + `rg -n "5차|6차" src/`)**: PASS (`61` files, `0 warnings and 0 errors`, `ZERO 5차/6차 MATCHES`).
 - **Gate 7 (`npm run build` + `dist/` check)**: PASS (`2.83s`, `0` errors/warnings, `dist/sw.js` stamped `lumia-academy-v15.4-static` & `lumia-academy-v15.4-media`, `dist/index.html` excludes `boss-vfx-`).
+
+
+---
+
+## v15.5 — In-Flight VFX Dynamic Corpse Hold, Non-Blocking Toast Lane & Speed-Scaled Damage Floater Cleanup (`v15.5-vfx-corpse-sync-and-toast-polish`)
+
+### 1. Strict Zero-Feature Scope & Preserved Invariants
+- Zero new tabs, gameplay systems, zones (`70`), monsters (`278`, `62` bosses), pets (`32`), gear (`51`), trophies (`36`), stories (`120`), BGMs (`16`), combat math (`src/engine/combat.ts` untouched), dependencies (`package.json` untouched), or WebP assets (`1,270` unique WebPs, `337` artbooks, `148.65 MiB`).
+- `.battle-stage` height permanently locked at `286px` (`0.00px` outer vertical shift), `.hero-hud-card` constant `54px` (`0.00px` delta across shield toggle, `8.0px` callout gap), Tier-5 Origin manual-only (`0` auto-casts, `0` hero face cut-in), `0` `5차`/`6차` in `src/`, `LUMIA1`/`LUMIA2`/`LUMIA3` lossless compatibility preserved.
+
+### 2. Three Visual-Timing & Overlay Fixes + One Real `375px` E2E Catch
+1. **Fix #1 — Dynamic In-Flight VFX Corpse Hold Extension (`src/components/BattleStage.tsx`, `src/index.css`)**:
+   - Added `activeAllyImpactUntilRef`, `lastLethalAtRef`, `lastLethalDeadInstanceIdRef`, `heroReleaseHoldUntilRef`, and shared `schedulePrune` / `armIncomingRevealGate` callbacks.
+   - When an `ally` or `striker` VFX arrives while the target is alive or within `90ms / stageSpeedDiv` of a lethal blow (e.g., fast pet one-shot followed immediately by hero/striker spell), `activeAllyImpactUntilRef` extends the outgoing `.dying-enemy-ghost` entry up to `maxCorpseHoldMs = Math.round(520 / stageSpeedDiv)` (`335ms` @ 2x) with inline `--corpse-hold-ms`, holds `0%~42%` solid `opacity: 1` hit-flash in `enemyOverkillImpactDissolve`, keeps `HeroSprite24f` `K4` release pose (`f11..f13`: `54, 52, 50`) through its own peak detonation, and delays incoming `anim-spawn-in` reveal until `fadeLeadMs = Math.round(110 / stageSpeedDiv)` before expiry.
+2. **Fix #2 — Relocated Non-Blocking Bottom Toast Lane (`src/App.tsx`, `src/index.css`)**:
+   - Moved `.toast-banner` out of `top: calc(var(--safe-top) + 60px)` (which obscured `.stage-top-bar`) to `position: fixed; top: auto; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); pointer-events: none;`, stacked cleanly with `.has-event-banner` (`110px`) and `.campus-buff-strip.has-toast` (`104px` / `146px`).
+   - Added `role="status"` / `aria-live="polite"` and `toastBottomSlideIn` animation.
+3. **Fix #3 — Speed-Scaled Floating Damage Lifecycle & `targetInstanceId` Retirement (`src/components/BattleStage.tsx`, `src/index.css`)**:
+   - Replaced hardcoded `920ms` / `0.96s` lifecycles with `--floater-dur-ms` (`680ms / stageSpeedDiv` = `439ms` @ 2x; `820ms / stageSpeedDiv` for `origin_finisher`).
+   - Tagged enemy floaters with `targetInstanceId` (`data-target-instance`) and tracked `revealedLiveInstanceId`: when a fresh living monster finishes revealing, unrevealed stale floaters drop immediately and visible stale floaters receive `.floater-retiring` (`floaterRetireSwift`, `110ms` accelerated fade, max `-13px` upward offset keeping `0` overlap with `.enemy-hud-card`).
+4. **Live `375×812` E2E Catch — Single-Line `.telemetry-row` Lock (`src/index.css`)**:
+   - Gate J caught a real `21.00px` `.current-deck-card` shift on `375×812` when clicking `초기화` collapsed `.telemetry-row`/`.telemetry-metrics` from 2 wrapped lines to 1 line; locked both to `flex-wrap: nowrap` (`font-size: 10px; gap: 5px;`), dropping `ToastCLS` to **`0.00px`** on all 3 iPhone viewports.
+
+### 3. QA Suites & Service Worker (`scripts/`, `public/sw.js`)
+- **`scripts/e2e_mobile_qa_v15_2.mjs`**: Added **Gates J, K & L** across `375×812`, `390×844` & `402×874` (non-blocking bottom toast vs `.stage-top-bar` & `0.00px` CLS, attacking pet `pet_fire_01` + hero `--corpse-hold-ms` bound verification, `--floater-dur-ms` & `data-target-instance` checks).
+- **`scripts/audit_lumia_v3.mjs`**: Relaxed Section 30 SW regex to `v15.[4-9]+`, appended **Section 31 (`v15.5`)**, updated banner to `ALL LUMIA v15.5 AUDIT CHECKS PASSED (0 ERRORS)!`.
+- **`public/sw.js`**: Bumped to `lumia-academy-v15.5-static` & `lumia-academy-v15.5-media` (`260`-entry cap retained).
+
+### 4. Verification Gates (`v15.5`)
+- **Gate 1 (`node --expose-gc scripts/soak_test_v15_2.mjs`)**: PASS (`72,000` ticks, `0` auto-Origin, `0` NaN/Infinity, `heapDelta=0.72 MiB`, `maxFloatingTexts=24/40`, `maxStatuses=9/16`).
+- **Gate 2 (`node scripts/e2e_mobile_qa_v15_2.mjs`)**: **PASS 3/3 iPhone viewports (`375×812`, `390×844`, `402×874`), Gates A–L all green** (`CLS=0.00px`, `StageH=locked@286`, `ShieldH=0.00px`, `CalloutGap=8.0px`, `ToastTopGap=337.5px/371.1px/399.5px ToastCLS=0.00px`, `Corpse5/5 [minHold=150ms/100ms/167ms, maxQ=1, CorpseHold=[265..271]ms]`, `FloaterZ=9>5 stroke=True FloaterDur=439ms instTagged=True`, `HonorW=116.0px`, `AudioCtxs=[]`, `0` errors/404s/broken images/overflows).
+- **Gate 3 (`node scripts/fuzz_lumia_v9.mjs`)**: PASS (`3,000` save/clock ops, `11,432` combat ticks [`5,500` pure-auto], `0` auto-Origin, `TOTAL VIOLATIONS = 0`).
+- **Gate 4 (`node scripts/sim_playthrough.mjs`)**: PASS (`fire` 770.6m, `ice` 854.1m, `earth` 757.4m, `lightning` 766.7m — `4/4` cleared `ep_9_6`, `retries=0`, exact parity to `v15.4`).
+- **Gate 5 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs)**: **`5/5` PASS** (Sections 1–31, `ALL LUMIA v15.5 AUDIT CHECKS PASSED (0 ERRORS)!`).
+- **Gate 6 (`npm run lint` + `rg -n "5차|6차" src/`)**: PASS (`61` files, `0 warnings and 0 errors`, `ZERO 5차/6차 MATCHES`).
+- **Gate 7 (`npm run build` + `dist/` check)**: PASS (`1.83s`, `0` errors/warnings, `dist/sw.js` stamped `lumia-academy-v15.5-static` & `lumia-academy-v15.5-media`, `dist/index.html` excludes `boss-vfx-`).

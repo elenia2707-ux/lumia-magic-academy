@@ -3842,6 +3842,8 @@ export function App() {
   const reactionPct = dmgPct(farmSession.dmg.reaction);
   const petDmgPct = dmgPct(farmSession.dmg.pet);
   const strikerDmgPct = dmgPct(farmSession.dmg.striker);
+  const hasVisibleEventBanner = Boolean(pendingCampusEvent && !showCampusEventModal);
+  const hasVisibleToast = Boolean(toast);
 
   return (
     <div className="app-shell">
@@ -4064,9 +4066,7 @@ export function App() {
 
       {activeCampusBuffChips.length > 0 && (
         <div
-          className={`campus-buff-strip${
-            pendingCampusEvent && !showCampusEventModal ? ' has-event-banner' : ''
-          }`}
+          className={`campus-buff-strip${hasVisibleEventBanner ? ' has-event-banner' : ''}${hasVisibleToast ? ' has-toast' : ''}`}
           aria-label="활성 캠퍼스 버프"
         >
           {activeCampusBuffChips.map(({ def, timerText }) => (
@@ -4677,7 +4677,15 @@ export function App() {
       </Suspense>
 
       {/* Toast Banner */}
-      {toast && <div className="toast-banner">{toast}</div>}
+      {toast && (
+        <div
+          className={`toast-banner${hasVisibleEventBanner ? ' has-event-banner' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Lumia Magic Academy v15.2 / v15.3 / v15.4
+ * Lumia Magic Academy v15.2 / v15.3 / v15.4 / v15.5
  * Mobile E2E QA Verification Harness (Zero New npm Packages)
  *
  * Serves dist/ via vite preview on an ephemeral 127.0.0.1 port and drives headless
@@ -23,6 +23,9 @@
  *   G) v15.4 .hero-hud-card 0.00px Shield Height/Bottom Lock & >= 5px .spell-callout-pill Clearance
  *   H) v15.4 5/5 Consecutive 2x-Speed 1-Shot Overkill Corpse Holds (.dying-enemy-ghost, maxQ <= 2, >= 100ms)
  *   I) v15.4 High-Contrast .floating-text Above VFX Z-Layer (paintOrder stroke) & Zero .enemy-hud-card Overlap
+ *   J) v15.5 Non-Blocking Bottom Toast Lane (fixed, pointer-events: none, zero HUD/stage overlap, 0.00px CLS)
+ *   K) v15.5 Pet + Hero Follow-Up Dynamic Corpse Hold (--corpse-hold-ms in [240, 360]ms at 2x, maxQ <= 2, 5/5 >= 100ms)
+ *   L) v15.5 Speed-Scaled --floater-dur-ms in (0, 560]ms & data-target-instance >= 1 Enemy Floater Tagging
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -286,10 +289,14 @@ function buildSeededPayloads(tmpDir) {
       createdAt: now - 1000,
     });
 
-    // 4) Context 4 save for v15.4 Gates G, H & I:
+    // 4) Context 4 save for v15.4/v15.5 Gates G, H, I, K & L:
     //    Lv.100 in hill_trail with unlockedConstellationNodes=[] (startShield===0 on frame 0),
     //    ice_barrier on slot 0 ('no_debuff') so hero.shield toggles 0 -> >0 on turn 1,
-    //    then 1-shots 5+ consecutive mobs at 2x speed without pet/striker interference.
+    //    plus a non-shield attacking pet (e.g. pet_fire_01) for fast pet+hero combo corpse holds.
+    const attackPetId =
+      eng.PETS.find((p) => (p.grade ?? 1) <= 4 && p.skillKind === 'attack')?.id ??
+      petIds[0] ??
+      null;
     const v154Save = eng.migrateSave({
       ...base,
       playerName: '루미아 검증관',
@@ -313,9 +320,10 @@ function buildSeededPayloads(tmpDir) {
       ownedGearIds: Array.from(ownedGearIds),
       equippedGear,
       gearEnhancements,
-      ownedPets: {},
-      activePetId: null,
-      activePetIds: [null, null],
+      ownedPets: attackPetId ? { [attackPetId]: { level: 50, exp: 0 } } : {},
+      petAffinity: attackPetId ? { [attackPetId]: 100 } : {},
+      activePetId: attackPetId,
+      activePetIds: [attackPetId, null],
       teacherAffinity,
       teacherSeminarLevels,
       classmateBondLevels: { leon: 1, yuna: 1, toby: 1, fina: 1 },
@@ -452,6 +460,20 @@ INIT_SCRIPT = r"""
       paintOrderValues: [],
       floaterOverlaps: [],
       floaterOverlapKeys: {},
+      corpseHoldSamples: 0,
+      corpseHoldMissing: 0,
+      corpseHoldOutOfRange: 0,
+      minCorpseHoldMs: Infinity,
+      maxCorpseHoldMs: -Infinity,
+      corpseHoldBad: [],
+      enemyFloaterSamples: 0,
+      enemyFloaterMissingInst: 0,
+      enemyFloaterBadInst: 0,
+      enemyFloaterMissingDur: 0,
+      enemyFloaterBadDur: 0,
+      minFloaterDurMs: Infinity,
+      maxFloaterDurMs: -Infinity,
+      enemyFloaterBadSamples: [],
     };
     let scratchCanvas = null;
     let scratchCtx = null;
@@ -514,7 +536,8 @@ INIT_SCRIPT = r"""
         state.seenShieldOn &&
         completed.length >= 5 &&
         state.spellGapSamples >= 1 &&
-        state.floaterSamples >= 1;
+        state.floaterSamples >= 1 &&
+        state.enemyFloaterSamples >= 1;
       return {
         ready,
         seenShieldOff: state.seenShieldOff,
@@ -540,6 +563,20 @@ INIT_SCRIPT = r"""
         floaterBadPaintOrder: state.floaterBadPaintOrder,
         paintOrderValues: state.paintOrderValues,
         floaterOverlaps: state.floaterOverlaps,
+        corpseHoldSamples: state.corpseHoldSamples,
+        corpseHoldMissing: state.corpseHoldMissing,
+        corpseHoldOutOfRange: state.corpseHoldOutOfRange,
+        minCorpseHoldMs: Number.isFinite(state.minCorpseHoldMs) ? state.minCorpseHoldMs : null,
+        maxCorpseHoldMs: Number.isFinite(state.maxCorpseHoldMs) ? state.maxCorpseHoldMs : null,
+        corpseHoldBad: state.corpseHoldBad,
+        enemyFloaterSamples: state.enemyFloaterSamples,
+        enemyFloaterMissingInst: state.enemyFloaterMissingInst,
+        enemyFloaterBadInst: state.enemyFloaterBadInst,
+        enemyFloaterMissingDur: state.enemyFloaterMissingDur,
+        enemyFloaterBadDur: state.enemyFloaterBadDur,
+        minFloaterDurMs: Number.isFinite(state.minFloaterDurMs) ? state.minFloaterDurMs : null,
+        maxFloaterDurMs: Number.isFinite(state.maxFloaterDurMs) ? state.maxFloaterDurMs : null,
+        enemyFloaterBadSamples: state.enemyFloaterBadSamples,
       };
     };
 
@@ -640,6 +677,33 @@ INIT_SCRIPT = r"""
         }
       }
 
+      // Gate K: inspect inline --corpse-hold-ms on every observed .dying-enemy-ghost
+      const allGhostEls = Array.from(document.querySelectorAll('.dying-enemy-ghost')).filter(
+        (el) => isElemVisible(el, 0, 0.01)
+      );
+      for (let i = 0; i < allGhostEls.length; i += 1) {
+        const gEl = allGhostEls[i];
+        const gid = gEl.getAttribute('data-dead-instance') || '?';
+        const rawHold = gEl.style ? gEl.style.getPropertyValue('--corpse-hold-ms').trim() : '';
+        state.corpseHoldSamples += 1;
+        const holdMs = rawHold ? parseFloat(rawHold) : NaN;
+        if (!rawHold || !Number.isFinite(holdMs)) {
+          state.corpseHoldMissing += 1;
+          if (state.corpseHoldBad.length < 10) {
+            state.corpseHoldBad.push({ id: gid, raw: rawHold || '<empty>' });
+          }
+        } else {
+          state.minCorpseHoldMs = Math.min(state.minCorpseHoldMs, holdMs);
+          state.maxCorpseHoldMs = Math.max(state.maxCorpseHoldMs, holdMs);
+          if (holdMs < 240 || holdMs > 360) {
+            state.corpseHoldOutOfRange += 1;
+            if (state.corpseHoldBad.length < 10) {
+              state.corpseHoldBad.push({ id: gid, raw: rawHold, ms: holdMs });
+            }
+          }
+        }
+      }
+
       // Gate I: z-index ordering, paintOrder stroke, and zero .enemy-hud-card overlap
       const floatingArena = document.querySelector('.stage-floating-arena');
       if (floatingArena) {
@@ -667,6 +731,57 @@ INIT_SCRIPT = r"""
         }
         if (po.toLowerCase().indexOf('stroke') === -1) {
           state.floaterBadPaintOrder += 1;
+        }
+        // Gate L: enemy floaters must carry data-target-instance >= 1 and inline --floater-dur-ms in (0, 560]ms
+        if (el.closest && el.closest('.enemy-floating-anchor')) {
+          state.enemyFloaterSamples += 1;
+          const instRaw = el.getAttribute('data-target-instance');
+          const instNum = instRaw !== null && instRaw.trim() !== '' ? Number(instRaw) : NaN;
+          if (instRaw === null || instRaw.trim() === '') {
+            state.enemyFloaterMissingInst += 1;
+            if (state.enemyFloaterBadSamples.length < 10) {
+              state.enemyFloaterBadSamples.push({
+                kind: 'missing_inst',
+                text: (el.textContent || '').trim(),
+                className: el.className,
+              });
+            }
+          } else if (!Number.isFinite(instNum) || instNum < 1) {
+            state.enemyFloaterBadInst += 1;
+            if (state.enemyFloaterBadSamples.length < 10) {
+              state.enemyFloaterBadSamples.push({
+                kind: 'bad_inst',
+                val: instRaw,
+                text: (el.textContent || '').trim(),
+              });
+            }
+          }
+          const durRaw = el.style ? el.style.getPropertyValue('--floater-dur-ms').trim() : '';
+          const durMs = durRaw ? parseFloat(durRaw) : NaN;
+          if (!durRaw || !Number.isFinite(durMs)) {
+            state.enemyFloaterMissingDur += 1;
+            if (state.enemyFloaterBadSamples.length < 10) {
+              state.enemyFloaterBadSamples.push({
+                kind: 'missing_dur',
+                raw: durRaw || '<empty>',
+                text: (el.textContent || '').trim(),
+              });
+            }
+          } else {
+            state.minFloaterDurMs = Math.min(state.minFloaterDurMs, durMs);
+            state.maxFloaterDurMs = Math.max(state.maxFloaterDurMs, durMs);
+            if (durMs <= 0 || durMs > 560) {
+              state.enemyFloaterBadDur += 1;
+              if (state.enemyFloaterBadSamples.length < 10) {
+                state.enemyFloaterBadSamples.push({
+                  kind: 'bad_dur',
+                  raw: durRaw,
+                  ms: durMs,
+                  text: (el.textContent || '').trim(),
+                });
+              }
+            }
+          }
         }
         if (enemyRect) {
           const r = el.getBoundingClientRect();
@@ -1013,6 +1128,119 @@ with sync_playwright() as p:
             if overlaps:
                 vp_failures.append(f"Gate D OVERLAP FAIL: {overlaps[:8]}")
 
+            # ---- Gate J (v15.5 Non-Blocking Bottom Toast Lane — Zero .stage-top-bar / HUD Overlap & 0.00px CLS) ----
+            if page.locator('.toast-banner').count() > 0:
+                try:
+                    page.wait_for_selector('.toast-banner', state='detached', timeout=4500)
+                except Exception:
+                    pass
+            j_before = page.evaluate(r"""() => {
+              const s = document.querySelector('.battle-stage');
+              const d = document.querySelector('.current-deck-card');
+              const sr = s ? s.getBoundingClientRect() : null;
+              const dr = d ? d.getBoundingClientRect() : null;
+              return {
+                stageTop: sr ? sr.top : null,
+                stageHeight: sr ? sr.height : null,
+                stageBottom: sr ? sr.bottom : null,
+                deckTop: dr ? dr.top : null,
+              };
+            }""")
+            toast_top_gap = None
+            toast_cls_max = -1.0
+            reset_btn = page.locator('.telemetry-strip button:has-text("초기화")').first
+            if reset_btn.count() == 0:
+                vp_failures.append("Gate J FAIL: .telemetry-strip '초기화' button missing on 전투 tab")
+            else:
+                reset_btn.click()
+                try:
+                    page.wait_for_selector('.toast-banner:has-text("파밍 효율")', timeout=3000)
+                    page.wait_for_timeout(160)
+                    j_after = page.evaluate(r"""() => {
+                      const toast = document.querySelector('.toast-banner');
+                      const s = document.querySelector('.battle-stage');
+                      const d = document.querySelector('.current-deck-card');
+                      const topBar = document.querySelector('.stage-top-bar');
+                      const heroHud = document.querySelector('.hero-hud-card');
+                      const enemyHud = document.querySelector('.enemy-hud-card');
+                      if (!toast) return { found: false };
+                      const cs = getComputedStyle(toast);
+                      const tr = toast.getBoundingClientRect();
+                      const sr = s ? s.getBoundingClientRect() : null;
+                      const dr = d ? d.getBoundingClientRect() : null;
+                      const checkOv = (label, el) => {
+                        if (!el) return null;
+                        const r = el.getBoundingClientRect();
+                        if (r.width <= 0 || r.height <= 0) return null;
+                        const ow = Math.min(tr.right, r.right) - Math.max(tr.left, r.left);
+                        const oh = Math.min(tr.bottom, r.bottom) - Math.max(tr.top, r.top);
+                        if (ow > 0.5 && oh > 0.5) {
+                          return label + ' (' + ow.toFixed(1) + 'x' + oh.toFixed(1) + 'px)';
+                        }
+                        return null;
+                      };
+                      const overlaps = [
+                        checkOv('.stage-top-bar', topBar),
+                        checkOv('.hero-hud-card', heroHud),
+                        checkOv('.enemy-hud-card', enemyHud),
+                        checkOv('.battle-stage', s),
+                      ].filter(Boolean);
+                      return {
+                        found: true,
+                        text: (toast.textContent || '').trim(),
+                        position: cs.position,
+                        pointerEvents: cs.pointerEvents,
+                        toastTop: tr.top,
+                        toastBottom: tr.bottom,
+                        stageTop: sr ? sr.top : null,
+                        stageHeight: sr ? sr.height : null,
+                        stageBottom: sr ? sr.bottom : null,
+                        deckTop: dr ? dr.top : null,
+                        overlaps,
+                      };
+                    }""")
+                    if not j_after.get("found"):
+                        vp_failures.append("Gate J FAIL: .toast-banner disappeared before measurement")
+                    else:
+                        if j_after["position"] != "fixed":
+                            vp_failures.append(
+                                f"Gate J FAIL: .toast-banner position={j_after['position']} != 'fixed'"
+                            )
+                        if j_after["pointerEvents"] != "none":
+                            vp_failures.append(
+                                f"Gate J FAIL: .toast-banner pointer-events={j_after['pointerEvents']} != 'none'"
+                            )
+                        if j_after["stageBottom"] is not None:
+                            toast_top_gap = j_after["toastTop"] - j_after["stageBottom"]
+                            if not (j_after["toastTop"] > j_after["stageBottom"]):
+                                vp_failures.append(
+                                    f"Gate J FAIL: .toast-banner top={j_after['toastTop']:.1f}px "
+                                    f"<= .battle-stage bottom={j_after['stageBottom']:.1f}px"
+                                )
+                        if j_after["overlaps"]:
+                            vp_failures.append(f"Gate J FAIL: .toast-banner overlapped {j_after['overlaps']}")
+                        if None not in (
+                            j_before["stageTop"],
+                            j_before["stageHeight"],
+                            j_before["deckTop"],
+                            j_after["stageTop"],
+                            j_after["stageHeight"],
+                            j_after["deckTop"],
+                        ):
+                            d_st = abs(j_after["stageTop"] - j_before["stageTop"])
+                            d_sh = abs(j_after["stageHeight"] - j_before["stageHeight"])
+                            d_dt = abs(j_after["deckTop"] - j_before["deckTop"])
+                            toast_cls_max = max(d_st, d_sh, d_dt)
+                            if toast_cls_max >= 0.05:
+                                vp_failures.append(
+                                    f"Gate J CLS FAIL: maxDelta={toast_cls_max:.3f}px "
+                                    f"(stageTop={d_st:.3f}, stageH={d_sh:.3f}, deckTop={d_dt:.3f})"
+                                )
+                        else:
+                            vp_failures.append("Gate J FAIL: missing .battle-stage or .current-deck-card bounds")
+                except Exception as ex:
+                    vp_failures.append(f"Gate J FAIL: real .toast-banner failed to appear on '초기화' click: {ex}")
+
             # ---- Gate A (Full Tour of 5 Tabs, Subtabs & Modals) ----
             check_view_health(page, vp_w, f"{vp_tag}:battle", broken_imgs, overflows)
 
@@ -1193,9 +1421,12 @@ with sync_playwright() as p:
             stage_z = None
             fx_z = None
             stroke_ok = False
+            corpse_hold_str = "n/a"
+            floater_dur_str = "n/a"
+            inst_tagged = False
 
             if not v154:
-                vp_failures.append("Gate G/H/I: window.__lumiaV154Probe snapshot missing")
+                vp_failures.append("Gate G/H/I/K/L: window.__lumiaV154Probe snapshot missing")
             else:
                 # ---- Gate G: .hero-hud-card 0.00px Shield Height/Bottom Lock & >= 5px Callout Clearance ----
                 if not v154["seenShieldOff"] or not v154["seenShieldOn"]:
@@ -1276,6 +1507,59 @@ with sync_playwright() as p:
                         f"Gate I FAIL: .floating-text overlapped .enemy-hud-card: {v154['floaterOverlaps'][:5]}"
                     )
 
+                # ---- Gate K: Pet + Hero Follow-Up Dynamic Corpse Hold & --corpse-hold-ms Bound ----
+                max_hold_bound = 360.0  # <= Math.ceil(520 / 1.55) + 5 (= 341) within [240, 360]ms band
+                if (
+                    v154["corpseHoldSamples"] < 1
+                    or v154["minCorpseHoldMs"] is None
+                    or v154["maxCorpseHoldMs"] is None
+                ):
+                    vp_failures.append("Gate K FAIL: zero .dying-enemy-ghost --corpse-hold-ms samples captured")
+                else:
+                    corpse_hold_str = f"[{v154['minCorpseHoldMs']:.0f}..{v154['maxCorpseHoldMs']:.0f}]ms"
+                    if v154["corpseHoldMissing"] > 0 or v154["corpseHoldOutOfRange"] > 0:
+                        vp_failures.append(
+                            f"Gate K FAIL: --corpse-hold-ms invalid (missing={v154['corpseHoldMissing']}, "
+                            f"outOfRange={v154['corpseHoldOutOfRange']}, bound=[240,{max_hold_bound:.0f}]ms, "
+                            f"seen={corpse_hold_str}, bad={v154['corpseHoldBad'][:5]})"
+                        )
+                if v154["completedCount"] < 5 or max_q > 2 or corpse_pass_count < 5:
+                    vp_failures.append(
+                        f"Gate K FAIL: dynamic corpse hold check unmet (pass={corpse_pass_count}/5, "
+                        f"completed={v154['completedCount']}, maxQ={max_q})"
+                    )
+                if first5 and any(not g["sawAllyActivity"] for g in first5):
+                    vp_failures.append("Gate K FAIL: not all 5 consecutive kills overlapped ally VFX/cast activity")
+
+                # ---- Gate L: Speed-Scaled --floater-dur-ms & data-target-instance Floater Tagging ----
+                if v154["enemyFloaterSamples"] < 1:
+                    vp_failures.append("Gate L FAIL: zero visible enemy .floating-text samples captured")
+                else:
+                    inst_tagged = (
+                        v154["enemyFloaterMissingInst"] == 0 and v154["enemyFloaterBadInst"] == 0
+                    )
+                    if not inst_tagged:
+                        vp_failures.append(
+                            f"Gate L FAIL: enemy .floating-text data-target-instance invalid "
+                            f"(missing={v154['enemyFloaterMissingInst']}, bad={v154['enemyFloaterBadInst']}, "
+                            f"samples={v154['enemyFloaterBadSamples'][:5]})"
+                        )
+                    if v154["minFloaterDurMs"] is not None and v154["maxFloaterDurMs"] is not None:
+                        if abs(v154["maxFloaterDurMs"] - v154["minFloaterDurMs"]) < 0.5:
+                            floater_dur_str = f"{v154['maxFloaterDurMs']:.0f}ms"
+                        else:
+                            floater_dur_str = f"[{v154['minFloaterDurMs']:.0f}..{v154['maxFloaterDurMs']:.0f}]ms"
+                    if v154["enemyFloaterMissingDur"] > 0 or v154["enemyFloaterBadDur"] > 0:
+                        vp_failures.append(
+                            f"Gate L FAIL: enemy .floating-text --floater-dur-ms invalid "
+                            f"(missing={v154['enemyFloaterMissingDur']}, bad={v154['enemyFloaterBadDur']}, "
+                            f"bound=(0,560]ms, seen={floater_dur_str}, samples={v154['enemyFloaterBadSamples'][:5]})"
+                        )
+                    if v154["floaterOverlaps"]:
+                        vp_failures.append(
+                            f"Gate L FAIL: enemy .floating-text overlapped .enemy-hud-card: {v154['floaterOverlaps'][:5]}"
+                        )
+
             if broken_imgs:
                 vp_failures.append(f"Gate A broken images ({len(broken_imgs)}): {broken_imgs[:5]}")
             if overflows:
@@ -1283,12 +1567,16 @@ with sync_playwright() as p:
 
             status = "PASS" if not vp_failures else "FAIL"
             shield_h_str = f"{shield_h_delta:.2f}px" if shield_h_delta >= 0 else "n/a"
+            toast_gap_str = f"{toast_top_gap:.1f}px" if toast_top_gap is not None else "n/a"
+            toast_cls_str = f"{toast_cls_max:.2f}px" if toast_cls_max >= 0 else "n/a"
             print(
                 f"[{vp_tag}] {status} | CLS={cls_max:.2f}px | StageH={'locked@286' if not [f for f in vp_failures if f.startswith('Gate B')] else 'FAIL'} "
                 f"(originTapped={origin_tapped}) | HonorW={gate_e['honorW']:.1f}px | AudioCtxs={gate_f['states']} "
                 f"| ShieldH={shield_h_str} | CalloutGap={callout_gap_str} "
                 f"| Corpse{corpse_pass_count}/5 minHold={min_hold_ms:.0f}ms maxQ={max_q} "
                 f"| FloaterZ={stage_z}>{fx_z} stroke={stroke_ok} "
+                f"| ToastTopGap={toast_gap_str} ToastCLS={toast_cls_str} "
+                f"| CorpseHold={corpse_hold_str} | FloaterDur={floater_dur_str} instTagged={inst_tagged} "
                 f"| HUDseen={json.dumps(seen_counts, ensure_ascii=False)}"
             )
             if vp_failures:
@@ -1299,10 +1587,10 @@ with sync_playwright() as p:
         browser.close()
 
 if all_failures:
-    print(f"\nE2E MOBILE QA v15.4 FAILED with {len(all_failures)} violation(s).")
+    print(f"\nE2E MOBILE QA v15.5 FAILED with {len(all_failures)} violation(s).")
     sys.exit(1)
 else:
-    print("\nE2E MOBILE QA v15.4 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-I all green!")
+    print("\nE2E MOBILE QA v15.5 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-L all green!")
 `;
 
 async function main() {
