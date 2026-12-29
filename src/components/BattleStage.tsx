@@ -243,7 +243,7 @@ function getZoneAtmosphereClass(zoneId: string): string {
 // Cumulative anime-eased timeline (ms at 1x) across all 24 hero frames
 // f8 peak release triggers at FRAME_TIMESTAMPS_MS[7] === 82ms @1x (~53ms @2x)
 const FRAME_DURATIONS_MS = [
-  0, 11, 11, 12, 12, 12, 12, 12, 38, 38, 36, 36, 34, 34, 28, 28, 27, 26, 26, 25, 25, 24, 24, 23,
+  0, 11, 11, 12, 12, 12, 12, 12, 56, 56, 54, 52, 48, 46, 21, 21, 20, 19, 19, 18, 18, 17, 17, 16,
 ];
 
 const FRAME_TIMESTAMPS_MS: number[] = (() => {
@@ -282,6 +282,10 @@ const HeroSprite24f: React.FC<{
   const lastShieldBlockRef = useRef<number>(0);
   const lastHeavyHitRef = useRef<number>(0);
   const isCastingRef = useRef(false);
+  const currentFrameRef = useRef<number>(0);
+  const castRafRef = useRef<number>(0);
+  const interruptedFrameRef = useRef<number>(0);
+  const interruptedAtRef = useRef<number>(0);
   const [isCasting, setIsCasting] = useState(false);
 
   const drawFrame = useCallback((frameIdx: number) => {
@@ -292,6 +296,7 @@ const HeroSprite24f: React.FC<{
     if (!ctx) return;
 
     const clamped = Math.max(0, Math.min(23, frameIdx));
+    currentFrameRef.current = clamped;
     const col = clamped % SHEET_COLS;
     const row = Math.floor(clamped / SHEET_COLS);
 
@@ -330,13 +335,24 @@ const HeroSprite24f: React.FC<{
   }, [skinGrade, element, drawFrame]);
 
   useEffect(() => {
-    if (paused || castTriggerId === 0 || castTriggerId === lastTriggerRef.current) return;
+    if (paused) {
+      interruptedFrameRef.current = 0;
+      interruptedAtRef.current = 0;
+      return;
+    }
+    if (castTriggerId === 0 || castTriggerId === lastTriggerRef.current) return;
     lastTriggerRef.current = castTriggerId;
     if (document.hidden) return;
 
     const speedDiv = battleSpeed === 2 ? 1.55 : battleSpeed === 1.5 ? 1.25 : 1;
-    const startTime = performance.now();
-    let rafId = 0;
+    const resumeFromCoil =
+      (isCastingRef.current && currentFrameRef.current >= 15) ||
+      (interruptedFrameRef.current >= 15 && performance.now() - interruptedAtRef.current < 120);
+    interruptedFrameRef.current = 0;
+    interruptedAtRef.current = 0;
+    const startTime = resumeFromCoil
+      ? performance.now() - FRAME_TIMESTAMPS_MS[1] / speedDiv
+      : performance.now();
     let lastDrawn = -1;
     let startedFlag = false;
     isCastingRef.current = true;
@@ -350,7 +366,7 @@ const HeroSprite24f: React.FC<{
 
     const tick = (now: number) => {
       if (document.hidden) {
-        rafId = 0;
+        castRafRef.current = 0;
         resetTransform();
         drawFrame(0);
         setIsCasting(false);
@@ -362,7 +378,7 @@ const HeroSprite24f: React.FC<{
       }
       const elapsed = (now - startTime) * speedDiv;
       if (elapsed >= TOTAL_CAST_MS) {
-        rafId = 0;
+        castRafRef.current = 0;
         resetTransform();
         drawFrame(0);
         setIsCasting(false);
@@ -407,14 +423,14 @@ const HeroSprite24f: React.FC<{
         canvasRef.current.style.transform = `translate3d(${dx.toFixed(2)}px, 0, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
       }
 
-      rafId = window.requestAnimationFrame(tick);
+      castRafRef.current = window.requestAnimationFrame(tick);
     };
 
     const onVis = () => {
       if (document.hidden) {
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
+        if (castRafRef.current) {
+          window.cancelAnimationFrame(castRafRef.current);
+          castRafRef.current = 0;
         }
         resetTransform();
         drawFrame(0);
@@ -422,10 +438,20 @@ const HeroSprite24f: React.FC<{
       }
     };
     document.addEventListener('visibilitychange', onVis);
-    rafId = window.requestAnimationFrame(tick);
+    castRafRef.current = window.requestAnimationFrame(tick);
     return () => {
       document.removeEventListener('visibilitychange', onVis);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      if (castRafRef.current) {
+        window.cancelAnimationFrame(castRafRef.current);
+        castRafRef.current = 0;
+      }
+      if (isCastingRef.current && currentFrameRef.current >= 15) {
+        interruptedFrameRef.current = currentFrameRef.current;
+        interruptedAtRef.current = performance.now();
+      } else {
+        interruptedFrameRef.current = 0;
+        interruptedAtRef.current = 0;
+      }
       resetTransform();
     };
   }, [castTriggerId, battleSpeed, paused, drawFrame]);
@@ -1072,7 +1098,7 @@ const SpellVfx24f: React.FC<{
     const speedDiv = isOriginMultiHit
       ? 1
       : battleSpeed === 2
-        ? 1.5
+        ? 1.55
         : battleSpeed === 1.5
           ? 1.25
           : 1;
@@ -1083,9 +1109,9 @@ const SpellVfx24f: React.FC<{
         : channel === 'enemy'
           ? 95 / speedDiv
           : vfx.caster === 'hero'
-            ? (vfx.target !== 'enemy' ? 75 : vfx.style === 'lightning_strike' ? 145 : 215) /
+            ? (vfx.target !== 'enemy' ? 65 : vfx.style === 'lightning_strike' ? 140 : 208) /
               speedDiv
-            : 195 / speedDiv;
+            : 185 / speedDiv;
     const totalAnimMs = isOriginMultiHit
       ? vfx.isOriginFinisher
         ? 640
@@ -1596,7 +1622,7 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
     }, 520);
   }, [heavyHitTriggerId, paused]);
 
-  const stageSpeedDiv = battleSpeed === 2 ? 1.5 : battleSpeed === 1.5 ? 1.25 : 1;
+  const stageSpeedDiv = battleSpeed === 2 ? 1.55 : battleSpeed === 1.5 ? 1.25 : 1;
   const activeOriginForCap = Boolean(battle.originSequence);
   const heroLightningActive = Boolean(
     allyVfxCandidate?.caster === 'hero' && allyVfxCandidate.style === 'lightning_strike'
@@ -1618,7 +1644,26 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
   const allyCalloutOnsetTimerRef = useRef<number | null>(null);
   const allyCalloutClearTimerRef = useRef<number | null>(null);
 
-  const lastAliveEnemyRef = useRef<{
+  type DyingEnemyEntry = {
+    deadInstanceId: number;
+    key: string;
+    sheetSrc: string;
+    isBoss: boolean;
+    isFloating: boolean;
+    element: ElementType;
+    holdMs: number;
+    spawnedAt: number;
+    expiresAt: number;
+    mode: BattleState['mode'];
+    zoneId: string;
+  };
+
+  const liveEnemyInstanceIdRef = useRef<number>(1);
+  const prevEnemyAliveRef = useRef<boolean>(
+    battle.enemy.hp > 0 && battle.enemyAnim !== 'defeated'
+  );
+  const prevAliveEnemyRef = useRef<{
+    instanceId: number;
     spawnBaseKey: string;
     monsterId: string;
     name: string;
@@ -1629,25 +1674,13 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
     zoneId: string;
     mode: BattleState['mode'];
   } | null>(null);
-  const lastAllyLaunchAtRef = useRef<number>(0);
-  const lastEnemyLaunchVfxIdRef = useRef<number>(0);
-  const lastStrikerLaunchVfxIdRef = useRef<number>(0);
-  const [defeatedGhost, setDefeatedGhost] = useState<{
-    key: string;
-    sheetSrc: string;
-    isBoss: boolean;
-    isFloating: boolean;
-    element: ElementType;
-    holdMs: number;
-    mode: BattleState['mode'];
-    zoneId: string;
-  } | null>(null);
-  const [ghostHideIncoming, setGhostHideIncoming] = useState(false);
-  const defeatedGhostRevealTimerRef = useRef<number | null>(null);
-  const defeatedGhostClearTimerRef = useRef<number | null>(null);
-  const defeatedGhostGenRef = useRef<number>(0);
-  const prevGhostSpawnBaseKeyRef = useRef<string>(enemySpawnBaseKey);
-  const prevGhostEnemyAnimRef = useRef<BattleState['enemyAnim']>(battle.enemyAnim);
+  const pushedDeadInstanceIdsRef = useRef<Set<number>>(new Set());
+  const [dyingEnemies, setDyingEnemies] = useState<DyingEnemyEntry[]>([]);
+  const dyingEnemiesRef = useRef<DyingEnemyEntry[]>([]);
+  const [incomingHideActive, setIncomingHideActive] = useState(false);
+  const incomingHideTimerRef = useRef<number | null>(null);
+  const dyingPruneTimerRef = useRef<number | null>(null);
+  const dyingGenRef = useRef<number>(0);
 
   const [syncedEnemyHitId, setSyncedEnemyHitId] = useState(0);
   const lastScheduledEnemyHitIdRef = useRef(0);
@@ -1704,12 +1737,12 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
       if (allyCalloutClearTimerRef.current !== null) {
         window.clearTimeout(allyCalloutClearTimerRef.current);
       }
-      defeatedGhostGenRef.current += 1;
-      if (defeatedGhostRevealTimerRef.current !== null) {
-        window.clearTimeout(defeatedGhostRevealTimerRef.current);
+      dyingGenRef.current += 1;
+      if (dyingPruneTimerRef.current !== null) {
+        window.clearTimeout(dyingPruneTimerRef.current);
       }
-      if (defeatedGhostClearTimerRef.current !== null) {
-        window.clearTimeout(defeatedGhostClearTimerRef.current);
+      if (incomingHideTimerRef.current !== null) {
+        window.clearTimeout(incomingHideTimerRef.current);
       }
       if (enemySpawnStartTimerRef.current !== null) {
         window.clearTimeout(enemySpawnStartTimerRef.current);
@@ -1727,29 +1760,6 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
   useEffect(() => {
     enemyAliveRef.current = battle.enemy.hp > 0;
   }, [battle.enemy.hp]);
-
-  useEffect(() => {
-    if (
-      battle.activeVfx &&
-      battle.activeVfx.caster !== 'enemy' &&
-      battle.activeVfx.target === 'enemy' &&
-      battle.activeVfx.id !== lastEnemyLaunchVfxIdRef.current
-    ) {
-      lastEnemyLaunchVfxIdRef.current = battle.activeVfx.id;
-      lastAllyLaunchAtRef.current = Date.now();
-    }
-  }, [battle.activeVfx]);
-
-  useEffect(() => {
-    if (
-      strikerVfxCandidate &&
-      strikerVfxCandidate.target === 'enemy' &&
-      strikerVfxCandidate.id !== lastStrikerLaunchVfxIdRef.current
-    ) {
-      lastStrikerLaunchVfxIdRef.current = strikerVfxCandidate.id;
-      lastAllyLaunchAtRef.current = Date.now();
-    }
-  }, [strikerVfxCandidate]);
 
   useEffect(() => {
     const clearCalloutTimers = () => {
@@ -1801,7 +1811,11 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
       latchedAllyVfx.style === 'shield_aura' ||
       latchedAllyVfx.style === 'heal_aura' ||
       latchedAllyVfx.style === 'buff_aura';
-    const onsetDelayMs = isHeroSupport ? 0 : Math.round(150 / stageSpeedDiv);
+    const onsetDelayMs = isHeroSupport
+      ? 0
+      : Math.round(
+          (latchedAllyVfx.style === 'lightning_strike' ? 140 : 208) / stageSpeedDiv
+        );
     const showDurationMs = Math.round(860 / stageSpeedDiv);
     const targetVfx = latchedAllyVfx;
 
@@ -1913,8 +1927,8 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
       : enemyHitIsStriker
         ? Math.round(145 / stageSpeedDiv)
         : enemyHitIsLightning
-          ? Math.round(95 / stageSpeedDiv)
-          : Math.round(135 / stageSpeedDiv);
+          ? Math.round(140 / stageSpeedDiv)
+          : Math.round(208 / stageSpeedDiv);
     const targetHitId = enemyHitId;
     const scheduledSpawnKey = enemySpawnKeyRef.current;
     const timerId = window.setTimeout(() => {
@@ -2001,8 +2015,8 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
             : f.kind === 'pet_damage'
               ? Math.round(135 / stageSpeedDiv)
               : heroLightningActive
-                ? Math.round(95 / stageSpeedDiv)
-                : Math.round(135 / stageSpeedDiv);
+                ? Math.round(140 / stageSpeedDiv)
+                : Math.round(208 / stageSpeedDiv);
 
       const revealAt = now + travelBeatMs;
       const expireAt = revealAt + 920;
@@ -2044,9 +2058,17 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
 
   const zone = ZONE_MAP[battle.zoneId] ?? ZONE_MAP.hill_trail;
   const heroHpRatio = Math.max(0, Math.min(1, battle.hero.hp / Math.max(1, battle.hero.maxHp)));
+  const heroShieldRatio = Math.max(
+    0,
+    Math.min(1, battle.hero.shield / Math.max(1, battle.hero.maxHp))
+  );
   const heroMpRatio = Math.max(0, Math.min(1, battle.hero.mp / Math.max(1, battle.hero.maxMp)));
   const heroAtbRatio = Math.max(0, Math.min(1, battle.hero.atb / 100));
   const enemyHpRatio = Math.max(0, Math.min(1, battle.enemy.hp / Math.max(1, battle.enemy.maxHp)));
+  const enemyShieldRatio = Math.max(
+    0,
+    Math.min(1, battle.enemy.shield / Math.max(1, battle.enemy.maxHp))
+  );
   const enemyAtbRatio = Math.max(0, Math.min(1, battle.enemy.atb / 100));
   const enemyElem = ELEMENTS[battle.enemy.element];
   const heroElem = ELEMENTS[battle.hero.element];
@@ -2106,116 +2128,149 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
   const isFloatingEnemy = FLOATING_ENEMY_IDS.has(battle.enemy.monsterId);
 
   useEffect(() => {
-    const prevBaseKey = prevGhostSpawnBaseKeyRef.current;
-    const prevAnim = prevGhostEnemyAnimRef.current;
-    const baseChanged = enemySpawnBaseKey !== prevBaseKey;
-    const enteredDefeated = prevAnim !== 'defeated' && battle.enemyAnim === 'defeated';
-
-    prevGhostSpawnBaseKeyRef.current = enemySpawnBaseKey;
-    prevGhostEnemyAnimRef.current = battle.enemyAnim;
-
-    const clearGhostTimers = () => {
-      if (defeatedGhostRevealTimerRef.current !== null) {
-        window.clearTimeout(defeatedGhostRevealTimerRef.current);
-        defeatedGhostRevealTimerRef.current = null;
+    const clearQueueTimers = () => {
+      if (dyingPruneTimerRef.current !== null) {
+        window.clearTimeout(dyingPruneTimerRef.current);
+        dyingPruneTimerRef.current = null;
       }
-      if (defeatedGhostClearTimerRef.current !== null) {
-        window.clearTimeout(defeatedGhostClearTimerRef.current);
-        defeatedGhostClearTimerRef.current = null;
+      if (incomingHideTimerRef.current !== null) {
+        window.clearTimeout(incomingHideTimerRef.current);
+        incomingHideTimerRef.current = null;
       }
     };
 
-    const outgoing = lastAliveEnemyRef.current;
-    const updateAliveSnapshot = () => {
-      if (battle.enemy.hp > 0 && battle.enemyAnim !== 'defeated') {
-        lastAliveEnemyRef.current = {
-          spawnBaseKey: enemySpawnBaseKey,
-          monsterId: battle.enemy.monsterId,
-          name: battle.enemy.name,
-          element: battle.enemy.element,
-          isBoss: Boolean(battle.enemy.isBoss),
-          isFloating: isFloatingEnemy,
-          sheetSrc: enemySheetSrc,
-          zoneId: battle.zoneId,
-          mode: battle.mode,
-        };
-      }
-    };
+    const isNowAlive = battle.enemy.hp > 0 && battle.enemyAnim !== 'defeated';
+    const prevAlive = prevAliveEnemyRef.current;
 
-    if (paused) {
-      defeatedGhostGenRef.current += 1;
-      clearGhostTimers();
-      defeatedGhostClearTimerRef.current = window.setTimeout(() => {
-        defeatedGhostClearTimerRef.current = null;
-        setDefeatedGhost(null);
-        setGhostHideIncoming(false);
-      }, 0);
-      updateAliveSnapshot();
-      return;
-    }
+    const updatePrevAlive = () => {
+      prevAliveEnemyRef.current = {
+        instanceId: liveEnemyInstanceIdRef.current,
+        spawnBaseKey: enemySpawnBaseKey,
+        monsterId: battle.enemy.monsterId,
+        name: battle.enemy.name,
+        element: battle.enemy.element,
+        isBoss: Boolean(battle.enemy.isBoss),
+        isFloating: isFloatingEnemy,
+        sheetSrc: enemySheetSrc,
+        zoneId: battle.zoneId,
+        mode: battle.mode,
+      };
+    };
 
     const isManualZoneOrModeSwitch =
-      outgoing !== null &&
-      (outgoing.mode !== battle.mode ||
-        (battle.mode === 'farm' && outgoing.zoneId !== battle.zoneId));
+      prevAlive !== null &&
+      (prevAlive.mode !== battle.mode ||
+        (battle.mode === 'farm' && prevAlive.zoneId !== battle.zoneId));
 
-    if (isManualZoneOrModeSwitch) {
-      defeatedGhostGenRef.current += 1;
-      clearGhostTimers();
-      defeatedGhostClearTimerRef.current = window.setTimeout(() => {
-        defeatedGhostClearTimerRef.current = null;
-        setDefeatedGhost(null);
-        setGhostHideIncoming(false);
-      }, 0);
-      updateAliveSnapshot();
+    if (paused || isManualZoneOrModeSwitch) {
+      dyingGenRef.current += 1;
+      const clearGen = dyingGenRef.current;
+      clearQueueTimers();
+      dyingEnemiesRef.current = [];
+      queueMicrotask(() => {
+        if (dyingGenRef.current !== clearGen) return;
+        setIncomingHideActive(false);
+        setDyingEnemies([]);
+      });
+      prevEnemyAliveRef.current = isNowAlive;
+      if (isNowAlive) {
+        liveEnemyInstanceIdRef.current += 1;
+        updatePrevAlive();
+      } else {
+        prevAliveEnemyRef.current = null;
+      }
       return;
     }
 
-    const shouldLatchFromSwap = baseChanged && prevAnim !== 'defeated';
-    const hasCombatContext = Boolean(
-      battle.activeVfx ||
-        latchedAllyVfx ||
-        latchedStrikerVfx ||
-        battle.enemyAnim === 'defeated' ||
-        (outgoing && outgoing.zoneId === battle.zoneId)
-    );
-
-    if (
-      (shouldLatchFromSwap || enteredDefeated) &&
-      outgoing &&
-      outgoing.spawnBaseKey === prevBaseKey &&
-      hasCombatContext
-    ) {
-      const holdMs = Math.min(
-        280,
-        Math.round(230 / stageSpeedDiv) +
-          (Date.now() - lastAllyLaunchAtRef.current < 120 ? Math.round(90 / stageSpeedDiv) : 0)
+    const schedulePrune = () => {
+      if (dyingPruneTimerRef.current !== null) {
+        window.clearTimeout(dyingPruneTimerRef.current);
+        dyingPruneTimerRef.current = null;
+      }
+      const list = dyingEnemiesRef.current;
+      if (list.length === 0) return;
+      const earliest = list.reduce(
+        (min, item) => (item.expiresAt < min ? item.expiresAt : min),
+        list[0].expiresAt
       );
-      const revealDelayMs = Math.max(0, holdMs - 90);
-      defeatedGhostGenRef.current += 1;
-      const latchGen = defeatedGhostGenRef.current;
-      const ghostKey = `defeat-ghost-${outgoing.monsterId}-${latchGen}`;
-      const ghostPayload = {
-        key: ghostKey,
-        sheetSrc: outgoing.sheetSrc,
-        isBoss: outgoing.isBoss,
-        isFloating: outgoing.isFloating,
-        element: outgoing.element,
+      const delay = Math.max(8, earliest - performance.now());
+      const pruneGen = dyingGenRef.current;
+      dyingPruneTimerRef.current = window.setTimeout(() => {
+        dyingPruneTimerRef.current = null;
+        if (dyingGenRef.current !== pruneGen) return;
+        const nowTs = performance.now();
+        const next = dyingEnemiesRef.current.filter((item) => item.expiresAt > nowTs);
+        dyingEnemiesRef.current = next;
+        setDyingEnemies(next);
+        if (next.length > 0) {
+          schedulePrune();
+        }
+      }, delay);
+    };
+
+    const revivedOrSwapped =
+      (prevEnemyAliveRef.current === false && isNowAlive) ||
+      (isNowAlive && prevAlive !== null && enemySpawnBaseKey !== prevAlive.spawnBaseKey);
+    const justDied = prevEnemyAliveRef.current === true && !isNowAlive;
+
+    if (revivedOrSwapped) {
+      liveEnemyInstanceIdRef.current += 1;
+    }
+
+    let pushedCorpseNow = false;
+    if (
+      (justDied || revivedOrSwapped) &&
+      prevAlive !== null &&
+      !pushedDeadInstanceIdsRef.current.has(prevAlive.instanceId)
+    ) {
+      pushedDeadInstanceIdsRef.current.add(prevAlive.instanceId);
+      if (pushedDeadInstanceIdsRef.current.size > 24) {
+        pushedDeadInstanceIdsRef.current = new Set(
+          Array.from(pushedDeadInstanceIdsRef.current).slice(-16)
+        );
+      }
+      const holdMs = battleSpeed === 2 ? 265 : battleSpeed === 1.5 ? 305 : 350;
+      const now = performance.now();
+      const entry: DyingEnemyEntry = {
+        deadInstanceId: prevAlive.instanceId,
+        key: `dying-${prevAlive.instanceId}-${prevAlive.monsterId}`,
+        sheetSrc: prevAlive.sheetSrc,
+        isBoss: prevAlive.isBoss,
+        isFloating: prevAlive.isFloating,
+        element: prevAlive.element,
         holdMs,
-        mode: outgoing.mode,
-        zoneId: outgoing.zoneId,
+        spawnedAt: now,
+        expiresAt: now + holdMs,
+        mode: prevAlive.mode,
+        zoneId: prevAlive.zoneId,
       };
-
-      clearGhostTimers();
+      dyingEnemiesRef.current = [...dyingEnemiesRef.current, entry].slice(-2);
+      pushedCorpseNow = true;
+      const enqueueGen = dyingGenRef.current;
       queueMicrotask(() => {
-        if (defeatedGhostGenRef.current !== latchGen) return;
-        setDefeatedGhost(ghostPayload);
-        setGhostHideIncoming(true);
+        if (dyingGenRef.current !== enqueueGen) return;
+        setDyingEnemies(dyingEnemiesRef.current);
       });
+      schedulePrune();
+    }
 
-      defeatedGhostRevealTimerRef.current = window.setTimeout(() => {
-        defeatedGhostRevealTimerRef.current = null;
-        setGhostHideIncoming(false);
+    const hasLiveCorpse =
+      pushedCorpseNow || dyingEnemiesRef.current.some((d) => d.expiresAt > performance.now());
+    if (revivedOrSwapped && hasLiveCorpse) {
+      if (incomingHideTimerRef.current !== null) {
+        window.clearTimeout(incomingHideTimerRef.current);
+        incomingHideTimerRef.current = null;
+      }
+      const hideMs = Math.round(115 / stageSpeedDiv);
+      const hideGen = dyingGenRef.current;
+      queueMicrotask(() => {
+        if (dyingGenRef.current !== hideGen) return;
+        setIncomingHideActive(true);
+      });
+      incomingHideTimerRef.current = window.setTimeout(() => {
+        incomingHideTimerRef.current = null;
+        if (dyingGenRef.current !== hideGen) return;
+        setIncomingHideActive(false);
         if (enemySpawnStartTimerRef.current !== null) {
           window.clearTimeout(enemySpawnStartTimerRef.current);
           enemySpawnStartTimerRef.current = null;
@@ -2229,16 +2284,13 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
           enemySpawnTimerRef.current = null;
           setEnemySpawnActive(false);
         }, 110);
-      }, revealDelayMs);
-
-      defeatedGhostClearTimerRef.current = window.setTimeout(() => {
-        defeatedGhostClearTimerRef.current = null;
-        setDefeatedGhost((curr) => (curr?.key === ghostKey ? null : curr));
-        setGhostHideIncoming(false);
-      }, holdMs);
+      }, hideMs);
     }
 
-    updateAliveSnapshot();
+    prevEnemyAliveRef.current = isNowAlive;
+    if (isNowAlive) {
+      updatePrevAlive();
+    }
   }, [
     enemySpawnBaseKey,
     battle.enemyAnim,
@@ -2249,31 +2301,34 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
     battle.enemy.isBoss,
     battle.zoneId,
     battle.mode,
-    battle.activeVfx,
-    latchedAllyVfx,
-    latchedStrikerVfx,
     isFloatingEnemy,
     enemySheetSrc,
+    battleSpeed,
     stageSpeedDiv,
     paused,
   ]);
 
-  const activeDefeatedGhost =
-    !paused &&
-    defeatedGhost &&
-    defeatedGhost.mode === battle.mode &&
-    (battle.mode !== 'farm' || defeatedGhost.zoneId === battle.zoneId)
-      ? defeatedGhost
-      : null;
-  const activeGhostHideIncoming = Boolean(
-    activeDefeatedGhost && ghostHideIncoming && battle.enemy.hp > 0
+  const activeDyingEnemies = !paused
+    ? dyingEnemies.filter(
+        (d) => d.mode === battle.mode && (battle.mode !== 'farm' || d.zoneId === battle.zoneId)
+      )
+    : [];
+  const defeatedGhost = activeDyingEnemies[activeDyingEnemies.length - 1] ?? null;
+  const hideLiveEnemy = Boolean(
+    (activeDyingEnemies.length > 0 && battle.enemy.hp <= 0) ||
+      (activeDyingEnemies.length > 0 && battle.enemyAnim === 'defeated') ||
+      (Boolean(defeatedGhost) && incomingHideActive && battle.enemy.hp > 0)
   );
 
   const hasOriginDock = Boolean(originUnlocked && originSpell);
+  const bossLaneActive = Boolean(
+    latchedBossCallout || ((battle.enemy.chargeTurns ?? 0) > 0 && !activeOriginSeq)
+  );
+  const crownBase = (hasOriginDock ? 14 : -14) + (bossLaneActive ? 20 : 0);
   const heroVisibleStatuses = battle.hero.statuses.filter((s) => s.id !== 'shield');
-  const heroTagCount = (battle.hero.shield > 0 ? 1 : 0) + heroVisibleStatuses.length;
+  const heroTagCount = heroVisibleStatuses.length;
   const enemyVisibleStatuses = battle.enemy.statuses.filter((s) => s.id !== 'shield');
-  const enemyTagCount = (battle.enemy.shield > 0 ? 1 : 0) + enemyVisibleStatuses.length;
+  const enemyTagCount = enemyVisibleStatuses.length;
   const enemyCharging: EnemyChargingVisualState = {
     active: (battle.enemy.chargeTurns ?? 0) > 0 && battle.enemy.hp > 0,
     isAstral: Boolean(battle.enemy.isAstralCharge),
@@ -2424,8 +2479,17 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
             <span className="unit-name">
               {heroElem.emoji} {battle.hero.name}
             </span>
-            <span>
-              {formatCombatNumber(battle.hero.hp)}/{formatCombatNumber(battle.hero.maxHp)}
+            <span className="unit-hud-nums">
+              {battle.hero.shield > 0 && (
+                <span className="hud-shield-badge">
+                  🛡️{formatCombatNumber(battle.hero.shield)}
+                </span>
+              )}
+              <span>
+                {battle.hero.shield > 0
+                  ? formatCombatNumber(battle.hero.hp)
+                  : `${formatCombatNumber(battle.hero.hp)}/${formatCombatNumber(battle.hero.maxHp)}`}
+              </span>
             </span>
           </div>
           <div className="bar-track">
@@ -2437,6 +2501,14 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
             <div
               className="bar-fill hp"
               style={{ transform: `scaleX(${heroHpRatio})` }}
+            />
+            <div
+              className="bar-fill-shield"
+              style={{
+                transform: `scaleX(${heroShieldRatio})`,
+                opacity: battle.hero.shield > 0 ? 0.88 : 0,
+              }}
+              aria-hidden="true"
             />
           </div>
           <div className="bar-track thin" style={{ marginBottom: 2 }}>
@@ -2452,11 +2524,6 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
             />
           </div>
           <div className="status-row" aria-live="off">
-            {battle.hero.shield > 0 && (
-              <span className="status-tag" style={{ background: '#3574a3' }}>
-                🛡️{formatCombatNumber(battle.hero.shield)}
-              </span>
-            )}
             {heroVisibleStatuses.map((s) => (
               <span
                 key={s.id}
@@ -2481,8 +2548,17 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
                 </span>
               )}
             </span>
-            <span>
-              {formatCombatNumber(battle.enemy.hp)}/{formatCombatNumber(battle.enemy.maxHp)}
+            <span className="unit-hud-nums">
+              {battle.enemy.shield > 0 && (
+                <span className="hud-shield-badge">
+                  🛡️{formatCombatNumber(battle.enemy.shield)}
+                </span>
+              )}
+              <span>
+                {battle.enemy.shield > 0
+                  ? formatCombatNumber(battle.enemy.hp)
+                  : `${formatCombatNumber(battle.enemy.hp)}/${formatCombatNumber(battle.enemy.maxHp)}`}
+              </span>
             </span>
           </div>
           <div
@@ -2498,6 +2574,14 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
               className="bar-fill hp"
               style={{ transform: `scaleX(${enemyHpRatio})` }}
             />
+            <div
+              className="bar-fill-shield"
+              style={{
+                transform: `scaleX(${enemyShieldRatio})`,
+                opacity: battle.enemy.shield > 0 ? 0.88 : 0,
+              }}
+              aria-hidden="true"
+            />
           </div>
           <div className="bar-track thin">
             <div
@@ -2506,11 +2590,6 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
             />
           </div>
           <div className="status-row" aria-live="off">
-            {battle.enemy.shield > 0 && (
-              <span className="status-tag" style={{ background: '#4a3d78' }}>
-                🛡️{formatCombatNumber(battle.enemy.shield)}
-              </span>
-            )}
             {enemyVisibleStatuses.map((s) => (
               <span
                 key={s.id}
@@ -2696,25 +2775,6 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
               isHit={battle.heroAnim === 'hit'}
               paused={paused}
             />
-            <div className="floating-layer">
-              {heroFloaters.map((f) => {
-                const lane = f.id % 3;
-                const topPx = f.kind === 'heal' ? 42 + lane * 13 : 48 + lane * 13;
-                const leftPct = 50 + (lane === 0 ? 0 : lane === 1 ? -9 : 9);
-                return (
-                  <div
-                    key={f.id}
-                    className={`floating-text ${f.kind}`}
-                    style={{
-                      top: `${topPx}px`,
-                      left: `${leftPct}%`,
-                    }}
-                  >
-                    {f.text}
-                  </div>
-                );
-              })}
-            </div>
           </div>
 
           {battle.pet && (
@@ -2747,27 +2807,28 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
               battle.enemy.isBoss ? 'boss-shadow' : 'enemy-shadow'
             }`}
           />
-          {activeDefeatedGhost && (
+          {activeDyingEnemies.map((d) => (
             <div
-              key={activeDefeatedGhost.key}
-              className={`enemy-defeat-ghost-wrap ${activeDefeatedGhost.isBoss ? 'is-boss' : ''} ${activeDefeatedGhost.isFloating ? 'is-floating' : ''}`}
-              style={{ '--defeat-hold-ms': `${activeDefeatedGhost.holdMs}ms` } as React.CSSProperties}
+              key={d.key}
+              data-dead-instance={d.deadInstanceId}
+              className={`enemy-defeat-ghost-wrap dying-enemy-ghost ${d.isBoss ? 'is-boss' : ''} ${d.isFloating ? 'is-floating' : ''}`}
+              style={{ '--defeat-hold-ms': `${d.holdMs}ms` } as React.CSSProperties}
               aria-hidden="true"
             >
               <div
-                className={`enemy-defeat-ghost-sprite elem-${activeDefeatedGhost.element}`}
-                style={{ backgroundImage: `url(${activeDefeatedGhost.sheetSrc})` }}
+                className={`enemy-defeat-ghost-sprite elem-${d.element}`}
+                style={{ backgroundImage: `url(${d.sheetSrc})` }}
               />
             </div>
-          )}
+          ))}
           <div
             className={
-              activeGhostHideIncoming
+              hideLiveEnemy
                 ? 'enemy-live-incoming-hidden'
                 : 'enemy-live-slot'
             }
             style={{
-              opacity: activeGhostHideIncoming ? 0 : 1,
+              opacity: hideLiveEnemy ? 0 : 1,
               width: '100%',
               height: '100%',
               display: 'flex',
@@ -2794,59 +2855,13 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
                   ? 'anim-defeated'
                   : battle.enemyAnim === 'hit'
                     ? 'anim-hit'
-                    : enemySpawnActive && !activeGhostHideIncoming
+                    : enemySpawnActive && !hideLiveEnemy
                       ? 'anim-spawn-in'
                       : ''
               }
               paused={paused}
               ariaLabel={battle.enemy.name}
             />
-          </div>
-          <div className="floating-layer">
-            {enemyFloaters.map((f) => {
-              const isOriginHit =
-                f.kind === 'origin_hit' || f.kind === 'origin_finisher';
-              const slot = f.hitSlot ?? f.id;
-              const lane = f.id % 3;
-              const petLane = f.id % 2;
-              const strikerLane = f.id % 2;
-              const topPx =
-                f.kind === 'origin_finisher'
-                  ? 6
-                  : isOriginHit
-                    ? 14 + (slot % 5) * 13
-                    : f.kind === 'reaction'
-                      ? 8
-                      : f.kind === 'striker_damage'
-                        ? 24 + strikerLane * 13
-                        : f.kind === 'pet_damage'
-                          ? 38 + petLane * 13
-                          : f.kind === 'status'
-                            ? 52
-                            : 18 + lane * 14;
-              const leftPct =
-                f.kind === 'origin_finisher' || f.kind === 'reaction'
-                  ? 50
-                  : isOriginHit
-                    ? 48 + (slot % 2 === 0 ? -11 : 11)
-                    : f.kind === 'striker_damage'
-                      ? 28 + strikerLane * 8
-                      : f.kind === 'pet_damage'
-                        ? 64 + petLane * 6
-                        : 46 + (lane === 0 ? 0 : lane === 1 ? -10 : 10);
-              return (
-                <div
-                  key={f.id}
-                  className={`floating-text ${f.kind}`}
-                  style={{
-                    top: `${topPx}px`,
-                    left: `${leftPct}%`,
-                  }}
-                >
-                  {f.text}
-                </div>
-              );
-            })}
           </div>
         </div>
 
@@ -2901,6 +2916,85 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
         hasSubPet={Boolean(battle.subPet)}
         paused={paused}
       />
+
+      {/* v15.4 Elevated Floating Combat Text Layer (paints strictly above BattleCanvasFx & SpellVfx24f) */}
+      <div
+        className={`stage-floating-arena ${battle.subPet ? 'has-subpet' : ''}`}
+        aria-hidden="true"
+      >
+        <div className="hero-floating-anchor">
+          <div className="floating-layer">
+            {heroFloaters.map((f) => {
+              const lane = f.id % 3;
+              const topPx = f.kind === 'heal' ? 28 + lane * 12 : 34 + lane * 12;
+              const leftPct = 50 + (lane === 0 ? 0 : lane === 1 ? -9 : 9);
+              return (
+                <div
+                  key={f.id}
+                  className={`floating-text ${f.kind}`}
+                  style={{
+                    top: `${topPx}px`,
+                    left: `${leftPct}%`,
+                  }}
+                >
+                  {f.text}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="enemy-floating-anchor">
+          <div className="floating-layer">
+            {enemyFloaters.map((f) => {
+              const isOriginHit =
+                f.kind === 'origin_hit' || f.kind === 'origin_finisher';
+              const slot = f.hitSlot ?? f.id;
+              const lane = f.id % 3;
+              const petLane = f.id % 2;
+              const strikerLane = f.id % 2;
+              const topPx =
+                f.kind === 'origin_finisher'
+                  ? hasOriginDock
+                    ? 12
+                    : -16
+                  : isOriginHit
+                    ? (hasOriginDock ? 14 : -12) + (slot % 5) * 12
+                    : f.kind === 'reaction'
+                      ? crownBase - 2
+                      : f.kind === 'striker_damage'
+                        ? crownBase + 8 + strikerLane * 12
+                        : f.kind === 'pet_damage'
+                          ? crownBase + 22 + petLane * 12
+                          : f.kind === 'status'
+                            ? crownBase + 36
+                            : crownBase + lane * 12;
+              const leftPct =
+                f.kind === 'origin_finisher' || f.kind === 'reaction'
+                  ? 52
+                  : isOriginHit
+                    ? 50 + (slot % 2 === 0 ? -11 : 11)
+                    : f.kind === 'striker_damage'
+                      ? 32 + strikerLane * 8
+                      : f.kind === 'pet_damage'
+                        ? 64 + petLane * 6
+                        : 54 + (lane === 0 ? 0 : lane === 1 ? -9 : 9);
+              return (
+                <div
+                  key={f.id}
+                  className={`floating-text ${f.kind}`}
+                  style={{
+                    top: `${topPx}px`,
+                    left: `${leftPct}%`,
+                  }}
+                >
+                  {f.text}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
       {/* v7.0 Classmate Striker Mini-Badge (position: absolute, pointer-events: none, hidden during Origin / boss charge) */}
       {battle.activeStrikerId &&

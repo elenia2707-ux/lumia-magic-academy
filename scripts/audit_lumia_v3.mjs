@@ -5572,19 +5572,86 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   );
 
   assert(
-    swSrcV153.includes("'lumia-academy-v15.3-static'") &&
-      swSrcV153.includes("'lumia-academy-v15.3-media'"),
-    "v15.3 public/sw.js must bump caches to 'lumia-academy-v15.3-static' and 'lumia-academy-v15.3-media'"
+    /lumia-academy-v15\.[3-9]\d*-static/.test(swSrcV153) &&
+      /lumia-academy-v15\.[3-9]\d*-media/.test(swSrcV153),
+    'v15.3+ public/sw.js must use lumia-academy-v15.[3-9]+-static and lumia-academy-v15.[3-9]+-media cache names'
   );
   console.log(
-    `   -> v15.3 Live Telemetry UX (Zero-CLS fixed overlays, HUD hoist, honor max-width=${honorMaxW}px, ambient audioSession & SW v15.3) 100% verified!`
+    `   -> v15.3 Live Telemetry UX (Zero-CLS fixed overlays, HUD hoist, honor max-width=${honorMaxW}px, ambient audioSession & SW v15.3+) 100% verified!`
+  );
+
+  // =========================================================================
+  // 30. v15.4 Rapid-Kill Corpse Queue, 2x Release-Pose Hold, Zero-Shift Shield HUD & High-Contrast Floater Audit
+  // =========================================================================
+  console.log(
+    '\n[30] Verifying v15.4 Rapid-Kill Corpse Queue, 2x Release-Pose Hold, Zero-Shift Shield HUD & High-Contrast Floater...'
+  );
+  const e2eSrcV154 = fs.readFileSync(path.join(ROOT, 'scripts/e2e_mobile_qa_v15_2.mjs'), 'utf8');
+  const stageSrcV154 = stageSrcV153;
+  const cssSrcV154 = cssSrcV153;
+  const swSrcV154 = swSrcV153;
+
+  const hasExtendedK4Hold = /0\s*,\s*11\s*,\s*11\s*,\s*12\s*,\s*12\s*,\s*12\s*,\s*12\s*,\s*12\s*,\s*56\s*,\s*56\s*,\s*54\b/.test(
+    stageSrcV154
+  );
+  assert(
+    stageSrcV154.includes('dyingEnemies') &&
+      stageSrcV154.includes('dying-enemy-ghost') &&
+      stageSrcV154.includes('bar-fill-shield') &&
+      stageSrcV154.includes('hud-shield-badge') &&
+      stageSrcV154.includes('stage-floating-arena') &&
+      stageSrcV154.includes('currentFrameRef') &&
+      hasExtendedK4Hold,
+    'v15.4 BattleStage.tsx must include dyingEnemies, dying-enemy-ghost, bar-fill-shield, hud-shield-badge, stage-floating-arena, currentFrameRef, and extended K4 hold durations (56, 56, 54 after 0, 11, 11, 12, 12, 12, 12, 12)'
+  );
+
+  const floatingArenaZStr = getLastProp(
+    getRuleBodies(cssSrcV154, '\\.stage-floating-arena'),
+    /z-index\s*:\s*(\d+)/i
+  );
+  const floatingArenaZ = floatingArenaZStr ? Number(floatingArenaZStr) : 0;
+  const unitHudHeight = getLastProp(
+    getRuleBodies(cssSrcV154, '\\.unit-hud'),
+    /(?:^|[;\s])height\s*:\s*([^;]+)/i
+  );
+  const spellCalloutTopStr = getLastProp(
+    getRuleBodies(cssSrcV154, '\\.spell-callout-pill'),
+    /(?:^|[;\s])top\s*:\s*(\d+)px/i
+  );
+  const spellCalloutTop = spellCalloutTopStr ? Number(spellCalloutTopStr) : 0;
+
+  assert(
+    cssSrcV154.includes('.bar-fill-shield') &&
+      cssSrcV154.includes('.stage-floating-arena') &&
+      floatingArenaZ === 9 &&
+      /paint-order\s*:\s*stroke\s+fill/i.test(cssSrcV154) &&
+      cssSrcV154.includes('-webkit-text-stroke') &&
+      unitHudHeight === '54px' &&
+      spellCalloutTop === 98,
+    `v15.4 src/index.css check failed (floatingArenaZ=${floatingArenaZ}, unitHudHeight=${unitHudHeight}, spellCalloutTop=${spellCalloutTop}px)`
+  );
+
+  assert(
+    e2eSrcV154.includes('dying-enemy-ghost') &&
+      (e2eSrcV154.includes('bar-fill-shield') || e2eSrcV154.includes('hud-shield-badge')) &&
+      e2eSrcV154.includes('paintOrder'),
+    'v15.4 scripts/e2e_mobile_qa_v15_2.mjs must check dying-enemy-ghost, bar-fill-shield/hud-shield-badge, and paintOrder'
+  );
+
+  assert(
+    swSrcV154.includes("'lumia-academy-v15.4-static'") &&
+      swSrcV154.includes("'lumia-academy-v15.4-media'"),
+    "v15.4 public/sw.js must bump caches to 'lumia-academy-v15.4-static' and 'lumia-academy-v15.4-media'"
+  );
+  console.log(
+    `   -> v15.4 Combat Sync & HUD Lock (dyingEnemies queue, K4 hold 56/56/54, shield HUD ${unitHudHeight}, callout top=${spellCalloutTop}px, floater z=${floatingArenaZ} stroke+fill & SW v15.4) 100% verified!`
   );
 
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v15.3 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v15.4 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

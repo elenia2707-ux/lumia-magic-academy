@@ -867,3 +867,40 @@ git push origin main --tags
 - **Gate 5 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs)**: **`5/5` PASS** (Sections 1–29, `ALL LUMIA v15.3 AUDIT CHECKS PASSED (0 ERRORS)!`).
 - **Gate 6 (`npm run lint` + `rg -n "5차|6차" src/`)**: PASS (`61` files, `0 warnings and 0 errors`, `ZERO 5차/6차 MATCHES`).
 - **Gate 7 (`npm run build` + `dist/` check)**: PASS (`1.78s`, `0` errors/warnings, `dist/sw.js` stamped `lumia-academy-v15.3-static` & `lumia-academy-v15.3-media`, `dist/index.html` excludes `boss-vfx-`).
+
+
+---
+
+## v15.4 — Rapid-Kill Corpse Queue, 2x Hero Release-Pose Sync, Zero-Shift Shield HUD Card & Damage Floater Contrast Polish (`v15.4-combat-sync-and-hud-lock`)
+
+### 1. Strict Zero-Feature Scope & Preserved Invariants
+- Zero new tabs, gameplay systems, zones (`70`), monsters (`278`, `62` bosses), pets (`32`), gear (`51`), trophies (`36`), stories (`120`), BGMs (`16`), combat math (`src/engine/combat.ts` untouched), dependencies (`package.json` untouched), or WebP assets (`1,270` unique WebPs, `337` artbooks, `148.65 MiB`).
+- `.battle-stage` height permanently locked at `286px` (`0.00px` outer vertical shift), Tier-5 Origin manual-only (`0` auto-casts, `0` hero face cut-in), `0` `5차`/`6차` occurrences in `src/`, `LUMIA1`/`LUMIA2`/`LUMIA3` lossless compatibility preserved.
+
+### 2. Four Combat-Sync & HUD-Lock Fixes
+1. **Fix #1 — Keyed 2-Slot Rapid-Overkill Corpse Dissolve Queue (`src/components/BattleStage.tsx`, `src/index.css`)**:
+   - Replaced the single `defeatedGhost` latch with a keyed `dyingEnemies` queue (max `2` concurrent entries) driven by monotonic `liveEnemyInstanceIdRef` (`revivedOrSwapped` / `justDied`) and bounded `pushedDeadInstanceIdsRef` (`prune` > 24 → 16).
+   - Fixed consecutive 2x-speed 1-shot kills of the same `monsterId`/`maxHp` with `holdMs` (`265ms` @ 2x, `305ms` @ 1.5x, `350ms` @ 1x), single earliest-`expiresAt` prune timer, `incomingHideActive` delay (`115ms / speedDiv`) + `110ms` `anim-spawn-in`, and 4-stop `enemyOverkillImpactDissolve` hit-stop flash (`brightness(1.65) contrast(1.12) saturate(0.65)`) → shatter dissolve (`rotate(4deg) scale(0.93)`).
+2. **Fix #2 — 2x-Speed Hero Release-Pose Hold & Cast-Projectile-Explosion Sync (`src/components/BattleStage.tsx`, `src/components/BattleCanvasFx.tsx`)**:
+   - Preserved wind-up prefix `0, 11, 11, 12, 12, 12, 12, 12` (`f1..f7`) and extended `K4` Peak Release Follow-Through Hold (`f8..f13`: `56, 56, 54, 52, 48, 46`) with brisk recovery (`f14..f23`: `21..16`).
+   - Added `currentFrameRef` + `interruptedFrameRef`/`interruptedAtRef` mid-recovery re-cast transition (`f2` backswing coil instead of snapping to `f0` when re-cast triggers at `>= f15`).
+   - Unified `speedDiv = 1.55 / 1.25 / 1` and tuned `BattleCanvasFx` `spdScale` (`0.65 / 0.82 / 1.0`, preserving `HERO_RELEASE_DELAY_SEC = 0.068` and `PET_RELEASE_DELAY_SEC = 0.055`) so projectile arrival (`135ms` @ 2x), `SpellVfx24f` onset, callout onset, `syncedEnemyHitId`, and `enemyFloaterBufferRef` lock within `~1ms` (`134ms` @ 2x; `90ms` lightning).
+3. **Fix #3 — Constant-Height `54px` `.unit-hud` + Inline Sapphire-Gold Shield Bar (`src/components/BattleStage.tsx`, `src/index.css`)**:
+   - Locked `.unit-hud` (`.hero-hud-card` & `.enemy-hud-card`) to exact `54px` height (`bottom: 90.0px` invariant), moved shield badge inline inside `.unit-hud-top > .unit-hud-nums` (`.hud-shield-badge`), always mounted `.bar-fill-shield` (`scaleX`, `z-index: 3`) inside HP `.bar-track`, and removed conditional shield `.status-tag` from `.status-row`.
+   - Placed `.spell-callout-pill` and `.boss-attack-callout-pill` at `top: 98px;` (permanent **`8.0px`** breathing gap below `90px` HUD cards), `.striker-callout-pill` at `top: 124px;`, and `.has-boss-charge` offsets at `123px` / `148px`.
+4. **Fix #4 — Above-Canvas `z-index: 9` `.stage-floating-arena` & High-Contrast `paint-order: stroke fill` Typography (`src/components/BattleStage.tsx`, `src/index.css`)**:
+   - Hoisted floating damage layers out of `.stage-arena.grounded` (`z-index: 3`) into direct `.battle-stage` child `.stage-floating-arena` (`z-index: 9`, mirroring `.has-subpet` horizontal offsets including `@media (max-width: 392px)`), elevated enemy floaters into the upper-crown lane above explosion hotspots (`0` overlap with `.enemy-hud-card`), and applied `paint-order: stroke fill`, `-webkit-text-stroke: 2.5px..3px`, dark-sepia drop halo, and crisp 4-stop `floatUpFade` pop easing.
+
+### 3. QA Suites & Service Worker (`scripts/`, `public/sw.js`)
+- **`scripts/e2e_mobile_qa_v15_2.mjs`**: Added Context 4 (`v154Save`, `ice_barrier` on slot 0 `'no_debuff'`, `unlockedConstellationNodes: []`) verifying **Gates G, H & I** across `375×812`, `390×844` & `402×874`; hardened Context 3 dialogue skip retry & `25s` `ExamTipModal` wait; restored `lastSavedAt: Date.now()` refresh in `INIT_SCRIPT`.
+- **`scripts/audit_lumia_v3.mjs`**: Relaxed Section 29 SW regex to `v15.[3-9]+`, appended **Section 30 (`v15.4`)**, updated banner to `ALL LUMIA v15.4 AUDIT CHECKS PASSED (0 ERRORS)!`.
+- **`public/sw.js`**: Bumped to `lumia-academy-v15.4-static` & `lumia-academy-v15.4-media` (`260`-entry cap retained).
+
+### 4. Verification Gates (`v15.4`)
+- **Gate 1 (`node --expose-gc scripts/soak_test_v15_2.mjs`)**: PASS (`72,000` ticks, `0` auto-Origin, `0` NaN/Infinity, `heapDelta=0.72 MiB`, `maxFloatingTexts=24/40`, `maxStatuses=10/16`).
+- **Gate 2 (`node scripts/e2e_mobile_qa_v15_2.mjs`)**: **PASS 3/3 iPhone viewports (`375×812`, `390×844`, `402×874`), Gates A–I all green** (`CLS=0.00px`, `StageH=locked@286 [originTapped=True]`, `HonorW=116.0px`, `AudioCtxs=[]`, `ShieldH=0.00px`, `CalloutGap=8.0px`, `Corpse5/5 [minHold=183ms/183ms/150ms, maxQ=1]`, `FloaterZ=9>5 stroke=True`, `0` HUD/floater overlaps, `0` errors/404s/broken images/overflows).
+- **Gate 3 (`node scripts/fuzz_lumia_v9.mjs`)**: PASS (`3,000` save/clock ops, `11,426` combat ticks [`5,500` pure-auto], `0` auto-Origin, `TOTAL VIOLATIONS = 0`).
+- **Gate 4 (`node scripts/sim_playthrough.mjs`)**: PASS (`fire` 770.6m, `ice` 854.1m, `earth` 757.4m, `lightning` 766.7m — `4/4` cleared `ep_9_6`, `retries=0`, exact parity to `v15.3`).
+- **Gate 5 (`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs)**: **`5/5` PASS** (Sections 1–30, `ALL LUMIA v15.4 AUDIT CHECKS PASSED (0 ERRORS)!`).
+- **Gate 6 (`npm run lint` + `rg -n "5차|6차" src/`)**: PASS (`61` files, `0 warnings and 0 errors`, `ZERO 5차/6차 MATCHES`).
+- **Gate 7 (`npm run build` + `dist/` check)**: PASS (`2.83s`, `0` errors/warnings, `dist/sw.js` stamped `lumia-academy-v15.4-static` & `lumia-academy-v15.4-media`, `dist/index.html` excludes `boss-vfx-`).

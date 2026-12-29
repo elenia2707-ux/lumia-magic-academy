@@ -548,7 +548,7 @@ body {
   cursor: pointer;
 }
 
-/* Sleek Top Dual-HUD (Pinned absolute & fixed 58px height — ZERO vertical pumping!) */
+/* Sleek Top Dual-HUD (Pinned absolute & fixed 54px height — ZERO vertical pumping!) */
 .stage-hud-row {
   position: absolute;
   top: 36px;
@@ -565,13 +565,16 @@ body {
 
 .unit-hud {
   width: 146px;
-  height: 58px;
+  height: 54px;
+  min-height: 54px;
+  max-height: 54px;
+  box-sizing: border-box;
   overflow: hidden;
   background: rgba(28, 20, 15, 0.76);
   backdrop-filter: blur(4px);
   border: 1px solid rgba(201, 161, 85, 0.44);
   border-radius: 8px;
-  padding: 4px 7px;
+  padding: 3px 7px;
   color: #f9efda;
 }
 
@@ -584,11 +587,37 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  height: 14px;
+  line-height: 14px;
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  margin-bottom: 3px;
+  white-space: nowrap;
+  margin-bottom: 2px;
   gap: 4px;
+}
+
+.unit-hud-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+}
+
+.hud-shield-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  height: 13px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(42, 108, 168, 0.92), rgba(74, 152, 214, 0.92));
+  border: 1px solid rgba(255, 226, 142, 0.78);
+  color: #f2fbff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .unit-name {
@@ -598,6 +627,7 @@ body {
 }
 
 .bar-track {
+  position: relative;
   width: 100%;
   height: 5px;
   border-radius: 999px;
@@ -607,12 +637,8 @@ body {
 }
 
 .bar-track.thin {
-  height: 3.5px;
+  height: 3px;
   margin-bottom: 0;
-}
-
-.bar-track {
-  position: relative;
 }
 
 .bar-fill,
@@ -639,6 +665,21 @@ body {
   pointer-events: none;
 }
 
+.bar-fill-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  will-change: transform, opacity;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(72, 176, 255, 0.72) 0%, rgba(154, 226, 255, 0.88) 70%, rgba(255, 232, 152, 0.92) 100%);
+  box-shadow: inset 0 0 3px rgba(255, 250, 220, 0.65);
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
+}
+
 .bar-fill.hp { background: linear-gradient(90deg, #b83d30 0%, #e56553 100%); }
 .bar-fill.mp { background: linear-gradient(90deg, #326b9e 0%, #5da1d6 100%); }
 .bar-fill.atb {
@@ -651,9 +692,10 @@ body {
   flex-wrap: nowrap;
   align-items: center;
   gap: 3px;
-  height: 15px;
-  min-height: 15px;
-  margin-top: 3px;
+  height: 13px;
+  min-height: 13px;
+  max-height: 13px;
+  margin-top: 2px;
   overflow: hidden;
 }
 
@@ -992,7 +1034,8 @@ body {
   }
 }
 
-.enemy-defeat-ghost-wrap {
+.enemy-defeat-ghost-wrap,
+.dying-enemy-ghost {
   position: absolute;
   inset: 0;
   display: flex;
@@ -1001,7 +1044,7 @@ body {
   pointer-events: none;
   z-index: 2;
   will-change: transform, opacity, filter;
-  animation: enemyOverkillImpactDissolve var(--defeat-hold-ms, 230ms) cubic-bezier(0.22, 0.72, 0.3, 1) forwards;
+  animation: enemyOverkillImpactDissolve var(--defeat-hold-ms, 265ms) cubic-bezier(0.22, 0.74, 0.3, 1) forwards;
 }
 
 .enemy-defeat-ghost-sprite {
@@ -1020,18 +1063,23 @@ body {
 @keyframes enemyOverkillImpactDissolve {
   0% {
     opacity: 1;
-    filter: brightness(1.58) saturate(0.72);
-    transform: translate3d(0, 0, 0) scale(1);
+    filter: brightness(1.65) contrast(1.12) saturate(0.65);
+    transform: translate3d(4px, -1px, 0) scale(0.99);
   }
   28% {
     opacity: 1;
-    filter: brightness(1.55) saturate(0.7);
-    transform: translate3d(6px, -2px, 0) scale(1.02);
+    filter: brightness(1.65) contrast(1.12) saturate(0.65);
+    transform: translate3d(7px, -2px, 0) scale(0.98);
+  }
+  52% {
+    opacity: 0.94;
+    filter: brightness(1.38) contrast(1.06) saturate(0.75);
+    transform: translate3d(9px, -4px, 0) rotate(1.5deg) scale(0.96);
   }
   100% {
     opacity: 0;
     filter: brightness(1.08) saturate(0.85);
-    transform: translate3d(12px, -5px, 0) scale(0.94);
+    transform: translate3d(14px, -7px, 0) rotate(4deg) scale(0.93);
   }
 }
 
@@ -1124,7 +1172,7 @@ body {
 
 .spell-callout-pill {
   position: absolute;
-  top: 100px;
+  top: 98px;
   left: 10px;
   right: auto;
   transform: none;
@@ -1149,7 +1197,7 @@ body {
 }
 
 .battle-stage.has-origin-dock .spell-callout-pill {
-  top: 100px;
+  top: 98px;
 }
 
 .spell-callout-pill.elem-fire { border-color: #ff9955; }
@@ -1164,12 +1212,49 @@ body {
   100% { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.96); }
 }
 
+/* Above-canvas floating combat-number anchors (aligned to .stage-arena.grounded) */
+.stage-floating-arena {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 25px;
+  height: 142px;
+  padding: 0 24px 8px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 9;
+}
+
+.battle-stage.has-origin-dock .stage-floating-arena {
+  bottom: 58px;
+  height: 136px;
+  padding-bottom: 4px;
+}
+
+.hero-floating-anchor {
+  position: relative;
+  width: 82px;
+  height: 132px;
+}
+
+.stage-floating-arena.has-subpet .hero-floating-anchor {
+  margin-left: 26px;
+}
+
+.enemy-floating-anchor {
+  position: relative;
+  width: 120px;
+  height: 132px;
+}
+
 /* Floating combat numbers */
 .floating-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 8;
+  z-index: 9;
 }
 
 .floating-text {
@@ -1177,6 +1262,7 @@ body {
   top: 2px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 9;
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.015em;
@@ -1184,12 +1270,9 @@ body {
   font-size: 15px;
   line-height: 1.1;
   white-space: nowrap;
-  text-shadow:
-    -1px -1px 0 rgba(20, 12, 8, 0.94),
-    1px -1px 0 rgba(20, 12, 8, 0.94),
-    -1px 1px 0 rgba(20, 12, 8, 0.94),
-    1px 1px 0 rgba(20, 12, 8, 0.94),
-    0 2px 5px rgba(12, 8, 5, 0.88);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.5px rgba(24, 14, 8, 0.94);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.88), 0 0 8px rgba(18, 10, 6, 0.72);
   animation: floatUpFade 0.96s cubic-bezier(0.22, 0.82, 0.32, 1) forwards;
 }
 
@@ -1199,18 +1282,17 @@ body {
   font-size: 12px;
   font-weight: 700;
   opacity: 0.94;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.2px rgba(26, 14, 6, 0.94);
 }
 .floating-text.advantage { color: #ffd863; font-size: 16.5px; }
 .floating-text.crit {
-  color: #ff9c42;
+  color: #ffd257;
   font-size: 19px;
   font-weight: 900;
-  text-shadow:
-    -1.2px -1.2px 0 rgba(36, 10, 6, 0.96),
-    1.2px -1.2px 0 rgba(36, 10, 6, 0.96),
-    -1.2px 1.2px 0 rgba(36, 10, 6, 0.96),
-    1.2px 1.2px 0 rgba(36, 10, 6, 0.96),
-    0 0 8px rgba(255, 118, 38, 0.55);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px rgba(26, 10, 4, 0.96);
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92), 0 0 10px rgba(36, 12, 4, 0.82);
 }
 .floating-text.disadvantage { color: #c8c3ba; font-size: 13px; }
 .floating-text.heal { color: #95f5a0; font-size: 14.5px; }
@@ -2141,9 +2223,10 @@ body {
 }
 
 @keyframes floatUpFade {
-  0% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(0.92); }
-  22% { opacity: 1; transform: translate3d(-50%, -7px, 0) scale(1.05); }
-  100% { opacity: 0; transform: translate3d(-50%, -18px, 0) scale(0.96); }
+  0% { opacity: 0.96; transform: translate3d(-50%, 2px, 0) scale(1.14); }
+  20% { opacity: 1; transform: translate3d(-50%, -3px, 0) scale(1.03); }
+  78% { opacity: 1; transform: translate3d(-50%, -8px, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -11px, 0) scale(0.98); }
 }
 
 @keyframes portraitFadeIn {
@@ -2299,7 +2382,9 @@ body {
   color: #ffe96e;
   font-size: 16px;
   letter-spacing: 0.02em;
-  text-shadow: 0 2px 6px rgba(40, 12, 68, 0.95), 0 0 8px rgba(255, 190, 70, 0.75);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.5px rgba(24, 12, 34, 0.95);
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92), 0 0 10px rgba(42, 16, 68, 0.85);
 }
 
 /* Deck Presets, Slot Condition Chips & Tier Pill */
@@ -2406,9 +2491,13 @@ body {
 /* === Track B: iPhone 375~390px Polish, PWA Update Banner, Preset Rename & Gear Filter === */
 
 @media (max-width: 392px) {
-  .stage-arena.grounded {
+  .stage-arena.grounded,
+  .stage-floating-arena {
     padding-left: 14px;
     padding-right: 14px;
+  }
+  .stage-floating-arena.has-subpet .hero-floating-anchor {
+    margin-left: 18px;
   }
   .hero-group.has-subpet .subpet-sprite-wrap {
     width: 50px;
@@ -3381,14 +3470,18 @@ body {
   color: #ffe98a;
   font-size: 16.5px;
   font-weight: 900;
-  text-shadow: 0 2px 6px rgba(22, 10, 38, 0.96), 0 0 8px rgba(255, 196, 76, 0.72);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.6px rgba(24, 12, 28, 0.96);
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92), 0 0 9px rgba(48, 22, 6, 0.85);
 }
 
 .floating-text.origin_finisher {
-  color: #fff8d6;
+  color: #fff6c2;
   font-size: 19.5px;
   font-weight: 900;
-  text-shadow: 0 2px 8px rgba(24, 10, 42, 0.98), 0 0 14px rgba(255, 168, 52, 0.95);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px rgba(24, 10, 28, 0.98);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 12px rgba(48, 18, 4, 0.92);
 }
 
 .zone-mood-coral_beach_cove .stage-ground-veil {
@@ -3958,12 +4051,9 @@ body {
   color: #9be8ff;
   font-size: 13.5px;
   font-weight: 800;
-  text-shadow:
-    -1px -1px 0 rgba(14, 24, 42, 0.94),
-    1px -1px 0 rgba(14, 24, 42, 0.94),
-    -1px 1px 0 rgba(14, 24, 42, 0.94),
-    1px 1px 0 rgba(14, 24, 42, 0.94),
-    0 0 6px rgba(96, 200, 255, 0.55);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 2.4px rgba(12, 20, 38, 0.95);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9), 0 0 8px rgba(14, 24, 42, 0.78);
 }
 
 /* 6-slot sub-tab bar (3x2 grid for clean readability at 375px~390px with zero overflow) */
@@ -4581,7 +4671,7 @@ body {
 /* === v13.0 Independent Boss Attack Callout & Hero Heavy-Hit Vignette (0.00px layout shift) === */
 .boss-attack-callout-pill {
   position: absolute;
-  top: 100px;
+  top: 98px;
   right: 10px;
   left: auto;
   transform: none;
@@ -4606,7 +4696,7 @@ body {
 }
 
 .battle-stage.has-origin-dock .boss-attack-callout-pill {
-  top: 100px;
+  top: 98px;
 }
 
 .boss-attack-callout-pill.rank-ultimate {
@@ -4720,7 +4810,7 @@ body {
 
 .striker-callout-pill {
   position: absolute;
-  top: 126px;
+  top: 124px;
   left: 10px;
   right: auto;
   transform: none;
@@ -4759,16 +4849,16 @@ body {
 /* Strictly disjoint boss-charge vertical lane offsets (must follow base & has-origin-dock rules) */
 .battle-stage.has-boss-charge .spell-callout-pill,
 .battle-stage.has-boss-charge .boss-attack-callout-pill {
-  top: 124px;
+  top: 123px;
 }
 
 .battle-stage.has-boss-charge .striker-callout-pill {
-  top: 149px;
+  top: 148px;
 }
 
 .battle-stage.has-origin-dock.has-boss-charge .spell-callout-pill,
 .battle-stage.has-origin-dock.has-boss-charge .boss-attack-callout-pill {
-  top: 124px;
+  top: 123px;
 }
 
 .codex-card,

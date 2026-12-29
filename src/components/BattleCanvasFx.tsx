@@ -1010,7 +1010,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     const lv = rawSpellLv >= 20 ? 3 : rawSpellLv >= 10 ? 2 : 1;
     const tier = vfx.spellTier ?? 1;
     const spellId = vfx.spellId ?? '';
-    const spdScale = battleSpeed === 2 ? 0.72 : battleSpeed === 1.5 ? 0.85 : 1.0;
+    const spdScale = battleSpeed === 2 ? 0.65 : battleSpeed === 1.5 ? 0.82 : 1.0;
 
     const heroGrade: 1 | 2 | 3 | 4 =
       vfx.caster === 'hero' ? (vfx.heroGrade ?? 1) : 1;

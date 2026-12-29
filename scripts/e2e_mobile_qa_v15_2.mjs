@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Lumia Magic Academy v15.2 / v15.3
+ * Lumia Magic Academy v15.2 / v15.3 / v15.4
  * Mobile E2E QA Verification Harness (Zero New npm Packages)
  *
  * Serves dist/ via vite preview on an ephemeral 127.0.0.1 port and drives headless
@@ -20,6 +20,9 @@
  *   D) Fix #2 Zero Stage HUD Bounding-Box Overlap across hero/enemy/striker/spell/boss pills
  *   E) Fix #3 Readable .honor-title-pill (width >= 110px) alongside .promo-wait-pill
  *   F) Muted AudioContext Non-Hijack & navigator.audioSession?.type safety check
+ *   G) v15.4 .hero-hud-card 0.00px Shield Height/Bottom Lock & >= 5px .spell-callout-pill Clearance
+ *   H) v15.4 5/5 Consecutive 2x-Speed 1-Shot Overkill Corpse Holds (.dying-enemy-ghost, maxQ <= 2, >= 100ms)
+ *   I) v15.4 High-Contrast .floating-text Above VFX Z-Layer (paintOrder stroke) & Zero .enemy-hud-card Overlap
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -283,6 +286,53 @@ function buildSeededPayloads(tmpDir) {
       createdAt: now - 1000,
     });
 
+    // 4) Context 4 save for v15.4 Gates G, H & I:
+    //    Lv.100 in hill_trail with unlockedConstellationNodes=[] (startShield===0 on frame 0),
+    //    ice_barrier on slot 0 ('no_debuff') so hero.shield toggles 0 -> >0 on turn 1,
+    //    then 1-shots 5+ consecutive mobs at 2x speed without pet/striker interference.
+    const v154Save = eng.migrateSave({
+      ...base,
+      playerName: '루미아 검증관',
+      starterElement: 'ice',
+      grade: 4,
+      skinGrade: 4,
+      level: 100,
+      exp: 100,
+      starlightMasteryLv: 5,
+      gold: 100_000,
+      credits: 10_000,
+      battleSpeed: 2,
+      currentZoneId: 'hill_trail',
+      completedStories: eng.STORIES.map((s) => s.id),
+      decodedScrollIds,
+      lessonLevels: { fire: 29, ice: 29, earth: 29, lightning: 29 },
+      spellLevels,
+      equippedSpells: ['ice_barrier', 'fire_ball', 'ice_shard', 'earth_boulder'],
+      slotConditions: ['no_debuff', 'default', 'default', 'default'],
+      equippedOriginSpell: eng.ORIGIN_SPELL_BY_ELEMENT.ice,
+      ownedGearIds: Array.from(ownedGearIds),
+      equippedGear,
+      gearEnhancements,
+      ownedPets: {},
+      activePetId: null,
+      activePetIds: [null, null],
+      teacherAffinity,
+      teacherSeminarLevels,
+      classmateBondLevels: { leon: 1, yuna: 1, toby: 1, fina: 1 },
+      activeStrikerClassmateId: null,
+      monsterKills,
+      zoneKills,
+      ownedMonsterCards,
+      claimedAchievementIds: allAchievements,
+      equippedTitleId: longTitle?.id ?? allTitleIds[0] ?? null,
+      unlockedTrophyIds,
+      unlockedConstellationNodes: [],
+      activeCampusBuffs: {},
+      seenCampusEventCount: 0,
+      lastSavedAt: now,
+      createdAt: now - 3600 * 1000,
+    });
+
     return {
       saveKey: SAVE_KEY,
       soundPrefKey: SOUND_PREF_KEY,
@@ -291,6 +341,7 @@ function buildSeededPayloads(tmpDir) {
       mainSave,
       promoSave,
       examDefeatSave,
+      v154Save,
     };
   });
 }
@@ -339,7 +390,8 @@ INIT_SCRIPT = r"""
   if (!payload) return;
   if (!sessionStorage.getItem('__lumia_seeded__')) {
     localStorage.clear();
-    localStorage.setItem(payload.saveKey, JSON.stringify(payload.save));
+    const seededSave = Object.assign({}, payload.save, { lastSavedAt: Date.now() });
+    localStorage.setItem(payload.saveKey, JSON.stringify(seededSave));
     localStorage.setItem(payload.soundPrefKey, JSON.stringify(payload.soundPrefs));
     sessionStorage.setItem('__lumia_seeded__', '1');
   }
@@ -371,6 +423,287 @@ INIT_SCRIPT = r"""
     window.webkitAudioContext = wrapCtor(OrigWAC);
     window.webkitAudioContext.prototype = OrigWAC.prototype;
   }
+
+  if (payload.probeV154) {
+    const state = {
+      stopped: false,
+      rafId: 0,
+      hudFirstSeenMs: null,
+      seenShieldOff: false,
+      seenShieldOn: false,
+      shieldOffSamples: 0,
+      shieldOnSamples: 0,
+      seenShieldBar: false,
+      minHeroH: Infinity,
+      maxHeroH: -Infinity,
+      minHeroBottom: Infinity,
+      maxHeroBottom: -Infinity,
+      spellGapSamples: 0,
+      minSpellGap: Infinity,
+      maxConcurrentGhosts: 0,
+      ghostOrder: [],
+      ghostMap: {},
+      sawFloatingArena: false,
+      sawBattleFxCanvas: false,
+      stageFloatingZ: null,
+      battleFxZ: null,
+      floaterSamples: 0,
+      floaterBadPaintOrder: 0,
+      paintOrderValues: [],
+      floaterOverlaps: [],
+      floaterOverlapKeys: {},
+    };
+    let scratchCanvas = null;
+    let scratchCtx = null;
+
+    const isElemVisible = (el, minSize, minAlpha) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width <= minSize || r.height <= minSize) return false;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      const op = parseFloat(cs.opacity);
+      if (!Number.isNaN(op) && op <= minAlpha) return false;
+      return true;
+    };
+
+    const hasAllyCanvasNonEmpty = () => {
+      const allyCanvas = document.querySelector('.stage-vfx-layer.channel-ally canvas');
+      if (!allyCanvas || allyCanvas.width <= 0 || allyCanvas.height <= 0) return false;
+      try {
+        if (!scratchCtx && document.createElement) {
+          scratchCanvas = document.createElement('canvas');
+          scratchCanvas.width = 16;
+          scratchCanvas.height = 16;
+          scratchCtx = scratchCanvas.getContext('2d');
+        }
+        if (!scratchCtx) return false;
+        scratchCtx.clearRect(0, 0, 16, 16);
+        scratchCtx.drawImage(allyCanvas, 0, 0, 16, 16);
+        const data = scratchCtx.getImageData(0, 0, 16, 16).data;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] > 10) return true;
+        }
+      } catch (_e) {
+        return false;
+      }
+      return false;
+    };
+
+    const buildSnapshot = () => {
+      const completed = [];
+      for (let i = 0; i < state.ghostOrder.length; i += 1) {
+        const g = state.ghostMap[state.ghostOrder[i]];
+        if (!g) continue;
+        if (g.unmounted || (g.lastSeenMs - g.firstSeenMs) >= 100) {
+          completed.push({
+            id: g.id,
+            firstSeenMs: g.firstSeenMs,
+            lastSeenMs: g.lastSeenMs,
+            holdMs: g.lastSeenMs - g.firstSeenMs,
+            frames: g.frames,
+            unmounted: g.unmounted,
+            sawVfxPixels: g.sawVfxPixels,
+            sawHeroActivity: g.sawHeroActivity,
+            sawAllyActivity: Boolean(g.sawVfxPixels || g.sawHeroActivity),
+          });
+        }
+      }
+      const ready =
+        state.seenShieldOff &&
+        state.seenShieldOn &&
+        completed.length >= 5 &&
+        state.spellGapSamples >= 1 &&
+        state.floaterSamples >= 1;
+      return {
+        ready,
+        seenShieldOff: state.seenShieldOff,
+        seenShieldOn: state.seenShieldOn,
+        shieldOffSamples: state.shieldOffSamples,
+        shieldOnSamples: state.shieldOnSamples,
+        seenShieldBar: state.seenShieldBar,
+        minHeroH: Number.isFinite(state.minHeroH) ? state.minHeroH : null,
+        maxHeroH: Number.isFinite(state.maxHeroH) ? state.maxHeroH : null,
+        minHeroBottom: Number.isFinite(state.minHeroBottom) ? state.minHeroBottom : null,
+        maxHeroBottom: Number.isFinite(state.maxHeroBottom) ? state.maxHeroBottom : null,
+        spellGapSamples: state.spellGapSamples,
+        minSpellGap: Number.isFinite(state.minSpellGap) ? state.minSpellGap : null,
+        maxConcurrentGhosts: state.maxConcurrentGhosts,
+        totalUniqueGhosts: state.ghostOrder.length,
+        completedCount: completed.length,
+        first5Completed: completed.slice(0, 5),
+        sawFloatingArena: state.sawFloatingArena,
+        sawBattleFxCanvas: state.sawBattleFxCanvas,
+        stageFloatingZ: state.stageFloatingZ,
+        battleFxZ: state.battleFxZ,
+        floaterSamples: state.floaterSamples,
+        floaterBadPaintOrder: state.floaterBadPaintOrder,
+        paintOrderValues: state.paintOrderValues,
+        floaterOverlaps: state.floaterOverlaps,
+      };
+    };
+
+    const step = (now) => {
+      if (state.stopped) return;
+      if (state.hudFirstSeenMs !== null && (now - state.hudFirstSeenMs) > 12000) {
+        state.stopped = true;
+        return;
+      }
+
+      const heroHud = document.querySelector('.hero-hud-card');
+      const spellPill = document.querySelector('.spell-callout-pill');
+      const spellPillVisible = isElemVisible(spellPill, 1, 0.02);
+
+      if (heroHud) {
+        if (state.hudFirstSeenMs === null) state.hudFirstSeenMs = now;
+        const heroRect = heroHud.getBoundingClientRect();
+        if (heroRect.width > 0 && heroRect.height > 0) {
+          if (heroHud.querySelector('.bar-fill-shield')) {
+            state.seenShieldBar = true;
+          }
+          const badge = heroHud.querySelector('.hud-shield-badge');
+          const hasBadge = isElemVisible(badge, 0, 0.01);
+          if (hasBadge) {
+            state.seenShieldOn = true;
+            state.shieldOnSamples += 1;
+          } else {
+            state.seenShieldOff = true;
+            state.shieldOffSamples += 1;
+          }
+          state.minHeroH = Math.min(state.minHeroH, heroRect.height);
+          state.maxHeroH = Math.max(state.maxHeroH, heroRect.height);
+          state.minHeroBottom = Math.min(state.minHeroBottom, heroRect.bottom);
+          state.maxHeroBottom = Math.max(state.maxHeroBottom, heroRect.bottom);
+
+          if (spellPillVisible && spellPill) {
+            const sr = spellPill.getBoundingClientRect();
+            state.spellGapSamples += 1;
+            state.minSpellGap = Math.min(state.minSpellGap, sr.top - heroRect.bottom);
+          }
+        }
+      }
+
+      // Gate H: Track .dying-enemy-ghost[data-dead-instance] across RAF frames
+      const ghostEls = Array.from(document.querySelectorAll('.dying-enemy-ghost[data-dead-instance]')).filter(
+        (el) => isElemVisible(el, 0, 0.01)
+      );
+      if (ghostEls.length > state.maxConcurrentGhosts) {
+        state.maxConcurrentGhosts = ghostEls.length;
+      }
+      const seenIdsThisFrame = {};
+      if (ghostEls.length > 0) {
+        let needVfxCheck = false;
+        for (let i = 0; i < ghostEls.length; i += 1) {
+          const id = ghostEls[i].getAttribute('data-dead-instance') || '';
+          const existing = state.ghostMap[id];
+          if (!existing || !existing.sawVfxPixels) {
+            needVfxCheck = true;
+            break;
+          }
+        }
+        const allyPixels = needVfxCheck ? hasAllyCanvasNonEmpty() : false;
+        const heroCanvas = document.querySelector('.hero-anim-frame');
+        const heroHasTransform = Boolean(heroCanvas && heroCanvas.style && heroCanvas.style.transform);
+        const hasCastingDeck = Boolean(document.querySelector('.deck-slot.is-casting'));
+        const heroActivity = Boolean(spellPillVisible || hasCastingDeck || heroHasTransform);
+
+        for (let i = 0; i < ghostEls.length; i += 1) {
+          const id = ghostEls[i].getAttribute('data-dead-instance');
+          if (!id) continue;
+          seenIdsThisFrame[id] = true;
+          let entry = state.ghostMap[id];
+          if (!entry) {
+            entry = {
+              id,
+              firstSeenMs: now,
+              lastSeenMs: now,
+              frames: 1,
+              unmounted: false,
+              sawVfxPixels: false,
+              sawHeroActivity: false,
+            };
+            state.ghostMap[id] = entry;
+            state.ghostOrder.push(id);
+          } else {
+            entry.lastSeenMs = now;
+            entry.frames += 1;
+          }
+          if (allyPixels) entry.sawVfxPixels = true;
+          if (heroActivity) entry.sawHeroActivity = true;
+        }
+      }
+      for (let i = 0; i < state.ghostOrder.length; i += 1) {
+        const id = state.ghostOrder[i];
+        const entry = state.ghostMap[id];
+        if (entry && !entry.unmounted && !seenIdsThisFrame[id]) {
+          entry.unmounted = true;
+        }
+      }
+
+      // Gate I: z-index ordering, paintOrder stroke, and zero .enemy-hud-card overlap
+      const floatingArena = document.querySelector('.stage-floating-arena');
+      if (floatingArena) {
+        state.sawFloatingArena = true;
+        const z = parseInt(getComputedStyle(floatingArena).zIndex, 10);
+        if (!Number.isNaN(z)) state.stageFloatingZ = z;
+      }
+      const battleFxCanvas = document.querySelector('.battle-fx-canvas');
+      if (battleFxCanvas) {
+        state.sawBattleFxCanvas = true;
+        const z = parseInt(getComputedStyle(battleFxCanvas).zIndex, 10);
+        if (!Number.isNaN(z)) state.battleFxZ = z;
+      }
+      const enemyHud = document.querySelector('.enemy-hud-card');
+      const enemyRect = isElemVisible(enemyHud, 1, 0.01) ? enemyHud.getBoundingClientRect() : null;
+      const floaters = document.querySelectorAll('.floating-text');
+      for (let i = 0; i < floaters.length; i += 1) {
+        const el = floaters[i];
+        if (!isElemVisible(el, 1, 0.05)) continue;
+        const cs = getComputedStyle(el);
+        state.floaterSamples += 1;
+        const po = String(cs.paintOrder || '').trim();
+        if (state.paintOrderValues.length < 10 && state.paintOrderValues.indexOf(po) === -1) {
+          state.paintOrderValues.push(po);
+        }
+        if (po.toLowerCase().indexOf('stroke') === -1) {
+          state.floaterBadPaintOrder += 1;
+        }
+        if (enemyRect) {
+          const r = el.getBoundingClientRect();
+          const ow = Math.min(r.right, enemyRect.right) - Math.max(r.left, enemyRect.left);
+          const oh = Math.min(r.bottom, enemyRect.bottom) - Math.max(r.top, enemyRect.top);
+          if (ow > 0.5 && oh > 0.5) {
+            const key = el.className + ':' + (el.textContent || '').trim();
+            if (!state.floaterOverlapKeys[key] && state.floaterOverlaps.length < 10) {
+              state.floaterOverlapKeys[key] = true;
+              state.floaterOverlaps.push({
+                text: (el.textContent || '').trim(),
+                className: el.className,
+                ow: Number(ow.toFixed(2)),
+                oh: Number(oh.toFixed(2)),
+                floaterTop: Number(r.top.toFixed(2)),
+                enemyHudBottom: Number(enemyRect.bottom.toFixed(2)),
+              });
+            }
+          }
+        }
+      }
+
+      state.rafId = window.requestAnimationFrame(step);
+    };
+
+    window.__lumiaV154Probe = {
+      snapshot: () => buildSnapshot(),
+      stop: () => {
+        state.stopped = true;
+        if (state.rafId) {
+          window.cancelAnimationFrame(state.rafId);
+          state.rafId = 0;
+        }
+      },
+    };
+    state.rafId = window.requestAnimationFrame(step);
+  }
 })();
 """
 
@@ -389,7 +722,7 @@ def attach_collectors(page):
     page.on("response", on_response)
     return errors
 
-def make_context(browser, width, height, save_obj, sound_prefs):
+def make_context(browser, width, height, save_obj, sound_prefs, probe_v154=False):
     ctx = browser.new_context(
         viewport={"width": width, "height": height},
         is_mobile=True,
@@ -397,7 +730,7 @@ def make_context(browser, width, height, save_obj, sound_prefs):
         device_scale_factor=2,
         locale="ko-KR",
     )
-    seed_js = f"window.__LUMIA_SEED_DATA__ = {json.dumps({'saveKey': SAVE_KEY, 'soundPrefKey': SOUND_PREF_KEY, 'save': save_obj, 'soundPrefs': sound_prefs}, ensure_ascii=False)};\n" + INIT_SCRIPT
+    seed_js = f"window.__LUMIA_SEED_DATA__ = {json.dumps({'saveKey': SAVE_KEY, 'soundPrefKey': SOUND_PREF_KEY, 'save': save_obj, 'soundPrefs': sound_prefs, 'probeV154': probe_v154}, ensure_ascii=False)};\n" + INIT_SCRIPT
     ctx.add_init_script(seed_js)
     return ctx
 
@@ -809,17 +1142,15 @@ with sync_playwright() as p:
                 page_ex.goto(base_url, wait_until="domcontentloaded", timeout=20000)
                 page_ex.wait_for_selector('.story-cta-btn.ready', timeout=10000)
                 page_ex.locator('.story-cta-btn.ready').click()
-                # If DialogueModal appears, double-tap skip
-                page_ex.wait_for_timeout(250)
-                skip_btn = page_ex.locator('button:has-text("건너뛰기")')
-                if skip_btn.count() > 0:
+                # If DialogueModal appears, tap skip until it closes
+                for _ in range(4):
+                    page_ex.wait_for_timeout(200)
+                    skip_btn = page_ex.locator('button:has-text("건너뛰기"), button:has-text("한 번 더 탭")')
+                    if skip_btn.count() == 0:
+                        break
                     skip_btn.first.click()
-                    page_ex.wait_for_timeout(120)
-                    skip_btn2 = page_ex.locator('button:has-text("건너뛰기"), button:has-text("한 번 더 탭")')
-                    if skip_btn2.count() > 0:
-                        skip_btn2.first.click()
                 try:
-                    page_ex.wait_for_selector('.modal-backdrop[role="dialog"]:has-text("시험 공략 노트")', timeout=12000)
+                    page_ex.wait_for_selector('.modal-backdrop[role="dialog"]:has-text("시험 공략 노트")', timeout=25000)
                     check_view_health(page_ex, vp_w, f"{vp_tag}:ExamTipModal", broken_imgs, overflows)
                     page_ex.locator('.modal-backdrop[role="dialog"] button:has-text("닫기")').first.click()
                 except Exception as ex:
@@ -827,15 +1158,137 @@ with sync_playwright() as p:
                 check_errors(err_ex, f"{vp_tag}:examTip", vp_failures)
                 ctx_ex.close()
 
+            # ================================================================
+            # Context 4: v15.4 Sync & Shield Probe -> Gates G, H & I
+            # ================================================================
+            ctx_v154 = make_context(browser, vp_w, vp_h, SEED["v154Save"], MUTED_PREFS, probe_v154=True)
+            v154 = None
+            try:
+                page_v154 = ctx_v154.new_page()
+                err_v154 = attach_collectors(page_v154)
+                page_v154.goto(base_url, wait_until="domcontentloaded", timeout=20000)
+                page_v154.wait_for_selector('.battle-stage', timeout=15000)
+                page_v154.wait_for_selector('.hero-hud-card', timeout=10000)
+
+                probe_deadline = time.monotonic() + 8.0
+                while time.monotonic() < probe_deadline:
+                    v154 = page_v154.evaluate("() => window.__lumiaV154Probe ? window.__lumiaV154Probe.snapshot() : null")
+                    if v154 and v154.get("ready"):
+                        break
+                    page_v154.wait_for_timeout(150)
+
+                if v154 is None:
+                    v154 = page_v154.evaluate("() => window.__lumiaV154Probe ? window.__lumiaV154Probe.snapshot() : null")
+                page_v154.evaluate("() => { if (window.__lumiaV154Probe) window.__lumiaV154Probe.stop(); }")
+                check_errors(err_v154, f"{vp_tag}:v154", vp_failures)
+            finally:
+                ctx_v154.close()
+
+            shield_h_delta = -1.0
+            shield_b_delta = -1.0
+            callout_gap_str = "n/a"
+            corpse_pass_count = 0
+            min_hold_ms = 0.0
+            max_q = 0
+            stage_z = None
+            fx_z = None
+            stroke_ok = False
+
+            if not v154:
+                vp_failures.append("Gate G/H/I: window.__lumiaV154Probe snapshot missing")
+            else:
+                # ---- Gate G: .hero-hud-card 0.00px Shield Height/Bottom Lock & >= 5px Callout Clearance ----
+                if not v154["seenShieldOff"] or not v154["seenShieldOn"]:
+                    vp_failures.append(
+                        f"Gate G FAIL: shield toggle incomplete (seenOff={v154['seenShieldOff']} "
+                        f"[{v154['shieldOffSamples']}], seenOn={v154['seenShieldOn']} [{v154['shieldOnSamples']}], "
+                        f"seenBar={v154['seenShieldBar']})"
+                    )
+                if v154["minHeroH"] is not None and v154["maxHeroH"] is not None:
+                    shield_h_delta = v154["maxHeroH"] - v154["minHeroH"]
+                    shield_b_delta = v154["maxHeroBottom"] - v154["minHeroBottom"]
+                    if shield_h_delta >= 0.05 or shield_b_delta >= 0.05:
+                        vp_failures.append(
+                            f"Gate G FAIL: .hero-hud-card shifted during shield toggle "
+                            f"(hDelta={shield_h_delta:.3f}px, bottomDelta={shield_b_delta:.3f}px, "
+                            f"hRange=[{v154['minHeroH']:.2f},{v154['maxHeroH']:.2f}])"
+                        )
+                else:
+                    vp_failures.append("Gate G FAIL: .hero-hud-card bounds never recorded")
+
+                if v154["spellGapSamples"] < 1 or v154["minSpellGap"] is None:
+                    vp_failures.append("Gate G FAIL: .spell-callout-pill never observed alongside .hero-hud-card")
+                else:
+                    callout_gap_str = f"{v154['minSpellGap']:.1f}px"
+                    if v154["minSpellGap"] < 5.0:
+                        vp_failures.append(
+                            f"Gate G FAIL: min .spell-callout-pill gap={v154['minSpellGap']:.2f}px < 5.0px"
+                        )
+
+                # ---- Gate H: 5/5 Consecutive 2x-Speed 1-Shot Overkill Corpse Holds ----
+                first5 = v154["first5Completed"]
+                max_q = v154["maxConcurrentGhosts"]
+                if v154["completedCount"] < 5 or len(first5) < 5:
+                    vp_failures.append(
+                        f"Gate H FAIL: unique completed kills={v154['completedCount']} < 5 "
+                        f"(totalUnique={v154['totalUniqueGhosts']}, maxQ={max_q})"
+                    )
+                if max_q > 2:
+                    vp_failures.append(f"Gate H FAIL: maxConcurrentGhosts={max_q} > 2")
+
+                if first5:
+                    holds = [g["holdMs"] for g in first5]
+                    min_hold_ms = min(holds)
+                    short_kills = [g for g in first5 if g["holdMs"] < 100.0]
+                    no_activity = [g for g in first5 if not g["sawAllyActivity"]]
+                    corpse_pass_count = sum(1 for g in first5 if g["holdMs"] >= 100.0)
+                    if short_kills:
+                        vp_failures.append(
+                            f"Gate H FAIL: {len(short_kills)}/{len(first5)} corpse holds < 100ms "
+                            f"(holds={[round(h, 1) for h in holds]})"
+                        )
+                    if no_activity:
+                        vp_failures.append(
+                            f"Gate H FAIL: {len(no_activity)}/{len(first5)} corpse windows lacked ally VFX/cast activity"
+                        )
+
+                # ---- Gate I: High-Contrast .floating-text Above VFX Z-Layer & Zero .enemy-hud-card Overlap ----
+                stage_z = v154["stageFloatingZ"]
+                fx_z = v154["battleFxZ"]
+                if not v154["sawFloatingArena"] or stage_z is None:
+                    vp_failures.append("Gate I FAIL: .stage-floating-arena missing or z-index invalid")
+                if not v154["sawBattleFxCanvas"] or fx_z is None:
+                    vp_failures.append("Gate I FAIL: .battle-fx-canvas missing or z-index invalid")
+                if stage_z is not None and fx_z is not None and not (stage_z > fx_z):
+                    vp_failures.append(f"Gate I FAIL: .stage-floating-arena z={stage_z} <= .battle-fx-canvas z={fx_z}")
+
+                if v154["floaterSamples"] < 1:
+                    vp_failures.append("Gate I FAIL: zero visible .floating-text samples captured")
+                else:
+                    stroke_ok = v154["floaterBadPaintOrder"] == 0
+                    if not stroke_ok:
+                        vp_failures.append(
+                            f"Gate I FAIL: {v154['floaterBadPaintOrder']}/{v154['floaterSamples']} .floating-text "
+                            f"missing paintOrder stroke (seen={v154['paintOrderValues']})"
+                        )
+                if v154["floaterOverlaps"]:
+                    vp_failures.append(
+                        f"Gate I FAIL: .floating-text overlapped .enemy-hud-card: {v154['floaterOverlaps'][:5]}"
+                    )
+
             if broken_imgs:
                 vp_failures.append(f"Gate A broken images ({len(broken_imgs)}): {broken_imgs[:5]}")
             if overflows:
                 vp_failures.append(f"Gate A overflows ({len(overflows)}): {overflows[:5]}")
 
             status = "PASS" if not vp_failures else "FAIL"
+            shield_h_str = f"{shield_h_delta:.2f}px" if shield_h_delta >= 0 else "n/a"
             print(
                 f"[{vp_tag}] {status} | CLS={cls_max:.2f}px | StageH={'locked@286' if not [f for f in vp_failures if f.startswith('Gate B')] else 'FAIL'} "
                 f"(originTapped={origin_tapped}) | HonorW={gate_e['honorW']:.1f}px | AudioCtxs={gate_f['states']} "
+                f"| ShieldH={shield_h_str} | CalloutGap={callout_gap_str} "
+                f"| Corpse{corpse_pass_count}/5 minHold={min_hold_ms:.0f}ms maxQ={max_q} "
+                f"| FloaterZ={stage_z}>{fx_z} stroke={stroke_ok} "
                 f"| HUDseen={json.dumps(seen_counts, ensure_ascii=False)}"
             )
             if vp_failures:
@@ -846,10 +1299,10 @@ with sync_playwright() as p:
         browser.close()
 
 if all_failures:
-    print(f"\nE2E MOBILE QA v15.2 FAILED with {len(all_failures)} violation(s).")
+    print(f"\nE2E MOBILE QA v15.4 FAILED with {len(all_failures)} violation(s).")
     sys.exit(1)
 else:
-    print("\nE2E MOBILE QA v15.2 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-F all green!")
+    print("\nE2E MOBILE QA v15.4 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-I all green!")
 `;
 
 async function main() {
