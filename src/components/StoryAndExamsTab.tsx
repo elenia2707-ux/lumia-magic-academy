@@ -370,67 +370,115 @@ export const StoryAndExamsTab: React.FC<StoryAndExamsTabProps> = React.memo(
     }, [activeHighlightNonce]);
 
     useEffect(() => {
-      if (!hasMoreZones) return;
+      if (!hasMoreZones || activeHighlightNonce > 0) return;
       const el = zoneSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) {
             loadMoreZones();
           }
         },
-        { rootMargin: '320px 0px' }
+        { root: rootEl, rootMargin: '60px 0px' }
       );
       observer.observe(el);
-      return () => observer.disconnect();
-    }, [hasMoreZones, visibleZoneLimit, loadMoreZones]);
+      const onScroll = () => {
+        if (!rootEl || rootEl.scrollTop <= 4) return;
+        const er = el.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect(); if (er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180) {
+          loadMoreZones();
+        }
+      };
+      rootEl?.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        observer.disconnect();
+        rootEl?.removeEventListener('scroll', onScroll);
+      };
+    }, [hasMoreZones, visibleZoneLimit, loadMoreZones, activeHighlightNonce]);
 
     useEffect(() => {
       if (!hasMoreStories) return;
       const el = storySentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) {
             loadMoreStories();
           }
         },
-        { rootMargin: '320px 0px' }
+        { root: rootEl, rootMargin: '60px 0px' }
       );
       observer.observe(el);
-      return () => observer.disconnect();
+      const onScroll = () => {
+        if (!rootEl || rootEl.scrollTop <= 4) return;
+        const er = el.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect(); if (er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180) {
+          loadMoreStories();
+        }
+      };
+      rootEl?.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        observer.disconnect();
+        rootEl?.removeEventListener('scroll', onScroll);
+      };
     }, [hasMoreStories, visibleStoryLimit, loadMoreStories]);
 
     useEffect(() => {
       if (!hasMoreBondStories) return;
       const el = bondSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) {
             loadMoreBondStories();
           }
         },
-        { rootMargin: '320px 0px' }
+        { root: rootEl, rootMargin: '60px 0px' }
       );
       observer.observe(el);
-      return () => observer.disconnect();
+      const onScroll = () => {
+        if (!rootEl || rootEl.scrollTop <= 4) return;
+        const er = el.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect(); if (er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180) {
+          loadMoreBondStories();
+        }
+      };
+      rootEl?.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        observer.disconnect();
+        rootEl?.removeEventListener('scroll', onScroll);
+      };
     }, [hasMoreBondStories, bondStoryLimit, loadMoreBondStories]);
 
     useEffect(() => {
       if (!hasMoreSideStories) return;
       const el = sideSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) {
             loadMoreSideStories();
           }
         },
-        { rootMargin: '320px 0px' }
+        { root: rootEl, rootMargin: '60px 0px' }
       );
       observer.observe(el);
-      return () => observer.disconnect();
+      const onScroll = () => {
+        if (!rootEl || rootEl.scrollTop <= 4) return;
+        const er = el.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect(); if (er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180) {
+          loadMoreSideStories();
+        }
+      };
+      rootEl?.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        observer.disconnect();
+        rootEl?.removeEventListener('scroll', onScroll);
+      };
     }, [hasMoreSideStories, sideStoryLimit, loadMoreSideStories]);
 
     const towerUnlocked = useMemo(

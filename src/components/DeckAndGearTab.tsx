@@ -18,6 +18,7 @@ import {
   computeSchoolBulkConstellationUnlock,
 } from '../data/constellationTree';
 import { isExpeditionComplete } from '../data/expeditions';
+import { pinUiAsset } from '../engine/vfxTexturePool';
 import {
   CAMPUS_SHOP_ITEMS,
   computeBulkGoldFurnaceUpgrade,
@@ -95,6 +96,7 @@ const loadPetExpedition = () =>
     return { default: m.PetExpeditionSection };
   });
 
+let deckAssetsWarmedOnce = false;
 const preloadDeckSubtabs = () => {
   void loadMonsterCardVault();
   void loadConstellationTree();
@@ -109,6 +111,8 @@ const SpellShowcaseModal = lazy(() =>
 );
 
 const CARD_SLOTS: readonly MonsterCardSlot[] = ['weapon', 'armor', 'accessory'];
+const GEAR_SLOTS_ORDER = ['staff', 'robe', 'hat', 'boots', 'accessory'] as const;
+const GEAR_ITEM_MAP = Object.fromEntries(GEAR_ITEMS.map((g) => [g.id, g]));
 
 interface DeckAndGearTabProps {
   save: PlayerSaveState;
@@ -236,8 +240,22 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       };
     }, [showcaseSpellId, onOverlayModalChange]);
 
+    const initialGearPinRef = useRef(save.equippedGear);
     useEffect(() => {
-      preloadDeckSubtabs();
+      if (deckAssetsWarmedOnce) return;
+      const timerId = window.setTimeout(() => {
+        deckAssetsWarmedOnce = true;
+        preloadDeckSubtabs();
+        GEAR_SLOTS_ORDER.forEach((slot) => {
+          const eqId = initialGearPinRef.current[slot];
+          const eqItem = eqId ? GEAR_ITEM_MAP[eqId] : undefined;
+          if (eqItem?.icon) pinUiAsset(eqItem.icon);
+        });
+        PETS.slice(0, 2).forEach((p) => {
+          pinUiAsset(p.sprite);
+        });
+      }, 220);
+      return () => window.clearTimeout(timerId);
     }, []);
 
     const toggleEngravingLock = (gearId: string, lineIdx: number) => {
@@ -368,11 +386,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     );
     const hasMoreSpells = visibleSpells.length < filteredSpells.length;
     const loadMoreSpells = useCallback(() => {
-      setSpellSliceState((prev) => ({
-        key: spellSliceKey,
-        limit: (prev.key === spellSliceKey ? prev.limit : 4) + 18,
-      }));
-    }, [spellSliceKey]);
+      setSpellSliceState({ key: spellSliceKey, limit: filteredSpells.length });
+    }, [spellSliceKey, filteredSpells.length]);
     const spellSentinelRef = useRef<HTMLDivElement | null>(null);
 
     const [petSliceState, setPetSliceState] = useState<{ key: string; limit: number }>({
@@ -383,10 +398,7 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     const visiblePets = useMemo(() => PETS.slice(0, visiblePetLimit), [visiblePetLimit]);
     const hasMorePets = visiblePets.length < PETS.length;
     const loadMorePets = useCallback(() => {
-      setPetSliceState((prev) => ({
-        key: subTab,
-        limit: (prev.key === subTab ? prev.limit : 4) + 14,
-      }));
+      setPetSliceState({ key: subTab, limit: PETS.length });
     }, [subTab]);
     const petSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -416,22 +428,40 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
     );
     const hasMoreGear = visibleGearItems.length < filteredGearItems.length;
     const loadMoreGear = useCallback(() => {
-      setGearSliceState((prev) => ({
-        key: gearSliceKey,
-        limit: (prev.key === gearSliceKey ? prev.limit : 5) + 20,
-      }));
-    }, [gearSliceKey]);
+      setGearSliceState({ key: gearSliceKey, limit: filteredGearItems.length });
+    }, [gearSliceKey, filteredGearItems.length]);
     const gearSentinelRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+      const needExpand =
+        (subTab === 'deck' && hasMoreSpells) ||
+        (subTab === 'pets' && hasMorePets) ||
+        (subTab === 'gear' && hasMoreGear);
+      if (!needExpand) return;
+      const tc = document.querySelector('.tab-content');
+      if (!tc) return;
+      const onScroll = () => {
+        if (tc.scrollTop > 4) {
+          if (subTab === 'deck') loadMoreSpells();
+          else if (subTab === 'pets') loadMorePets();
+          else if (subTab === 'gear') loadMoreGear();
+        }
+      };
+      tc.addEventListener('scroll', onScroll, { passive: true });
+      return () => tc.removeEventListener('scroll', onScroll);
+    }, [subTab, hasMoreSpells, hasMorePets, hasMoreGear, loadMoreSpells, loadMorePets, loadMoreGear]);
 
     useEffect(() => {
       if (subTab !== 'deck' || !hasMoreSpells) return;
       const el = spellSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) loadMoreSpells();
         },
-        { rootMargin: '320px 0px' }
+        { root: rootEl, rootMargin: '80px 0px' }
       );
       observer.observe(el);
       return () => observer.disconnect();
@@ -441,11 +471,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       if (subTab !== 'pets' || !hasMorePets) return;
       const el = petSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) loadMorePets();
         },
-        { rootMargin: '320px 0px' }
+        { root: rootEl, rootMargin: '80px 0px' }
       );
       observer.observe(el);
       return () => observer.disconnect();
@@ -455,11 +487,13 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
       if (subTab !== 'gear' || !hasMoreGear) return;
       const el = gearSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) loadMoreGear();
         },
-        { rootMargin: '320px 0px' }
+        { root: rootEl, rootMargin: '80px 0px' }
       );
       observer.observe(el);
       return () => observer.disconnect();
@@ -840,6 +874,8 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
           | 'alchemy'
       ) => {
         setSubTab(next);
+        const tc = document.querySelector('.tab-content');
+        if (tc) tc.scrollTop = 0;
       },
       []
     );
@@ -2101,14 +2137,420 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
 
         {/* 3. GEAR, SHOP & ENHANCEMENT (+1..+5, 졸업생 +6..+10 신화 세공 & 심연 신화 세트) */}
         {subTab === 'gear' && (
-          <div className="section-card">
-            <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
+          <div className="section-card" style={{ padding: '9px 10px' }}>
+            <div className="section-heading" style={{ flexWrap: 'wrap', gap: '4px 8px', marginBottom: 6 }}>
               <h2 className="section-title">
                 🎒 루미아 장비 · 마력 세공(+{getMaxGearEnhanceLevel(save.grade)}
                 {save.grade >= 4 ? ' 신화' : ''})
               </h2>
               <span className="section-sub">보유 {save.gold.toLocaleString()}G</span>
             </div>
+
+            {/* v15.6.1 5-Slot Equipped Gear Overview (immediately visible above the fold) */}
+            <div className="equipped-gear-slots-grid" aria-label="장착 중인 장비 슬롯">
+              {GEAR_SLOTS_ORDER.map((slot) => {
+                const eqId = save.equippedGear[slot];
+                const eqItem = eqId ? GEAR_ITEM_MAP[eqId] : undefined;
+                const eqEnh = eqId ? save.gearEnhancements[eqId] ?? 0 : 0;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    data-gear-slot={slot}
+                    className={`equipped-gear-slot-card${eqItem ? ' filled' : ''}`}
+                    title={eqItem ? `${GEAR_SLOT_LABEL[slot]}: ${eqItem.name}${eqEnh > 0 ? ` +${eqEnh}` : ''}` : `${GEAR_SLOT_LABEL[slot]}: 미착용`}
+                    onClick={() => {
+                      loadMoreGear();
+                      requestAnimationFrame(() =>
+                        requestAnimationFrame(() => {
+                          const target = document.querySelector(`[data-gear-item-slot="${slot}"]`);
+                          if (target) target.scrollIntoView({ block: 'nearest' });
+                        })
+                      );
+                    }}
+                  >
+                    {eqItem ? (
+                      <img
+                        src={eqItem.icon}
+                        alt={eqItem.name}
+                        className="equipped-gear-slot-icon"
+                        width={26}
+                        height={26}
+                        decoding="async"
+                      />
+                    ) : (
+                      <span style={{ fontSize: 16, lineHeight: '26px', opacity: 0.45 }}>＋</span>
+                    )}
+                    <span className="equipped-gear-slot-label">
+                      {GEAR_SLOT_LABEL[slot]}
+                      {eqEnh > 0 ? `+${eqEnh}` : ''}
+                    </span>
+                    <span className="equipped-gear-slot-name">
+                      {eqItem ? eqItem.name : '비어있음'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Gear filter chips */}
+            <div className="gear-filter-row" style={{ marginBottom: 7 }}>
+              {(
+                [
+                  ['all', '전체'],
+                  ['equipped', '착용중'],
+                  ['g1', '1학년'],
+                  ['g2', '2학년'],
+                  ['g3', '3학년'],
+                  ['g4', '🌌심연(졸업)'],
+                ] as ['all' | 'equipped' | 'g1' | 'g2' | 'g3' | 'g4', string][]
+              ).map(([fk, flabel]) => (
+                <button
+                  key={fk}
+                  type="button"
+                  className={`btn-secondary ${gearFilter === fk ? 'active' : ''}`}
+                  style={{ padding: '4px 8px', fontSize: 10, minHeight: 28 }}
+                  onClick={() => setGearFilter(fk)}
+                >
+                  {flabel}
+                </button>
+              ))}
+            </div>
+
+            <div className="item-list">
+              {visibleGearItems.map((item) => {
+                const maxEnhLv = getMaxGearEnhanceLevel(save.grade);
+                const owned = save.ownedGearIds.includes(item.id);
+                const equipped = save.equippedGear[item.slot] === item.id;
+                const enhLv = save.gearEnhancements[item.id] ?? 0;
+                const enhMult = 1 + enhLv * 0.1;
+                const nextEnhMult = 1 + (enhLv + 1) * 0.1;
+                const enhCost =
+                  owned && enhLv < maxEnhLv ? getDiscountedGearEnhanceCost(save, item, enhLv) : null;
+                const bulkEnh =
+                  owned && enhLv < maxEnhLv && onEnhanceGearBulk
+                    ? gearBulkEnhMap[item.id] ?? null
+                    : null;
+                const canEnhance =
+                  Boolean(enhCost) &&
+                  save.gold >= enhCost!.gold &&
+                  (save.materials[enhCost!.materialId] ?? 0) >= enhCost!.materialQty;
+                const matHave = item.costMaterialId
+                  ? save.materials[item.costMaterialId] ?? 0
+                  : 999;
+                const gradeLocked = (item.grade ?? 1) > save.grade;
+                const storyLocked = Boolean(
+                  item.requiresStoryId && !save.completedStories.includes(item.requiresStoryId)
+                );
+                const canAfford =
+                  !gradeLocked &&
+                  !storyLocked &&
+                  save.gold >= item.costGold &&
+                  (!item.costMaterialQty || matHave >= item.costMaterialQty);
+                const setDef = item.setId ? GEAR_SETS[item.setId] : undefined;
+                const curSetPieces = setDef ? equippedSetCounts[setDef.id] ?? 0 : 0;
+                const maxSetPieces = setDef
+                  ? setDef.tiers[setDef.tiers.length - 1]?.pieces ?? 5
+                  : 0;
+                const nextSetTier = setDef
+                  ? setDef.tiers.find((t) => t.pieces > curSetPieces)
+                  : undefined;
+
+                const statParts = [
+                  item.matk > 0 ? `마력+${Math.round(item.matk * enhMult)}` : null,
+                  item.hp > 0 ? `HP+${Math.round(item.hp * enhMult)}` : null,
+                  item.def > 0 ? `방어+${Math.round(item.def * enhMult)}` : null,
+                  item.spd > 0 ? `속도+${Math.round(item.spd * enhMult)}` : null,
+                  item.allElementPct ? `🌌전속성+${item.allElementPct}%` : null,
+                  item.elementBonus && item.elementPct
+                    ? `${ELEMENTS[item.elementBonus].emoji}${ELEMENTS[item.elementBonus].label}+${item.elementPct}%`
+                    : null,
+                ].filter(Boolean);
+
+                const nextDeltaParts =
+                  owned && enhLv < maxEnhLv
+                    ? [
+                        item.matk > 0
+                          ? `마력+${Math.round(item.matk * nextEnhMult) - Math.round(item.matk * enhMult)}`
+                          : null,
+                        item.hp > 0
+                          ? `HP+${Math.round(item.hp * nextEnhMult) - Math.round(item.hp * enhMult)}`
+                          : null,
+                        item.def > 0
+                          ? `방어+${Math.round(item.def * nextEnhMult) - Math.round(item.def * enhMult)}`
+                          : null,
+                        item.spd > 0
+                          ? `속도+${Math.round(item.spd * nextEnhMult) - Math.round(item.spd * enhMult)}`
+                          : null,
+                      ].filter(Boolean)
+                    : [];
+
+                return (
+                  <div
+                    key={item.id}
+                    data-gear-id={item.id}
+                    data-gear-item-slot={item.slot}
+                    className={`item-row ${equipped ? 'equipped' : ''}`}
+                    style={{ opacity: (gradeLocked || storyLocked) && !owned ? 0.54 : 1 }}
+                  >
+                    <img src={item.icon} alt={item.name} className="rpg-icon" width={40} height={40} loading="lazy" decoding="async" />
+                    <div className="item-info">
+                      <div className="item-name-line">
+                        <span>
+                          {item.name}
+                          {enhLv > 0 && (
+                            <span
+                              style={{
+                                color: enhLv > 5 ? '#7b3fb3' : '#b46218',
+                                marginLeft: 3,
+                              }}
+                            >
+                              +{enhLv}
+                            </span>
+                          )}
+                        </span>
+                        {item.rarity === 'mythic' && (
+                          <span className="tier-pill t5">🌌신화</span>
+                        )}
+                        {setDef && (
+                          <span
+                            className="gear-set-pill"
+                            style={{ borderColor: setDef.accentColor }}
+                            title={
+                              equipped
+                                ? `${setDef.name} (${curSetPieces}/${maxSetPieces}피스 착용 중)`
+                                : `${setDef.name} (${curSetPieces}/${maxSetPieces}피스 착용 중${
+                                    nextSetTier ? ` · 다음 ${nextSetTier.pieces}피스: ${nextSetTier.label}` : ''
+                                  })`
+                            }
+                          >
+                            {setDef.name}
+                            {!equipped ? ` · 세트 ${curSetPieces}/${maxSetPieces}피스` : ''}
+                          </span>
+                        )}
+                        <span className="section-sub">
+                          {item.grade === 4
+                            ? '졸업생 · '
+                            : item.grade === 3
+                              ? '🌟3학년 · '
+                              : item.grade === 2
+                                ? '2학년 · '
+                                : ''}
+                          {GEAR_SLOT_LABEL[item.slot]}
+                        </span>
+                      </div>
+                      <div className="item-stats">{statParts.join(' · ')}</div>
+                      {nextDeltaParts.length > 0 && (
+                        <div style={{ fontSize: 10, color: '#6b4785', fontWeight: 600 }}>
+                          다음 {enhLv >= 5 ? '신화 세공' : '세공'}(+{enhLv + 1}):{' '}
+                          {nextDeltaParts.join(' · ')}
+                        </div>
+                      )}
+                      <div className="item-desc">{item.description}</div>
+                      {storyLocked && !owned && (
+                        <div style={{ fontSize: 10.5, color: '#9c4328', marginTop: 2, fontWeight: 600 }}>
+                          🔒 Ch.8-1 완료 후 해금
+                        </div>
+                      )}
+                      {onEngraveGear && isGearEngravable(save, item) && (() => {
+                        const lines = save.gearEngravings?.[item.id];
+                        const hasLines = Boolean(lines && lines.length === 3);
+                        const activeLocks = hasLines
+                          ? (engravingLocks[item.id] ?? []).filter((i) => i >= 0 && i < 3).slice(0, 2)
+                          : [];
+                        const eCost = getGearEngravingCost(item.grade ?? 3, activeLocks.length);
+                        const canEngrave =
+                          save.gold >= eCost.gold &&
+                          (save.materials.mat_star_crystal ?? 0) >= eCost.starCrystals &&
+                          (save.materials.mat_clock_gear ?? 0) >= eCost.clockGears &&
+                          (save.materials.item_scroll ?? 0) >= eCost.scrolls;
+                        const pureGoldEngraveCost = getDiscountedPureGoldEngravingCost(
+                          save,
+                          item.grade ?? 3,
+                          activeLocks.length
+                        ).gold;
+                        const canPureGoldEngrave = save.gold >= pureGoldEngraveCost;
+                        return (
+                          <div className="engraving-box">
+                            <div className="engraving-header">
+                              <span>✦ 별빛 3줄 각인 {equipped ? '(착용 적용 중)' : '(착용 시 발동)'}</span>
+                              {hasLines && (
+                                <span className="engraving-lock-hint">
+                                  🔒 최대 2줄 잠금 ({activeLocks.length}/2)
+                                </span>
+                              )}
+                            </div>
+                            {hasLines && lines ? (
+                              <div className="engraving-lines">
+                                {lines.map((ln, lIdx) => {
+                                  const locked = activeLocks.includes(lIdx);
+                                  return (
+                                    <div
+                                      key={lIdx}
+                                      className={`engraving-line tier-${ln.tier.toLowerCase()} ${locked ? 'locked' : ''}`}
+                                    >
+                                      <div className="engraving-line-text">
+                                        <span className={`engraving-tier-pill tier-${ln.tier.toLowerCase()}`}>
+                                          {ln.tier}
+                                        </span>
+                                        <span>{formatEngravingLine(ln)}</span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        className={`engraving-lock-btn ${locked ? 'locked' : ''}`}
+                                        onClick={() => toggleEngravingLock(item.id, lIdx)}
+                                        title={locked ? '잠금 해제' : '이 옵션 줄 잠금 (최대 2줄)'}
+                                      >
+                                        {locked ? '🔒잠금' : '🔓'}
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="item-desc" style={{ fontSize: 10.5, color: '#5d3791' }}>
+                                미각인 상태 — 별빛 결정과 태엽으로 A / S / SS 등급 잠재 능력 3줄을 각인합니다!
+                              </div>
+                            )}
+                            <div className="engraving-footer" style={{ flexWrap: 'wrap', gap: 5 }}>
+                              <span className="engraving-cost">
+                                {eCost.gold.toLocaleString()}G · 별결정{eCost.starCrystals} · 태엽{eCost.clockGears}
+                                {eCost.scrolls > 0 ? ` · 📜${eCost.scrolls}` : ''}
+                              </span>
+                              <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  style={{ fontSize: 10, padding: '4px 7px', whiteSpace: 'nowrap' }}
+                                  disabled={!canEngrave}
+                                  onClick={() => onEngraveGear(item.id, activeLocks, false)}
+                                >
+                                  {hasLines
+                                    ? activeLocks.length > 0
+                                      ? `✦ 재각인(🔒${activeLocks.length})`
+                                      : '✦ 재료 각인'
+                                    : '✦ 각인 개방'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  style={{
+                                    fontSize: 10,
+                                    padding: '4px 7px',
+                                    whiteSpace: 'nowrap',
+                                    borderColor: canPureGoldEngrave ? '#c5922e' : undefined,
+                                    color: canPureGoldEngrave ? '#6b4710' : undefined,
+                                  }}
+                                  disabled={!canPureGoldEngrave}
+                                  title="별결정·태엽·주문서 소모 없이 순수 골드만으로 즉시 각인합니다!"
+                                  onClick={() => onEngraveGear(item.id, activeLocks, true)}
+                                >
+                                  🪙 황금각인({Math.round(pureGoldEngraveCost / 1000)}kG)
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <button
+                        type="button"
+                        className={
+                          equipped
+                            ? 'btn-secondary active'
+                            : owned
+                              ? 'btn-secondary'
+                              : 'btn-primary'
+                        }
+                        style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap' }}
+                        disabled={!owned && !canAfford}
+                        onClick={() => onBuyOrEquipGear(item.id)}
+                      >
+                        {equipped ? (
+                          '착용중'
+                        ) : owned ? (
+                          '착용하기'
+                        ) : gradeLocked ? (
+                          item.grade === 4 ? '🔒 졸업생' : `🔒 ${item.grade ?? 2}학년`
+                        ) : storyLocked ? (
+                          '🔒 Ch.8-1'
+                        ) : (
+                          <>
+                            제작/구매
+                            <div style={{ fontSize: 9, fontWeight: 600 }}>
+                              {item.costGold.toLocaleString()}G
+                              {item.costMaterialId && item.costMaterialQty
+                                ? ` + ${MATERIALS[item.costMaterialId].name.split(' ')[0]}${item.costMaterialQty}`
+                                : ''}
+                            </div>
+                          </>
+                        )}
+                      </button>
+
+                      {owned && enhLv < maxEnhLv && enhCost && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: 10, padding: '4px 6px', whiteSpace: 'nowrap' }}
+                            disabled={!canEnhance}
+                            title={`세공 비용: ${enhCost.gold}G + ${MATERIALS[enhCost.materialId]?.name ?? ''} ×${enhCost.materialQty}`}
+                            onClick={() => onEnhanceGear(item.id)}
+                          >
+                            {enhLv >= 5 ? `✦ 신화 +${enhLv + 1}` : `🔨 세공 +${enhLv + 1}`}
+                            <div style={{ fontSize: 9, color: 'var(--ink-muted)' }}>
+                              {enhCost.gold.toLocaleString()}G·
+                              {MATERIALS[enhCost.materialId]?.name.split(' ')[0]}
+                              {enhCost.materialQty}
+                            </div>
+                          </button>
+                          {bulkEnh && bulkEnh.steps >= 2 && onEnhanceGearBulk && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{
+                                fontSize: 9.5,
+                                padding: '3px 5px',
+                                whiteSpace: 'nowrap',
+                                borderColor: '#b58634',
+                                color: '#6b4714',
+                              }}
+                              title={`일괄 강화 비용: ${bulkEnh.totalGold.toLocaleString()}G + ${MATERIALS[bulkEnh.materialId]?.name ?? bulkEnh.materialId} ×${bulkEnh.totalMaterialQty}`}
+                              onClick={() => onEnhanceGearBulk(item.id, maxEnhLv - enhLv)}
+                            >
+                              ⚡ 최대 강화 (+{bulkEnh.steps})
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {owned && enhLv >= maxEnhLv && (
+                        <span className="grade-pill" style={{ textAlign: 'center' }}>
+                          {maxEnhLv >= 10 ? '✦ 신화 MAX' : '세공 MAX'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {hasMoreGear && (
+              <div
+                ref={gearSentinelRef}
+                style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
+              >
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ fontSize: 11.5, padding: '7px 14px' }}
+                  onClick={loadMoreGear}
+                >
+                  🎒 장비 더 보기 ({visibleGearItems.length}/{filteredGearItems.length})
+                </button>
+              </div>
+            )}
+
+            <div style={{ height: 10 }} />
 
             {/* Materials strip */}
             <div
@@ -2438,360 +2880,6 @@ export const DeckAndGearTab: React.FC<DeckAndGearTabProps> = React.memo(
               );
             })()}
 
-            {/* Gear filter chips */}
-            <div className="gear-filter-row">
-              {(
-                [
-                  ['all', '전체'],
-                  ['equipped', '착용중'],
-                  ['g1', '1학년'],
-                  ['g2', '2학년'],
-                  ['g3', '3학년'],
-                  ['g4', '🌌심연(졸업)'],
-                ] as ['all' | 'equipped' | 'g1' | 'g2' | 'g3' | 'g4', string][]
-              ).map(([fk, flabel]) => (
-                <button
-                  key={fk}
-                  type="button"
-                  className={`btn-secondary ${gearFilter === fk ? 'active' : ''}`}
-                  style={{ padding: '6px 10px', fontSize: 10.5, minHeight: 32 }}
-                  onClick={() => setGearFilter(fk)}
-                >
-                  {flabel}
-                </button>
-              ))}
-            </div>
-
-            <div className="item-list">
-              {visibleGearItems.map((item) => {
-                const maxEnhLv = getMaxGearEnhanceLevel(save.grade);
-                const owned = save.ownedGearIds.includes(item.id);
-                const equipped = save.equippedGear[item.slot] === item.id;
-                const enhLv = save.gearEnhancements[item.id] ?? 0;
-                const enhMult = 1 + enhLv * 0.1;
-                const nextEnhMult = 1 + (enhLv + 1) * 0.1;
-                const enhCost =
-                  owned && enhLv < maxEnhLv ? getDiscountedGearEnhanceCost(save, item, enhLv) : null;
-                const bulkEnh =
-                  owned && enhLv < maxEnhLv && onEnhanceGearBulk
-                    ? gearBulkEnhMap[item.id] ?? null
-                    : null;
-                const canEnhance =
-                  Boolean(enhCost) &&
-                  save.gold >= enhCost!.gold &&
-                  (save.materials[enhCost!.materialId] ?? 0) >= enhCost!.materialQty;
-                const matHave = item.costMaterialId
-                  ? save.materials[item.costMaterialId] ?? 0
-                  : 999;
-                const gradeLocked = (item.grade ?? 1) > save.grade;
-                const storyLocked = Boolean(
-                  item.requiresStoryId && !save.completedStories.includes(item.requiresStoryId)
-                );
-                const canAfford =
-                  !gradeLocked &&
-                  !storyLocked &&
-                  save.gold >= item.costGold &&
-                  (!item.costMaterialQty || matHave >= item.costMaterialQty);
-                const setDef = item.setId ? GEAR_SETS[item.setId] : undefined;
-                const curSetPieces = setDef ? equippedSetCounts[setDef.id] ?? 0 : 0;
-                const maxSetPieces = setDef
-                  ? setDef.tiers[setDef.tiers.length - 1]?.pieces ?? 5
-                  : 0;
-                const nextSetTier = setDef
-                  ? setDef.tiers.find((t) => t.pieces > curSetPieces)
-                  : undefined;
-
-                const statParts = [
-                  item.matk > 0 ? `마력+${Math.round(item.matk * enhMult)}` : null,
-                  item.hp > 0 ? `HP+${Math.round(item.hp * enhMult)}` : null,
-                  item.def > 0 ? `방어+${Math.round(item.def * enhMult)}` : null,
-                  item.spd > 0 ? `속도+${Math.round(item.spd * enhMult)}` : null,
-                  item.allElementPct ? `🌌전속성+${item.allElementPct}%` : null,
-                  item.elementBonus && item.elementPct
-                    ? `${ELEMENTS[item.elementBonus].emoji}${ELEMENTS[item.elementBonus].label}+${item.elementPct}%`
-                    : null,
-                ].filter(Boolean);
-
-                const nextDeltaParts =
-                  owned && enhLv < maxEnhLv
-                    ? [
-                        item.matk > 0
-                          ? `마력+${Math.round(item.matk * nextEnhMult) - Math.round(item.matk * enhMult)}`
-                          : null,
-                        item.hp > 0
-                          ? `HP+${Math.round(item.hp * nextEnhMult) - Math.round(item.hp * enhMult)}`
-                          : null,
-                        item.def > 0
-                          ? `방어+${Math.round(item.def * nextEnhMult) - Math.round(item.def * enhMult)}`
-                          : null,
-                        item.spd > 0
-                          ? `속도+${Math.round(item.spd * nextEnhMult) - Math.round(item.spd * enhMult)}`
-                          : null,
-                      ].filter(Boolean)
-                    : [];
-
-                return (
-                  <div
-                    key={item.id}
-                    className={`item-row ${equipped ? 'equipped' : ''}`}
-                    style={{ opacity: (gradeLocked || storyLocked) && !owned ? 0.54 : 1 }}
-                  >
-                    <img src={item.icon} alt={item.name} className="rpg-icon" loading="lazy" decoding="async" />
-                    <div className="item-info">
-                      <div className="item-name-line">
-                        <span>
-                          {item.name}
-                          {enhLv > 0 && (
-                            <span
-                              style={{
-                                color: enhLv > 5 ? '#7b3fb3' : '#b46218',
-                                marginLeft: 3,
-                              }}
-                            >
-                              +{enhLv}
-                            </span>
-                          )}
-                        </span>
-                        {item.rarity === 'mythic' && (
-                          <span className="tier-pill t5">🌌신화</span>
-                        )}
-                        {setDef && (
-                          <span
-                            className="gear-set-pill"
-                            style={{ borderColor: setDef.accentColor }}
-                            title={
-                              equipped
-                                ? `${setDef.name} (${curSetPieces}/${maxSetPieces}피스 착용 중)`
-                                : `${setDef.name} (${curSetPieces}/${maxSetPieces}피스 착용 중${
-                                    nextSetTier ? ` · 다음 ${nextSetTier.pieces}피스: ${nextSetTier.label}` : ''
-                                  })`
-                            }
-                          >
-                            {setDef.name}
-                            {!equipped ? ` · 세트 ${curSetPieces}/${maxSetPieces}피스` : ''}
-                          </span>
-                        )}
-                        <span className="section-sub">
-                          {item.grade === 4
-                            ? '졸업생 · '
-                            : item.grade === 3
-                              ? '🌟3학년 · '
-                              : item.grade === 2
-                                ? '2학년 · '
-                                : ''}
-                          {GEAR_SLOT_LABEL[item.slot]}
-                        </span>
-                      </div>
-                      <div className="item-stats">{statParts.join(' · ')}</div>
-                      {nextDeltaParts.length > 0 && (
-                        <div style={{ fontSize: 10, color: '#6b4785', fontWeight: 600 }}>
-                          다음 {enhLv >= 5 ? '신화 세공' : '세공'}(+{enhLv + 1}):{' '}
-                          {nextDeltaParts.join(' · ')}
-                        </div>
-                      )}
-                      <div className="item-desc">{item.description}</div>
-                      {storyLocked && !owned && (
-                        <div style={{ fontSize: 10.5, color: '#9c4328', marginTop: 2, fontWeight: 600 }}>
-                          🔒 Ch.8-1 완료 후 해금
-                        </div>
-                      )}
-                      {onEngraveGear && isGearEngravable(save, item) && (() => {
-                        const lines = save.gearEngravings?.[item.id];
-                        const hasLines = Boolean(lines && lines.length === 3);
-                        const activeLocks = hasLines
-                          ? (engravingLocks[item.id] ?? []).filter((i) => i >= 0 && i < 3).slice(0, 2)
-                          : [];
-                        const eCost = getGearEngravingCost(item.grade ?? 3, activeLocks.length);
-                        const canEngrave =
-                          save.gold >= eCost.gold &&
-                          (save.materials.mat_star_crystal ?? 0) >= eCost.starCrystals &&
-                          (save.materials.mat_clock_gear ?? 0) >= eCost.clockGears &&
-                          (save.materials.item_scroll ?? 0) >= eCost.scrolls;
-                        const pureGoldEngraveCost = getDiscountedPureGoldEngravingCost(
-                          save,
-                          item.grade ?? 3,
-                          activeLocks.length
-                        ).gold;
-                        const canPureGoldEngrave = save.gold >= pureGoldEngraveCost;
-                        return (
-                          <div className="engraving-box">
-                            <div className="engraving-header">
-                              <span>✦ 별빛 3줄 각인 {equipped ? '(착용 적용 중)' : '(착용 시 발동)'}</span>
-                              {hasLines && (
-                                <span className="engraving-lock-hint">
-                                  🔒 최대 2줄 잠금 ({activeLocks.length}/2)
-                                </span>
-                              )}
-                            </div>
-                            {hasLines && lines ? (
-                              <div className="engraving-lines">
-                                {lines.map((ln, lIdx) => {
-                                  const locked = activeLocks.includes(lIdx);
-                                  return (
-                                    <div
-                                      key={lIdx}
-                                      className={`engraving-line tier-${ln.tier.toLowerCase()} ${locked ? 'locked' : ''}`}
-                                    >
-                                      <div className="engraving-line-text">
-                                        <span className={`engraving-tier-pill tier-${ln.tier.toLowerCase()}`}>
-                                          {ln.tier}
-                                        </span>
-                                        <span>{formatEngravingLine(ln)}</span>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        className={`engraving-lock-btn ${locked ? 'locked' : ''}`}
-                                        onClick={() => toggleEngravingLock(item.id, lIdx)}
-                                        title={locked ? '잠금 해제' : '이 옵션 줄 잠금 (최대 2줄)'}
-                                      >
-                                        {locked ? '🔒잠금' : '🔓'}
-                                      </button>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <div className="item-desc" style={{ fontSize: 10.5, color: '#5d3791' }}>
-                                미각인 상태 — 별빛 결정과 태엽으로 A / S / SS 등급 잠재 능력 3줄을 각인합니다!
-                              </div>
-                            )}
-                            <div className="engraving-footer" style={{ flexWrap: 'wrap', gap: 5 }}>
-                              <span className="engraving-cost">
-                                {eCost.gold.toLocaleString()}G · 별결정{eCost.starCrystals} · 태엽{eCost.clockGears}
-                                {eCost.scrolls > 0 ? ` · 📜${eCost.scrolls}` : ''}
-                              </span>
-                              <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
-                                <button
-                                  type="button"
-                                  className="btn-primary"
-                                  style={{ fontSize: 10, padding: '4px 7px', whiteSpace: 'nowrap' }}
-                                  disabled={!canEngrave}
-                                  onClick={() => onEngraveGear(item.id, activeLocks, false)}
-                                >
-                                  {hasLines
-                                    ? activeLocks.length > 0
-                                      ? `✦ 재각인(🔒${activeLocks.length})`
-                                      : '✦ 재료 각인'
-                                    : '✦ 각인 개방'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-secondary"
-                                  style={{
-                                    fontSize: 10,
-                                    padding: '4px 7px',
-                                    whiteSpace: 'nowrap',
-                                    borderColor: canPureGoldEngrave ? '#c5922e' : undefined,
-                                    color: canPureGoldEngrave ? '#6b4710' : undefined,
-                                  }}
-                                  disabled={!canPureGoldEngrave}
-                                  title="별결정·태엽·주문서 소모 없이 순수 골드만으로 즉시 각인합니다!"
-                                  onClick={() => onEngraveGear(item.id, activeLocks, true)}
-                                >
-                                  🪙 황금각인({Math.round(pureGoldEngraveCost / 1000)}kG)
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <button
-                        type="button"
-                        className={
-                          equipped
-                            ? 'btn-secondary active'
-                            : owned
-                              ? 'btn-secondary'
-                              : 'btn-primary'
-                        }
-                        style={{ fontSize: 11, padding: '5px 8px', whiteSpace: 'nowrap' }}
-                        disabled={!owned && !canAfford}
-                        onClick={() => onBuyOrEquipGear(item.id)}
-                      >
-                        {equipped ? (
-                          '착용중'
-                        ) : owned ? (
-                          '착용하기'
-                        ) : gradeLocked ? (
-                          item.grade === 4 ? '🔒 졸업생' : `🔒 ${item.grade ?? 2}학년`
-                        ) : storyLocked ? (
-                          '🔒 Ch.8-1'
-                        ) : (
-                          <>
-                            제작/구매
-                            <div style={{ fontSize: 9, fontWeight: 600 }}>
-                              {item.costGold.toLocaleString()}G
-                              {item.costMaterialId && item.costMaterialQty
-                                ? ` + ${MATERIALS[item.costMaterialId].name.split(' ')[0]}${item.costMaterialQty}`
-                                : ''}
-                            </div>
-                          </>
-                        )}
-                      </button>
-
-                      {owned && enhLv < maxEnhLv && enhCost && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ fontSize: 10, padding: '4px 6px', whiteSpace: 'nowrap' }}
-                            disabled={!canEnhance}
-                            title={`세공 비용: ${enhCost.gold}G + ${MATERIALS[enhCost.materialId]?.name ?? ''} ×${enhCost.materialQty}`}
-                            onClick={() => onEnhanceGear(item.id)}
-                          >
-                            {enhLv >= 5 ? `✦ 신화 +${enhLv + 1}` : `🔨 세공 +${enhLv + 1}`}
-                            <div style={{ fontSize: 9, color: 'var(--ink-muted)' }}>
-                              {enhCost.gold.toLocaleString()}G·
-                              {MATERIALS[enhCost.materialId]?.name.split(' ')[0]}
-                              {enhCost.materialQty}
-                            </div>
-                          </button>
-                          {bulkEnh && bulkEnh.steps >= 2 && onEnhanceGearBulk && (
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              style={{
-                                fontSize: 9.5,
-                                padding: '3px 5px',
-                                whiteSpace: 'nowrap',
-                                borderColor: '#b58634',
-                                color: '#6b4714',
-                              }}
-                              title={`일괄 강화 비용: ${bulkEnh.totalGold.toLocaleString()}G + ${MATERIALS[bulkEnh.materialId]?.name ?? bulkEnh.materialId} ×${bulkEnh.totalMaterialQty}`}
-                              onClick={() => onEnhanceGearBulk(item.id, maxEnhLv - enhLv)}
-                            >
-                              ⚡ 최대 강화 (+{bulkEnh.steps})
-                            </button>
-                          )}
-                        </>
-                      )}
-                      {owned && enhLv >= maxEnhLv && (
-                        <span className="grade-pill" style={{ textAlign: 'center' }}>
-                          {maxEnhLv >= 10 ? '✦ 신화 MAX' : '세공 MAX'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            {hasMoreGear && (
-              <div
-                ref={gearSentinelRef}
-                style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}
-              >
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  style={{ fontSize: 11.5, padding: '7px 14px' }}
-                  onClick={loadMoreGear}
-                >
-                  🎒 장비 더 보기 ({visibleGearItems.length}/{filteredGearItems.length})
-                </button>
-              </div>
-            )}
           </div>
         )}
 

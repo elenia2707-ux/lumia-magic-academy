@@ -958,16 +958,28 @@ export const DormitoryRoomSection: React.FC<DormitoryRoomSectionProps> = React.m
       if (!hasMoreShelves) return;
       const el = shelfSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) {
             setVisibleShelfCount((prev) => Math.min(shelves.length, prev + 3));
           }
         },
-        { rootMargin: '220px 0px' }
+        { root: rootEl, rootMargin: '60px 0px' }
       );
       observer.observe(el);
-      return () => observer.disconnect();
+      const onScroll = () => {
+        if (!rootEl || rootEl.scrollTop <= 4) return;
+        const er = el.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect(); if (er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180) {
+          setVisibleShelfCount((prev) => Math.min(shelves.length, prev + 3));
+        }
+      };
+      rootEl?.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        observer.disconnect();
+        rootEl?.removeEventListener('scroll', onScroll);
+      };
     }, [hasMoreShelves, shelves.length]);
 
     const doneAetheriaStart = save.completedStories.includes('ep_7_1');

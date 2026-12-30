@@ -967,6 +967,7 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
   const bossOverlayOverwriteIdxRef = useRef<number>(0);
   const adaptiveParticleScaleRef = useRef<number>(1);
   const emaFrameMsRef = useRef<number>(16.6);
+  const rafTickRef = useRef<number>(0);
   const battleSpeedRef = useRef<1 | 1.5 | 2>(battleSpeed);
 
   useEffect(() => {
@@ -3379,6 +3380,15 @@ export const BattleCanvasFx: React.FC<BattleCanvasFxProps> = ({
     const frame = (now: number) => {
       if (document.hidden) {
         rafId = 0;
+        return;
+      }
+      rafTickRef.current += 1;
+      canvas.dataset.rafTick = String(rafTickRef.current);
+
+      const navAt = (window as unknown as { __lumiaNavAt?: number }).__lumiaNavAt ?? -1000;
+      if (now - navAt >= 0 && now - navAt < 48) {
+        lastTime = now;
+        rafId = requestAnimationFrame(frame);
         return;
       }
 

@@ -810,10 +810,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
         )}
 
         {/* v5.5 7-Teacher Post-Graduation Abyss Epilogues & Special Seminar Buffs (Lv.0..5) */}
-        <div
-          className={`section-card seminar-card ${isGraduated ? 'unlocked' : ''}`}
-          style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 220px' }}
-        >
+        <div className={`section-card seminar-card ${isGraduated ? 'unlocked' : ''}`}>
           <div className="section-heading">
             <h3 className="section-title">
               🌟 {teacher.seminarTitle ?? '졸업생 심연 특강'} &amp; 후일담
@@ -900,10 +897,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
         </div>
 
         {/* Teacher Affinity Stories & Special Bond Episode */}
-        <div
-          className="section-card"
-          style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 300px' }}
-        >
+        <div className="section-card">
           <div className="section-heading">
             <h3 className="section-title">💌 선생님 호감도 기록 &amp; 인연 스토리</h3>
             <span className="section-sub">Lv.{affinityLv} / 5 해금</span>
@@ -1000,10 +994,7 @@ export const ClassroomsTab: React.FC<ClassroomsTabProps> = React.memo(
           const activeCmTitle = useGradRegalia ? cm.gradTitle : cm.title;
 
           return (
-            <div
-              className="section-card"
-              style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 360px' }}
-            >
+            <div className="section-card">
               <div className="section-heading" style={{ flexWrap: 'wrap', gap: 6 }}>
                 <h3 className="section-title">
                   {useGradRegalia

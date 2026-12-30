@@ -241,20 +241,27 @@ export function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('battle');
   const activeTabRef = useRef<MainTab>('battle');
   const prevActiveTabRef = useRef<MainTab>('battle');
-  const offTabBattleTickRef = useRef(0);
   const lastUiNavAtRef = useRef<number>(0);
   const deferredIdleTicksRef = useRef<number>(0);
   const [childOverlayModalOpen, setChildOverlayModalOpen] = useState(false);
   const tabContentRef = useRef<HTMLElement | null>(null);
-  const selectTab = useCallback((tab: MainTab) => {
-    activeTabRef.current = tab;
-    lastUiNavAtRef.current = performance.now();
-    setChildOverlayModalOpen(false);
-    setActiveTab(tab);
-    if (tabContentRef.current) {
-      tabContentRef.current.scrollTop = 0;
-    }
+  const markUiNav = useCallback(() => {
+    const nowPerf = performance.now();
+    lastUiNavAtRef.current = nowPerf;
+    (window as unknown as { __lumiaNavAt?: number }).__lumiaNavAt = nowPerf;
   }, []);
+  const selectTab = useCallback(
+    (tab: MainTab) => {
+      activeTabRef.current = tab;
+      markUiNav();
+      setChildOverlayModalOpen(false);
+      setActiveTab(tab);
+      if (tabContentRef.current) {
+        tabContentRef.current.scrollTop = 0;
+      }
+    },
+    [markUiNav]
+  );
   const [storyFocusGoalNonce, setStoryFocusGoalNonce] = useState(0);
   const [battle, setBattle] = useState<BattleState>(() =>
     createBattleState(loadSave(), 'farm')
@@ -344,7 +351,7 @@ export function App() {
     const p = farmSessionPendingRef.current;
     if (!p.dirty) return;
     const now = Date.now();
-    if (!force && now - lastFarmFlushAtRef.current < 500) return;
+    if (!force && (now - lastFarmFlushAtRef.current < 500 || performance.now() - lastUiNavAtRef.current < 180)) return;
     const kills = p.kills;
     const gold = p.gold;
     const exp = p.exp;
@@ -643,28 +650,35 @@ export function App() {
 
   useEffect(() => {
     activeTabRef.current = activeTab;
+    let flushId: number | null = null;
     if (activeTab === 'battle' && prevActiveTabRef.current !== 'battle') {
-      offTabBattleTickRef.current = 0;
-      setBattle(battleRef.current);
-      flushFarmSession(true);
+      setBattle((prev) => (prev === battleRef.current ? prev : battleRef.current));
+      flushId = window.setTimeout(() => {
+        flushFarmSession(true);
+      }, 90);
     }
     prevActiveTabRef.current = activeTab;
+    return () => {
+      if (flushId !== null) window.clearTimeout(flushId);
+    };
   }, [activeTab, flushFarmSession]);
 
   useEffect(() => {
-    const onCaptureNavClick = (e: MouseEvent) => {
+    const onCaptureNav = (e: Event) => {
       const target = e.target as Element | null;
       if (target && typeof target.closest === 'function') {
         if (target.closest('nav.bottom-nav button, .subtab-row .subtab-btn')) {
-          lastUiNavAtRef.current = performance.now();
+          markUiNav();
         }
       }
     };
-    document.addEventListener('click', onCaptureNavClick, { capture: true, passive: true });
+    document.addEventListener('pointerdown', onCaptureNav, { capture: true, passive: true });
+    document.addEventListener('click', onCaptureNav, { capture: true, passive: true });
     return () => {
-      document.removeEventListener('click', onCaptureNavClick, { capture: true });
+      document.removeEventListener('pointerdown', onCaptureNav, { capture: true });
+      document.removeEventListener('click', onCaptureNav, { capture: true });
     };
-  }, []);
+  }, [markUiNav]);
 
   const castingLastVfxIdRef = useRef<number | null>(null);
   const pulseCastingDeckSpell = useCallback((vfx: BattleState['activeVfx']) => {
@@ -1353,7 +1367,6 @@ export function App() {
   );
   const lowPowerOverlay = Boolean(
     paused ||
-      activeTab !== 'battle' ||
       showSettings ||
       showQuests ||
       showCampusEventModal ||
@@ -1370,7 +1383,7 @@ export function App() {
     const flushTimer = window.setInterval(() => {
       if (
         activeTabRef.current === 'battle' &&
-        performance.now() - lastUiNavAtRef.current >= 110
+        performance.now() - lastUiNavAtRef.current >= 180
       ) {
         flushFarmSession(false);
       }
@@ -1384,8 +1397,8 @@ export function App() {
     let lessonAccumMs = 0;
 
     const timer = window.setInterval(() => {
-      if (performance.now() - lastUiNavAtRef.current < 110) {
-        deferredIdleTicksRef.current = Math.min(4, deferredIdleTicksRef.current + 1);
+      if (performance.now() - lastUiNavAtRef.current < 180) {
+        deferredIdleTicksRef.current = Math.min(3, deferredIdleTicksRef.current + 1);
         return;
       }
       const stepsToRun = 1 + deferredIdleTicksRef.current;
@@ -1393,7 +1406,6 @@ export function App() {
       const onBattleTab = activeTabRef.current === 'battle';
       let battleToCommit: BattleState | null = null;
       let latestAllyVfx: BattleState['activeVfx'] = null;
-      let mustCommitBattle = false;
 
       for (let stepIdx = 0; stepIdx < stepsToRun; stepIdx += 1) {
       const currSave = saveRef.current;
@@ -1566,7 +1578,6 @@ export function App() {
               soundEngine.playFanfare('origin');
               battleRef.current = nextWave;
               battleToCommit = nextWave;
-              mustCommitBattle = true;
               if (queuedRes.outcome === 'victory' && queuedRes.defeatedMonsterId) {
                 settleBattleVictory(nextWave, currSave, queuedRes.defeatedMonsterId);
               }
@@ -1577,7 +1588,6 @@ export function App() {
 
         battleRef.current = nextWave;
         battleToCommit = nextWave;
-        mustCommitBattle = true;
         continue;
       }
 
@@ -1586,7 +1596,6 @@ export function App() {
         const freshWave = createBattleState(currSave, 'farm');
         battleRef.current = freshWave;
         battleToCommit = freshWave;
-        mustCommitBattle = true;
         continue;
       }
 
@@ -1596,9 +1605,6 @@ export function App() {
       battleToCommit = res.battle;
       if (res.battle.activeVfx) {
         latestAllyVfx = res.battle.activeVfx;
-      }
-      if (res.outcome !== 'ongoing' || res.battle.mode !== prevBattle.mode) {
-        mustCommitBattle = true;
       }
 
       if (res.outcome === 'victory' && res.defeatedMonsterId) {
@@ -1627,11 +1633,7 @@ export function App() {
       }
 
       if (battleToCommit) {
-        offTabBattleTickRef.current += stepsToRun;
-        if (onBattleTab || mustCommitBattle || offTabBattleTickRef.current >= 4) {
-          offTabBattleTickRef.current = 0;
-          setBattle(battleToCommit);
-        }
+        setBattle(battleToCommit);
       }
       if (onBattleTab && latestAllyVfx) {
         pulseCastingDeckSpell(latestAllyVfx);
@@ -4161,7 +4163,6 @@ export function App() {
   const petDmgPct = dmgPct(farmSession.dmg.pet);
   const strikerDmgPct = dmgPct(farmSession.dmg.striker);
   const hasVisibleEventBanner = Boolean(pendingCampusEvent && !showCampusEventModal);
-  const hasVisibleToast = Boolean(toast);
 
   return (
     <div className="app-shell">
@@ -4304,26 +4305,45 @@ export function App() {
         onRetreatExam={handleRetreatBattleCb}
       />
 
-      {/* Simultaneous Classroom Lesson + Next Story/Exam CTA Strip */}
+      {/* Simultaneous Classroom Lesson + Inline Campus Buff Chips + Next Story/Exam CTA Strip (Fixed 48px) */}
       <div className="status-strip">
-        <div className="lesson-mini" onClick={() => selectTab('classrooms')}>
-          <div className="lesson-mini-top">
-            <span>
-              {isLessonCapped ? '🔬' : '🏫'} {ELEMENTS[lessonElem].emoji}{' '}
-              {TEACHERS[lessonElem].name.replace(' 선생님', '')}{' '}
-              {isLessonCapped ? '자율 연구' : `수업 Lv.${lessonLv}`}
-            </span>
-            <span>{Math.round(lessonPct)}%</span>
+        <div className="status-strip-main">
+          <div className="lesson-mini" onClick={() => selectTab('classrooms')}>
+            <div className="lesson-mini-top">
+              <span>
+                {isLessonCapped ? '🔬' : '🏫'} {ELEMENTS[lessonElem].emoji}{' '}
+                {TEACHERS[lessonElem].name.replace(' 선생님', '')}{' '}
+                {isLessonCapped ? '자율 연구' : `수업 Lv.${lessonLv}`}
+              </span>
+              <span>{Math.round(lessonPct)}%</span>
+            </div>
+            <div className="lesson-bar-track">
+              <div
+                className="lesson-bar-fill"
+                style={{
+                  width: `${lessonPct}%`,
+                  background: ELEMENTS[lessonElem].color,
+                }}
+              />
+            </div>
           </div>
-          <div className="lesson-bar-track">
-            <div
-              className="lesson-bar-fill"
-              style={{
-                width: `${lessonPct}%`,
-                background: ELEMENTS[lessonElem].color,
-              }}
-            />
-          </div>
+          {activeCampusBuffChips.length > 0 && (
+            <div className="campus-buff-strip" aria-label="활성 캠퍼스 버프">
+              {activeCampusBuffChips.map(({ def, timerText }) => (
+                <span
+                  key={def.id}
+                  className="campus-buff-chip"
+                  title={def.description}
+                  style={{ borderColor: def.accentColor }}
+                >
+                  <span>
+                    {def.emoji} {def.name}
+                  </span>
+                  <strong>{timerText}</strong>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         {battle.mode !== 'farm' ? (
@@ -4366,43 +4386,6 @@ export function App() {
           </button>
         )}
       </div>
-
-      {/* v8.0 Non-blocking Campus Event Banner & Active 30m Buff Timer Chips */}
-      {pendingCampusEvent && !showCampusEventModal && (
-        <div className="campus-event-banner" role="status">
-          <span className="campus-event-banner-text">
-            💌 캠퍼스 돌발 이벤트 도착!
-          </span>
-          <button
-            type="button"
-            className="btn-primary campus-event-open-btn"
-            onClick={() => setShowCampusEventModal(true)}
-          >
-            열기
-          </button>
-        </div>
-      )}
-
-      {activeCampusBuffChips.length > 0 && (
-        <div
-          className={`campus-buff-strip${hasVisibleEventBanner ? ' has-event-banner' : ''}${hasVisibleToast ? ' has-toast' : ''}`}
-          aria-label="활성 캠퍼스 버프"
-        >
-          {activeCampusBuffChips.map(({ def, timerText }) => (
-            <span
-              key={def.id}
-              className="campus-buff-chip"
-              title={def.description}
-              style={{ borderColor: def.accentColor }}
-            >
-              <span>
-                {def.emoji} {def.name}
-              </span>
-              <strong>{timerText}</strong>
-            </span>
-          ))}
-        </div>
-      )}
 
       {/* Scrollable Tab Workspace */}
       <main className="tab-content" ref={tabContentRef}>
@@ -5090,14 +5073,32 @@ export function App() {
         )}
       </Suspense>
 
-      {/* Toast Banner */}
-      {toast && (
-        <div
-          className={`toast-banner${hasVisibleEventBanner ? ' has-event-banner' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          {toast}
+      {/* Shared non-overlapping fixed bottom HUD stack (Toast + Campus Event Banner) */}
+      {(toast || hasVisibleEventBanner) && (
+        <div className="bottom-floating-hud-stack">
+          {toast && (
+            <div
+              className={`toast-banner${hasVisibleEventBanner ? ' has-event-banner' : ''}`}
+              role="status"
+              aria-live="polite"
+            >
+              {toast}
+            </div>
+          )}
+          {hasVisibleEventBanner && (
+            <div className="campus-event-banner" role="status">
+              <span className="campus-event-banner-text">
+                💌 캠퍼스 돌발 이벤트 도착!
+              </span>
+              <button
+                type="button"
+                className="btn-primary campus-event-open-btn"
+                onClick={() => setShowCampusEventModal(true)}
+              >
+                열기
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

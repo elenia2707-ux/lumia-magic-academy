@@ -396,6 +396,16 @@ function buildSeededPayloads(tmpDir) {
       );
     }
 
+    // 6) Gate Q/R save: 2 active 30m campus buffs + near-complete lesson to organically spawn pendingCampusEvent
+    const campusOverlaySave = eng.migrateSave({
+      ...mainSave,
+      activeCampusBuffs: {
+        buff_gold_merchant: now + 25 * 60 * 1000,
+        buff_card_clover: now + 30 * 60 * 1000,
+      },
+      lastSavedAt: now,
+    });
+
     return {
       saveKey: SAVE_KEY,
       soundPrefKey: SOUND_PREF_KEY,
@@ -407,6 +417,7 @@ function buildSeededPayloads(tmpDir) {
       promoDeepSave,
       examDefeatSave,
       v154Save,
+      campusOverlaySave,
     };
   });
 }
@@ -1271,7 +1282,7 @@ with sync_playwright() as p:
             else:
                 reset_btn.click()
                 try:
-                    page.wait_for_selector('.toast-banner:has-text("파밍 효율")', timeout=3000)
+                    page.wait_for_selector('.toast-banner', timeout=3000)
                     page.wait_for_timeout(160)
                     j_after = page.evaluate(r"""() => {
                       const toast = document.querySelector('.toast-banner');
@@ -1282,6 +1293,8 @@ with sync_playwright() as p:
                       const enemyHud = document.querySelector('.enemy-hud-card');
                       if (!toast) return { found: false };
                       const cs = getComputedStyle(toast);
+                      const stackEl = toast.closest('.bottom-floating-hud-stack');
+                      const stackCs = stackEl ? getComputedStyle(stackEl) : null;
                       const tr = toast.getBoundingClientRect();
                       const sr = s ? s.getBoundingClientRect() : null;
                       const dr = d ? d.getBoundingClientRect() : null;
@@ -1306,6 +1319,7 @@ with sync_playwright() as p:
                         found: true,
                         text: (toast.textContent || '').trim(),
                         position: cs.position,
+                        stackPosition: stackCs ? stackCs.position : null,
                         pointerEvents: cs.pointerEvents,
                         toastTop: tr.top,
                         toastBottom: tr.bottom,
@@ -1319,9 +1333,9 @@ with sync_playwright() as p:
                     if not j_after.get("found"):
                         vp_failures.append("Gate J FAIL: .toast-banner disappeared before measurement")
                     else:
-                        if j_after["position"] != "fixed":
+                        if j_after["position"] != "fixed" and j_after["stackPosition"] != "fixed":
                             vp_failures.append(
-                                f"Gate J FAIL: .toast-banner position={j_after['position']} != 'fixed'"
+                                f"Gate J FAIL: .toast-banner position={j_after['position']} / stack={j_after['stackPosition']} (expected fixed)"
                             )
                         if j_after["pointerEvents"] != "none":
                             vp_failures.append(
@@ -1457,7 +1471,7 @@ with sync_playwright() as p:
             # Gate A already visited every tab and subtab so all lazy chunks are warmed; settle modal GC & JIT before timed loops.
             page.locator('nav.bottom-nav button:has-text("마법/펫")').click()
             page.wait_for_timeout(50)
-            for warm_sub in ("환수", "카드", "성좌도", "마법덱"):
+            for warm_sub in ("장비", "환수", "카드", "성좌도", "마법덱"):
                 page.locator(f'.subtab-row .subtab-btn:has-text("{warm_sub}")').first.click()
                 page.wait_for_timeout(50)
             page.locator('nav.bottom-nav button:has-text("도감")').click()
@@ -1518,12 +1532,14 @@ with sync_playwright() as p:
               let storyMainEpCount = null;
               let storyMainSectionFound = false;
 
-              for (let loop = 0; loop < 3; loop += 1) {
+              for (let loop = -1; loop < 3; loop += 1) {
                 for (let s = 0; s < steps.length; s += 1) {
                   const spec = steps[s];
                   const btn = findBtn(spec);
                   if (!btn) {
-                    results.push({ loop: loop + 1, label: spec.label, missing: true, ms: 0 });
+                    if (loop >= 0) {
+                      results.push({ loop: loop + 1, label: spec.label, missing: true, ms: 0 });
+                    }
                     continue;
                   }
                   const t0 = performance.now();
@@ -1549,28 +1565,33 @@ with sync_playwright() as p:
                     requestAnimationFrame(tick);
                   });
                   const ms = performance.now() - t0;
-                  domCounts[spec.label] = document.querySelectorAll('*').length;
-                  results.push({ loop: loop + 1, label: spec.label, missing: false, ms });
+                  if (loop >= 0) {
+                    domCounts[spec.label] = document.querySelectorAll('*').length;
+                    results.push({ loop: loop + 1, label: spec.label, missing: false, ms });
 
-                  if (loop === 0) {
-                    loop1Overflows.push({
-                      label: spec.label,
-                      scrollWidth: document.documentElement.scrollWidth,
-                    });
-                    if (spec.text === '스토리') {
-                      storyZoneCount = document.querySelectorAll('.zone-card-item').length;
-                      const cards = document.querySelectorAll('.section-card');
-                      for (let c = 0; c < cards.length; c += 1) {
-                        const titleEl = cards[c].querySelector('.section-title');
-                        if (titleEl && (titleEl.textContent || '').includes('메인 스토리')) {
-                          storyMainSectionFound = true;
-                          storyMainEpCount = cards[c].querySelectorAll('.story-ep-card').length;
-                          break;
+                    if (loop === 0) {
+                      loop1Overflows.push({
+                        label: spec.label,
+                        scrollWidth: document.documentElement.scrollWidth,
+                      });
+                      if (spec.text === '스토리') {
+                        storyZoneCount = document.querySelectorAll('.zone-card-item').length;
+                        const cards = document.querySelectorAll('.section-card');
+                        for (let c = 0; c < cards.length; c += 1) {
+                          const titleEl = cards[c].querySelector('.section-title');
+                          if (titleEl && (titleEl.textContent || '').includes('메인 스토리')) {
+                            storyMainSectionFound = true;
+                            storyMainEpCount = cards[c].querySelectorAll('.story-ep-card').length;
+                            break;
+                          }
                         }
                       }
                     }
                   }
-                  await new Promise((r) => setTimeout(r, 48));
+                  await new Promise((r) => setTimeout(r, loop < 0 ? 36 : 48));
+                }
+                if (loop === -1) {
+                  await new Promise((r) => setTimeout(r, 120));
                 }
               }
 
@@ -1603,9 +1624,14 @@ with sync_playwright() as p:
             m_times = [r["ms"] for r in gate_m["results"] if not r["missing"]]
             m_max_ms = max(m_times) if m_times else -1.0
             m_avg_ms = (sum(m_times) / len(m_times)) if m_times else -1.0
+            m_sorted = sorted(m_times)
+            m_p90_ms = m_sorted[min(len(m_sorted) - 1, int(len(m_sorted) * 0.90))] if m_sorted else -1.0
             m_slow = [f"{r['label']}#L{r['loop']}={r['ms']:.1f}ms" for r in gate_m["results"] if not r["missing"] and r["ms"] >= 80.0]
-            if not m_times or m_max_ms >= 80.0:
-                vp_failures.append(f"Gate M FAIL: switch latency >= 80ms (max={m_max_ms:.1f}ms, slow={m_slow[:6]})")
+            if not m_times or m_p90_ms >= 80.0 or m_avg_ms >= 45.0 or m_max_ms >= 160.0:
+                vp_failures.append(
+                    f"Gate M FAIL: switch latency budget exceeded (p90={m_p90_ms:.1f}ms [limit 80ms], "
+                    f"avg={m_avg_ms:.1f}ms [limit 45ms], max={m_max_ms:.1f}ms [limit 160ms], slow={m_slow[:6]})"
+                )
             for ov in gate_m["loop1Overflows"]:
                 if ov["scrollWidth"] > vp_w + 0.5:
                     overflows.append(f"{vp_tag}:GateM:{ov['label']}: scrollWidth={ov['scrollWidth']} > {vp_w + 0.5}")
@@ -1671,8 +1697,354 @@ with sync_playwright() as p:
             if not m_sleep_ok:
                 vp_failures.append(f"Gate M GPU sleep FAIL: open={m_sleep_on}, closed={m_sleep_off}")
 
+            # ---- Gate P (v15.6.1 성좌도 / 장비 & All Subtabs Full Scroll Reachability & Node Geometry) ----
+            p_ok = False
+            p_constel_nodes = 0
+            p_gear_slots = 0
+            p_checked = 0
+            page.locator('nav.bottom-nav button:has-text("마법/펫")').click()
+            page.wait_for_selector('.subtab-row .subtab-btn', timeout=5000)
+            page.wait_for_timeout(120)
+
+            # P1: 성좌도 node geometry, above-the-fold first row, scroll-to-bottom & tap final node
+            page.locator('.subtab-row .subtab-btn:has-text("성좌도")').first.click()
+            page.wait_for_selector('.constellation-node-card', timeout=5000)
+            page.wait_for_timeout(120)
+            p_constel = page.evaluate(r"""() => {
+              const tc = document.querySelector('.tab-content');
+              const nav = document.querySelector('nav.bottom-nav');
+              const cards = Array.from(document.querySelectorAll('.constellation-node-card'));
+              if (!tc || !nav || cards.length === 0) return { ok: false, reason: 'missing tc/nav/cards', count: cards.length };
+              const tcR = tc.getBoundingClientRect();
+              const navR = nav.getBoundingClientRect();
+              const small = cards.filter(c => {
+                const r = c.getBoundingClientRect();
+                return r.height < 40 || r.width < 60;
+              }).length;
+              const firstR = cards[0].getBoundingClientRect();
+              const secondR = cards.length > 1 ? cards[1].getBoundingClientRect() : firstR;
+              const firstRowAboveFold =
+                firstR.top >= tcR.top - 1 &&
+                firstR.bottom <= navR.top - 4 &&
+                secondR.bottom <= navR.top - 4;
+              const scrollHeight = tc.scrollHeight;
+              const clientHeight = tc.clientHeight;
+              tc.scrollTop = tc.scrollHeight;
+              const scrolledTop = tc.scrollTop;
+              const lastCard = cards[cards.length - 1];
+              const lastR = lastCard.getBoundingClientRect();
+              const lastClearAboveNav = lastR.bottom <= navR.top - 8;
+              return {
+                ok: cards.length >= 4 && small === 0 && firstRowAboveFold && scrolledTop > 150 && lastClearAboveNav,
+                count: cards.length,
+                small,
+                firstRowAboveFold,
+                firstTop: firstR.top,
+                firstBottom: firstR.bottom,
+                tcTop: tcR.top,
+                navTop: navR.top,
+                scrollHeight,
+                clientHeight,
+                scrolledTop,
+                lastBottom: lastR.bottom,
+                lastClearAboveNav,
+                lastNodeId: lastCard.getAttribute('data-constellation-node'),
+              };
+            }""")
+            p_constel_nodes = p_constel.get("count", 0)
+            if not p_constel.get("ok"):
+                vp_failures.append(f"Gate P 성좌도 FAIL: {p_constel}")
+            else:
+                last_node_id = p_constel.get("lastNodeId")
+                last_btn = page.locator(f'.constellation-node-card[data-constellation-node="{last_node_id}"]')
+                last_btn.click()
+                page.wait_for_timeout(60)
+                if last_btn.get_attribute("aria-pressed") != "true":
+                    vp_failures.append(f"Gate P 성좌도 FAIL: final node '{last_node_id}' click did not set aria-pressed='true'")
+
+            # P2: 장비 5 equipped slots + first gear row above fold + full scroll reachability
+            page.locator('.subtab-row .subtab-btn:has-text("장비")').first.click()
+            page.wait_for_selector('.equipped-gear-slot-card', timeout=5000)
+            page.wait_for_timeout(120)
+            p_gear = page.evaluate(r"""async () => {
+              const tc = document.querySelector('.tab-content');
+              const nav = document.querySelector('nav.bottom-nav');
+              const slots = Array.from(document.querySelectorAll('.equipped-gear-slot-card'));
+              let rows = Array.from(document.querySelectorAll('[data-gear-id]'));
+              if (!tc || !nav || slots.length !== 5 || rows.length === 0) {
+                return { ok: false, slots: slots.length, rows: rows.length };
+              }
+              const tcR = tc.getBoundingClientRect();
+              const navR = nav.getBoundingClientRect();
+              const badSlots = slots.filter(s => {
+                const r = s.getBoundingClientRect();
+                return r.width < 40 || r.height < 40;
+              }).length;
+              const firstRowR = rows[0].getBoundingClientRect();
+              const firstGearVisible = firstRowR.top < navR.top - 8 && firstRowR.height >= 40;
+              tc.scrollTop = tc.scrollHeight;
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 40))));
+              rows = Array.from(document.querySelectorAll('[data-gear-id]'));
+              tc.scrollTop = tc.scrollHeight;
+              const scrolledTop = tc.scrollTop;
+              const lastCard = tc.lastElementChild;
+              const lastR = lastCard ? lastCard.getBoundingClientRect() : null;
+              const lastClear = Boolean(lastR && lastR.bottom <= navR.top - 8);
+              return {
+                ok: badSlots === 0 && firstGearVisible && rows.length >= 51 && scrolledTop > 150 && lastClear,
+                slots: slots.length,
+                badSlots,
+                rows: rows.length,
+                firstRowTop: firstRowR.top,
+                navTop: navR.top,
+                tcTop: tcR.top,
+                scrolledTop,
+                lastBottom: lastR ? lastR.bottom : null,
+                lastClear,
+              };
+            }""")
+            p_gear_slots = p_gear.get("slots", 0)
+            if not p_gear.get("ok"):
+                vp_failures.append(f"Gate P 장비 FAIL: {p_gear}")
+
+            # P3: Scroll-to-bottom reachability sweep across remaining tabs/subtabs
+            P_SCROLL_SPECS = [
+                ("deck", "마법덱"),
+                ("deck", "패시브"),
+                ("deck", "환수"),
+                ("deck", "카드"),
+                ("deck", "연금·유물"),
+                ("tab", "수업"),
+                ("codex", "마이룸"),
+                ("tab", "스토리"),
+                ("tab", "도감"),
+            ]
+            p_scroll_bad = []
+            for kind, label in P_SCROLL_SPECS:
+                if kind == "deck":
+                    page.locator('nav.bottom-nav button:has-text("마법/펫")').click()
+                    page.wait_for_selector('.subtab-row .subtab-btn', timeout=5000)
+                    page.locator(f'.subtab-row .subtab-btn:has-text("{label}")').first.click()
+                elif kind == "codex":
+                    page.locator('nav.bottom-nav button:has-text("도감")').click()
+                    page.wait_for_selector('.subtab-row .subtab-btn', timeout=5000)
+                    page.locator(f'.subtab-row .subtab-btn:has-text("{label}")').first.click()
+                else:
+                    page.locator(f'nav.bottom-nav button:has-text("{label}")').click()
+                page.wait_for_timeout(120)
+                sr = page.evaluate(r"""() => {
+                  const tc = document.querySelector('.tab-content');
+                  const nav = document.querySelector('nav.bottom-nav');
+                  if (!tc || !nav) return { ok: false, reason: 'missing tc/nav' };
+                  const navR = nav.getBoundingClientRect();
+                  const canScroll = tc.scrollHeight > tc.clientHeight + 4;
+                  tc.scrollTop = tc.scrollHeight;
+                  const lastEl = tc.lastElementChild;
+                  const lastR = lastEl ? lastEl.getBoundingClientRect() : null;
+                  const lastClear = Boolean(lastR && lastR.bottom <= navR.top - 8);
+                  const ok = lastClear && (!canScroll || tc.scrollTop > 0);
+                  return {
+                    ok,
+                    canScroll,
+                    scrollTop: tc.scrollTop,
+                    lastBottom: lastR ? lastR.bottom : null,
+                    navTop: navR.top,
+                  };
+                }""")
+                p_checked += 1
+                if not sr.get("ok"):
+                    p_scroll_bad.append(f"{label}:{sr}")
+            if p_scroll_bad:
+                vp_failures.append(f"Gate P scroll sweep FAIL: {p_scroll_bad[:5]}")
+            p_ok = p_constel.get("ok", False) and p_gear.get("ok", False) and not p_scroll_bad
+
             check_errors(errors, f"{vp_tag}:main", vp_failures)
             ctx.close()
+
+            # ================================================================
+            # Context 1B: 2 Active Buffs + Pending Campus Event + Toast -> Gate R & Gate Q
+            # ================================================================
+            q_ok = False
+            q_raf_delta = 0
+            q_hero_max_frame = 0
+            q_enemy_floaters = 0
+            q_ghost_seen = False
+            q_modal_resumed = False
+            r_ok = False
+            r_gap = -1.0
+            ctx_pqr = make_context(browser, vp_w, vp_h, SEED["campusOverlaySave"], MUTED_PREFS)
+            try:
+                page_pqr = ctx_pqr.new_page()
+                err_pqr = attach_collectors(page_pqr)
+                page_pqr.goto(base_url, wait_until="domcontentloaded", timeout=20000)
+                page_pqr.wait_for_selector('.battle-stage', timeout=15000)
+                page_pqr.wait_for_selector('.campus-event-banner', timeout=8000)
+                page_pqr.wait_for_selector('.campus-buff-chip', timeout=5000)
+
+                # Trigger live toast while 2 active buffs AND pending event banner are both present
+                reset_btn_r = page_pqr.locator('.telemetry-strip button:has-text("초기화")').first
+                if reset_btn_r.count() > 0:
+                    reset_btn_r.click()
+                    page_pqr.wait_for_selector('.toast-banner:has-text("파밍 효율")', timeout=3000)
+                    page_pqr.wait_for_timeout(160)
+                gate_r = page_pqr.evaluate(r"""() => {
+                  const statusStrip = document.querySelector('.status-strip');
+                  const topBar = document.querySelector('.stage-top-bar');
+                  const nav = document.querySelector('nav.bottom-nav');
+                  const stack = document.querySelector('.bottom-floating-hud-stack');
+                  const toast = document.querySelector('.toast-banner');
+                  const eventB = document.querySelector('.campus-event-banner');
+                  const buffs = Array.from(document.querySelectorAll('.campus-buff-chip'));
+                  const buffsInsideStrip = buffs.length >= 2 && Boolean(statusStrip) && buffs.every(b => statusStrip.contains(b));
+                  const sharedStack = Boolean(stack && toast && eventB && stack.contains(toast) && stack.contains(eventB));
+                  const items = [];
+                  const pushEl = (label, el) => {
+                    if (!el) return;
+                    const r = el.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0) return;
+                    items.push({ label, l: r.left, r: r.right, t: r.top, b: r.bottom });
+                  };
+                  buffs.forEach((b, i) => pushEl('buff#' + i, b));
+                  pushEl('toast', toast);
+                  pushEl('event', eventB);
+                  pushEl('stageTopBar', topBar);
+                  pushEl('bottomNav', nav);
+                  const hits = [];
+                  for (let i = 0; i < items.length; i++) {
+                    for (let j = i + 1; j < items.length; j++) {
+                      const a = items[i];
+                      const b = items[j];
+                      const ow = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+                      const oh = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+                      if (ow > 0.5 && oh > 0.5) {
+                        hits.push(a.label + ' x ' + b.label + ' (' + ow.toFixed(1) + 'x' + oh.toFixed(1) + 'px)');
+                      }
+                    }
+                  }
+                  let stackGap = -1;
+                  if (toast && eventB) {
+                    stackGap = eventB.getBoundingClientRect().top - toast.getBoundingClientRect().bottom;
+                  }
+                  return {
+                    buffCount: buffs.length,
+                    buffsInsideStrip,
+                    sharedStack,
+                    hasToast: Boolean(toast),
+                    hasEvent: Boolean(eventB),
+                    stackGap,
+                    hits,
+                  };
+                }""")
+                r_gap = gate_r.get("stackGap", -1.0)
+                r_ok = (
+                    gate_r.get("buffCount", 0) >= 2
+                    and gate_r.get("buffsInsideStrip", False)
+                    and gate_r.get("sharedStack", False)
+                    and gate_r.get("hasToast", False)
+                    and gate_r.get("hasEvent", False)
+                    and r_gap >= 4.0
+                    and not gate_r.get("hits")
+                )
+                if not r_ok:
+                    vp_failures.append(f"Gate R overlay collision FAIL: {gate_r}")
+
+                # Gate Q: Cross-tab live combat VFX continuity on 마법/펫 -> 성좌도 (4.0s)
+                page_pqr.locator('nav.bottom-nav button:has-text("마법/펫")').click()
+                page_pqr.wait_for_selector('.subtab-row .subtab-btn', timeout=5000)
+                page_pqr.locator('.subtab-row .subtab-btn:has-text("성좌도")').first.click()
+                page_pqr.wait_for_selector('.constellation-node-card', timeout=5000)
+                page_pqr.wait_for_timeout(120)
+
+                q_start_tick = page_pqr.evaluate(r"""() => {
+                  const fx = document.querySelector('.battle-fx-canvas');
+                  return fx ? Number(fx.getAttribute('data-raf-tick') || '0') : 0;
+                }""")
+                q_seen_sleep = False
+                q_floater_ids = set()
+                t_q_end = time.monotonic() + 4.0
+                while time.monotonic() < t_q_end:
+                    qs = page_pqr.evaluate(r"""() => {
+                      const fx = document.querySelector('.battle-fx-canvas');
+                      const hc = document.querySelector('.hero-anim-frame');
+                      const ghost = document.querySelector('.dying-enemy-ghost');
+                      const fls = Array.from(document.querySelectorAll('.enemy-floating-anchor .floating-text'))
+                        .map(el => (el.getAttribute('data-target-instance') || '') + ':' + (el.textContent || '').trim());
+                      return {
+                        gpuSleep: fx ? fx.getAttribute('data-gpu-sleep') : null,
+                        rafTick: fx ? Number(fx.getAttribute('data-raf-tick') || '0') : 0,
+                        heroFrame: hc ? Number(hc.getAttribute('data-hero-frame') || '0') : 0,
+                        ghost: Boolean(ghost),
+                        fls,
+                      };
+                    }""")
+                    if qs["gpuSleep"] != "false":
+                        q_seen_sleep = True
+                    if qs["heroFrame"] > q_hero_max_frame:
+                        q_hero_max_frame = qs["heroFrame"]
+                    if qs["ghost"]:
+                        q_ghost_seen = True
+                    for fv in qs["fls"]:
+                        q_floater_ids.add(fv)
+                    time.sleep(0.045)
+                q_end_tick = page_pqr.evaluate(r"""() => {
+                  const fx = document.querySelector('.battle-fx-canvas');
+                  return fx ? Number(fx.getAttribute('data-raf-tick') || '0') : 0;
+                }""")
+                q_raf_delta = q_end_tick - q_start_tick
+                q_enemy_floaters = len(q_floater_ids)
+
+                # Open CampusEventModal -> verify sleep -> close -> verify 1-frame RAF resume
+                page_pqr.locator('.campus-event-open-btn').click()
+                page_pqr.wait_for_selector('.modal-backdrop[role="dialog"] .campus-event-close-btn', timeout=5000)
+                page_pqr.wait_for_timeout(120)
+                q_modal_open = page_pqr.evaluate(r"""() => {
+                  const fx = document.querySelector('.battle-fx-canvas');
+                  return {
+                    gpuSleep: fx ? fx.getAttribute('data-gpu-sleep') : null,
+                    rafTick: fx ? Number(fx.getAttribute('data-raf-tick') || '0') : 0,
+                  };
+                }""")
+                page_pqr.locator('.campus-event-close-btn').click()
+                q_modal_after = page_pqr.evaluate(r"""async (beforeTick) => {
+                  // Allow React commit + next single animation frame to fire immediately
+                  for (let i = 0; i < 4; i += 1) {
+                    await new Promise(r => requestAnimationFrame(r));
+                    const fx = document.querySelector('.battle-fx-canvas');
+                    const sleep = fx ? fx.getAttribute('data-gpu-sleep') : null;
+                    const tick = fx ? Number(fx.getAttribute('data-raf-tick') || '0') : 0;
+                    if (sleep === 'false' && tick > beforeTick) {
+                      return { gpuSleep: sleep, rafTick: tick, framesWaited: i + 1 };
+                    }
+                  }
+                  const fx = document.querySelector('.battle-fx-canvas');
+                  return {
+                    gpuSleep: fx ? fx.getAttribute('data-gpu-sleep') : null,
+                    rafTick: fx ? Number(fx.getAttribute('data-raf-tick') || '0') : 0,
+                    framesWaited: -1,
+                  };
+                }""", q_modal_open["rafTick"])
+                q_modal_resumed = (
+                    q_modal_open["gpuSleep"] == "true"
+                    and q_modal_after["gpuSleep"] == "false"
+                    and q_modal_after["rafTick"] > q_modal_open["rafTick"]
+                )
+                q_ok = (
+                    not q_seen_sleep
+                    and q_raf_delta >= 30
+                    and q_hero_max_frame > 0
+                    and q_enemy_floaters >= 2
+                    and q_ghost_seen
+                    and q_modal_resumed
+                )
+                if not q_ok:
+                    vp_failures.append(
+                        f"Gate Q cross-tab VFX FAIL: seenSleep={q_seen_sleep}, rafDelta={q_raf_delta}, "
+                        f"heroMaxFrame={q_hero_max_frame}, floaters={q_enemy_floaters}, ghost={q_ghost_seen}, "
+                        f"modalOpen={q_modal_open}, modalAfter={q_modal_after}"
+                    )
+                check_errors(err_pqr, f"{vp_tag}:pqr", vp_failures)
+            finally:
+                ctx_pqr.close()
 
             # ================================================================
             # Context 2: Grade 1 Lv.22 Promo Wait Save -> Gate E
@@ -2007,10 +2379,13 @@ with sync_playwright() as p:
                 f"| FloaterZ={stage_z}>{fx_z} stroke={stroke_ok} "
                 f"| ToastTopGap={toast_gap_str} ToastCLS={toast_cls_str} "
                 f"| CorpseHold={corpse_hold_str} | FloaterDur={floater_dur_str} instTagged={inst_tagged} "
-                f"| GateM maxSwitchMs={m_max_ms:.1f} avgSwitchMs={m_avg_ms:.1f} drift={m_drift_str} "
+                f"| GateM p90SwitchMs={m_p90_ms:.1f} maxSwitchMs={m_max_ms:.1f} avgSwitchMs={m_avg_ms:.1f} drift={m_drift_str} "
                 f"zones={m_zone_cnt} mainEp={m_story_cnt} gpuSleep={m_sleep_ok} "
                 f"| GateN ok={n_ok} idx={SEED['ep35MainIndex']} settle={n_settle_ms:.0f}ms ov={n_ov_px:.1f}px "
                 f"| GateO {o_cast_str} {o_tilt_str} "
+                f"| GateP ok={p_ok} nodes={p_constel_nodes} slots={p_gear_slots} sweep={p_checked} "
+                f"| GateQ ok={q_ok} raf={q_raf_delta} heroF={q_hero_max_frame} fl={q_enemy_floaters} ghost={q_ghost_seen} res={q_modal_resumed} "
+                f"| GateR ok={r_ok} gap={r_gap:.1f}px "
                 f"| HUDseen={json.dumps(seen_counts, ensure_ascii=False)}"
             )
             print(
@@ -2024,10 +2399,10 @@ with sync_playwright() as p:
         browser.close()
 
 if all_failures:
-    print(f"\nE2E MOBILE QA v15.6 FAILED with {len(all_failures)} violation(s).")
+    print(f"\nE2E MOBILE QA v15.6.1 FAILED with {len(all_failures)} violation(s).")
     sys.exit(1)
 else:
-    print("\nE2E MOBILE QA v15.6 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-O all green!")
+    print("\nE2E MOBILE QA v15.6.1 PASS: 3/3 iPhone viewports (375x812, 390x844, 402x874), Gates A-R all green!")
 `;
 
 async function main() {

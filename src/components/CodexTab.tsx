@@ -710,16 +710,28 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       if (sub !== 'monsters' || !hasMoreMonsters) return;
       const el = monsterSentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) {
             loadMoreMonsters();
           }
         },
-        { rootMargin: '280px' }
+        { root: rootEl, rootMargin: '60px 0px' }
       );
       observer.observe(el);
-      return () => observer.disconnect();
+      const onScroll = () => {
+        if (!rootEl || rootEl.scrollTop <= 4) return;
+        const er = el.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect(); if (er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180) {
+          loadMoreMonsters();
+        }
+      };
+      rootEl?.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        observer.disconnect();
+        rootEl?.removeEventListener('scroll', onScroll);
+      };
     }, [sub, hasMoreMonsters, visibleMonsterLimit, loadMoreMonsters]);
 
     const galleryFilterKey = galleryFilter;
@@ -746,16 +758,28 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
       if (sub !== 'gallery' || !hasMoreGallery) return;
       const el = gallerySentinelRef.current;
       if (!el || typeof IntersectionObserver === 'undefined') return;
+      const rootEl = el.closest('.tab-content') as HTMLElement | null;
       const observer = new IntersectionObserver(
         (entries) => {
+          if ((rootEl?.scrollTop ?? 0) <= 4) return;
           if (entries.some((e) => e.isIntersecting)) {
             loadMoreGallery();
           }
         },
-        { rootMargin: '280px' }
+        { root: rootEl, rootMargin: '60px 0px' }
       );
       observer.observe(el);
-      return () => observer.disconnect();
+      const onScroll = () => {
+        if (!rootEl || rootEl.scrollTop <= 4) return;
+        const er = el.getBoundingClientRect(); const rr = rootEl.getBoundingClientRect(); if (er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180) {
+          loadMoreGallery();
+        }
+      };
+      rootEl?.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        observer.disconnect();
+        rootEl?.removeEventListener('scroll', onScroll);
+      };
     }, [sub, hasMoreGallery, visibleGalleryLimit, loadMoreGallery]);
 
     const hasOverlayModal = Boolean(
@@ -779,6 +803,8 @@ export const CodexTab: React.FC<CodexTabProps> = React.memo(
 
     const selectSub = useCallback((next: 'monsters' | 'spells' | 'gallery' | 'room' | 'stats') => {
       setSub(next);
+      const tc = document.querySelector('.tab-content');
+      if (tc) tc.scrollTop = 0;
     }, []);
 
     return (

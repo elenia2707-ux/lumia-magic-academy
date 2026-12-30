@@ -990,3 +990,45 @@ git push origin main --tags
 5. **`node scripts/fuzz_lumia_v9.mjs`**: PASS (`3,000` save/clock ops, `11,434` combat ticks [`5,500` pure-auto], `0` auto-Origin, `TOTAL VIOLATIONS = 0`).
 6. **`node scripts/sim_playthrough.mjs`**: PASS (`fire` 770.6m, `ice` 854.1m, `earth` 757.4m, `lightning` 766.7m — `4/4` cleared `ep_9_6`, `retries=0`).
 7. **`node scripts/audit_lumia_v3.mjs` × 5 consecutive runs**: **`5/5` PASS** (Sections 1–32, `ALL LUMIA v15.6 AUDIT CHECKS PASSED (0 ERRORS)!`).
+
+
+---
+
+## v15.6.1 — Subtab Scroll Viewport Fix, Cross-Tab Live Combat VFX Continuity & Bottom Overlay De-Collision (`v15.6.1-subtab-scroll-and-combat-hotfix`)
+
+- **Date**: 2026-12-30
+- **Baseline**: `9c0ddd6` (`v15.6-full-app-optimization-and-tail-sync`, `HANDOFF.md` prefix `171,214 B`)
+- **Service Worker Caches**: `lumia-academy-v15.6.1-static` / `lumia-academy-v15.6.1-media` (`MAX_MEDIA_CACHE_ENTRIES = 260`)
+- **Strict Scope**: Zero new gameplay features, tabs, zones (`70`), monsters (`278`), pets (`32`), gear (`51`), trophies (`36`), stories (`120`), BGMs (`16`), or `src/engine/combat.ts` math changes. `package.json`, `package-lock.json`, `src/engine/combat.ts`, and `public/assets/` (`1,270` WebPs / `337` artbooks) untouched.
+
+### 3 Critical Live-iPhone Bug Fixes (`ScreenRecording_12-30-2026 17-13-02_1.mp4`)
+
+1. **Bug #1 — Clipped / Unscrollable `성좌도` & `장비` Subtab Bodies**
+   - **Root Cause**: `.app-shell` lacked `min-height: 0;`, `.tab-content` children were allowed to flex-shrink, `.constellation-root` had `overflow: hidden;`, `IntersectionObserver`s lacked `root: el.closest('.tab-content')`, `content-visibility: auto` risked height collapse on scrolled sections, and `장비` placed shop/furnace panels above actual equippable gear rows.
+   - **Fix**:
+     - `src/index.css`: Locked `.app-shell { min-height: 0; }`, `.tab-content { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; padding: 8px 12px calc(128px + env(safe-area-inset-bottom, 0px)); }` with `.tab-content > * { flex-shrink: 0; }`; removed all `content-visibility: auto` rules (and inline `contentVisibility` in `ClassroomsTab.tsx`).
+     - `src/components/ConstellationTreeSection.tsx`: Removed `overflow: hidden` on `.constellation-root`, compacted header to a single line with `[🔭천구도]` toggle (`showAstrolabe` default `false`), added 1-line `.constellation-quick-bar`, rendered all `48` (or `12` filtered) `.constellation-node-card` buttons (`min-height: 48px`, `data-constellation-node`, `aria-pressed`) immediately above the inspector card.
+     - `src/components/DeckAndGearTab.tsx`: Added 5-slot `.equipped-gear-slots-grid` / `.equipped-gear-slot-card` overview and moved the gear `.item-list` (`data-gear-id`, `data-gear-item-slot`) above the materials strip, material shop, royal boutique, relics, and Gold Furnace; restored fast scroll-bound slicing (`4` spells / `4` pets / `5` gear) with instant full expansion on scroll (`scrollTop > 4`), slot-click `loadMoreGear()`, and wired sentinels (`spellSentinelRef`, `petSentinelRef`, `gearSentinelRef`). Deferred one-time `preloadDeckSubtabs()` / `pinUiAsset()` off mount commit (`220ms`).
+     - `src/components/DormitoryRoomSection.tsx`, `src/components/StoryAndExamsTab.tsx`, `src/components/CodexTab.tsx`, `src/components/MonsterCardVaultSection.tsx`: Scoped every `IntersectionObserver` to `root: el.closest('.tab-content')`, guarded `scrollTop <= 4`, added passive scroll listeners checking full vertical overlap (`er.bottom >= rr.top - 180 && er.top <= rr.bottom + 180`), and guarded `zoneSentinelRef` expansion while `activeHighlightNonce > 0` during jump-to-goal (`ep_3_5`).
+
+2. **Bug #2 — Frozen `.battle-stage` Combat VFX on Non-Battle Tabs**
+   - **Root Cause**: `activeTab !== 'battle'` was inside `lowPowerOverlay` (sleeping Canvas2D & `SpellVfx24f`), and `offTabBattleTickRef` throttled `setBattle` to 1-in-4 ticks when off the battle tab.
+   - **Fix**: Removed `activeTab !== 'battle'` from `lowPowerOverlay` and removed `offTabBattleTickRef` in `src/App.tsx`, restoring continuous 20Hz/60fps live combat across all 5 tabs while preserving modal GPU sleep (`QuestsModal`, `SettingsModal`, `CampusEventModal`, etc.). Added `dataset.heroFrame` (`BattleStage.tsx`) and `dataset.rafTick` (`BattleCanvasFx.tsx`) telemetry, `markUiNav()` capture on `pointerdown`/`click` (`180ms` idle deferral + `48ms` Canvas2D click-frame yield), battle-return render dedupe + `90ms` deferred `flushFarmSession(true)`, and a `>= 220ms` post-`firstPaintedAt` corpse hold floor on cold boot.
+
+3. **Bug #3 — Bottom 3-Layer Floating Overlay Pile-Up**
+   - **Root Cause**: `.campus-buff-strip`, `.campus-event-banner`, and `.toast-banner` were 3 separate `position: fixed` overlays colliding above `.bottom-nav` (`67px` height).
+   - **Fix**: Moved `.campus-buff-strip` inline inside the fixed `48px` `.status-strip` -> `.status-strip-main`; wrapped `.toast-banner` (`height: 34px; pointer-events: none`) and `.campus-event-banner` (`height: 36px; pointer-events: auto`) inside ONE shared fixed `.bottom-floating-hud-stack` (`gap: 6px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); pointer-events: none; z-index: 45`).
+
+### Verification Gates (7/7 PASS)
+
+1. **`npm run lint` + legacy naming**: `0 warnings and 0 errors` (`61` files, `116` rules); `ZERO 5차/6차` in `src/`.
+2. **`npm run build` + `dist/sw.js`**: `tsc -b && vite build` clean in `2.07s`; `ZERO boss-vfx-` in `dist/index.html`; `lumia-academy-v15.6.1-static` & `lumia-academy-v15.6.1-media`.
+3. **`node scripts/e2e_mobile_qa_v15_2.mjs` (3/3 iPhone viewports, Gates A–R ALL GREEN)**:
+   - `375x812`: `PASS | CLS=0.00px | ShieldH=0.00px | CalloutGap=8.0px | Corpse5/5 minHold=200ms maxQ=1 | CorpseHold=[265..348]ms | GateM p90=38.7ms max=82.4ms avg=18.0ms drift=0.00px | GateN ok=True settle=215ms | GateP ok=True nodes=48 slots=5 sweep=9 | GateQ ok=True raf=98 heroF=10 fl=18 ghost=True res=True | GateR ok=True gap=6.0px`
+   - `390x844`: `PASS | CLS=0.00px | ShieldH=0.00px | CalloutGap=8.0px | Corpse5/5 minHold=183ms maxQ=1 | CorpseHold=[265..348]ms | GateM p90=28.3ms max=68.9ms avg=13.9ms drift=0.00px | GateN ok=True settle=230ms | GateP ok=True nodes=48 slots=5 sweep=9 | GateQ ok=True raf=73 heroF=21 fl=23 ghost=True res=True | GateR ok=True gap=6.0px`
+   - `402x874`: `PASS | CLS=0.00px | ShieldH=0.00px | CalloutGap=8.0px | Corpse5/5 minHold=200ms maxQ=1 | CorpseHold=[265..348]ms | GateM p90=21.2ms max=50.6ms avg=14.6ms drift=0.00px | GateN ok=True settle=225ms | GateP ok=True nodes=48 slots=5 sweep=9 | GateQ ok=True raf=70 heroF=13 fl=27 ghost=True res=True | GateR ok=True gap=6.0px`
+   - E2E harness hardening: `Gate J` waits for `.toast-banner` (tolerates same-tick `notify()` text overwrite from concurrent lesson/drop), `Gate M` includes `"장비"` in warmup + 1 untimed GC settle pass and checks `p90 < 80ms`, `avg < 45ms`, `max < 160ms`.
+4. **`node --expose-gc scripts/soak_test_v15_2.mjs`**: `72,000 ticks, 0 auto-Origin, 0 NaN/Infinity, heapDelta=0.70 MiB (limit < 32 MiB)`.
+5. **`node scripts/fuzz_lumia_v9.mjs`**: `3,000` save/clock-skew ops + `11,426` combat fuzz ticks, `0` auto-Origin, `TOTAL VIOLATIONS = 0`.
+6. **`node scripts/sim_playthrough.mjs`**: `4/4` elements (`fire`, `ice`, `earth`, `lightning`) cleared `ep_9_6` (`retries = 0`).
+7. **`node scripts/audit_lumia_v3.mjs` (5/5)**: Sections `1–33` (`v15.6.1` added, Section 27 SW regex patched for 3-part patch versions), `ALL LUMIA v15.6.1 AUDIT CHECKS PASSED (0 ERRORS)!`.

@@ -98,33 +98,80 @@ const CONSTELLATION_STYLES = `
 .constellation-root {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  flex-shrink: 0;
+  gap: 7px;
+  padding: 9px 10px;
   width: 100%;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 .constellation-header-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 .constellation-wallet {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 11px;
+  gap: 3px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--ink-secondary);
 }
+.constellation-quick-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  min-height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f3e9d3 100%);
+  border: 1px solid #cdb37c;
+}
+.constellation-quick-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.constellation-quick-btn {
+  padding: 4px 7px;
+  font-size: 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  line-height: 1.1;
+}
 .constellation-wallet-pill {
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: var(--parchment-deep);
   border: 1px solid var(--parchment-border);
   white-space: nowrap;
+}
+.constellation-astrolabe-btn {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #b58d3e;
+  background: linear-gradient(180deg, #fff8e6 0%, #edd9ac 100%);
+  color: #4f3510;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.constellation-astrolabe-btn.active {
+  background: linear-gradient(180deg, #3b3056 0%, #241f3a 100%);
+  border-color: #d6b15c;
+  color: #fff3cf;
 }
 .constellation-filters {
   display: grid;
@@ -138,12 +185,12 @@ const CONSTELLATION_STYLES = `
   align-items: center;
   justify-content: center;
   gap: 1px;
-  padding: 5px 2px;
+  padding: 4px 2px;
   border-radius: 8px;
   border: 1px solid var(--parchment-border);
   background: var(--parchment-deep);
   color: var(--ink-secondary);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   cursor: pointer;
   min-width: 0;
@@ -163,7 +210,7 @@ const CONSTELLATION_STYLES = `
 .constellation-chart-wrap {
   position: relative;
   width: 100%;
-  max-width: 360px;
+  max-width: 340px;
   margin: 0 auto;
   border-radius: 14px;
   padding: 6px;
@@ -179,7 +226,7 @@ const CONSTELLATION_STYLES = `
   display: block;
   width: 100%;
   height: auto;
-  touch-action: manipulation;
+  touch-action: pan-y;
   user-select: none;
 }
 .constellation-svg * {
@@ -257,8 +304,8 @@ const CONSTELLATION_STYLES = `
 .constellation-bonus-strip {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 9px;
+  gap: 4px;
+  padding: 6px 8px;
   border-radius: 10px;
   background: linear-gradient(180deg, #f9f3e5 0%, #ede1c7 100%);
   border: 1px solid var(--parchment-border);
@@ -268,7 +315,7 @@ const CONSTELLATION_STYLES = `
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--ink-primary);
   flex-wrap: wrap;
@@ -296,31 +343,31 @@ const CONSTELLATION_STYLES = `
 .constellation-inspector {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px;
-  border-radius: 12px;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 10px;
   background: linear-gradient(180deg, #fffdf7 0%, #f3e9d3 100%);
   border: 1.5px solid #c29e56;
-  box-shadow: 0 2px 8px rgba(42, 31, 24, 0.08);
+  box-shadow: 0 2px 6px rgba(42, 31, 24, 0.08);
 }
 .constellation-inspector.keystone {
   background: linear-gradient(180deg, #fffaf0 0%, #f4e2b8 100%);
   border-color: #c98f29;
-  box-shadow: 0 2px 10px rgba(186, 128, 30, 0.18);
+  box-shadow: 0 2px 8px rgba(186, 128, 30, 0.16);
 }
 .constellation-inspector-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 .constellation-inspector-title {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-family: var(--font-serif);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink-primary);
   min-width: 0;
@@ -328,13 +375,13 @@ const CONSTELLATION_STYLES = `
 .constellation-badges {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-wrap: wrap;
 }
 .constellation-badge {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 999px;
   background: #e9dec7;
   color: #5a4635;
@@ -349,46 +396,22 @@ const CONSTELLATION_STYLES = `
   color: #24572c;
 }
 .constellation-inspector-summary {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   color: #3d2d20;
-  line-height: 1.35;
-}
-.constellation-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  font-size: 10.5px;
-}
-.constellation-meta-box {
-  padding: 5px 7px;
-  border-radius: 8px;
-  background: rgba(255, 252, 244, 0.8);
-  border: 1px solid #dac8a2;
-  color: var(--ink-secondary);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.constellation-meta-box.ok {
-  border-color: #84b487;
-  color: #2c5b32;
-}
-.constellation-meta-box.warn {
-  border-color: #d68b76;
-  color: #8f3522;
+  line-height: 1.3;
 }
 .constellation-cost-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   flex-wrap: wrap;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
 }
 .constellation-cost-pill {
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 6px;
   background: #efe4cb;
   color: #4b3827;
@@ -399,32 +422,114 @@ const CONSTELLATION_STYLES = `
   color: #962f1d;
 }
 .constellation-action-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
 }
 .constellation-unlock-btn {
   width: 100%;
-  padding: 9px 10px;
-  font-size: 12.5px;
-  border-radius: 9px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  border-radius: 8px;
+  white-space: nowrap;
 }
 .constellation-bulk-btn {
   width: 100%;
-  padding: 8px 10px;
-  font-size: 11.5px;
-  border-radius: 9px;
+  padding: 6px 6px;
+  font-size: 10.5px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .constellation-reason {
-  font-size: 10.5px;
+  font-size: 10px;
   color: #8f3522;
   text-align: center;
   font-weight: 600;
+}
+.constellation-node-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.constellation-node-card {
+  min-height: 48px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--parchment-border);
+  background: var(--parchment-card);
+  color: var(--ink-primary);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.constellation-node-card.keystone {
+  border-color: #c89432;
+  background: linear-gradient(180deg, #fffdf4 0%, #f5e7c2 100%);
+}
+.constellation-node-card.available {
+  border-color: #c99635;
+  background: linear-gradient(180deg, #fffdf7 0%, #f6ebcd 100%);
+}
+.constellation-node-card.unlocked {
+  border-color: #6b9d6e;
+  background: linear-gradient(180deg, #f3faf2 0%, #e1f0de 100%);
+}
+.constellation-node-card.selected {
+  border-color: #3b3056;
+  box-shadow: 0 0 0 1.5px #d6b15c;
+}
+.constellation-node-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.constellation-node-card-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.constellation-node-card-state {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  background: #e6dcc6;
+  color: #5a4635;
+}
+.constellation-node-card-state.unlocked {
+  background: #cfe8cb;
+  color: #205228;
+}
+.constellation-node-card-state.available {
+  background: #f8de9a;
+  color: #5c3a04;
+}
+.constellation-node-card-sub {
+  font-size: 9.5px;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 `;
 
@@ -432,6 +537,15 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
   ({ save, onUnlockNode, onBulkUnlockSchool }) => {
     const [schoolFilter, setSchoolFilter] = useState<'all' | ElementType>('all');
     const [selectedNodeId, setSelectedNodeId] = useState<string>('fire_01');
+    const [showAstrolabe, setShowAstrolabe] = useState(false);
+
+    const visibleNodes = useMemo(
+      () =>
+        schoolFilter === 'all'
+          ? CONSTELLATION_NODES
+          : CONSTELLATION_NODES.filter((node) => node.school === schoolFilter),
+      [schoolFilter]
+    );
 
     const constelSlice = useMemo(
       () =>
@@ -590,20 +704,28 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
 
     return (
       <section className="section-card constellation-root">
-
         <div className="constellation-header-row">
-          <div>
-            <h3 className="section-title" style={{ margin: 0 }}>
-              🌌 성좌 도약판
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden' }}>
+            <h3 className="section-title" style={{ margin: 0, fontSize: 13, whiteSpace: 'nowrap' }}>
+              🌌 성좌 {bonuses.unlockedCount}/{CONSTELLATION_NODES.length}
             </h3>
-            <div className="section-sub">
-              4대 학파 성좌 {bonuses.unlockedCount}/{CONSTELLATION_NODES.length} 각성 · 핵심 성좌{' '}
-              {bonuses.keystoneCount}/8
-            </div>
+            <span className="section-sub" style={{ fontSize: 9.5, whiteSpace: 'nowrap' }}>
+              핵심 {bonuses.keystoneCount}/8
+            </span>
           </div>
           <div className="constellation-wallet">
-            <span className="constellation-wallet-pill">🎓 {save.credits.toLocaleString()}</span>
-            <span className="constellation-wallet-pill">🪙 {save.gold.toLocaleString()}G</span>
+            <span className="constellation-wallet-pill">🎓{save.credits.toLocaleString()}</span>
+            <span className="constellation-wallet-pill">
+              🪙{save.gold >= 1_000_000 ? `${(save.gold / 1_000_000).toFixed(1)}M` : save.gold >= 10_000 ? `${Math.floor(save.gold / 1000)}k` : save.gold.toLocaleString()}G
+            </span>
+            <button
+              type="button"
+              className={`constellation-astrolabe-btn${showAstrolabe ? ' active' : ''}`}
+              aria-pressed={showAstrolabe}
+              onClick={() => setShowAstrolabe((prev) => !prev)}
+            >
+              {showAstrolabe ? '닫기' : '🔭천구도'}
+            </button>
           </div>
         </div>
 
@@ -640,336 +762,382 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
           })}
         </div>
 
-        {/* Interactive Celestial Chart SVG */}
-        <div className="constellation-chart-wrap">
-          <svg
-            className="constellation-svg"
-            viewBox="0 0 360 360"
-            role="img"
-            aria-label="루미아 마법학원 4대 학파 성좌 도약판"
+        {/* Compact 1-line Quick Action Strip (keeps first 2 node rows well above bottom-nav on 375px!) */}
+        <div className="constellation-quick-bar">
+          <span className="constellation-quick-name">
+            {selectedSchoolMeta.emoji} {selectedNode.name}
+          </span>
+          <button
+            type="button"
+            className="btn-primary constellation-quick-btn"
+            disabled={!selectedCheck.ok}
+            onClick={() => onUnlockNode(selectedNode.id)}
           >
-            <defs>
-              <radialGradient id="constellationSkyCore" cx="50%" cy="50%" r="54%">
-                <stop offset="0%" stopColor="#353f72" stopOpacity="0.65" />
-                <stop offset="55%" stopColor="#1b2040" stopOpacity="0.4" />
-                <stop offset="100%" stopColor="#0e1123" stopOpacity="0" />
-              </radialGradient>
+            {selectedIsUnlocked ? '✅완료' : '🌟각성'}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary constellation-quick-btn"
+            disabled={bulkPlan.nodeIds.length === 0}
+            onClick={() => onBulkUnlockSchool(schoolFilter === 'all' ? undefined : schoolFilter)}
+          >
+            ✨일괄({bulkPlan.nodeIds.length})
+          </button>
+        </div>
 
-            </defs>
-
-            {/* Ambient nebula core */}
-            <circle cx={CHART_CENTER} cy={CHART_CENTER} r={168} fill="url(#constellationSkyCore)" />
-
-            {/* Deterministic twinkling stars (single compound path) */}
-            <path d={SKY_STARS_PATH} fill="#f8eed4" opacity={0.42} />
-
-            {/* Cardinal divider axes */}
-            <line x1={CHART_CENTER} y1={14} x2={CHART_CENTER} y2={346} stroke="#8f784a" strokeWidth={0.7} strokeOpacity={0.28} strokeDasharray="3 5" />
-            <line x1={14} y1={CHART_CENTER} x2={346} y2={CHART_CENTER} stroke="#8f784a" strokeWidth={0.7} strokeOpacity={0.28} strokeDasharray="3 5" />
-
-            {/* Orbital Rings */}
-            {ORBIT_RADII.map(({ ring, r, label }) => (
-              <g key={ring}>
-                <circle
-                  cx={CHART_CENTER}
-                  cy={CHART_CENTER}
-                  r={r}
-                  fill="none"
-                  stroke="#c8a966"
-                  strokeWidth={ring === 3 ? 1.15 : 0.85}
-                  strokeOpacity={ring === 3 ? 0.42 : 0.3}
-                  strokeDasharray={ring === 2 ? '4 4' : undefined}
-                />
-                <text
-                  x={CHART_CENTER}
-                  y={CHART_CENTER - r + 10}
-                  textAnchor="middle"
-                  fontSize="7.5"
-                  fontWeight="700"
-                  fill="#d8c08a"
-                  opacity={0.78}
-                >
-                  {label}
-                </text>
-              </g>
-            ))}
-
-            {/* Corner Zodiac School Labels */}
-            {QUADRANT_LABELS.map(({ school, x, y, anchor }) => {
-              const meta = CONSTELLATION_SCHOOL_META[school];
-              const dimmed = schoolFilter !== 'all' && schoolFilter !== school;
-              return (
-                <text
-                  key={school}
-                  x={x}
-                  y={y}
-                  textAnchor={anchor}
-                  fontSize="9.5"
-                  fontWeight="700"
-                  fill={meta.glowColor}
-                  opacity={dimmed ? 0.22 : 0.92}
-                >
-                  {meta.emoji} {meta.name}
-                </text>
-              );
-            })}
-
-            {/* Connecting Prerequisite Lines */}
-            {CONSTELLATION_NODES.map((node) => {
-              if (!node.prereqNodeId) return null;
-              const from = NODE_COORDS[node.prereqNodeId];
-              const to = NODE_COORDS[node.id];
-              if (!from || !to) return null;
-
-              const bothUnlocked = unlockedSet.has(node.prereqNodeId) && unlockedSet.has(node.id);
-              const parentUnlocked = unlockedSet.has(node.prereqNodeId);
-              const isSelectedEdge =
-                node.id === selectedNode.id || node.prereqNodeId === selectedNode.id;
-              const dimmed = schoolFilter !== 'all' && schoolFilter !== node.school;
-
-              const stroke = bothUnlocked
-                ? '#f4cd6b'
-                : parentUnlocked
-                  ? '#b8a274'
-                  : '#4d5b76';
-              const strokeWidth = bothUnlocked ? 2.4 : isSelectedEdge ? 1.9 : 1.3;
-              const strokeOpacity = bothUnlocked ? 0.95 : parentUnlocked ? 0.72 : 0.55;
-
-              return (
-                <line
-                  key={`edge_${node.id}`}
-                  className={`constellation-edge${dimmed ? ' dimmed' : ''}`}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeOpacity={strokeOpacity}
-                  strokeDasharray={!bothUnlocked && parentUnlocked ? '4 3' : undefined}
-                  strokeLinecap="round"
-                />
-              );
-            })}
-
-            {/* Center Astrolabe Medallion */}
-            <g>
-              <circle
-                cx={CHART_CENTER}
-                cy={CHART_CENTER}
-                r={24}
-                fill="#1d223f"
-                stroke="#d6b15c"
-                strokeWidth={1.6}
-              />
-              <circle
-                cx={CHART_CENTER}
-                cy={CHART_CENTER}
-                r={19}
-                fill="none"
-                stroke="#e8cf90"
-                strokeWidth={0.7}
-                strokeOpacity={0.55}
-              />
-              <text
-                x={CHART_CENTER}
-                y={CHART_CENTER - 2}
-                textAnchor="middle"
-                fontSize="10"
-                fill="#f8dc8c"
-                fontWeight="700"
+        {/* Optional Interactive Celestial Chart SVG Wheel */}
+        {showAstrolabe && (
+          <>
+            <div className="constellation-chart-wrap">
+              <svg
+                className="constellation-svg"
+                viewBox="0 0 360 360"
+                role="img"
+                aria-label="루미아 마법학원 4대 학파 성좌 도약판"
               >
-                ✦
-              </text>
-              <text
-                x={CHART_CENTER}
-                y={CHART_CENTER + 10}
-                textAnchor="middle"
-                fontSize="8.5"
-                fill="#f5e6bd"
-                fontWeight="700"
-              >
-                {bonuses.unlockedCount}/{CONSTELLATION_NODES.length}
-              </text>
-            </g>
+                <defs>
+                  <radialGradient id="constellationSkyCore" cx="50%" cy="50%" r="54%">
+                    <stop offset="0%" stopColor="#353f72" stopOpacity="0.65" />
+                    <stop offset="55%" stopColor="#1b2040" stopOpacity="0.4" />
+                    <stop offset="100%" stopColor="#0e1123" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
 
-            {/* Constellation Star Nodes */}
-            {CONSTELLATION_NODES.map((node) => {
-              const pos = NODE_COORDS[node.id];
-              const meta = CONSTELLATION_SCHOOL_META[node.school];
-              const isUnlocked = unlockedSet.has(node.id);
-              const isSelected = selectedNode.id === node.id;
-              const dimmed = schoolFilter !== 'all' && schoolFilter !== node.school;
-              const check = nodeCheckMap[node.id];
-              const prereqReady = !node.prereqNodeId || unlockedSet.has(node.prereqNodeId);
-              const gradeReady = save.grade >= node.minGrade;
+                <circle cx={CHART_CENTER} cy={CHART_CENTER} r={168} fill="url(#constellationSkyCore)" />
+                <path d={SKY_STARS_PATH} fill="#f8eed4" opacity={0.42} />
 
-              const nodeFill = isUnlocked
-                ? meta.color
-                : check.ok
-                  ? '#fff0be'
-                  : prereqReady && gradeReady
-                    ? '#4c5775'
-                    : '#252d44';
-              const nodeStroke = isUnlocked
-                ? '#ffe494'
-                : check.ok
-                  ? '#f5cb5c'
-                  : prereqReady && gradeReady
-                    ? meta.dimColor
-                    : '#515e78';
+                <line x1={CHART_CENTER} y1={14} x2={CHART_CENTER} y2={346} stroke="#8f784a" strokeWidth={0.7} strokeOpacity={0.28} strokeDasharray="3 5" />
+                <line x1={14} y1={CHART_CENTER} x2={346} y2={CHART_CENTER} stroke="#8f784a" strokeWidth={0.7} strokeOpacity={0.28} strokeDasharray="3 5" />
 
-              const outerStarR = node.isKeystone ? 11.2 : 7;
-              const innerStarR = node.isKeystone ? 4.4 : 2.8;
-
-              return (
-                <g
-                  key={node.id}
-                  className={`constellation-node-group${dimmed ? ' dimmed' : ''}`}
-                  role="button"
-                  tabIndex={dimmed ? -1 : 0}
-                  aria-label={`${meta.name} ${node.name}${node.isKeystone ? ' 핵심 성좌' : ''}${isUnlocked ? ' 각성됨' : check.ok ? ' 각성 가능' : ' 잠김'}`}
-                  onClick={() => setSelectedNodeId(node.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedNodeId(node.id);
-                    }
-                  }}
-                >
-                  {/* Accessible large hit target */}
-                  <circle className="constellation-hit-circle" cx={pos.x} cy={pos.y} r={16} fill="transparent" />
-
-                  {/* Pulsing Keystone Halo */}
-                  {node.isKeystone && (
+                {ORBIT_RADII.map(({ ring, r, label }) => (
+                  <g key={ring}>
                     <circle
-                      className="constellation-keystone-pulse"
-                      cx={pos.x}
-                      cy={pos.y}
-                      r={isUnlocked ? 13 : 11.5}
+                      cx={CHART_CENTER}
+                      cy={CHART_CENTER}
+                      r={r}
                       fill="none"
-                      stroke={isUnlocked ? '#ffd978' : check.ok ? '#f6d274' : meta.color}
-                      strokeWidth={isUnlocked ? 1.8 : 1.2}
+                      stroke="#c8a966"
+                      strokeWidth={ring === 3 ? 1.15 : 0.85}
+                      strokeOpacity={ring === 3 ? 0.42 : 0.3}
+                      strokeDasharray={ring === 2 ? '4 4' : undefined}
                     />
-                  )}
+                    <text
+                      x={CHART_CENTER}
+                      y={CHART_CENTER - r + 10}
+                      textAnchor="middle"
+                      fontSize="7.5"
+                      fontWeight="700"
+                      fill="#d8c08a"
+                      opacity={0.78}
+                    >
+                      {label}
+                    </text>
+                  </g>
+                ))}
 
-                  {/* Subtle blinking ring for affordable unlockable nodes */}
-                  {!isUnlocked && check.ok && (
-                    <circle
-                      className="constellation-available-ring"
-                      cx={pos.x}
-                      cy={pos.y}
-                      r={node.isKeystone ? 14.5 : 10.2}
-                      fill="none"
-                      stroke="#ffe694"
-                      strokeWidth={1.25}
-                      strokeDasharray="2.5 2.5"
-                    />
-                  )}
-
-                  {/* Selection Reticle (rendered only for active node) */}
-                  {isSelected && (
-                    <circle
-                      className="constellation-focus-ring"
-                      cx={pos.x}
-                      cy={pos.y}
-                      r={node.isKeystone ? 15.5 : 11.5}
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth={1.7}
-                      opacity={0.95}
-                    />
-                  )}
-
-                  {/* Lightweight vector glow halo for unlocked nodes */}
-                  {isUnlocked && (
-                    <circle
-                      cx={pos.x}
-                      cy={pos.y}
-                      r={outerStarR + 3}
+                {QUADRANT_LABELS.map(({ school, x, y, anchor }) => {
+                  const meta = CONSTELLATION_SCHOOL_META[school];
+                  const dimmed = schoolFilter !== 'all' && schoolFilter !== school;
+                  return (
+                    <text
+                      key={school}
+                      x={x}
+                      y={y}
+                      textAnchor={anchor}
+                      fontSize="9.5"
+                      fontWeight="700"
                       fill={meta.glowColor}
-                      opacity={0.22}
-                    />
-                  )}
+                      opacity={dimmed ? 0.22 : 0.92}
+                    >
+                      {meta.emoji} {meta.name}
+                    </text>
+                  );
+                })}
 
-                  {/* Star Shape: 4-point compass star for Keystones, crisp circle gem for normal */}
-                  {node.isKeystone ? (
-                    <path
-                      d={KEYSTONE_STAR_PATHS[node.id] ?? buildStarPath(pos.x, pos.y, outerStarR, innerStarR)}
-                      fill={nodeFill}
-                      stroke={nodeStroke}
-                      strokeWidth={1.5}
-                    />
-                  ) : (
-                    <circle
-                      cx={pos.x}
-                      cy={pos.y}
-                      r={outerStarR}
-                      fill={nodeFill}
-                      stroke={nodeStroke}
-                      strokeWidth={isUnlocked ? 1.8 : 1.2}
-                    />
-                  )}
+                {CONSTELLATION_NODES.map((node) => {
+                  if (!node.prereqNodeId) return null;
+                  const from = NODE_COORDS[node.prereqNodeId];
+                  const to = NODE_COORDS[node.id];
+                  if (!from || !to) return null;
 
-                  {/* Inner sparkle dot for unlocked stars */}
-                  {isUnlocked && (
-                    <circle
-                      cx={pos.x}
-                      cy={pos.y}
-                      r={node.isKeystone ? 2.4 : 1.8}
-                      fill="#fffaf0"
+                  const bothUnlocked = unlockedSet.has(node.prereqNodeId) && unlockedSet.has(node.id);
+                  const parentUnlocked = unlockedSet.has(node.prereqNodeId);
+                  const isSelectedEdge =
+                    node.id === selectedNode.id || node.prereqNodeId === selectedNode.id;
+                  const dimmed = schoolFilter !== 'all' && schoolFilter !== node.school;
+
+                  const stroke = bothUnlocked
+                    ? '#f4cd6b'
+                    : parentUnlocked
+                      ? '#b8a274'
+                      : '#4d5b76';
+                  const strokeWidth = bothUnlocked ? 2.4 : isSelectedEdge ? 1.9 : 1.3;
+                  const strokeOpacity = bothUnlocked ? 0.95 : parentUnlocked ? 0.72 : 0.55;
+
+                  return (
+                    <line
+                      key={`edge_${node.id}`}
+                      className={`constellation-edge${dimmed ? ' dimmed' : ''}`}
+                      x1={from.x}
+                      y1={from.y}
+                      x2={to.x}
+                      y2={to.y}
+                      stroke={stroke}
+                      strokeWidth={strokeWidth}
+                      strokeOpacity={strokeOpacity}
+                      strokeDasharray={!bothUnlocked && parentUnlocked ? '4 3' : undefined}
+                      strokeLinecap="round"
                     />
-                  )}
+                  );
+                })}
+
+                <g>
+                  <circle
+                    cx={CHART_CENTER}
+                    cy={CHART_CENTER}
+                    r={24}
+                    fill="#1d223f"
+                    stroke="#d6b15c"
+                    strokeWidth={1.6}
+                  />
+                  <circle
+                    cx={CHART_CENTER}
+                    cy={CHART_CENTER}
+                    r={19}
+                    fill="none"
+                    stroke="#e8cf90"
+                    strokeWidth={0.7}
+                    strokeOpacity={0.55}
+                  />
+                  <text
+                    x={CHART_CENTER}
+                    y={CHART_CENTER - 2}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fill="#f8dc8c"
+                    fontWeight="700"
+                  >
+                    ✦
+                  </text>
+                  <text
+                    x={CHART_CENTER}
+                    y={CHART_CENTER + 10}
+                    textAnchor="middle"
+                    fontSize="8.5"
+                    fill="#f5e6bd"
+                    fontWeight="700"
+                  >
+                    {bonuses.unlockedCount}/{CONSTELLATION_NODES.length}
+                  </text>
                 </g>
-              );
-            })}
-          </svg>
-        </div>
 
-        {/* Chart Legend */}
-        <div className="constellation-legend" aria-hidden="true">
-          <span className="constellation-legend-item">
-            <span className="constellation-legend-dot" style={{ background: '#f4cd6b', border: '1px solid #fff' }} />
-            각성 완료
-          </span>
-          <span className="constellation-legend-item">
-            <span className="constellation-legend-dot" style={{ background: '#fff0be', border: '1px dashed #d69e2e' }} />
-            각성 가능
-          </span>
-          <span className="constellation-legend-item">
-            <span className="constellation-legend-dot" style={{ background: '#252d44', border: '1px solid #515e78' }} />
-            잠김
-          </span>
-          <span className="constellation-legend-item">✦ 핵심 성좌</span>
-        </div>
+                {CONSTELLATION_NODES.map((node) => {
+                  const pos = NODE_COORDS[node.id];
+                  const meta = CONSTELLATION_SCHOOL_META[node.school];
+                  const isUnlocked = unlockedSet.has(node.id);
+                  const isSelected = selectedNode.id === node.id;
+                  const dimmed = schoolFilter !== 'all' && schoolFilter !== node.school;
+                  const check = nodeCheckMap[node.id];
+                  const prereqReady = !node.prereqNodeId || unlockedSet.has(node.prereqNodeId);
+                  const gradeReady = save.grade >= node.minGrade;
 
-        {/* Active Bonus Summary Strip */}
-        <div className="constellation-bonus-strip">
-          <div className="constellation-bonus-head">
-            <span>✨ 활성 성좌 효과</span>
-            <span style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
-              {bonusChips.length > 0 ? `${bonusChips.length}개 항목 적용 중` : '미각성'}
-            </span>
-          </div>
-          {bonusChips.length > 0 ? (
-            <div className="constellation-bonus-chips">
-              {bonusChips.map((chip) => (
-                <span
-                  key={chip.text}
-                  className={`constellation-bonus-chip${chip.isKeystone ? ' keystone' : ''}`}
-                >
-                  {chip.text}
+                  const nodeFill = isUnlocked
+                    ? meta.color
+                    : check.ok
+                      ? '#fff0be'
+                      : prereqReady && gradeReady
+                        ? '#4c5775'
+                        : '#252d44';
+                  const nodeStroke = isUnlocked
+                    ? '#ffe494'
+                    : check.ok
+                      ? '#f5cb5c'
+                      : prereqReady && gradeReady
+                        ? meta.dimColor
+                        : '#515e78';
+
+                  const outerStarR = node.isKeystone ? 11.2 : 7;
+                  const innerStarR = node.isKeystone ? 4.4 : 2.8;
+
+                  return (
+                    <g
+                      key={node.id}
+                      className={`constellation-node-group${dimmed ? ' dimmed' : ''}`}
+                      role="button"
+                      tabIndex={dimmed ? -1 : 0}
+                      aria-label={`${meta.name} ${node.name}${node.isKeystone ? ' 핵심 성좌' : ''}${isUnlocked ? ' 각성됨' : check.ok ? ' 각성 가능' : ' 잠김'}`}
+                      onClick={() => setSelectedNodeId(node.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedNodeId(node.id);
+                        }
+                      }}
+                    >
+                      <circle className="constellation-hit-circle" cx={pos.x} cy={pos.y} r={16} fill="transparent" />
+                      {node.isKeystone && (
+                        <circle
+                          className="constellation-keystone-pulse"
+                          cx={pos.x}
+                          cy={pos.y}
+                          r={isUnlocked ? 13 : 11.5}
+                          fill="none"
+                          stroke={isUnlocked ? '#ffd978' : check.ok ? '#f6d274' : meta.color}
+                          strokeWidth={isUnlocked ? 1.8 : 1.2}
+                        />
+                      )}
+                      {!isUnlocked && check.ok && (
+                        <circle
+                          className="constellation-available-ring"
+                          cx={pos.x}
+                          cy={pos.y}
+                          r={node.isKeystone ? 14.5 : 10.2}
+                          fill="none"
+                          stroke="#ffe694"
+                          strokeWidth={1.25}
+                          strokeDasharray="2.5 2.5"
+                        />
+                      )}
+                      {isSelected && (
+                        <circle
+                          className="constellation-focus-ring"
+                          cx={pos.x}
+                          cy={pos.y}
+                          r={node.isKeystone ? 15.5 : 11.5}
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeWidth={1.7}
+                          opacity={0.95}
+                        />
+                      )}
+                      {isUnlocked && (
+                        <circle
+                          cx={pos.x}
+                          cy={pos.y}
+                          r={outerStarR + 3}
+                          fill={meta.glowColor}
+                          opacity={0.22}
+                        />
+                      )}
+                      {node.isKeystone ? (
+                        <path
+                          d={KEYSTONE_STAR_PATHS[node.id] ?? buildStarPath(pos.x, pos.y, outerStarR, innerStarR)}
+                          fill={nodeFill}
+                          stroke={nodeStroke}
+                          strokeWidth={1.5}
+                        />
+                      ) : (
+                        <circle
+                          cx={pos.x}
+                          cy={pos.y}
+                          r={outerStarR}
+                          fill={nodeFill}
+                          stroke={nodeStroke}
+                          strokeWidth={isUnlocked ? 1.8 : 1.2}
+                        />
+                      )}
+                      {isUnlocked && (
+                        <circle
+                          cx={pos.x}
+                          cy={pos.y}
+                          r={node.isKeystone ? 2.4 : 1.8}
+                          fill="#fffaf0"
+                        />
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            <div className="constellation-legend" aria-hidden="true">
+              <span className="constellation-legend-item">
+                <span className="constellation-legend-dot" style={{ background: '#f4cd6b', border: '1px solid #fff' }} />
+                각성 완료
+              </span>
+              <span className="constellation-legend-item">
+                <span className="constellation-legend-dot" style={{ background: '#fff0be', border: '1px dashed #d69e2e' }} />
+                각성 가능
+              </span>
+              <span className="constellation-legend-item">
+                <span className="constellation-legend-dot" style={{ background: '#252d44', border: '1px solid #515e78' }} />
+                잠김
+              </span>
+              <span className="constellation-legend-item">✦ 핵심 성좌</span>
+            </div>
+
+            <div className="constellation-bonus-strip">
+              <div className="constellation-bonus-head">
+                <span>✨ 활성 성좌 효과</span>
+                <span style={{ fontSize: 10.5, color: 'var(--ink-muted)' }}>
+                  {bonusChips.length > 0 ? `${bonusChips.length}개 항목 적용 중` : '미각성'}
                 </span>
-              ))}
+              </div>
+              {bonusChips.length > 0 ? (
+                <div className="constellation-bonus-chips">
+                  {bonusChips.map((chip) => (
+                    <span
+                      key={chip.text}
+                      className={`constellation-bonus-chip${chip.isKeystone ? ' keystone' : ''}`}
+                    >
+                      {chip.text}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                  첫 번째 별을 각성해 학파 성좌 보너스를 개방해 보세요.
+                </div>
+              )}
             </div>
-          ) : (
-            <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-              첫 번째 별을 각성해 학파 성좌 보너스를 개방해 보세요.
-            </div>
-          )}
+          </>
+        )}
+
+        {/* All 48 (or 12 filtered) Interactive Constellation Node Cards */}
+        <div className="constellation-node-grid" role="list" aria-label="성좌 노드 목록">
+          {visibleNodes.map((node) => {
+            const meta = CONSTELLATION_SCHOOL_META[node.school];
+            const isUnlocked = unlockedSet.has(node.id);
+            const isSelected = selectedNode.id === node.id;
+            const check = nodeCheckMap[node.id];
+            const stateLabel = isUnlocked ? '완료' : check.ok ? '가능' : '잠김';
+            const cardCls = [
+              'constellation-node-card',
+              node.isKeystone ? 'keystone' : '',
+              isUnlocked ? 'unlocked' : check.ok ? 'available' : '',
+              isSelected ? 'selected' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <button
+                key={node.id}
+                type="button"
+                data-constellation-node={node.id}
+                aria-pressed={isSelected}
+                className={cardCls}
+                onClick={() => setSelectedNodeId(node.id)}
+              >
+                <div className="constellation-node-card-top">
+                  <span className="constellation-node-card-name">
+                    {meta.emoji} {node.isKeystone ? '✦ ' : ''}
+                    {node.name}
+                  </span>
+                  <span
+                    className={`constellation-node-card-state${isUnlocked ? ' unlocked' : check.ok ? ' available' : ''}`}
+                  >
+                    {stateLabel}
+                  </span>
+                </div>
+                <div className="constellation-node-card-sub">
+                  {node.ringIndex}환 · {node.summary}
+                </div>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Selected Node Inspector Card */}
+        {/* Compact Selected Node Inspector Card (always visible above the fold) */}
         <div className={`constellation-inspector${selectedNode.isKeystone ? ' keystone' : ''}`}>
           <div className="constellation-inspector-top">
             <div className="constellation-inspector-title">
@@ -978,39 +1146,32 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
             </div>
             <div className="constellation-badges">
               <span className="constellation-badge">
-                {selectedSchoolMeta.shortLabel} #{selectedNode.index}
+                {selectedSchoolMeta.shortLabel}#{selectedNode.index} · {selectedNode.ringIndex}환
               </span>
-              <span className="constellation-badge">
-                {selectedNode.ringIndex}환 · {formatGradeReq(selectedNode.minGrade)}
+              <span className={`constellation-badge ${gradeOk ? 'unlocked' : ''}`}>
+                {formatGradeReq(selectedNode.minGrade)}
               </span>
               {selectedNode.isKeystone && (
-                <span className="constellation-badge keystone">✦ 핵심 성좌</span>
+                <span className="constellation-badge keystone">✦핵심</span>
               )}
               {selectedIsUnlocked && (
-                <span className="constellation-badge unlocked">각성 완료</span>
+                <span className="constellation-badge unlocked">완료</span>
               )}
             </div>
           </div>
 
           <div className="constellation-inspector-summary">{selectedNode.summary}</div>
 
-          <div className="constellation-meta-grid">
-            <div className={`constellation-meta-box ${prereqOk ? 'ok' : 'warn'}`}>
-              선행: {prereqNode ? `${prereqNode.name} (${prereqOk ? '완료' : '필요'})` : '없음 (기점)'}
-            </div>
-            <div className={`constellation-meta-box ${gradeOk ? 'ok' : 'warn'}`}>
-              학년: {formatGradeReq(selectedNode.minGrade)} ({gradeOk ? '충족' : '미달'})
-            </div>
-          </div>
-
           <div className="constellation-cost-row">
-            <span style={{ color: 'var(--ink-secondary)' }}>각성 비용</span>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ color: prereqOk ? '#2c5b32' : '#8f3522' }}>
+              선행: {prereqNode ? `${prereqNode.name}(${prereqOk ? 'OK' : '필요'})` : '기점'}
+            </span>
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               <span className={`constellation-cost-pill${!selectedIsUnlocked && creditsShort ? ' short' : ''}`}>
-                🎓 학점 {selectedNode.costCredits.toLocaleString()}
+                🎓{selectedNode.costCredits.toLocaleString()}
               </span>
               <span className={`constellation-cost-pill${!selectedIsUnlocked && goldShort ? ' short' : ''}`}>
-                🪙 {selectedNode.costGold.toLocaleString()}G
+                🪙{selectedNode.costGold.toLocaleString()}G
               </span>
             </div>
           </div>
@@ -1022,12 +1183,8 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
               disabled={!selectedCheck.ok}
               onClick={() => onUnlockNode(selectedNode.id)}
             >
-              {selectedIsUnlocked ? '✅ 이미 각성된 성좌' : '🌟 성좌 각성'}
+              {selectedIsUnlocked ? '✅ 각성 완료' : '🌟 성좌 각성'}
             </button>
-
-            {!selectedIsUnlocked && !selectedCheck.ok && selectedCheck.reason && (
-              <div className="constellation-reason">{selectedCheck.reason}</div>
-            )}
 
             <button
               type="button"
@@ -1036,17 +1193,15 @@ export const ConstellationTreeSection: React.FC<ConstellationTreeSectionProps> =
               onClick={() => onBulkUnlockSchool(schoolFilter === 'all' ? undefined : schoolFilter)}
             >
               <span>✨ {bulkLabel}</span>
-              {bulkPlan.nodeIds.length > 0 ? (
-                <span style={{ fontWeight: 700, color: '#6b470c' }}>
-                  ({bulkPlan.nodeIds.length}개 · 🎓{bulkPlan.totalCredits.toLocaleString()} ·{' '}
-                  {bulkPlan.totalGold.toLocaleString()}G)
-                </span>
-              ) : (
-                <span style={{ opacity: 0.72 }}>(각성 가능 0개)</span>
-              )}
+              <span>({bulkPlan.nodeIds.length})</span>
             </button>
           </div>
+
+          {!selectedIsUnlocked && !selectedCheck.ok && selectedCheck.reason && (
+            <div className="constellation-reason">{selectedCheck.reason}</div>
+          )}
         </div>
+
       </section>
     );
   }

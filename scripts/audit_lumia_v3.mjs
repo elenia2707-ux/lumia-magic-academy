@@ -5384,8 +5384,8 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   const swSrcV151 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
   const viteSrcV151 = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
   assert(
-    /lumia-academy-v15\.\d+-static/.test(swSrcV151) &&
-      /lumia-academy-v15\.\d+-media/.test(swSrcV151) &&
+    /lumia-academy-v15\.\d+(?:\.\d+)?-static/.test(swSrcV151) &&
+      /lumia-academy-v15\.\d+(?:\.\d+)?-media/.test(swSrcV151) &&
       swSrcV151.includes('260') &&
       viteSrcV151.includes('./assets/teachers/teacher_homeroom.webp') &&
       !viteSrcV151.includes('teacher_homeroom_lina.webp'),
@@ -5541,6 +5541,10 @@ print(json.dumps({"checked": len(names), "errors": errors}))
     getRuleBodies(cssSrcV153, '\\.campus-event-banner'),
     /position\s*:\s*([^;]+)/i
   );
+  const stackPos = getLastProp(
+    getRuleBodies(cssSrcV153, '\\.bottom-floating-hud-stack'),
+    /position\s*:\s*([^;]+)/i
+  );
   const buffStripPos = getLastProp(
     getRuleBodies(cssSrcV153, '\\.campus-buff-strip'),
     /position\s*:\s*([^;]+)/i
@@ -5554,13 +5558,13 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   const bossCalloutRight = getLastProp(bossCalloutBodies, /(?:^|[;\s])right\s*:\s*([^;]+)/i);
 
   assert(
-    eventBannerPos === 'fixed' &&
-      buffStripPos === 'fixed' &&
+    (eventBannerPos === 'fixed' || stackPos === 'fixed') &&
+      (buffStripPos === 'fixed' || buffStripPos === 'static') &&
       cssSrcV153.includes('.deck-slot.is-casting') &&
       cssSrcV153.includes('enemyOverkillImpactDissolve') &&
       honorMaxW >= 156 &&
       bossCalloutRight === '10px',
-    `v15.3 src/index.css check failed (eventBannerPos=${eventBannerPos}, buffStripPos=${buffStripPos}, honorMaxW=${honorMaxW}, bossCalloutRight=${bossCalloutRight})`
+    `v15.3 src/index.css check failed (eventBannerPos=${eventBannerPos}, stackPos=${stackPos}, buffStripPos=${buffStripPos}, honorMaxW=${honorMaxW}, bossCalloutRight=${bossCalloutRight})`
   );
 
   assert(
@@ -5572,12 +5576,12 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   );
 
   assert(
-    /lumia-academy-v15\.[3-9]\d*-static/.test(swSrcV153) &&
-      /lumia-academy-v15\.[3-9]\d*-media/.test(swSrcV153),
+    /lumia-academy-v15\.[3-9]\d*(?:\.\d+)?-static/.test(swSrcV153) &&
+      /lumia-academy-v15\.[3-9]\d*(?:\.\d+)?-media/.test(swSrcV153),
     'v15.3+ public/sw.js must use lumia-academy-v15.[3-9]+-static and lumia-academy-v15.[3-9]+-media cache names'
   );
   console.log(
-    `   -> v15.3 Live Telemetry UX (Zero-CLS fixed overlays, HUD hoist, honor max-width=${honorMaxW}px, ambient audioSession & SW v15.3+) 100% verified!`
+    `   -> v15.3 Live Telemetry UX (Zero-CLS overlays, HUD hoist, honor max-width=${honorMaxW}px, ambient audioSession & SW v15.3+) 100% verified!`
   );
 
   // =========================================================================
@@ -5639,8 +5643,8 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   );
 
   assert(
-    /lumia-academy-v15\.[4-9]\d*-static/.test(swSrcV154) &&
-      /lumia-academy-v15\.[4-9]\d*-media/.test(swSrcV154),
+    /lumia-academy-v15\.[4-9]\d*(?:\.\d+)?-static/.test(swSrcV154) &&
+      /lumia-academy-v15\.[4-9]\d*(?:\.\d+)?-media/.test(swSrcV154),
     'v15.4+ public/sw.js must use lumia-academy-v15.[4-9]+-static and lumia-academy-v15.[4-9]+-media cache names'
   );
   console.log(
@@ -5670,8 +5674,9 @@ print(json.dumps({"checked": len(names), "errors": errors}))
 
   assert(
     /toast-banner[\s\S]{0,240}has-event-banner/.test(appSrcV155) &&
-      /campus-buff-strip[\s\S]{0,280}has-toast/.test(appSrcV155),
-    'v15.5 src/App.tsx must coordinate .toast-banner with has-event-banner and .campus-buff-strip with has-toast'
+      appSrcV155.includes('campus-buff-strip') &&
+      appSrcV155.includes('bottom-floating-hud-stack'),
+    'v15.5+ src/App.tsx must coordinate .toast-banner inside .bottom-floating-hud-stack and .campus-buff-strip'
   );
 
   const toastBodies = getRuleBodies(cssSrcV155, '\\.toast-banner');
@@ -5681,19 +5686,20 @@ print(json.dumps({"checked": len(names), "errors": errors}))
     /(?:^|[;\s])pointer-events\s*:\s*([^;]+)/i
   );
   const toastTop = getLastProp(toastBodies, /(?:^|[;\s])top\s*:\s*([^;]+)/i);
-  const toastBottom = getLastProp(toastBodies, /(?:^|[;\s])bottom\s*:\s*([^;]+)/i);
+  const stackBodiesV155 = getRuleBodies(cssSrcV155, '\\.bottom-floating-hud-stack');
+  const stackBottomV155 = getLastProp(stackBodiesV155, /(?:^|[;\s])bottom\s*:\s*([^;]+)/i);
 
   assert(
-    toastPos === 'fixed' &&
+    (toastPos === 'fixed' || (stackPos === 'fixed' && toastPos === 'relative')) &&
       toastPointerEvents === 'none' &&
       toastTop === 'auto' &&
-      Boolean(toastBottom && toastBottom.startsWith('calc(68px')) &&
+      /^calc\((?:6[4-9]|7\d)px/.test(stackBottomV155 || '') &&
       !cssSrcV155.includes('top: calc(var(--safe-top) + 60px)') &&
       cssSrcV155.includes('--corpse-hold-ms') &&
       cssSrcV155.includes('--floater-dur-ms') &&
       cssSrcV155.includes('.floater-retiring') &&
       cssSrcV155.includes('floaterRetireSwift'),
-    `v15.5 src/index.css check failed (toastPos=${toastPos}, toastPointerEvents=${toastPointerEvents}, toastTop=${toastTop}, toastBottom=${toastBottom})`
+    `v15.5+ src/index.css check failed (toastPos=${toastPos}, stackPos=${stackPos}, toastPointerEvents=${toastPointerEvents}, toastTop=${toastTop}, stackBottom=${stackBottomV155})`
   );
 
   assert(
@@ -5706,12 +5712,12 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   );
 
   assert(
-    /lumia-academy-v15\.[5-9]\d*-static/.test(swSrcV155) &&
-      /lumia-academy-v15\.[5-9]\d*-media/.test(swSrcV155),
+    /lumia-academy-v15\.[5-9]\d*(?:\.\d+)?-static/.test(swSrcV155) &&
+      /lumia-academy-v15\.[5-9]\d*(?:\.\d+)?-media/.test(swSrcV155),
     'v15.5+ public/sw.js must use lumia-academy-v15.[5-9]+-static and lumia-academy-v15.[5-9]+-media cache names'
   );
   console.log(
-    `   -> v15.5 Sync & Toast Lane (activeAllyImpactUntilRef, --corpse-hold-ms, --floater-dur-ms, floaterRetireSwift, bottom toast ${toastBottom} & SW v15.5+) 100% verified!`
+    `   -> v15.5 Sync & Toast Lane (activeAllyImpactUntilRef, --corpse-hold-ms, --floater-dur-ms, floaterRetireSwift, bottom stack ${stackBottomV155} & SW v15.5+) 100% verified!`
   );
 
   // =========================================================================
@@ -5826,19 +5832,117 @@ print(json.dumps({"checked": len(names), "errors": errors}))
   );
 
   assert(
-    swSrcV156.includes("'lumia-academy-v15.6-static'") &&
-      swSrcV156.includes("'lumia-academy-v15.6-media'"),
-    "v15.6 public/sw.js must bump caches to 'lumia-academy-v15.6-static' and 'lumia-academy-v15.6-media'"
+    /lumia-academy-v15\.6(?:\.\d+)?-static/.test(swSrcV156) &&
+      /lumia-academy-v15\.6(?:\.\d+)?-media/.test(swSrcV156),
+    'v15.6+ public/sw.js must use lumia-academy-v15.6(.x)-static and lumia-academy-v15.6(.x)-media cache names'
   );
   console.log(
-    `   -> v15.6 Full Optimization (stagePool<=${maxStageAssets}, f16PeakEndMs, deckSlotCastPulseA/B, progressive 24-row windowing, GPU sleep, zero hot backdrop-filter & SW v15.6) 100% verified!`
+    `   -> v15.6 Full Optimization (stagePool<=${maxStageAssets}, f16PeakEndMs, deckSlotCastPulseA/B, progressive 24-row windowing, GPU sleep, zero hot backdrop-filter & SW v15.6+) 100% verified!`
+  );
+
+  // =========================================================================
+  // 33. v15.6.1 Subtab Scroll Reachability, Constellation Node Geometry, Cross-Tab Combat Continuity & Overlay De-Collision Audit
+  // =========================================================================
+  console.log(
+    '\n[33] Verifying v15.6.1 Subtab Scroll Reachability, Constellation Node Geometry, Cross-Tab Combat Continuity & Overlay De-Collision...'
+  );
+  const constelSrcV1561 = fs.readFileSync(
+    path.join(ROOT, 'src/components/ConstellationTreeSection.tsx'),
+    'utf8'
+  );
+  const deckSrcV1561 = fs.readFileSync(
+    path.join(ROOT, 'src/components/DeckAndGearTab.tsx'),
+    'utf8'
+  );
+  const classroomsSrcV1561 = fs.readFileSync(
+    path.join(ROOT, 'src/components/ClassroomsTab.tsx'),
+    'utf8'
+  );
+
+  const tabContentBodies = getRuleBodies(cssSrcV156, '\\.tab-content');
+  const tabContentMinH = getLastProp(tabContentBodies, /(?:^|[;\s])min-height\s*:\s*([^;]+)/i);
+  const tabContentOvY = getLastProp(tabContentBodies, /(?:^|[;\s])overflow-y\s*:\s*([^;]+)/i);
+  const tabContentPad = getLastProp(tabContentBodies, /(?:^|[;\s])padding\s*:\s*([^;]+)/i);
+  const statusStripH = getLastProp(
+    getRuleBodies(cssSrcV156, '\\.status-strip'),
+    /(?:^|[;\s])height\s*:\s*([^;]+)/i
+  );
+  const bottomStackBodies = getRuleBodies(cssSrcV156, '\\.bottom-floating-hud-stack');
+  const bottomStackPos = getLastProp(bottomStackBodies, /(?:^|[;\s])position\s*:\s*([^;]+)/i);
+  const bottomStackGap = getLastProp(bottomStackBodies, /(?:^|[;\s])gap\s*:\s*([^;]+)/i);
+  const bottomStackPE = getLastProp(bottomStackBodies, /(?:^|[;\s])pointer-events\s*:\s*([^;]+)/i);
+  const eventBannerPE = getLastProp(
+    getRuleBodies(cssSrcV156, '\\.campus-event-banner'),
+    /(?:^|[;\s])pointer-events\s*:\s*([^;]+)/i
+  );
+
+  assert(
+    tabContentMinH === '0' &&
+      tabContentOvY === 'auto' &&
+      Boolean(tabContentPad && tabContentPad.includes('calc(128px')) &&
+      /\.tab-content\s*>\s*\*\s*\{[^}]*flex-shrink\s*:\s*0/.test(cssSrcV156) &&
+      !/content-visibility\s*:\s*auto/i.test(cssSrcV156) &&
+      !classroomsSrcV1561.includes('contentVisibility') &&
+      statusStripH === '48px' &&
+      bottomStackPos === 'fixed' &&
+      bottomStackGap === '6px' &&
+      bottomStackPE === 'none' &&
+      eventBannerPE === 'auto',
+    `v15.6.1 CSS scroll/overlay check failed (minH=${tabContentMinH}, ovY=${tabContentOvY}, pad=${tabContentPad}, statusStripH=${statusStripH}, stackPos=${bottomStackPos}, stackGap=${bottomStackGap}, stackPE=${bottomStackPE}, eventPE=${eventBannerPE})`
+  );
+
+  const constelRootBlock = constelSrcV1561.match(/\.constellation-root\s*\{([^}]*)\}/);
+  assert(
+    Boolean(constelRootBlock && !/overflow\s*:\s*hidden/i.test(constelRootBlock[1])) &&
+      constelSrcV1561.includes('constellation-node-grid') &&
+      constelSrcV1561.includes('constellation-node-card') &&
+      constelSrcV1561.includes('data-constellation-node') &&
+      /\.constellation-node-card\s*\{[^}]*min-height\s*:\s*48px/.test(constelSrcV1561),
+    'v15.6.1 ConstellationTreeSection.tsx must drop overflow:hidden on .constellation-root and render .constellation-node-grid/.constellation-node-card (min-height: 48px)'
+  );
+
+  assert(
+    deckSrcV1561.includes('equipped-gear-slots-grid') &&
+      deckSrcV1561.includes('equipped-gear-slot-card') &&
+      deckSrcV1561.includes('data-gear-slot') &&
+      deckSrcV1561.includes('data-gear-id'),
+    'v15.6.1 DeckAndGearTab.tsx must render .equipped-gear-slots-grid/.equipped-gear-slot-card above the fold and tag gear cards with data-gear-id'
+  );
+
+  const lowPowerMatch = appSrcV156.match(/const\s+lowPowerOverlay\s*=\s*Boolean\(([\s\S]*?)\);/);
+  assert(
+    Boolean(lowPowerMatch && !lowPowerMatch[1].includes("activeTab !== 'battle'")) &&
+      !appSrcV156.includes('offTabBattleTickRef') &&
+      /className="status-strip"[\s\S]{0,1600}campus-buff-strip/.test(appSrcV156) &&
+      appSrcV156.includes('bottom-floating-hud-stack') &&
+      stageSrcV156.includes('dataset.heroFrame') &&
+      fxCanvasSrcV156.includes('dataset.rafTick'),
+    'v15.6.1 App/BattleStage/BattleCanvasFx cross-tab VFX continuity & overlay check failed'
+  );
+
+  assert(
+    e2eSrcV156.includes('.constellation-node-card') &&
+      e2eSrcV156.includes('.equipped-gear-slot-card') &&
+      e2eSrcV156.includes('data-hero-frame') &&
+      e2eSrcV156.includes('data-raf-tick') &&
+      e2eSrcV156.includes('.bottom-floating-hud-stack'),
+    'v15.6.1 scripts/e2e_mobile_qa_v15_2.mjs must verify .constellation-node-card, .equipped-gear-slot-card, data-hero-frame, data-raf-tick, and .bottom-floating-hud-stack'
+  );
+
+  assert(
+    swSrcV156.includes("'lumia-academy-v15.6.1-static'") &&
+      swSrcV156.includes("'lumia-academy-v15.6.1-media'"),
+    "v15.6.1 public/sw.js must bump caches to 'lumia-academy-v15.6.1-static' and 'lumia-academy-v15.6.1-media'"
+  );
+  console.log(
+    `   -> v15.6.1 Hotfix (min-height:0 flex scroll, 48 constellation cards, 5-slot gear overview, cross-tab 20Hz/60fps VFX, fixed 48px status-strip & bottom HUD stack & SW v15.6.1) 100% verified!`
   );
 
   if (failures > 0) {
     console.error(`\nAUDIT FAILED with ${failures} error(s).`);
     process.exit(1);
   }
-  console.log('\nALL LUMIA v15.6 AUDIT CHECKS PASSED (0 ERRORS)!');
+  console.log('\nALL LUMIA v15.6.1 AUDIT CHECKS PASSED (0 ERRORS)!');
 }
 
 main().catch((err) => {

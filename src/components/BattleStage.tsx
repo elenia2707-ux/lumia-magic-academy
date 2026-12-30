@@ -370,6 +370,7 @@ const HeroSprite24f: React.FC<{
 
     const clamped = Math.max(0, Math.min(23, frameIdx));
     currentFrameRef.current = clamped;
+    canvas.dataset.heroFrame = String(clamped);
     const col = clamped % SHEET_COLS;
     const row = Math.floor(clamped / SHEET_COLS);
 
@@ -447,6 +448,11 @@ const HeroSprite24f: React.FC<{
         resetTransform();
         drawFrame(0);
         setIsCasting(false);
+        return;
+      }
+      const navAt = (window as unknown as { __lumiaNavAt?: number }).__lumiaNavAt ?? -1000;
+      if (now - navAt >= 0 && now - navAt < 48) {
+        castRafRef.current = window.requestAnimationFrame(tick);
         return;
       }
       if (!startedFlag) {
@@ -1235,6 +1241,11 @@ const SpellVfx24f: React.FC<{
         clearCanvas();
         return;
       }
+      const navAt = (window as unknown as { __lumiaNavAt?: number }).__lumiaNavAt ?? -1000;
+      if (now - navAt >= 0 && now - navAt < 48) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
       const sinceStart = now - startTime;
       if (sinceStart < onsetDelayMs) {
         if (livePhaseRef) {
@@ -1842,14 +1853,13 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
 
   const schedulePrune = useCallback(() => {
     const getEffectivePruneAt = (item: DyingEnemyEntry) => {
-      const hardCap = item.spawnedAt + item.holdMs + 240;
+      const paintedFloor =
+        item.firstPaintedAt !== null ? item.firstPaintedAt + Math.min(item.holdMs, 220) : 0;
+      const hardCap = Math.max(item.spawnedAt + item.holdMs + 240, paintedFloor);
       if (item.firstPaintedAt === null) {
         return Math.min(hardCap, item.expiresAt + 120);
       }
-      return Math.min(
-        hardCap,
-        Math.max(item.expiresAt, item.firstPaintedAt + Math.min(item.holdMs, 175))
-      );
+      return Math.min(hardCap, Math.max(item.expiresAt, paintedFloor));
     };
     const run = () => {
       if (dyingPruneTimerRef.current !== null) {
@@ -1893,9 +1903,13 @@ export const BattleStage: React.FC<BattleStageProps> = React.memo(({
       for (const item of dyingEnemiesRef.current) {
         if (item.firstPaintedAt === null) {
           item.firstPaintedAt = paintedAt;
-          item.expiresAt = Math.min(
-            item.spawnedAt + item.holdMs + 260,
-            Math.max(item.expiresAt, paintedAt + item.holdMs)
+          const paintedFloor = paintedAt + Math.min(item.holdMs, 220);
+          item.expiresAt = Math.max(
+            paintedFloor,
+            Math.min(
+              item.spawnedAt + item.holdMs + 260,
+              Math.max(item.expiresAt, paintedAt + item.holdMs)
+            )
           );
           const el = document.querySelector<HTMLElement>(
             `.dying-enemy-ghost[data-dead-instance="${item.deadInstanceId}"]`
